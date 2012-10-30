@@ -1,0 +1,3 @@
+2012-10-16 12:00:06, 0, Start Update, "DaysToUpdate: 15" "Rpro8Path: R:\" "Inventory: True" "Customers: True" "Invoices: True" "POs: True" "SOs: True" "Vouchers: True" "Memos: True" "Slips: True" "MoveNotes: False" "MOs: False" "TOs: False" "SubLocs: False"
+2012-10-16 15:00:07, 0, Start Update, "DaysToUpdate: 15" "Rpro8Path: R:\" "Inventory: True" "Customers: True" "Invoices: True" "POs: True" "SOs: True" "Vouchers: True" "Memos: True" "Slips: True" "MoveNotes: False" "MOs: False" "TOs: False" "SubLocs: False"
+2012-10-16 15:10:44, 0, Start Update, "DaysToUpdate: 15" "Rpro8Path: R:\" "Inventory: True" "Customers: True" "Invoices: True" "POs: True" "SOs: True" "Vouchers: True" "Memos: True" "Slips: True" "MoveNotes: False" "MOs: False" "TOs: False" "SubLocs: False"

@@ -1,0 +1,35 @@
+Retail Pro 8 Datastore for Windows NT/2000/XP/Win7
+(c) Copyright 2008-2011 - Retail IQ Ltd
+All Rights Reserved. http://www.retailiq.co.nz
+
+=== INTRODUCTION ===
+
+This Retail IQ product provides the Retail Pro 8 Datastore.
+Currently this product will run until 1/2/2012 unless a license code is purchased.
+
+Complete install and operator instructions are available separately.
+
+By installing this program you agree to the Retail IQ software licence. 
+
+See file 'License RIQ.rtf' for more details.
+
+Future upgrades to this product are provided free with a Software Assurance annual fee.
+
+
+=== INSTALLATION REQUIREMENTS ===
+Minimum 2GB RAM For large datasets, 4GB Recommended
+
+
+=== DISCLAIMER ===
+This product comes with ABSOLUTELY NO WARRANTY and without even an implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For details, see the file 'License RIQ.rtf'.
+
+
+
+=== AUTHOR ===
+Retail IQ Ltd
+http://www.Retailiq.co.nz
+
+
+=== COPYRIGHT ===
+
+Copyright (C) 2008-2011 Retail IQ Ltd

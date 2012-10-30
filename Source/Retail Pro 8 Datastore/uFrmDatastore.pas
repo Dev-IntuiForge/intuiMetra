@@ -1,0 +1,986 @@
+unit uFrmDatastore;
+
+interface
+
+uses
+  ufrmSettings,
+  DateUtils,
+  uIndices,
+  uFrmPGDatastoreCopy,
+  uCommon,
+  uFrmSelectRetailPath,
+  uFrmAdmin,
+  uFrmPassword,
+  uTableFunctions,
+  uFrmDatastoreLogger,
+  uFrmRebuildMonth,
+  uDbMaintenance,
+  uEdition,
+
+  Windows, Messages, SysUtils, Variants, Classes, Graphics, Controls, Forms,
+  Dialogs, uDatastore, uCommandLine, uSettings, DB, DBAccess, Uni,
+  UniProvider, SQLiteUniProvider, MemDS, PostgreSQLUniProvider, cxGraphics,
+  cxControls, cxLookAndFeels, cxLookAndFeelPainters, cxContainer, cxEdit,
+  cxTextEdit, cxMemo, dxSkinsCore, dxSkinBlack, dxSkinBlue, dxSkinCaramel,
+  dxSkinCoffee, dxSkinDarkRoom, dxSkinDarkSide, dxSkinFoggy, dxSkinGlassOceans,
+  dxSkiniMaginary, dxSkinLilian, dxSkinLiquidSky, dxSkinLondonLiquidSky,
+  dxSkinMcSkin, dxSkinMoneyTwins, dxSkinOffice2007Black, dxSkinOffice2007Blue,
+  dxSkinOffice2007Green, dxSkinOffice2007Pink, dxSkinOffice2007Silver,
+  dxSkinOffice2010Black, dxSkinOffice2010Blue, dxSkinOffice2010Silver,
+  dxSkinPumpkin, dxSkinSeven, dxSkinSharp, dxSkinSilver, dxSkinSpringTime,
+  dxSkinStardust, dxSkinSummer2008, dxSkinsDefaultPainters, dxSkinValentine,
+  dxSkinXmas2008Blue, CoolTrayIcon, dxSkinsForm, dxSkinsdxStatusBarPainter,
+  dxSkinsdxBarPainter, cxClasses, dxBar, dxStatusBar, cxGroupBox, Menus,
+  StdCtrls, cxButtons, cxLabel, cxProgressBar, DALoader, UniLoader,
+  IdBaseComponent, IdThreadComponent, cxCheckListBox, cxCheckGroup, cxRichEdit,
+  cxShellBrowserDialog, dxSkinBlueprint, dxSkinDevExpressDarkStyle,
+  dxSkinDevExpressStyle, dxSkinHighContrast, dxSkinSevenClassic,
+  dxSkinSharpPlus, dxSkinTheAsphaltWorld, dxSkinVS2010, dxSkinWhiteprint,
+  ExtCtrls, uVIQBrowser, ufrmDeclarations, cxImage, cxDBEdit;
+
+type
+  { Enumerations }
+  TDsActionType = ( atNormal = 1,
+                    atBuild = 2,
+                    atUpdate = 3,
+                    atBuildMonth = 4 );
+
+  TfrmDatastore = class(TForm)
+    UniConnection: TUniConnection;
+    SQLiteUniProvider: TSQLiteUniProvider;
+    UniSQL1: TUniSQL;
+    TableLastUpdate: TUniTable;
+    PostgreSQLUniProvider1: TPostgreSQLUniProvider;
+    cxMemoLog: TcxMemo;
+    CoolTrayIcon: TCoolTrayIcon;
+    dxSkinController: TdxSkinController;
+    dxBarManager: TdxBarManager;
+    dxBarManagerBar1: TdxBar;
+    gbDatastoreMain: TcxGroupBox;
+    gbCommands: TcxGroupBox;
+    butRebuild: TcxButton;
+    butUpdate: TcxButton;
+    gbDetails: TcxGroupBox;
+    labelDB: TcxLabel;
+    textDB: TcxLabel;
+    labelLastUpdate: TcxLabel;
+    textLastUpdate: TcxLabel;
+    labelSubNo: TcxLabel;
+    textSubNo: TcxLabel;
+    textSubName: TcxLabel;
+    labelSubName: TcxLabel;
+    BarSubItemFile: TdxBarSubItem;
+    barButExit: TdxBarButton;
+    labelRproPath: TcxLabel;
+    textRproPath: TcxLabel;
+    BarSubItemHelp: TdxBarSubItem;
+    barButCommandLine: TdxBarButton;
+    cxProgressBar: TcxProgressBar;
+    barButSettings: TdxBarButton;
+    uniSQLCreateDB: TUniSQL;
+    uniSQLCreateUserDsAdmin: TUniSQL;
+    uniSQLCreateSchema: TUniSQL;
+    uniSQLChangePostgresPW: TUniSQL;
+    uniSQLCreateUserReport: TUniSQL;
+    uniSQLDBAccess: TUniSQL;
+    uniSQLCreateIndices: TUniSQL;
+    uniSQLDropIndices: TUniSQL;
+    uniSQLCopy: TUniSQL;
+    UniTable: TUniTable;
+    SubTable1: TUniTable;
+    SubTable2: TUniTable;
+    SubTable3: TUniTable;
+    uniSQLVacuum: TUniSQL;
+    clbAreas: TcxCheckListBox;
+    gbInfo: TcxGroupBox;
+    memoInfo: TcxMemo;
+    labelDaysToRefresh: TcxLabel;
+    textDaysToRefresh: TcxLabel;
+    barButAdmin: TdxBarButton;
+    queryUserList: TUniQuery;
+    queryRiqDb: TUniQuery;
+    querySchemaExists: TUniQuery;
+    barButViewLog: TdxBarButton;
+    dxBarSubItem1: TdxBarSubItem;
+    barButtonRebuildMonth: TdxBarButton;
+    uniSQLDeleteMonth: TUniSQL;
+    queryFindIndex: TUniQuery;
+    queryCommon: TUniQuery;
+    UniQuery: TUniQuery;
+    barButDbMaint: TdxBarButton;
+    butBuildDeltaQty: TcxButton;
+    butUpdateDeltaQty: TcxButton;
+    Timer1: TTimer;
+    dxbarbuttonHelp: TdxBarButton;
+    cxdbiPLBrand: TcxDBImage;
+    procedure FormClose(Sender: TObject; var Action: TCloseAction);
+    procedure FormShow(Sender: TObject);
+    procedure UniTableAPostError(DataSet: TDataSet; E: EDatabaseError;
+      var Action: TDataAction);
+    procedure barButExitClick(Sender: TObject);
+    procedure butRebuildClick(Sender: TObject);
+    procedure butUpdateClick(Sender: TObject);
+    procedure CoolTrayIconDblClick(Sender: TObject);
+    procedure FormCreate(Sender: TObject);
+    procedure barButSettingsClick(Sender: TObject);
+    procedure barButAdminClick(Sender: TObject);
+    procedure FormDestroy(Sender: TObject);
+    procedure barButViewLogClick(Sender: TObject);
+    procedure barButtonRebuildMonthClick(Sender: TObject);
+    procedure UniConnectionError(Sender: TObject; E: EDAError;
+      var Fail: Boolean);
+    procedure barButDbMaintClick(Sender: TObject);
+    procedure butBuildDeltaQtyClick(Sender: TObject);
+    procedure butUpdateDeltaQtyClick(Sender: TObject);
+    procedure Timer1Timer(Sender: TObject);
+    procedure dxbarbuttonHelpClick(Sender: TObject);
+  private
+    CommandLine: TCommandLine;
+    m_OutputFile: TStringList;
+    m_bExecuteRebuild: boolean;
+
+    m_ActionType: TDsActionType;
+
+    function ValidateRetailProPath(var strRetailPath: string): boolean;
+
+  public
+    RP8Datastore: TDatastore;
+    Settings: TSettings;
+    { Public declarations }
+    function Initialise(): boolean;
+    procedure RebuildDatastore();
+    procedure UpdateDatastore();
+    procedure Shutdown();
+
+    procedure RefreshDetails();
+
+    procedure SetProgressBar(iTotalRecords: integer);
+    procedure UpdateProgressBar(iRecordsProcessed: integer);
+    procedure ProgressBarMessage(strMessage: string);
+
+    function ConnectDatabase(): boolean;
+    function ConnectDatabaseAsPostgres(): boolean;
+    function PerformDatabaseClean(): boolean;
+
+    // Database Creation
+    function CreateUserDsAdmin(): boolean;
+    function CreateUserReportUser(): boolean;
+
+    function CreateRiqDatabase(): boolean;
+    function CreateDatastoreSchema(): boolean;
+
+    property LoaderOutputFile: TStringList read m_OutputFile write m_OutputFile;
+
+    procedure RunActionType();
+  end;
+
+var
+  frmDatastore: TfrmDatastore;
+  g_DB: String;
+
+implementation
+
+{$R *.dfm}
+
+procedure TfrmDatastore.barButAdminClick(Sender: TObject);
+begin
+  frmAdmin.ShowModal;
+end;
+
+procedure TfrmDatastore.barButDbMaintClick(Sender: TObject);
+begin
+  MaintainDatabase(Settings);
+  ShowMessage('Database Maintenance Complete');
+end;
+
+procedure TfrmDatastore.barButExitClick(Sender: TObject);
+begin
+  Shutdown();
+end;
+
+procedure TfrmDatastore.barButSettingsClick(Sender: TObject);
+begin
+  frmSettings.ShowModal;
+  RefreshDetails();
+end;
+
+procedure TfrmDatastore.barButtonRebuildMonthClick(Sender: TObject);
+begin
+  frmRebuildMonth := TFrmRebuildMonth.Create(nil);
+
+  if frmRebuildMonth.ShowModal = mrYes then
+  begin
+    RP8Datastore.Run(true, 0, Settings, -1, '', false, true, frmRebuildMonth.Area, frmRebuildMonth.Year, frmRebuildMonth.Month);
+  end;
+
+  FreeAndNil(frmRebuildMonth);
+end;
+
+procedure TfrmDatastore.barButViewLogClick(Sender: TObject);
+begin
+  frmDatastoreLogger.ShowModal;
+end;
+
+procedure TfrmDatastore.butBuildDeltaQtyClick(Sender: TObject);
+begin
+  RP8Datastore.UpdateDeltaQtys(0, 0);
+end;
+
+procedure TfrmDatastore.butRebuildClick(Sender: TObject);
+var
+  iMessageResult: integer;
+begin
+  iMessageResult := MessageDlg('Warning: Performing a rebuild will delete all data in the selected tables and process data for all of time. Continue?',
+                                mtWarning, [mbYes, mbNo], 0);
+
+  if iMessageResult = mrNo then Exit;
+
+  Timer1.Enabled := True;
+  RebuildDatastore();
+  RefreshDetails();
+  Timer1.Enabled := False;
+end;
+
+procedure TfrmDatastore.butUpdateClick(Sender: TObject);
+begin
+  timer1.Enabled := True;
+  UpdateDatastore();
+  RefreshDetails();
+  Timer1.Enabled := False;
+end;
+
+procedure TfrmDatastore.butUpdateDeltaQtyClick(Sender: TObject);
+begin
+  RP8Datastore.UpdateDeltaQtys(date, date);
+end;
+
+procedure TfrmDatastore.CoolTrayIconDblClick(Sender: TObject);
+begin
+  CoolTrayIcon.ShowMainForm();
+end;
+
+procedure TfrmDatastore.FormClose(Sender: TObject; var Action: TCloseAction);
+begin
+  Shutdown();
+  RP8Datastore.Shutdown();
+end;
+
+procedure TfrmDatastore.FormCreate(Sender: TObject);
+begin
+  frmDatastoreLogger := TFrmDatastoreLogger.Create(nil);
+  SetProgressBar(0);
+  m_bExecuteRebuild := false;
+
+  if Initialise() = false then
+  begin
+
+    Application.Terminate;
+  end;
+end;
+
+procedure TfrmDatastore.FormDestroy(Sender: TObject);
+begin
+  FreeAndNil(frmDatastoreLogger);
+end;
+
+procedure TfrmDatastore.FormShow(Sender: TObject);
+begin
+  RunActionType();
+  RefreshDetails();
+end;
+
+function TfrmDatastore.Initialise(): boolean;
+var
+  strIniFileName: string;
+  TempKillDate: TDateTime;
+
+  strRpro8Path: string;
+
+  bSuppressMessages: boolean;
+begin
+  Result := false;
+  bSuppressMessages := false;
+  m_ActionType := atNormal;
+
+  // The following is a temporary measure before licensing is properly introduced
+  TempKillDate := EncodeDate(2012, 11, 1);
+
+  if CompareDate(date, TempKillDate) >= 0 then
+  begin
+    ShowMessage('The Retail Pro 8 Datastore has expired. Please contact your business partner to update.');
+    Application.Terminate;
+  end;
+
+  // Create Objects
+  CommandLine   := TCommandLine.Create;
+  Settings      := TSettings.Create;
+
+  // Parse the Command Line
+  CommandLine.Parse();
+
+  // Load Settings
+  if CommandLine.IniFile = '' then strIniFileName := ChangeFileExt(Application.ExeName,'.ini')
+  else strIniFileName := ExtractFilePath(Application.ExeName) + CommandLine.IniFile;
+
+  Settings.LoadSettings(strIniFileName);
+  g_DB := Settings.DB;
+
+  // Update the Form's title bar
+  Caption := 'Retail Pro 8 Datastore ' + GetAppVersion() + ' -- ' + ExtractFilePath(ParamStr(0));
+  if Settings.Edition = deSingleSub then
+  begin
+    Caption := Caption + ' (Single Subsidiary)';
+  end
+  else if Settings.Edition = deMultiSub then
+  begin
+    Caption := Caption + ' (Multi Subsidiary)';
+  end;
+
+
+  if ConnectDatabase() = false then
+  begin
+    ShowMessage('Could not connect to Database');
+    Result := false;
+    Application.Terminate;
+  end;
+
+  // Start Logging
+  frmDatastoreLogger.SetupLogging(cxMemoLog.Lines, UniConnection.Username, UniConnection.Password, Settings.LogDays);
+  frmDatastoreLogger.RunLogMaintenance();
+
+  // Validate the Retail Pro Path
+  strRpro8Path := Settings.Rpro8Path;
+  if ValidateRetailProPath(strRpro8Path) = false then
+  begin
+    ShowMessage('Could not find Retail Pro 8. Shutting down the Datastore');
+    Application.Terminate;
+  end
+  else
+  begin
+    Settings.Rpro8Path := strRpro8Path;
+    Settings.WriteSettings;
+  end;
+
+  RP8Datastore  := TDatastore.Create;
+  RP8Datastore.Initialise('', Settings);
+
+  if CommandLine.BuildDatastore then
+  begin
+    m_ActionType := atBuild;
+    bSuppressMessages := true;
+  end
+  else if CommandLine.UpdateDatastore then
+  begin
+    m_ActionType := atUpdate;
+    bSuppressMessages := true;
+  end
+  else if CommandLine.RebuildMonth then
+  begin
+    m_ActionType := atBuildMonth;
+    bSuppressMessages := true;
+  end;
+
+  if CommandLine.RunDbMaint then
+  begin
+    MaintainDatabase(Settings);
+    bSuppressMessages := true;
+  end;
+
+  // TEMPORARY LICENSING SECTION
+  if (bSuppressMessages = false) and (DaysBetween(date, TempKillDate) < 7) then
+  begin
+    ShowMessage('The Retail Pro 8 Datastore will expire in ' + IntToStr(DaysBetween(date, TempKillDate)) + ' days. Please contact your business partner to update.');  
+  end;
+
+  Result := true;
+end;
+
+procedure TfrmDatastore.RebuildDatastore();
+begin
+  RP8Datastore.Run(true, -1, Settings, -1, '', false);
+end;
+
+procedure TfrmDatastore.UpdateDatastore();
+begin
+  RP8Datastore.Run(false, -1, Settings, -1, '', false);
+end;
+
+procedure TfrmDatastore.Shutdown();
+begin
+  // Free Objects
+  RP8Datastore.Free;
+  CommandLine.Free;
+  Settings.Free;
+
+  // Close Application
+  Application.Terminate;
+end;
+
+procedure TfrmDatastore.Timer1Timer(Sender: TObject);
+begin
+  self.Refresh;
+  self.Repaint;
+end;
+
+procedure TfrmDatastore.UniConnectionError(Sender: TObject; E: EDAError;
+  var Fail: Boolean);
+begin
+  Fail := false; // The Uni Connection will not evoke any errors beyond here
+
+  if Fail = false then
+  begin
+    RP8Datastore.LogError('', e.Message);
+  end;
+end;
+
+procedure TfrmDatastore.UniTableAPostError(DataSet: TDataSet; E: EDatabaseError;
+  var Action: TDataAction);
+begin
+  ShowMessage('Error: ' + E.Message);
+end;
+
+procedure TfrmDatastore.RefreshDetails();
+begin
+  if g_DB = 'SL' then textDB.Caption := 'SQLite'
+  else if g_DB = 'PG' then textDB.Caption := 'PostgreSQL';
+
+  if Settings.UseRproSubId then
+  begin
+    textSubNo.Caption := IntToStr(RP8Datastore.GetRproSubId());
+  end
+  else textSubNo.Caption := IntToStr(Settings.SubID);
+  textSubName.Caption := Settings.SubName;
+  textRproPath.Caption := Settings.Rpro8Path;
+
+  if Settings.DaysToUpdate = 0 then
+  begin
+    textDaysToRefresh.Caption := 'All of time';
+  end
+  else textDaysToRefresh.Caption := IntToStr(Settings.DaysToUpdate);
+
+  try
+    if (TableLastUpdate.Active) and (TableLastUpdate.Locate('SubId;TableName', VarArrayOf([-1, 'Datastore']), [])) then
+    begin
+      textLastUpdate.Caption := DateTimeToStr(TableLastUpdate.FieldByName('LastUpdated').AsDateTime);
+    end
+    else textLastUpdate.Caption := 'Database not built';
+  except on e: exception do
+    begin
+      textLastUpdate.Caption := 'Database not built';
+    end;
+  end;
+
+  clbAreas.Items[1].Checked       := Settings.IncludePreferences;
+  clbAreas.Items[1].Checked       := Settings.IncludeInventory;
+  clbAreas.Items[2].Checked       := Settings.IncludeCustomers;
+  clbAreas.Items[3].Checked       := Settings.IncludeInvoices;
+  clbAreas.Items[4].Checked       := Settings.IncludePOs;
+  clbAreas.Items[5].Checked       := Settings.IncludeSalesOrders;
+  clbAreas.Items[6].Checked       := Settings.IncludeVouchers;
+  clbAreas.Items[7].Checked       := Settings.IncludeMemos;
+  clbAreas.Items[8].Checked       := Settings.IncludeSlips;
+  clbAreas.Items[9].Checked       := Settings.IncludeMoveNotes;
+  clbAreas.Items[10].Checked      := Settings.IncludeMoveOrders;
+  clbAreas.Items[11].Checked      := Settings.IncludeTOs;
+  clbAreas.Items[12].Checked      := Settings.IncludeSubLocs;
+end;
+
+procedure TfrmDatastore.SetProgressBar(iTotalRecords: integer);
+begin
+  cxProgressBar.Position := 0;
+  cxProgressBar.Properties.Max := iTotalRecords;
+  UpdateProgressBar(0);
+
+  frmDatastore.Refresh;
+
+  //frmDatastore.Repaint;
+end;
+
+procedure TfrmDatastore.UpdateProgressBar(iRecordsProcessed: integer);
+begin
+  cxProgressBar.Position := cxProgressBar.Position + iRecordsProcessed;
+  cxProgressBar.Properties.Text := 'Records Processed: ' + FloatToStr(cxProgressBar.Position) + '/' + FloatToStr(cxProgressBar.Properties.Max);
+
+
+  //frmDatastore.Refresh;
+  //cxprogressbar.Refresh;
+  cxprogressbar.Repaint;
+  if cxProgressBar.Position=cxProgressBar.Properties.Max then  cxmemolog.Repaint;
+
+  //cxmemolog.Refresh;
+  //cxmemolog.Repaint;
+  //frmDatastore.Repaint;
+end;
+
+procedure TfrmDatastore.ProgressBarMessage(strMessage: string);
+begin
+  cxProgressBar.Properties.Text := strMessage;
+  frmDatastore.Refresh;
+  //frmDatastore.Repaint;
+end;
+
+function TfrmDatastore.ConnectDatabase(): boolean;
+var
+  bGenerateDatabase: boolean;
+begin
+  // Setup Database connection
+  if g_DB = 'SL' then
+  begin
+    UniConnection.Database := ExtractFilePath(Application.ExeName) + 'Data\rp8.db';
+    UniConnection.ProviderName := 'SQLite';
+  end;
+
+  bGenerateDatabase := false;
+
+  try
+    UniConnection.Connect;
+  except on E: exception do
+    begin  
+      bGenerateDatabase := true;
+    end;
+  end;
+
+  if bGenerateDatabase then
+  begin
+    if ConnectDatabaseAsPostGres() = false then
+    begin
+      ShowMessage('Could not connect to the database with user Postgres.');
+      Result := false;
+      Exit;
+    end;
+
+    if PerformDatabaseClean() = false then
+    begin
+      Result := false;
+      Exit;
+    end;
+
+    if CreateUserDsAdmin() = false then
+    begin
+      ShowMessage('Could not create user DsAdmin.');
+      Result := false;
+      Exit;
+    end;
+
+    try
+      UniConnection.Disconnect;
+      UniConnection.Username := 'dsadmin';
+      UniConnection.Password := 'FQ20111114';
+      UniConnection.Connect;
+    except on E: exception do
+      begin
+        ShowMessage('Unable to log in as dsadmin');
+        Result := false;
+        Exit;
+      end;
+    end;
+
+    try
+      uniSQLChangePostgresPW.Execute;
+    except on E: exception do
+      begin
+        ShowMessage('Unable to change Postgres password.');
+        Result := false;
+        Exit;
+      end;
+    end;
+
+    if CreateUserReportUser() = false then
+    begin
+      ShowMessage('Could not create user ReportUser.');
+      Result := false;
+      Exit;
+    end;
+
+
+    if CreateRiqDatabase() = false then
+    begin
+      ShowMessage('Could not create RIQ Database.');
+      Result := false;
+      Exit;
+    end;
+
+    try
+      UniConnection.Disconnect;
+      UniConnection.Database := 'RIQ';
+      UniConnection.Connect;
+    except on E: exception do
+      begin
+        ShowMessage('Could not connect to the newly created RIQ Database');
+        Result := false;
+        Exit;
+      end;
+    end;
+
+    try
+      UniConnection.Disconnect;
+      UniConnection.Username := 'dsadmin';
+      UniConnection.Password := 'FQ20111114';
+      UniConnection.Connect;
+    except on E: exception do
+      begin
+        ShowMessage('Unable to log in as dsadmin');
+        Result := false;
+        Exit;
+      end;
+    end;
+
+    try
+      uniSQLDBAccess.SQL.Clear;
+      uniSQLDBAccess.SQL.Add('GRANT CONNECT, TEMPORARY ON DATABASE "RIQ" TO public;');
+      uniSQLDBAccess.Execute;
+
+      uniSQLDBAccess.SQL.Clear;
+      uniSQLDBAccess.SQL.Add('GRANT CONNECT, TEMPORARY ON DATABASE "RIQ" TO reportuser;');
+      uniSQLDBAccess.Execute;
+
+      uniSQLDBAccess.SQL.Clear;
+      uniSQLDBAccess.SQL.Add('GRANT ALL ON DATABASE "RIQ" TO dsadmin;');
+      uniSQLDBAccess.Execute;
+
+      uniSQLDBAccess.SQL.Clear;
+      uniSQLDBAccess.SQL.Add('ALTER DEFAULT PRIVILEGES');
+      uniSQLDBAccess.SQL.Add('    GRANT SELECT ON TABLES');
+      uniSQLDBAccess.SQL.Add('    TO public;');
+      uniSQLDBAccess.Execute;
+
+      uniSQLDBAccess.SQL.Clear;
+      uniSQLDBAccess.SQL.Add('ALTER DEFAULT PRIVILEGES');
+      uniSQLDBAccess.SQL.Add('    GRANT INSERT, SELECT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON TABLES');
+      uniSQLDBAccess.SQL.Add('    TO dsadmin;');
+      uniSQLDBAccess.Execute;
+    except on E: exception do
+      begin
+        ShowMessage('Could not change database access rights.');
+        Result := false;
+        Exit;
+      end;
+    end;
+
+    try
+      CreateDatastoreSchema();
+
+      uniSQLDBAccess.SQL.Clear;
+      uniSQLDBAccess.SQL.Add('GRANT USAGE ON SCHEMA rp8datastore TO reportuser;');
+      uniSQLDBAccess.Execute;
+
+      //uniSQLDBAccess.SQL.Clear;
+      //uniSQLDBAccess.SQL.Add('ALTER ROLE fq SET search_path=rp8datastore;');
+      //uniSQLDBAccess.Execute;
+
+      uniSQLDBAccess.SQL.Clear;
+      uniSQLDBAccess.SQL.Add('ALTER ROLE reportuser SET search_path=rp8datastore;');
+      uniSQLDBAccess.Execute;
+
+      uniSQLDBAccess.SQL.Clear;
+      uniSQLDBAccess.SQL.Add('ALTER DEFAULT PRIVILEGES IN SCHEMA rp8datastore');
+      uniSQLDBAccess.SQL.Add('  GRANT SELECT ON TABLES');
+      uniSQLDBAccess.SQL.Add('  TO public;');
+      uniSQLDBAccess.Execute;
+
+      uniSQLDBAccess.SQL.Clear;
+      uniSQLDBAccess.SQL.Add('ALTER DEFAULT PRIVILEGES IN SCHEMA rp8datastore');
+      uniSQLDBAccess.SQL.Add('  GRANT SELECT ON TABLES');
+      uniSQLDBAccess.SQL.Add('  TO reportuser;');
+      uniSQLDBAccess.Execute;
+
+    except on E: exception do
+      begin
+        ShowMessage('Could not create rp8datastore schema.');
+        Result := false;
+        Exit;
+      end;
+    end;
+
+    try
+      UniConnection.Disconnect;
+      UniConnection.SpecificOptions.Values['PostgreSQL.Schema'] := 'rp8datastore';
+      UniConnection.Connect;
+    except on E: exception do
+      begin
+        ShowMessage('Could not set the rp8datastore schema.');
+        Result := false;
+        Exit;
+      end;
+    end;
+
+  end;
+
+  Result := UniConnection.Connected;
+end;
+
+function TfrmDatastore.ValidateRetailProPath(var strRetailPath: string): boolean;
+begin
+  strRetailPath := IncludeTrailingPathDelimiter(strRetailPath);
+
+  if FileExists(strRetailPath + 'Rpro8.exe') then
+  begin
+    Result := true;
+  end
+  else
+  begin
+    frmSelectRetailPath := TFrmSelectRetailPath.Create(nil);
+
+    frmSelectRetailPath.shellCBRpro8Path.AbsolutePath := strRetailPath;
+    if frmSelectRetailPath.ShowModal = mrOk then
+    begin
+      strRetailPath := frmSelectRetailPath.shellCBRpro8Path.AbsolutePath;
+      Result := true;
+    end
+    else Result := false;
+
+    FreeAndNil(frmSelectRetailPath);
+  end;
+end;
+
+function TfrmDatastore.ConnectDatabaseAsPostgres(): boolean;
+begin
+  UniConnection.Disconnect;
+
+  // First try the original base password
+  if UniConnection.Connected = false then
+  begin
+    try
+      UniConnection.Database := 'postgres';
+      UniConnection.Username := 'postgres';
+      UniConnection.Password := 'u[N=6w;N~0"AB=nj$2n$s-[M~/-EWL_>0+~sxVek#G<]=cjO=6}kTjR>F?@-%';
+      UniConnection.SpecificOptions.Values['PostgreSQL.Schema'] := '';
+      UniConnection.Connect;
+    except on E: exception do
+      begin
+        // Nothing
+      end;
+    end;
+  end;
+
+  // Now try the simple password
+  if UniConnection.Connected = false then
+  begin
+    try
+      UniConnection.Database := 'postgres';
+      UniConnection.Username := 'postgres';
+      UniConnection.Password := 'postgres';
+      UniConnection.SpecificOptions.Values['PostgreSQL.Schema'] := '';
+      UniConnection.Connect;
+    except on E: exception do
+      begin
+        // Nothing
+      end;
+    end;
+  end;
+
+  // Now try the slightly more secure password
+  if UniConnection.Connected = false then
+  begin
+    try
+      UniConnection.Database := 'postgres';
+      UniConnection.Username := 'postgres';
+      UniConnection.Password := 'p0stg3es';
+      UniConnection.SpecificOptions.Values['PostgreSQL.Schema'] := '';
+      UniConnection.Connect;
+    except on E: exception do
+      begin
+        // Nothing
+      end;
+    end;
+  end;
+
+  // If we are STILL not connected, ask the user
+  if UniConnection.Connected = false then
+  begin
+    frmPassword := TFrmPassword.Create(nil);
+    ShowMessage('Could not connect to the postgres database. Please enter the postgres password.');
+
+    if frmPassword.ShowModal = mrOk then
+    begin
+      try
+        UniConnection.Database := 'postgres';
+        UniConnection.Username := 'postgres';
+        UniConnection.Password := frmPassword.Password;
+        UniConnection.SpecificOptions.Values['PostgreSQL.Schema'] := '';
+        UniConnection.Connect;
+      except on E: exception do
+        begin
+          // Nothing
+        end;
+      end;
+    end;
+
+    FreeAndNil(frmPassword);
+  end;
+
+  Result := UniConnection.Connected;
+end;
+
+function TfrmDatastore.PerformDatabaseClean(): boolean;
+var
+  strSQL: string;
+begin
+  Result := true;
+  try
+    // Drop all tables
+    //DropAllTables();
+
+    // Drop the schema
+    strSQL := 'DROP SCHEMA IF EXISTS rp8datastore CASCADE;';
+    UniConnection.ExecSQL(strSQL, []);
+
+    // Drop the ds admin user
+    //strSQL := 'DROP USER IF EXISTS dsadmin;';
+    //UniConnection.ExecSQL(strSQL, []);
+
+  except on e: exception do
+    begin
+      Result := false;
+      ShowMessage('Unable to clean database. Error: ' + e.Message);
+    end;
+  end;
+end;
+
+function TfrmDatastore.CreateUserDsAdmin(): boolean;
+begin
+  // Figure out if the user exists
+  queryUserList.Close;
+  queryUserList.ParamByName('user').AsString := 'dsadmin';
+  queryUserList.Execute;
+
+  if queryUserList.RecordCount > 0 then
+  begin
+    Result := true;
+    Exit;
+  end;
+
+  try
+    uniSQLCreateUserDsAdmin.Execute;
+  except on E: exception do
+    begin
+      Result := false;
+    end;
+  end;
+
+  Result := true;
+end;
+
+function TfrmDatastore.CreateUserReportUser(): boolean;
+begin
+  // Figure out if the user exists
+  queryUserList.Close;
+  queryUserList.ParamByName('user').AsString := 'reportuser';
+  queryUserList.Execute;
+
+  if queryUserList.RecordCount > 0 then
+  begin
+    queryUserList.Close;
+    Result := true;
+    Exit;
+  end;
+
+  queryUserList.Close;
+
+  try
+    uniSQLCreateUserReport.Execute;
+  except on E: exception do
+    begin
+      Result := false;
+      Exit;
+    end;
+  end;
+
+  Result := true;
+end;
+
+procedure TfrmDatastore.dxbarbuttonHelpClick(Sender: TObject);
+begin
+   //access web-based help
+  frmVIQBrowser := TfrmVIQBrowser.Create(nil);
+  URLHome :='www.flexquery.com/help';
+  frmVIQBrowser.Showmodal;
+  freeandnil(frmVIQBrowser);
+end;
+
+function TfrmDatastore.CreateRiqDatabase(): boolean;
+begin
+  // Figure out if the database exists
+  queryRiqDb.Close;
+  queryRiqDb.Execute;
+
+  if queryRiqDb.RecordCount > 0 then
+  begin
+    queryRiqDb.Close;
+    Result := true;
+    Exit;
+  end;
+
+  queryRiqDb.Close;
+
+  try
+    uniSQLCreateDB.Execute;
+  except on E: exception do
+    begin
+      // This most likely failed because the RIQ Database already exists
+      //owmessage('Failed to create RIQ database: '+e.Message);
+      Result := true;
+      Exit;
+    end;
+  end;
+
+  queryRiqDb.Close;
+  queryRiqDb.Execute;
+
+  if queryRiqDb.RecordCount > 0 then
+  begin
+    queryRiqDb.Close;
+    Result := true;
+  end
+  else
+  begin
+    queryRiqDb.Close;
+    Result := false;
+  end;
+end;
+
+function TfrmDatastore.CreateDatastoreSchema(): boolean;
+begin
+  querySchemaExists.Close;
+  querySchemaExists.Execute;
+
+  if querySchemaExists.RecordCount > 0 then
+  begin
+    Result := true;
+    Exit;
+  end
+  else
+  begin
+    uniSQLCreateSchema.Execute;
+  end;
+
+  querySchemaExists.Close;
+end;
+
+procedure TfrmDatastore.RunActionType();
+begin
+  if m_ActionType = atBuild then
+  begin
+    RP8Datastore.SuppressErrors := true;
+    RebuildDatastore();
+    Application.Terminate;
+  end
+  else if m_ActionType = atUpdate then
+  begin
+    RP8Datastore.SuppressErrors := true;
+    RP8Datastore.Run(false, CommandLine.DaysToUpdate, Settings, -1, '', true);
+    Application.Terminate;
+  end
+  else if m_ActionType = atBuildMonth then
+  begin
+    RP8Datastore.SuppressErrors := true;
+    RP8Datastore.Run(true, -1, Settings, -1, '', true,
+                     true,
+                     CommandLine.RebuildMonthArea,
+                     CommandLine.RebuildMonthYear, CommandLine.RebuildMonthNo);
+    Application.Terminate;
+  end;
+end;
+
+end.
+

@@ -1,0 +1,371 @@
+[General]
+FileVersion=1.1
+FileType=QSetupIniFile
+OperatingSystem=Win2003  5.2  3790 - x86 Server (Service Pack 2)
+ProcessorNameString=Intel(R) Core(TM)2 Quad CPU  Q8200 @ 2.33GHz
+ComputerRAM=4060 MB
+ProjectDrive=D:\  (72.50 GB Free)
+DateTime=12-JUL-2012  08:59:04
+OutputType=EXE
+Language=ENGLISH
+ComposerVersion=10.0.2.1
+License=PRO
+
+[Project]
+ProjectName=rp8datastore
+ProjectDirectory=D:\Codespaces\R8Datastore\Installer Creation\Installer\RP8Datastore
+NonSFXDirectory=D:\Codespaces\R8Datastore\Installer Creation\Installer\RP8Datastore\NonSFX
+MediaFileName=RP8Datastore Setup v1.1.1.14.exe
+CopyMediaToFName=I:\Flexquery\Trunk\V3\Installer Creation\Flexquery_SetupRP9v3.95a LA.exe
+ProgramDescriptiveName=Retail Pro 8 Datastore
+ProgramVersion=1.1.1.14
+CompanyName=Retail IQ Ltd
+ProgVerLiveUpdate=1
+RegisterAsApp=1
+RegisterProject=1
+LanguageFlag=1
+LanguageNames=|
+UseNonSFXDir=0
+ClrNonSFXDir=0
+BuildNonSFXTree=0
+CompressNonSFXFiles=0
+ForceCopyNonSFXFiles=0
+CompressionLevel=9
+SetupWillExpire=0
+ExpireByDate=0
+ExpireByDays=1
+ExpireDate=2009-09-21
+ExpireDays=90
+SpanCDs=0
+SpanCDsSize=650
+DebugWindow=0
+DebugOnThisPC=1
+DebugOnEveryPC=0
+MSI_ProductCode={A0076B28-96BB-4A44-8AD3-ADA9F0B9650E}
+MSI_UpgradeCode={09620D61-7FE8-4379-936B-8DE751176834}
+
+[Language]
+
+[LanguageShortcut]
+
+[LanguageCustomDLG]
+
+[Display]
+AddSetupBackground=1
+SetupBackground3D=0
+TopLabel=1
+TopLabelVer=1
+TopLabel2=0
+BottomLabel=1
+TopLabelText="Retail Pro 8 Datastore"
+TopLabel2Text=""
+BottomLabelText="Copyright © Retail IQ Ltd"
+BackgroundDesign=Light Source (Right)
+TopBackgroundColor=16711680
+BottomBackgroundColor=16711680
+AddBottomColor=1
+DlgBmp3DFrame=1
+DialogStyle=Modern
+AddDialogBitmap=1
+AddDialogBitmapSmall=1
+DialogBitmapFileName=D:\RIQ\Images\logo on top50.bmp
+DialogBitmapSmallFileName=D:\RIQ\Images\Retail IQ_MASTER17.bmp
+AddBackgroundBitmap=0
+BackgroundBitmapFileName=D:\RIQ\Images etc\Retail IQ_MASTER40.bmp
+BackgroundBitmapLocation=|Top/Right|0|0|
+AddBackgroundWave=0
+BgBmpTransparent=1
+BackgroundWaveFileName=
+BackgroundWaveLocation=|Center|300|0|
+BackgroundWaveLoop=1
+BackgroundWaveDelay=0
+AddBackgroundWaveSlider=1
+BackgroundWaveSliderType=Fixed
+TopLabelSide=Left
+TopLabel2Side=Left
+BottomLabelSide=Right
+DialogLocation=|Center|0|0|
+TopLabelFont=|Tahoma|32|16777215|1|0|1|0|
+TopLabel2Font=|Tahoma|16|16777215|1|0|1|0|
+BottomLabelFont=|Tahoma|10|16777215|1|0|1|0|
+CompanyUrl=
+HideQSetupWaterMark=1
+
+[TargetExe]
+TargetDirectory=<RunTimeDir_1>\RIQ
+CommonDirectory=<ProgramFilesDir>Retail IQ Ltd
+AuxDirectory=<WinSys32Dir>
+TargetExeName=<Application Folder>\RP8Datastore\R8Datastore.exe
+RunTimeDir_1=|0||0||0||1|0|0||1|0|1|C:\|0|0|0|0|0|0|0|0|
+RunTimeDir_2=|0|PostgreSQL|1|HKEY_LOCAL_MACHINE\SOFTWARE\PostgreSQL Global Development Group\PostgreSQL\Location|0||1|0|0||1|0|1|<ProgramFilesDir>\PostgreSQL\9.0|0|0|0|0|0|0|0|0|
+
+[Dialogs]
+SelectedDialogs=*Welcome,*License,Readme,User Information,Setup Type,*Custom,*Destination,Associate,*Shortcuts,*Confirm Setup,*Copy Files,*Complete
+LicenseTextFile=D:\RIQ\Licence Agreement\Licence RIQ.rtf
+ReadmeTextFile=
+ReadmeTextFile2=D:\Codespaces\R8Datastore\Documentation\Changelog.txt
+UseNotepad=0
+SpaceReqOnDriveCheckBox=0
+SpaceReqOnDrive=
+RequestUserName=1
+RequestCompanyName=1
+RequestSerialNumberAlso=0
+MandatoryUserName=1
+MandatoryCompanyName=1
+MandatorySerialNumber=1
+FromPcUserName=0
+FromPcCompanyName=0
+RequestSerialCheckDLL=0
+SerialCheckDll=
+RequestPredefinedSerial=0
+CaseSensitiveSerial=0
+RequestTokenizedSerial=0
+CDSetup=0
+ShowCompactSetupAlso=1
+ForcePartialSetup=0
+ShowProgBar2=0
+SilentSetup=0
+EnableCancelButton=1
+HiddenSetup=0
+ProposeReadme=1
+ProposeLaunch=1
+ProposeRestart=0
+ProposeReadmeChecked=1
+ProposeLaunchChecked=0
+ForceRestart=0
+ShowCloseRecommendation=0
+ShowAdwareDisclaimer=0
+ShowCopyrightWarning=1
+
+[Shortcuts]
+AddMainShortCut=1
+ForceRemoveShortcutFolder=0
+ProgramLinkFolder=Retail Pro 8 Datastore
+ProgramLinkName=Retail Pro Datastore
+ProgramLinkParam=
+ProgramLinkWorkDir=<Application Folder>\RP8Datastore
+ProgramLinkRun=Normal Window
+ProgramLinkIconFile=<Application Folder>\RP8Datastore\R8Datastore.exe
+ProgramLinkIconNum=0
+StartMenuLinkName=Retail Pro 8 Datastore
+DesktopLinkName=Retail Pro 8 Datastore
+SendToLinkName=Flexquery for Retail Pro 9
+StartUpLinkName=Flexquery for Retail Pro 9
+QuickLaunchLinkName=Retail Pro 8 Datastore
+StartMenuCheckBox=1
+DesktopCheckBox=1
+SendToCheckBox=0
+StartUpCheckBox=0
+QuickLaunchCheckBox=0
+StartMenuChecked=1
+DesktopChecked=1
+SendToChecked=1
+StartUpChecked=1
+QuickLaunchChecked=1
+SetAllUsers=1
+SelectedByEndUser=1
+AddUninstallShortcut=1
+UnInstallSubFolder=0
+UnInstallSubFolderText=
+Item-000=*|RP8 Datastore User Guide|<Application Folder>\RP8Datastore\User Guide\RP8Datastore User Guide.pdf|Flexquery|||Normal Window||0|1||0|0|
+Item-001=*|Rpro8 Datastore - Build|<Application Folder>\RP8Datastore\R8Datastore.exe|Retail Pro 8 Datastore|-build|<Application Folder>\RP8Datastore|Normal Window||0|1||0|0|
+Item-002=*|Rpro8 Datastore - Update|<Application Folder>\RP8Datastore\R8Datastore.exe|Retail Pro 8 Datastore|-update|<Application Folder>\RP8Datastore|Normal Window||0|1||0|0|
+
+[Billboard]
+AddBillboard=0
+Item-000=|1|0|0|1|0|Center|0|0|8388608|16711680|Verdana|14|16777215|1|0|360|360|0|1|0|1|
+
+[SplitSetup]
+SplitSetup=0
+ForceDownload=1
+DownloadURL_SPLIT=http://
+ConfirmSplitDownload=0
+
+[AutoUpdate]
+AutoUpdate=0
+CheckAUSetupEnd=0
+RunAutoUpdate=1
+AddAutoUpdateShortcut=1
+AutoUpdateLog=0
+AutoUpdateSubFolder=0
+AutoUpdateSubFolderText=
+AutoUpdateShortcutIcon=0
+AutoUpdateShortcutIconText=
+ReqConfirmDownload=0
+ReqConfirmDownloadForce=0
+ReqConfirmInstall=0
+ReqConfirmInstallForce=0
+ShutDownMethod=Don't Shut Down
+BackgroundUpdate=0
+RestartProcess=0
+InformFinish=0
+AddKnownExtensions=0
+UpdateProjectFName=
+DownloadURL_UPDATE=http:
+NameOfUpdateFile=
+RunningProcess=
+VersionOriginal=1
+ValidVersions=
+VersionNew=1
+ReAskDays=0
+AutoUpdateProbeSpin=1
+AutoUpdateProbeText=Only at Agent Start
+SelectInformFile=1
+DownloadUrlInform=1
+DownloadURL_INFORM=http://
+NameOfInformFile=
+UpdateSetupPageIndex=0
+AutoInformW=360
+AutoInformH=360
+
+[Switches]
+OperatingSystems=98,2000,2003,XP,Vista,7,2008,XP.64,Vista.64,7.64,2008.64,2008R2.64
+Create64BitSetup=0
+OverwriteFlag=3
+CreateLogFile=0
+ConfirmExtract=0
+ShowActivityBar=0
+TestAdminRights=1
+TestAdminRightsUnInstall=1
+IgnoreAdminTestVista=1
+RequestElevation=1
+SetAllowFullAccess=1
+TestDotNetFramework=0
+InstallDotNetFx=0
+InstallDotNetFxText=
+InstallDotNetFxUrl=0
+InstallDotNetFxUrlText=
+DotNetFrameworkReqVer=1.0,1.1,2.0
+TestExeBeforeInstall=1
+TestExeBeforeUnInstall=1
+AutorunCreateInfFile=0
+AutorunTest=0
+AutorunStartApp=0
+AddAppToRunOnce=0
+AddAppToRun=0
+IfPreviousInstallationFound=0
+PreviousInstallationOp=UnInstall before Setup start
+UnInstallPreviousMode=Silent
+UsePrevInstallDir=0
+CreateUnInstall=1
+ScrambleUnInstallData=0
+SilentUnInstall=0
+HiddenUnInstall=0
+HideErrMsgUnInstall=0
+HideLogBtnUnInstall=0
+AddRemoveProgramsUnInstall=1
+AddChangeButtonUnInstall=1
+UnInstallExeStampSwitch=0
+UnInstallExeStamp=
+UnInstallExeDirSwitch=0
+UnInstallExeDir=
+
+[UnInstall]
+UnInstallDisplayName=Retail Pro 8 Datastore
+UnInstallDisplayIcon=
+UnInstallDisplayIconNum=0
+UnInstallHelpLink=
+UnInstallInfoAboutURL=
+
+[Registry]
+
+[IniFile]
+
+[XmlFile]
+
+[Environment]
+
+[Association]
+OpenWith=0
+OpenWithName=
+OpenWithMenuText=Open with
+OpenWithExtensions=
+
+[VerInfo]
+CopyFromExe=1
+DefineManually=0
+Item-001=|Comments||
+Item-002=|CompanyName||
+Item-003=|FileDescription||
+Item-004=|FileVersion||
+Item-005=|InternalName||
+Item-006=|LegalCopyright||
+Item-007=|LegalTrademarks||
+Item-008=|OriginalFilename||
+Item-009=|ProductName||
+Item-010=|ProductVersion||
+CopyIconFromTargetExe=1
+CopyIconFromOtherApp=0
+OtherIconAppFileName=
+Spin1=0
+Spin2=0
+
+[Execute]
+ExecuteDllCheckBox=0
+ExecutionDllFileName=
+Exec-000=*||Register Licensing DLL|Setup End|10|Conditional|0|0|File Found||0|0|0|File Found||0|0|0|File Found||1|Register OCX/COM Server||0|Display Message||0|Display Message||0|Display Message||0|Display Message||0|Display Message||1|
+Arg-000-1=<InstallAuxDir>SKCL.dll
+Arg-000-2==
+Arg-000-6==
+Arg-000-10==
+Arg-000-13=<InstallAuxDir>SKCL.dll
+Exec-001=*||Install Postgres|After Copy|10|Conditional|0|0|Ask Yes/No||0|0|0|File Found||0|0|0|File Found||1|Run Executable and Wait||1|Copy File(s)||0|Display Message||0|Display Message||1|Stop Service||0|Display Message||1|
+Arg-001-1=Install the PostgreSQL Database?
+Arg-001-2==
+Arg-001-6==
+Arg-001-10==
+Arg-001-13=<Application Folder>\Common\postgresql-9.0.2-1-windows.exe
+Arg-001-16=<Application Folder>\Common\pg_hba.conf
+Arg-001-17=<RunTimeDir_2>\data\pg_hba.conf
+Arg-001-25=postgresql-9.0 - PostgreSQL Server 9.0
+Exec-002=*||Restart PostgreSQL if necessary|After Copy|10|Conditional|0|1|Service is Running||0|0|0|File Found||0|0|0|File Found||1|Start Service||0|Display Message||0|Display Message||0|Display Message||0|Display Message||0|Display Message||1|
+Arg-002-1=postgresql-9.0 - PostgreSQL Server 9.0
+Arg-002-2==
+Arg-002-6==
+Arg-002-10==
+Arg-002-13=postgresql-9.0 - PostgreSQL Server 9.0
+Exec-003=*||Check/Register RDA2 C:\Retail|Setup End|10|Conditional|0|0|File Found||0|0|0|File Found||0|0|0|File Found||1|Register OCX/COM Server||0|Display Message||0|Display Message||0|Display Message||0|Display Message||0|Display Message||1|
+Arg-003-1=C:\Retail\Rpro\RDA2.dll
+Arg-003-2==
+Arg-003-6==
+Arg-003-10==
+Arg-003-13=c:\Retail\Rpro\RDA2.dll
+Exec-004=*||Check/Register RDA2 D:\Retail|Setup End|10|Conditional|0|0|File Found||0|0|0|File Found||0|0|0|File Found||1|Register OCX/COM Server||0|Display Message||0|Display Message||0|Display Message||0|Display Message||0|Display Message||1|
+Arg-004-1=D:\Retail\Rpro\RDA2.dll
+Arg-004-2==
+Arg-004-6==
+Arg-004-10==
+Arg-004-13=D:\Retail\Rpro\RDA2.dll
+
+[MSI]
+Version=1
+AddMergeModule=0
+Msm2MsiData=|MSM2MSI_Flexquery_SetupRP9v3_95c LA.msi|1|1|1|0|
+
+[GroupNames]
+Group-000=Datastore
+Group-001=Local PC
+
+[Group-000]
+TypicalCompactData=5
+Description=All main files for the datastore
+SizeInKB=0
+Item-000=Fol*<Application Folder>[3]
+Item-001=Fil*D:\RIQ\Licence Agreement\Licence RIQ.rtf
+Item-002=Dir*<Application Folder>\Common
+Item-003=Fil*D:\Codespaces\R8Datastore\Installer Creation\Install Files\RIQ\Common\pg_hba.conf
+Item-004=Fil*D:\Codespaces\R8Datastore\Installer Creation\Install Files\RIQ\Common\postgresql-9.0.2-1-windows.exe
+Item-005=Dir*<Application Folder>\RP8Datastore
+Item-006=Fil*D:\Codespaces\R8Datastore\Installer Creation\Install Files\RIQ\RP8Datastore\R8Datastore.exe
+Item-007=Fil*D:\Codespaces\R8Datastore\Installer Creation\Install Files\RIQ\RP8Datastore\R8Datastore.ini
+Item-008=Dir*<Application Folder>\RP8Datastore\User Guide
+Item-009=Fil*D:\Codespaces\R8Datastore\Installer Creation\Install Files\RIQ\RP8Datastore\User Guide\RP8Datastore User Guide.pdf
+
+[Group-001]
+TypicalCompactData=15
+Description=Support files needed to allow the datastore to run
+SizeInKB=0
+Item-000=Fol*<Auxiliary Folder>
+Item-001=Fil*D:\Codespaces\R8Datastore\Installer Creation\Install Files\Windows\System32\SKCA32.dll
+Item-002=Fil*D:\Codespaces\R8Datastore\Installer Creation\Install Files\Windows\System32\SKCL.dll
+
