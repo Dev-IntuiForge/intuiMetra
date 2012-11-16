@@ -13,9 +13,11 @@ type
   TfrmPGDatastoreCopy = class(TForm)
     UniLoader: TUniLoader;
     procedure UniLoaderPutData(Sender: TDALoader);
+    procedure FormCreate(Sender: TObject);
   private
     { Private declarations }
     m_CurrentOutputFile: TStringList;
+    m_bSaveFileAfterImport: boolean;
     procedure CopyWithSavedFile(OutputFile: TStringList; strDatabaseName: string);
 
     procedure GetFieldList(var FieldList: TStringList;  strInput: string; strDelimiter: string);
@@ -50,13 +52,16 @@ begin
 
   m_CurrentOutputFile := OutputFile;
 
-  strFilename := strDatabaseName;
-  if iYear > -1 then
+  if m_bSaveFileAfterImport then
   begin
-    strFilename := strFilename + '-' + IntToStr(iYear) + '-' + IntToStr(iMonth);
+    strFilename := strDatabaseName;
+    if iYear > -1 then
+    begin
+      strFilename := strFilename + '-' + IntToStr(iYear) + '-' + IntToStr(iMonth);
+    end;
+    strFilename := strFilename + '.riq';
+    OutputFile.SaveToFile(strFilename);
   end;
-  strFilename := strFilename + '.riq';
-  OutputFile.SaveToFile(strFilename);
 
   UniLoader.TableName := strDatabaseName;
   UniLoader.CreateColumns;
@@ -155,6 +160,11 @@ begin
   end;
 
   OutputFile.Clear;
+end;
+
+procedure TfrmPGDatastoreCopy.FormCreate(Sender: TObject);
+begin
+  m_bSaveFileAfterImport := false
 end;
 
 procedure TfrmPGDatastoreCopy.UniLoaderPutData(Sender: TDALoader);
