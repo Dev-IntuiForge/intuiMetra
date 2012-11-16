@@ -387,7 +387,7 @@ begin
   begin
     iDaysToUpdate := 0;
     m_bRebuildMode := true;
-     m_bCurrentBuildIsUpdate := false;
+    m_bCurrentBuildIsUpdate := false;
   end
   else
   begin

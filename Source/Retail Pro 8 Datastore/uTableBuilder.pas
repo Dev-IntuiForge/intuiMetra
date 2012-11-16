@@ -97,7 +97,9 @@ begin
     else if strFieldNameLower = 'billtofullname'  then iFieldSize := 100
     else if strFieldNameLower = 'shiptofullname'  then iFieldSize := 100
     else if strFieldNameLower = 'vouterms'        then iFieldSize := 50
-    else if strFieldNameLower = 'clerk'           then iFieldSize := 30;
+    else if strFieldNameLower = 'clerk'           then iFieldSize := 30
+    else if strFieldNameLower = 'pofromsonum'     then iFieldSize := 16;
+
 
     Table.AddField(strFieldName, iFieldType, iFieldSize);
   end;

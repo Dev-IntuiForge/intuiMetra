@@ -303,7 +303,7 @@ begin
   m_ActionType := atNormal;
 
   // The following is a temporary measure before licensing is properly introduced
-  TempKillDate := EncodeDate(2012, 11, 1);
+  TempKillDate := EncodeDate(2013, 01, 1);
 
   if CompareDate(date, TempKillDate) >= 0 then
   begin

@@ -4427,8 +4427,7 @@ object frmDatastore: TfrmDatastore
     Top = 26
     Align = alClient
     TabOrder = 0
-    ExplicitTop = 98
-    ExplicitHeight = 281
+    ExplicitHeight = 286
     Height = 288
     Width = 803
     object gbCommands: TcxGroupBox
@@ -4830,7 +4829,6 @@ object frmDatastore: TfrmDatastore
         Properties.ReadOnly = True
         Style.BorderStyle = ebsNone
         TabOrder = 0
-        ExplicitHeight = 254
         Height = 196
         Width = 284
       end
@@ -4846,7 +4844,7 @@ object frmDatastore: TfrmDatastore
     Properties.ScrollBars = ssVertical
     Style.Color = clWhite
     TabOrder = 1
-    ExplicitTop = 360
+    ExplicitTop = 312
     Height = 208
     Width = 803
   end
@@ -4862,7 +4860,7 @@ object frmDatastore: TfrmDatastore
     Properties.Text = 'Record 100/1000'
     Style.Shadow = False
     TabOrder = 2
-    ExplicitTop = 568
+    ExplicitTop = 520
     Width = 803
   end
   object cxdbiPLBrand: TcxDBImage
