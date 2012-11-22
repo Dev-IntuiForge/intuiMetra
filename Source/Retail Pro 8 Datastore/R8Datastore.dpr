@@ -44,7 +44,8 @@ uses
   SKCA32 in '..\..\..\Licensing (Tags)\V1.6\SKCA32.PAS',
   ufrmRIQLicensing in '..\..\..\Licensing (Tags)\V1.6\ufrmRIQLicensing.pas' {frmRIQLicensing},
   ufrmDeclarations in 'ufrmDeclarations.pas' {frmDeclarations},
-  ufrmLicenseInfo in '..\..\..\Licensing (Tags)\V1.6\ufrmLicenseInfo.pas' {frmLicenseInfo};
+  ufrmLicenseInfo in '..\..\..\Licensing (Tags)\V1.6\ufrmLicenseInfo.pas' {frmLicenseInfo},
+  uLicenseCheck in 'uLicenseCheck.pas';
 
 {$R *.res}
 

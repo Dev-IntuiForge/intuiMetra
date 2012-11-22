@@ -29,6 +29,7 @@ var
 begin
   iMinutes := Trunc(fSecondsTaken / 60);
   fSeconds := fSecondsTaken - (iMinutes * 60);
+  fSeconds := Round(fSeconds * 100) / 100;
 
   Result := IntToStr(iMinutes) + ' min.' + ' ' + FloatToStr(fSeconds) + ' sec.';
 end;
