@@ -29,7 +29,8 @@ uses
   dxSkinDevExpressDarkStyle, dxSkinDevExpressStyle, dxSkinHighContrast,
   dxSkinSevenClassic, dxSkinSharpPlus, dxSkinTheAsphaltWorld, dxSkinVS2010,
   dxSkinWhiteprint, Menus, ComCtrls, dxCore, cxLabel, cxMaskEdit, cxCalendar,
-  StdCtrls, cxButtons, UniProvider, PostgreSQLUniProvider;
+  StdCtrls, cxButtons, UniProvider, PostgreSQLUniProvider, cxNavigator,
+  cxDateUtils;
 
 type
   TfrmDatastoreLogger = class(TForm)
@@ -59,6 +60,7 @@ type
       ANewItemRecordFocusingChanged: Boolean);
     procedure FormCreate(Sender: TObject);
     procedure btnDumpClick(Sender: TObject);
+    procedure FormClose(Sender: TObject; var Action: TCloseAction);
   private
     { Private declarations }
     m_DatastoreLog: TRiqLogger;
@@ -241,6 +243,14 @@ begin
   else strEvent := 'End Update';
 
   LogEvent(strEvent, 'Process Log: ' + #13 + m_DatastoreLog.Text);
+end;
+
+procedure TfrmDatastoreLogger.FormClose(Sender: TObject;
+  var Action: TCloseAction);
+begin
+  if TableLog.State = dsEdit then TableLog.Post;
+
+
 end;
 
 procedure TfrmDatastoreLogger.FormCreate(Sender: TObject);

@@ -1,4 +1,4 @@
-program R8Datastore;
+program R8DataStore;
 
 
 
@@ -34,7 +34,7 @@ uses
   uDeltaQtyUpdater in 'uDeltaQtyUpdater.pas',
   uFrmDeltaQtyUpdater in 'uFrmDeltaQtyUpdater.pas' {Form1},
   uEdition in 'uEdition.pas',
-  uLicensechecking in 'uLicensechecking.pas',
+  uLicensechecking in '..\..\..\Licensing\Source\uLicensechecking.pas',
   uVIQLicenseFunctions in '..\..\..\Licensing\Source\uVIQLicenseFunctions.pas',
   ufrmOffline in '..\..\..\Licensing\Source\ufrmOffline.pas' {frmOffline},
   ufrmvIQingUtils in '..\..\..\Licensing\Source\ufrmvIQingUtils.pas' {frmXMLDoc},
@@ -43,9 +43,7 @@ uses
   ONLINE in '..\..\..\Licensing (Tags)\V1.6\ONLINE.pas' {frmOnline},
   SKCA32 in '..\..\..\Licensing (Tags)\V1.6\SKCA32.PAS',
   ufrmRIQLicensing in '..\..\..\Licensing (Tags)\V1.6\ufrmRIQLicensing.pas' {frmRIQLicensing},
-  ufrmDeclarations in 'ufrmDeclarations.pas' {frmDeclarations},
-  ufrmLicenseInfo in '..\..\..\Licensing (Tags)\V1.6\ufrmLicenseInfo.pas' {frmLicenseInfo},
-  uLicenseCheck in 'uLicenseCheck.pas';
+  ufrmLicenseInfo in '..\..\..\Licensing (Tags)\V1.6\ufrmLicenseInfo.pas' {frmLicenseInfo};
 
 {$R *.res}
 
@@ -59,13 +57,13 @@ begin
   Application.CreateForm(TfrmPGDatastoreCopy, frmPGDatastoreCopy);
   Application.CreateForm(TfrmAdmin, frmAdmin);
   Application.CreateForm(TForm1, Form1);
-  Application.CreateForm(TfrmOffline, frmOffline);
+  //Application.CreateForm(TfrmOffline, frmOffline);
   Application.CreateForm(TfrmXMLDoc, frmXMLDoc);
-  Application.CreateForm(TfrmVIQBrowser, frmVIQBrowser);
-  Application.CreateForm(TfrmUnlockScreen, frmUnlockScreen);
-  Application.CreateForm(TfrmOnline, frmOnline);
-  Application.CreateForm(TfrmRIQLicensing, frmRIQLicensing);
-  Application.CreateForm(TfrmDeclarations, frmDeclarations);
-  Application.CreateForm(TfrmLicenseInfo, frmLicenseInfo);
+  //Application.CreateForm(TfrmVIQBrowser, frmVIQBrowser);
+  //Application.CreateForm(TfrmUnlockScreen, frmUnlockScreen);
+  //Application.CreateForm(TfrmOnline, frmOnline);
+  //Application.CreateForm(TfrmRIQLicensing, frmRIQLicensing);
+
+  //Application.CreateForm(TfrmLicenseInfo, frmLicenseInfo);
   Application.Run;
 end.

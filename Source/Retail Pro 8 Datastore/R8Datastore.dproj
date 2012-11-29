@@ -2,8 +2,8 @@
 		<PropertyGroup>
 			<ProjectGuid>{4FCADCFE-F94F-47AB-AE21-8ED8C8E3851C}</ProjectGuid>
 			<ProjectVersion>13.4</ProjectVersion>
-			<MainSource>R8Datastore.dpr</MainSource>
-			<Config Condition="'$(Config)'==''">Release</Config>
+			<MainSource>R8DataStore.dpr</MainSource>
+			<Config Condition="'$(Config)'==''">Debug</Config>
 			<DCC_DCCCompiler>DCC32</DCC_DCCCompiler>
 			<Base>True</Base>
 			<AppType>Application</AppType>
@@ -18,6 +18,12 @@
 		<PropertyGroup Condition="'$(Config)'=='Release' or '$(Cfg_1)'!=''">
 			<Cfg_1>true</Cfg_1>
 			<CfgParent>Base</CfgParent>
+			<Base>true</Base>
+		</PropertyGroup>
+		<PropertyGroup Condition="'$(Platform)'=='Win32' and '$(Cfg_1)'=='true' or '$(Cfg_1_Win32)'!=''">
+			<Cfg_1_Win32>true</Cfg_1_Win32>
+			<CfgParent>Cfg_1</CfgParent>
+			<Cfg_1>true</Cfg_1>
 			<Base>true</Base>
 		</PropertyGroup>
 		<PropertyGroup Condition="'$(Config)'=='Debug' or '$(Cfg_2)'!=''">
@@ -53,7 +59,11 @@
 			<DCC_Define>RELEASE;EUREKALOG;EUREKALOG_VER6;$(DCC_Define)</DCC_Define>
 			<DCC_SymbolReferenceInfo>0</DCC_SymbolReferenceInfo>
 		</PropertyGroup>
+		<PropertyGroup Condition="'$(Cfg_1_Win32)'!=''">
+			<DCC_UnitSearchPath>D:\GIT Workspace\Licensing (Tags)\V1.6;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
+		</PropertyGroup>
 		<PropertyGroup Condition="'$(Cfg_2)'!=''">
+			<DCC_ExeOutput>debug\</DCC_ExeOutput>
 			<DCC_RemoteDebug>true</DCC_RemoteDebug>
 			<DCC_Optimize>false</DCC_Optimize>
 			<DCC_DcuOutput>Output\</DCC_DcuOutput>
@@ -62,7 +72,7 @@
 			<DCC_Define>DEBUG;EUREKALOG;EUREKALOG_VER6;$(DCC_Define)</DCC_Define>
 		</PropertyGroup>
 		<ItemGroup>
-			<DelphiCompile Include="R8Datastore.dpr">
+			<DelphiCompile Include="R8DataStore.dpr">
 				<MainSource>MainSource</MainSource>
 			</DelphiCompile>
 			<DCCReference Include="uFrmDatastore.pas">
@@ -112,7 +122,7 @@
 				<Form>Form1</Form>
 			</DCCReference>
 			<DCCReference Include="uEdition.pas"/>
-			<DCCReference Include="uLicensechecking.pas"/>
+			<DCCReference Include="..\..\..\Licensing\Source\uLicensechecking.pas"/>
 			<DCCReference Include="..\..\..\Licensing\Source\uVIQLicenseFunctions.pas"/>
 			<DCCReference Include="..\..\..\Licensing\Source\ufrmOffline.pas">
 				<Form>frmOffline</Form>
@@ -132,9 +142,6 @@
 			<DCCReference Include="..\..\..\Licensing (Tags)\V1.6\SKCA32.PAS"/>
 			<DCCReference Include="..\..\..\Licensing (Tags)\V1.6\ufrmRIQLicensing.pas">
 				<Form>frmRIQLicensing</Form>
-			</DCCReference>
-			<DCCReference Include="ufrmDeclarations.pas">
-				<Form>frmDeclarations</Form>
 			</DCCReference>
 			<DCCReference Include="..\..\..\Licensing (Tags)\V1.6\ufrmLicenseInfo.pas">
 				<Form>frmLicenseInfo</Form>
@@ -160,15 +167,15 @@
 			<BorlandProject>
 				<Delphi.Personality>
 					<Source>
-						<Source Name="MainSource">R8Datastore.dpr</Source>
+						<Source Name="MainSource">R8DataStore.dpr</Source>
 					</Source>
 					<Parameters/>
 					<VersionInfo>
 						<VersionInfo Name="IncludeVerInfo">True</VersionInfo>
-						<VersionInfo Name="AutoIncBuild">False</VersionInfo>
+						<VersionInfo Name="AutoIncBuild">True</VersionInfo>
 						<VersionInfo Name="MajorVer">1</VersionInfo>
 						<VersionInfo Name="MinorVer">1</VersionInfo>
-						<VersionInfo Name="Release">2</VersionInfo>
+						<VersionInfo Name="Release">3</VersionInfo>
 						<VersionInfo Name="Build">1</VersionInfo>
 						<VersionInfo Name="Debug">False</VersionInfo>
 						<VersionInfo Name="PreRelease">False</VersionInfo>
@@ -181,7 +188,7 @@
 					<VersionInfoKeys>
 						<VersionInfoKeys Name="CompanyName"/>
 						<VersionInfoKeys Name="FileDescription"/>
-						<VersionInfoKeys Name="FileVersion">1.1.2.1</VersionInfoKeys>
+						<VersionInfoKeys Name="FileVersion">1.1.3.1</VersionInfoKeys>
 						<VersionInfoKeys Name="InternalName"/>
 						<VersionInfoKeys Name="LegalCopyright"/>
 						<VersionInfoKeys Name="LegalTrademarks"/>
@@ -343,7 +350,7 @@ sndSendLastHTMLPage=1
 sndSendInSeparatedThread=0
 sndAddDateInFileName=0
 sndAddComputerNameInFileName=0
-edoSendErrorReportChecked=1
+edoSendErrorReportChecked=0
 edoAttachScreenshotChecked=1
 edoShowCopyToClipOption=0
 edoShowDetailsButton=0

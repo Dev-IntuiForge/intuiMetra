@@ -152,7 +152,7 @@ begin
 
     except on e: exception do
       begin
-        ShowMessage('Error Rebuilding the datastore: ' + e.Message);
+        ShowMessage('Error Rebuilding the DataStore: ' + e.Message);
       end;
     end;
 

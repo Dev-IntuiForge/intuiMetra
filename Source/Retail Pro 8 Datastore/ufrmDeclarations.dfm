@@ -1,8 +1,8 @@
 object frmDeclarations: TfrmDeclarations
   Left = 0
   Top = 0
-  ClientHeight = 75
-  ClientWidth = 278
+  ClientHeight = 79
+  ClientWidth = 285
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
@@ -10,6 +10,7 @@ object frmDeclarations: TfrmDeclarations
   Font.Name = 'Tahoma'
   Font.Style = []
   OldCreateOrder = False
+  OnClose = FormClose
   OnCreate = FormCreate
   PixelsPerInch = 96
   TextHeight = 13
@@ -27,18 +28,8 @@ object frmDeclarations: TfrmDeclarations
     Left = 88
     Top = 16
   end
-  object tPrivateLabel: TABSTable
-    CurrentVersion = '7.05 '
-    DatabaseName = 'dbdecDefaults'
-    InMemory = False
-    ReadOnly = False
-    TableName = 'PrivateLabel'
-    Exclusive = False
-    Left = 224
-    Top = 24
-  end
   object dsPL: TDataSource
-    DataSet = tPrivateLabel
+    DataSet = qPvtLabel
     Left = 160
     Top = 16
   end
@@ -52,6 +43,17 @@ object frmDeclarations: TfrmDeclarations
       'update PrivateLabel'
       'set Active=False')
     Left = 16
+    Top = 16
+  end
+  object qPvtLabel: TABSQuery
+    CurrentVersion = '7.05 '
+    DatabaseName = 'dbdecDefaults'
+    InMemory = False
+    ReadOnly = True
+    RequestLive = True
+    SQL.Strings = (
+      'select * from PrivateLabel')
+    Left = 224
     Top = 16
   end
 end

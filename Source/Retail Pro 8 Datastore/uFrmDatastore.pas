@@ -36,7 +36,8 @@ uses
   cxShellBrowserDialog, dxSkinBlueprint, dxSkinDevExpressDarkStyle,
   dxSkinDevExpressStyle, dxSkinHighContrast, dxSkinSevenClassic,
   dxSkinSharpPlus, dxSkinTheAsphaltWorld, dxSkinVS2010, dxSkinWhiteprint,
-  ExtCtrls, uVIQBrowser, ufrmDeclarations, cxImage, cxDBEdit;
+  ExtCtrls, uVIQBrowser, cxImage, cxDBEdit, uLicenseChecking,
+  ABSMain;
 
 type
   { Enumerations }
@@ -57,22 +58,8 @@ type
     dxBarManager: TdxBarManager;
     dxBarManagerBar1: TdxBar;
     gbDatastoreMain: TcxGroupBox;
-    gbCommands: TcxGroupBox;
-    butRebuild: TcxButton;
-    butUpdate: TcxButton;
-    gbDetails: TcxGroupBox;
-    labelDB: TcxLabel;
-    textDB: TcxLabel;
-    labelLastUpdate: TcxLabel;
-    textLastUpdate: TcxLabel;
-    labelSubNo: TcxLabel;
-    textSubNo: TcxLabel;
-    textSubName: TcxLabel;
-    labelSubName: TcxLabel;
     BarSubItemFile: TdxBarSubItem;
     barButExit: TdxBarButton;
-    labelRproPath: TcxLabel;
-    textRproPath: TcxLabel;
     BarSubItemHelp: TdxBarSubItem;
     barButCommandLine: TdxBarButton;
     cxProgressBar: TcxProgressBar;
@@ -91,11 +78,6 @@ type
     SubTable2: TUniTable;
     SubTable3: TUniTable;
     uniSQLVacuum: TUniSQL;
-    clbAreas: TcxCheckListBox;
-    gbInfo: TcxGroupBox;
-    memoInfo: TcxMemo;
-    labelDaysToRefresh: TcxLabel;
-    textDaysToRefresh: TcxLabel;
     barButAdmin: TdxBarButton;
     queryUserList: TUniQuery;
     queryRiqDb: TUniQuery;
@@ -108,11 +90,33 @@ type
     queryCommon: TUniQuery;
     UniQuery: TUniQuery;
     barButDbMaint: TdxBarButton;
-    butBuildDeltaQty: TcxButton;
-    butUpdateDeltaQty: TcxButton;
     Timer1: TTimer;
     dxbarbuttonHelp: TdxBarButton;
     cxdbiPLBrand: TcxDBImage;
+    qPvtLabel: TABSQuery;
+    dsPL: TDataSource;
+    dbDefaults: TABSDatabase;
+    cxGroupBox1: TcxGroupBox;
+    gbCommands: TcxGroupBox;
+    labelLastUpdate: TcxLabel;
+    textLastUpdate: TcxLabel;
+    textRproPath: TcxLabel;
+    labelRproPath: TcxLabel;
+    labelSubName: TcxLabel;
+    textSubName: TcxLabel;
+    textSubNo: TcxLabel;
+    labelSubNo: TcxLabel;
+    textDB: TcxLabel;
+    labelDB: TcxLabel;
+    labelDaysToRefresh: TcxLabel;
+    textDaysToRefresh: TcxLabel;
+    gbDetails: TcxGroupBox;
+    clbAreas: TcxCheckListBox;
+    cxMemo1: TcxMemo;
+    butUpdateDeltaQty: TcxButton;
+    butBuildDeltaQty: TcxButton;
+    butUpdate: TcxButton;
+    butRebuild: TcxButton;
     procedure FormClose(Sender: TObject; var Action: TCloseAction);
     procedure FormShow(Sender: TObject);
     procedure UniTableAPostError(DataSet: TDataSet; E: EDatabaseError;
@@ -174,13 +178,50 @@ type
     procedure RunActionType();
   end;
 
+  procedure InitializeLicensing;
+
 var
   frmDatastore: TfrmDatastore;
   g_DB: String;
+  vIQLicense: TvIQLicense;
 
 implementation
 
 {$R *.dfm}
+
+
+procedure InitializeLicensing;
+begin
+  //licensing setup
+
+  vIQLicense :=TvIQLicense.Create('{62dbb309' + '-b297' + '-4752' + '-85f0' + '-88aeca5a840e}',27695, 155);
+  //Application-specific settings
+
+  //Product Name
+  //vIQLicense.ProductName := 'FlexQuery DataStore for Retail Pro 8';
+
+  //Versions
+  vIQLicense.ClearVersions;
+  vIQLicense.AddVersion('Single Subsidiary');
+  vIQLicense.AddVersion('Multi Subsidiary');
+
+  //Modules
+  vIQLicense.ClearModules;
+  vIQLicense.AddModule('FlexQuery');
+  vIQLicense.AddModule('FlexQuery Viewer');
+  vIQLicense.AddModule('FlexQuery DataStore');
+
+  //Applications
+  vIQLicense.ClearApps;
+  vIQLicense.AddApp('Retail Pro 9');
+  vIQLicense.AddApp('Retail Pro 8');
+
+  //License File Location
+  vIQLicense.LicenseFileName := 'DataStore.vlf';
+
+  //vIQLicense.LicenseCheck(True);
+end;
+
 
 procedure TfrmDatastore.barButAdminClick(Sender: TObject);
 begin
@@ -261,8 +302,9 @@ end;
 
 procedure TfrmDatastore.FormClose(Sender: TObject; var Action: TCloseAction);
 begin
-  Shutdown();
+
   RP8Datastore.Shutdown();
+  Shutdown();
 end;
 
 procedure TfrmDatastore.FormCreate(Sender: TObject);
@@ -287,6 +329,7 @@ procedure TfrmDatastore.FormShow(Sender: TObject);
 begin
   RunActionType();
   RefreshDetails();
+
 end;
 
 function TfrmDatastore.Initialise(): boolean;
@@ -297,102 +340,135 @@ var
   strRpro8Path: string;
 
   bSuppressMessages: boolean;
+
 begin
   Result := false;
   bSuppressMessages := false;
   m_ActionType := atNormal;
 
   // The following is a temporary measure before licensing is properly introduced
-  TempKillDate := EncodeDate(2013, 01, 1);
+  //TempKillDate := EncodeDate(2013, 01, 1);
 
-  if CompareDate(date, TempKillDate) >= 0 then
+  {if CompareDate(date, TempKillDate) >= 0 then
   begin
-    ShowMessage('The Retail Pro 8 Datastore has expired. Please contact your business partner to update.');
+    ShowMessage('The Retail Pro 8 DataStore has expired. Please contact your business partner to update.');
     Application.Terminate;
-  end;
+  end;}
 
-  // Create Objects
-  CommandLine   := TCommandLine.Create;
-  Settings      := TSettings.Create;
 
-  // Parse the Command Line
-  CommandLine.Parse();
+   if not dbDefaults.Connected then dbDefaults.Open;
+   if not qPvtLabel.Active then qPvtLabel.Open;
 
-  // Load Settings
-  if CommandLine.IniFile = '' then strIniFileName := ChangeFileExt(Application.ExeName,'.ini')
-  else strIniFileName := ExtractFilePath(Application.ExeName) + CommandLine.IniFile;
 
-  Settings.LoadSettings(strIniFileName);
-  g_DB := Settings.DB;
+   InitializeLicensing;
+  if (vIQLicense.Licensed)and (vIQLicense.AppLicensed('Retail Pro 8'))
+    and (vIQLicense.ModuleLicensed('FlexQuery DataStore')) then
 
-  // Update the Form's title bar
-  Caption := 'Retail Pro 8 Datastore ' + GetAppVersion() + ' -- ' + ExtractFilePath(ParamStr(0));
-  if Settings.Edition = deSingleSub then
+
   begin
-    Caption := Caption + ' (Single Subsidiary)';
-  end
-  else if Settings.Edition = deMultiSub then
-  begin
-    Caption := Caption + ' (Multi Subsidiary)';
-  end;
 
 
-  if ConnectDatabase() = false then
-  begin
-    ShowMessage('Could not connect to Database');
-    Result := false;
-    Application.Terminate;
-  end;
 
-  // Start Logging
-  frmDatastoreLogger.SetupLogging(cxMemoLog.Lines, UniConnection.Username, UniConnection.Password, Settings.LogDays);
-  frmDatastoreLogger.RunLogMaintenance();
 
-  // Validate the Retail Pro Path
-  strRpro8Path := Settings.Rpro8Path;
-  if ValidateRetailProPath(strRpro8Path) = false then
-  begin
-    ShowMessage('Could not find Retail Pro 8. Shutting down the Datastore');
-    Application.Terminate;
+    // Create Objects
+    CommandLine   := TCommandLine.Create;
+    Settings      := TSettings.Create;
+
+    // Parse the Command Line
+    CommandLine.Parse();
+
+    // Load Settings
+    if CommandLine.IniFile = '' then strIniFileName := ChangeFileExt(Application.ExeName,'.ini')
+    else strIniFileName := ExtractFilePath(Application.ExeName) + CommandLine.IniFile;
+
+    Settings.LoadSettings(strIniFileName);
+    g_DB := Settings.DB;
+
+    // Update the Form's title bar
+    Caption := 'Retail Pro 8 DataStore ' + GetAppVersion() + ' -- ' + ExtractFilePath(ParamStr(0));
+
+    case vIQLicense.VersionID of
+       0: Settings.Edition := deSingleSub;
+       1: Settings.Edition := deMultiSub;
+    end;
+
+    if Settings.Edition = deSingleSub then
+    begin
+      Caption := Caption + ' (Single Subsidiary)';
+    end
+    else if Settings.Edition = deMultiSub then
+    begin
+      Caption := Caption + ' (Multi Subsidiary)';
+    end;
+
+
+    if ConnectDatabase() = false then
+    begin
+      ShowMessage('Could not connect to Database');
+      Result := false;
+      Application.Terminate;
+    end;
+
+    // Start Logging
+    frmDatastoreLogger.SetupLogging(cxMemoLog.Lines, UniConnection.Username, UniConnection.Password, Settings.LogDays);
+    frmDatastoreLogger.RunLogMaintenance();
+
+    // Validate the Retail Pro Path
+    strRpro8Path := Settings.Rpro8Path;
+    if ValidateRetailProPath(strRpro8Path) = false then
+    begin
+      ShowMessage('Could not find Retail Pro 8. Shutting down the DataStore');
+      Application.Terminate;
+    end
+    else
+    begin
+      Settings.Rpro8Path := strRpro8Path;
+      Settings.WriteSettings;
+    end;
+
+    RP8Datastore  := TDatastore.Create;
+    RP8Datastore.Initialise('', Settings);
+
+    if CommandLine.BuildDatastore then
+    begin
+      m_ActionType := atBuild;
+      bSuppressMessages := true;
+    end
+    else if CommandLine.UpdateDatastore then
+    begin
+      m_ActionType := atUpdate;
+      bSuppressMessages := true;
+    end
+    else if CommandLine.RebuildMonth then
+    begin
+      m_ActionType := atBuildMonth;
+      bSuppressMessages := true;
+    end;
+
+    if CommandLine.RunDbMaint then
+    begin
+      MaintainDatabase(Settings);
+      bSuppressMessages := true;
+    end;
+
+    {// TEMPORARY LICENSING SECTION
+    if (bSuppressMessages = false) and (DaysBetween(date, TempKillDate) < 7) then
+    begin
+      ShowMessage('The Retail Pro 8 DataStore will expire in ' + IntToStr(DaysBetween(date, TempKillDate)) + ' days. Please contact your business partner to update.');
+    end;  }
+
+    Result := true;
   end
   else
   begin
-    Settings.Rpro8Path := strRpro8Path;
-    Settings.WriteSettings;
+    if not vIQLicense.AppLicensed('Retail Pro 8') then
+
+      showMessage('Your license does not support connecting to Retail Pro 8');
+    if not vIQLicense.ModuleLicensed('FlexQuery DataStore') then
+      showMessage('Your license does not include a FlexQuery DataStore license');
+     //Application.Terminate;
+    result:=false;
   end;
-
-  RP8Datastore  := TDatastore.Create;
-  RP8Datastore.Initialise('', Settings);
-
-  if CommandLine.BuildDatastore then
-  begin
-    m_ActionType := atBuild;
-    bSuppressMessages := true;
-  end
-  else if CommandLine.UpdateDatastore then
-  begin
-    m_ActionType := atUpdate;
-    bSuppressMessages := true;
-  end
-  else if CommandLine.RebuildMonth then
-  begin
-    m_ActionType := atBuildMonth;
-    bSuppressMessages := true;
-  end;
-
-  if CommandLine.RunDbMaint then
-  begin
-    MaintainDatabase(Settings);
-    bSuppressMessages := true;
-  end;
-
-  // TEMPORARY LICENSING SECTION
-  if (bSuppressMessages = false) and (DaysBetween(date, TempKillDate) < 7) then
-  begin
-    ShowMessage('The Retail Pro 8 Datastore will expire in ' + IntToStr(DaysBetween(date, TempKillDate)) + ' days. Please contact your business partner to update.');  
-  end;
-
-  Result := true;
 end;
 
 procedure TfrmDatastore.RebuildDatastore();
@@ -411,6 +487,8 @@ begin
   RP8Datastore.Free;
   CommandLine.Free;
   Settings.Free;
+
+  freeandnil(vIQLicense);
 
   // Close Application
   Application.Terminate;
@@ -981,6 +1059,8 @@ begin
     Application.Terminate;
   end;
 end;
+
+
 
 end.
 

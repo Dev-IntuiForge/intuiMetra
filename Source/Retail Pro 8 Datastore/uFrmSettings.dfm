@@ -3,7 +3,7 @@ object frmSettings: TfrmSettings
   Top = 0
   BorderIcons = []
   BorderStyle = bsDialog
-  Caption = 'Datastore Settings'
+  Caption = 'DataStore Settings'
   ClientHeight = 412
   ClientWidth = 563
   Color = clBtnFace

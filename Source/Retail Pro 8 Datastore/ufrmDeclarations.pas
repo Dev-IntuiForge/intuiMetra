@@ -9,10 +9,11 @@ uses
 type
   TfrmDeclarations = class(TForm)
     dbDefaults: TABSDatabase;
-    tPrivateLabel: TABSTable;
     dsPL: TDataSource;
     qClearActivePL: TABSQuery;
+    qPvtLabel: TABSQuery;
     procedure FormCreate(Sender: TObject);
+    procedure FormClose(Sender: TObject; var Action: TCloseAction);
   private
     { Private declarations }
   public
@@ -49,15 +50,15 @@ begin
    Result := 'Flexquery';
    with frmdeclarations do
    begin
-     tPrivateLabel.locate('PrivateLabelID', PrivateLabelID, []);
-     Result := tPrivateLabel.FieldByName('Name').AsString;
+     qPvtLabel.locate('PrivateLabelID', PrivateLabelID, []);
+     Result := qPvtLabel.FieldByName('Name').AsString;
      //Set PL as active
-     if not tPrivateLabel.FieldByName('Active').asBoolean then
+     if not qPvtLabel.FieldByName('Active').asBoolean then
      begin
        //Clear all Active flags
        qClearActivePL.ExecSQL;
        //set Active Flag
-       with tPrivateLabel do
+       with qPvtLabel do
        begin
          locate('PrivateLabelID', PrivateLabelID, []); //ensure the correct record is edited
          Edit;
@@ -78,8 +79,8 @@ begin
    Result := 'My Flexquery';
    with frmdeclarations do
    begin
-     tPrivateLabel.locate('PrivateLabelID', PrivateLabelID, []);
-     Result := tPrivateLabel.FieldByName('PLMyFlexQueryName').AsString;
+     qPvtLabel.locate('PrivateLabelID', PrivateLabelID, []);
+     Result := qPvtLabel.FieldByName('PLMyFlexQueryName').AsString;
    end;
 
 end;
@@ -135,10 +136,17 @@ end;
 
 
 
+procedure TfrmDeclarations.FormClose(Sender: TObject; var Action: TCloseAction);
+begin
+  qPvtLabel.Close;
+  dbDefaults.Close;
+
+end;
+
 procedure TfrmDeclarations.FormCreate(Sender: TObject);
 begin
   dbDefaults.Open;
-  tprivateLabel.Open;
+  qpvtLabel.Open;
 end;
 
 end.
