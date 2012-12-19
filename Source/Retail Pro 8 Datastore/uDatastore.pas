@@ -972,6 +972,10 @@ var
 
   dtUpdateFrom: TDateTime;
 
+  // SID
+  bFieldIsSid: boolean;
+  strSIDAlpha: string;
+
   // Inventory Only Fields
   iPriceLevels: integer;
   iTotalRecordCount: integer;
@@ -1145,10 +1149,26 @@ begin
         varValue := RdaField.Value;
 
       // is this field a SID?
-      if Pos('sid', LowerCase(RdaField.Name)) > 0 then
+      bFieldIsSid := Pos('sid', LowerCase(RdaField.Name)) > 0;
+
+      if bFieldIsSid then
       begin
         // This is a SID
         // Because we may get the value as a string, ensure that it is converted
+        if VarIsNull(varValue) then
+        begin
+          strSIDAlpha := GetSIDKey(0);
+        end
+        else if VarIsNumeric(varValue) then
+        begin
+          strSIDAlpha := GetSIDKey(varValue);
+        end
+        else if VarIsStr(varValue) then
+        begin
+          strSIDAlpha := GetSIDKey(GetSIDFromKey(varValue));
+        end
+        else strSIDAlpha := GetSIDKey(0);
+
         if iFieldType = 1 then
         begin
           varValue := GetSIDFromKey(varValue);
@@ -1162,6 +1182,12 @@ begin
       if m_bRebuildMode then
       begin
         strOutputLine := strOutputLine + m_strOutputDelimiter + PrepareOutputField(varValue, iFieldType);
+
+        if bFieldIsSid then
+        begin
+          // We must add the Alpha SID
+          strOutputLine := strOutputLine + m_strOutputDelimiter + PrepareOutputField(strSIDAlpha, iFieldType);
+        end;
       end
       else
       {~~~~~~~~~~~REFRESH MODE~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~}
@@ -1191,6 +1217,12 @@ begin
             begin
               DatabasePG.SetFieldAsString(strFieldName, varValue);
             end;
+        end;
+
+        if bFieldIsSid then
+        begin
+          // We must add the Alpha SID
+           DatabasePG.SetFieldAsString(strFieldName + '_alpha', strSIDAlpha);
         end;
       end;
       {~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~}
@@ -1706,7 +1738,7 @@ var
   SubDoc: IRdaDocument;
   SubDocSODeposits: IRdaDocument;
   SubDocSOHistory: IRdaDocument;
-  striSID: string;
+  strSID: string;
 
   bSOs: boolean;
 begin
@@ -1716,61 +1748,61 @@ begin
   if m_strSubTable1Name = GetSubTableName(ntblPOItems) then
   begin
     SubDoc := RdaDocument.NestedDocByID[ntblPOItems];
-    striSID := RdaDocument.FieldByID(fidPONumber).Value;
+    strSID := RdaDocument.FieldByID(fidPONumber).Value;
   end
   else if m_strSubTable1Name = GetSubTableName(ntblInvoiceItems) then
   begin
     SubDoc := RdaDocument.NestedDocByID[ntblInvoiceItems];
-    striSID := RdaDocument.FieldByID(fidDocSid).Value;
+    strSID := RdaDocument.FieldByID(fidDocSid).Value;
   end
   else if m_strSubTable1Name = GetSubTableName(ntblSOItems) then
   begin
     SubDoc := RdaDocument.NestedDocByID[ntblSOItems];
     SubDocSODeposits := RdaDocument.NestedDocByID[ntblSODeposits];
     SubDocSOHistory := RdaDocument.NestedDocByID[ntblSOHistory];
-    striSID := RdaDocument.FieldByID(fidSoStNum).Value;
+    strSID := RdaDocument.FieldByID(fidSoStNum).Value;
 
     bSOs := true;
   end
   else if m_strSubTable1Name = GetSubTableName(ntblVoucherItems) then
   begin
     SubDoc := RdaDocument.NestedDocByID[ntblVoucherItems];
-    striSID := RdaDocument.FieldByID(fidDocSID).Value;
+    strSID := RdaDocument.FieldByID(fidDocSID).Value;
   end
   else if m_strSubTable1Name = GetSubTableName(ntblMemoItems)then
   begin
     SubDoc := RdaDocument.NestedDocByID[ntblMemoItems];
-    striSID := RdaDocument.FieldByID(fidDocSID).Value;
+    strSID := RdaDocument.FieldByID(fidDocSID).Value;
   end
   else if m_strSubTable1Name = GetSubTableName(ntblSlipItems) then
   begin
     SubDoc := RdaDocument.NestedDocByID[ntblSlipItems];
-    striSID := RdaDocument.FieldByID(fidDocSID).Value;
+    strSID := RdaDocument.FieldByID(fidDocSID).Value;
   end
   else if m_strSubTable1Name = GetSubTableName(ntblMovNoteItems) then
   begin
     SubDoc := RdaDocument.NestedDocByID[ntblMovNoteItems];
-    striSID := RdaDocument.FieldByID(fidMovNoteNumber).Value;
+    strSID := RdaDocument.FieldByID(fidMovNoteNumber).Value;
   end
   else if m_strSubTable1Name= GetSubTableName(ntblMovOrdItems) then
   begin
     SubDoc := RdaDocument.NestedDocByID[ntblMovOrdItems];
-    striSID := RdaDocument.FieldByID(fidMovNoteNumber).Value;
+    strSID := RdaDocument.FieldByID(fidMovNoteNumber).Value;
   end
   else if m_strSubTable1Name = GetSubTableName(ntblTOItems) then
   begin
     SubDoc := RdaDocument.NestedDocByID[ntblTOItems];
-    striSID := RdaDocument.FieldByID(fidTONumber).Value;
+    strSID := RdaDocument.FieldByID(fidTONumber).Value;
   end
   else Exit;
 
   // Update the SubTable
-  PopulateSubtable(frmDatastore.SubTable1, SubDoc, iDocSeqNum, striSID, m_OutputFileSub1, strFilename);
+  PopulateSubtable(frmDatastore.SubTable1, SubDoc, iDocSeqNum, strSID, m_OutputFileSub1, strFilename);
 
   if bSOs = true then
   begin
-    PopulateSubTable(frmDatastore.SubTable2, SubDocSODeposits, iDocSeqNum, striSID, m_OutputFileSub2, strFilename);
-    PopulateSubTable(frmDatastore.SubTable3, SubDocSOHistory, iDocSeqNum, striSID, m_OutputFileSub3, strFilename);
+    PopulateSubTable(frmDatastore.SubTable2, SubDocSODeposits, iDocSeqNum, strSID, m_OutputFileSub2, strFilename);
+    PopulateSubTable(frmDatastore.SubTable3, SubDocSOHistory, iDocSeqNum, strSID, m_OutputFileSub3, strFilename);
   end;
 
 end;

@@ -33,6 +33,8 @@ var
   strFieldNameLower: string;
 
   i: integer;
+
+  bIsSid: boolean;
 begin
   FieldList := RdaDocument.AllFieldNames;
 
@@ -65,7 +67,9 @@ begin
     iFieldType := RdaField.FieldType;
 
     // is this field a SID?
-    if Pos('sid', LowerCase(RdaField.Name)) > 0 then
+    bIsSid := Pos('sid', LowerCase(RdaField.Name)) > 0;
+
+    if bIsSid then
     begin
       // This is a SID
       // All SIDs taken from retail pro should be a BigInt (Type 2)
@@ -102,6 +106,10 @@ begin
 
 
     Table.AddField(strFieldName, iFieldType, iFieldSize);
+    if (bIsSid) and (not bSubTable) then
+    begin
+      Table.AddField(strFieldName + '_alpha', 1, iFieldSize);
+    end;
   end;
 end;
 
