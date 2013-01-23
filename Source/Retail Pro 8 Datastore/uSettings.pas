@@ -46,6 +46,8 @@ type
 
     bAlwaysRunDeltaQtyUpdate: boolean;
 
+    strServerAddress: String;
+
   private
     procedure SetEditionSettings();
 
@@ -85,6 +87,8 @@ type
     property AlwaysRunDeltaQtyUpdate: boolean read bAlwaysRunDeltaQtyUpdate write bAlwaysRunDeltaQtyUpdate;
 
     property Edition: TDatastoreEdition read m_Edition write m_Edition;
+
+    Property ServerAddress:       String read strServerAddress;
 
     { Methods }
     function LoadSettings(strNewIniFile: string): Boolean;
@@ -145,6 +149,8 @@ begin
 
   bAlwaysRunDbMaint := iniSettings.ReadBool('Default', 'AlwaysRunDbMaint', false);
   bAlwaysRunDeltaQtyUpdate := iniSettings.ReadBool('Default', 'AlwaysRunDeltaQtyUpdate', false);
+
+  strServerAddress := iniSettings.ReadString(  'Default', 'ServerAddress','LocalHost');
 
   iEdition       := iniSettings.ReadInteger('Default', 'Edition', 0);
   if iEdition = 1 then Edition := deMultiSub

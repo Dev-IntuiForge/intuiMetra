@@ -301,6 +301,7 @@ begin
   FreeAndNil(ListErrors);
   FreeAndNil(m_dsStats);
   FreeAndNil(m_DeltaQtyUpdater);
+
 end;
 
 procedure TDatastore.Run(bRebuild: Boolean; iDays: Integer;

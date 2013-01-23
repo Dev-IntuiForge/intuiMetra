@@ -16,6 +16,7 @@ uses
   uFrmRebuildMonth,
   uDbMaintenance,
   uEdition,
+  ufrmvIQingUtils,
 
   Windows, Messages, SysUtils, Variants, Classes, Graphics, Controls, Forms,
   Dialogs, uDatastore, uCommandLine, uSettings, DB, DBAccess, Uni,
@@ -37,7 +38,7 @@ uses
   dxSkinDevExpressStyle, dxSkinHighContrast, dxSkinSevenClassic,
   dxSkinSharpPlus, dxSkinTheAsphaltWorld, dxSkinVS2010, dxSkinWhiteprint,
   ExtCtrls, uVIQBrowser, cxImage, cxDBEdit, uLicenseChecking,
-  ABSMain;
+  ABSMain, siComp, shellapi;
 
 type
   { Enumerations }
@@ -117,6 +118,10 @@ type
     butBuildDeltaQty: TcxButton;
     butUpdate: TcxButton;
     butRebuild: TcxButton;
+    siLang_frmDatastore: TsiLang;
+    dxBarButtonLicensing: TdxBarButton;
+    dxBarButtonLiveSupport: TdxBarButton;
+
     procedure FormClose(Sender: TObject; var Action: TCloseAction);
     procedure FormShow(Sender: TObject);
     procedure UniTableAPostError(DataSet: TDataSet; E: EDatabaseError;
@@ -138,6 +143,8 @@ type
     procedure butUpdateDeltaQtyClick(Sender: TObject);
     procedure Timer1Timer(Sender: TObject);
     procedure dxbarbuttonHelpClick(Sender: TObject);
+    procedure dxBarButtonLicensingClick(Sender: TObject);
+    procedure dxBarButtonLiveSupportClick(Sender: TObject);
   private
     CommandLine: TCommandLine;
     m_OutputFile: TStringList;
@@ -178,7 +185,7 @@ type
     procedure RunActionType();
   end;
 
-  procedure InitializeLicensing;
+  procedure InitializeLicensing(Silent: Boolean=False);
 
 var
   frmDatastore: TfrmDatastore;
@@ -190,7 +197,7 @@ implementation
 {$R *.dfm}
 
 
-procedure InitializeLicensing;
+procedure InitializeLicensing(Silent: Boolean);
 begin
   //licensing setup
 
@@ -198,7 +205,7 @@ begin
   //Application-specific settings
 
   //Product Name
-  //vIQLicense.ProductName := 'FlexQuery DataStore for Retail Pro 8';
+  vIQLicense.ProductName := 'FlexQuery DataStore for Retail Pro 8';
 
   //Versions
   vIQLicense.ClearVersions;
@@ -217,9 +224,22 @@ begin
   vIQLicense.AddApp('Retail Pro 8');
 
   //License File Location
-  vIQLicense.LicenseFileName := 'DataStore.vlf';
 
-  //vIQLicense.LicenseCheck(True);
+
+
+
+   //License File Location
+  vIQLicense.LicenseFilePath := includetrailingPathDelimiter(extractfilepath(paramstr(0))+'Licensing');
+  //showmessage(vIQLicense.LicenseFilePath);
+//  if fileexists(vIQLicense.LicenseFilePath+'FlexQuery.vlf') then
+//    vIQLicense.LicenseFileName := 'FlexQuery.vlf'
+//  else
+    vIQLicense.LicenseFileName := 'DataStore.vlf';
+
+  //Set application InternalName
+   vIQLicense.InternalName :='DataStore';
+
+
 end;
 
 
@@ -309,6 +329,9 @@ end;
 
 procedure TfrmDatastore.FormCreate(Sender: TObject);
 begin
+  //siLang_frmDatastore.ActiveLanguage := 3;
+
+
   frmDatastoreLogger := TFrmDatastoreLogger.Create(nil);
   SetProgressBar(0);
   m_bExecuteRebuild := false;
@@ -327,6 +350,7 @@ end;
 
 procedure TfrmDatastore.FormShow(Sender: TObject);
 begin
+  //siLang_frmDataStore.Language :='English';
   RunActionType();
   RefreshDetails();
 
@@ -359,8 +383,37 @@ begin
    if not dbDefaults.Connected then dbDefaults.Open;
    if not qPvtLabel.Active then qPvtLabel.Open;
 
+   // Create Objects
+    CommandLine   := TCommandLine.Create;
+    Settings      := TSettings.Create;
+
+    // Parse the Command Line
+    CommandLine.Parse();
+    if CommandLine.BuildDatastore then
+    begin
+      m_ActionType := atBuild;
+      bSuppressMessages := true;
+    end
+    else if CommandLine.UpdateDatastore then
+    begin
+      m_ActionType := atUpdate;
+      bSuppressMessages := true;
+    end
+    else if CommandLine.RebuildMonth then
+    begin
+      m_ActionType := atBuildMonth;
+      bSuppressMessages := true;
+    end;
+
+    if CommandLine.RunDbMaint then
+    begin
+      MaintainDatabase(Settings);
+      bSuppressMessages := true;
+    end;
 
    InitializeLicensing;
+   if not qPvtLabel.Locate('InternalName;PrivateLabelID', VarArrayOf([vIQLicense.InternalName,vIQLicense.PrivateLabelID]), []) then
+     qPvtLabel.Locate('InternalName;PrivateLabelID', VarArrayOf(['DataStore',0]),[]);
   if (vIQLicense.Licensed)and (vIQLicense.AppLicensed('Retail Pro 8'))
     and (vIQLicense.ModuleLicensed('FlexQuery DataStore')) then
 
@@ -370,12 +423,6 @@ begin
 
 
 
-    // Create Objects
-    CommandLine   := TCommandLine.Create;
-    Settings      := TSettings.Create;
-
-    // Parse the Command Line
-    CommandLine.Parse();
 
     // Load Settings
     if CommandLine.IniFile = '' then strIniFileName := ChangeFileExt(Application.ExeName,'.ini')
@@ -429,27 +476,7 @@ begin
     RP8Datastore  := TDatastore.Create;
     RP8Datastore.Initialise('', Settings);
 
-    if CommandLine.BuildDatastore then
-    begin
-      m_ActionType := atBuild;
-      bSuppressMessages := true;
-    end
-    else if CommandLine.UpdateDatastore then
-    begin
-      m_ActionType := atUpdate;
-      bSuppressMessages := true;
-    end
-    else if CommandLine.RebuildMonth then
-    begin
-      m_ActionType := atBuildMonth;
-      bSuppressMessages := true;
-    end;
 
-    if CommandLine.RunDbMaint then
-    begin
-      MaintainDatabase(Settings);
-      bSuppressMessages := true;
-    end;
 
     {// TEMPORARY LICENSING SECTION
     if (bSuppressMessages = false) and (DaysBetween(date, TempKillDate) < 7) then
@@ -608,8 +635,10 @@ begin
     UniConnection.ProviderName := 'SQLite';
   end;
 
-  bGenerateDatabase := false;
 
+
+  bGenerateDatabase := false;
+  uniConnection.Server := Settings.ServerAddress;
   try
     UniConnection.Connect;
   except on E: exception do
@@ -967,6 +996,12 @@ begin
   Result := true;
 end;
 
+procedure TfrmDatastore.dxBarButtonLiveSupportClick(Sender: TObject);
+begin
+    //access web-based Live Support
+   ShellExecute(handle,'open',PChar('http://support.retailiq.co.nz/?techniciangroup=<osr>'), '','',SW_SHOWNORMAL);
+end;
+
 procedure TfrmDatastore.dxbarbuttonHelpClick(Sender: TObject);
 begin
    //access web-based help
@@ -974,6 +1009,12 @@ begin
   URLHome :='www.flexquery.com/help';
   frmVIQBrowser.Showmodal;
   freeandnil(frmVIQBrowser);
+end;
+
+procedure TfrmDatastore.dxBarButtonLicensingClick(Sender: TObject);
+begin
+//  ViewLicensing
+  vIQLicense.LicenseCheck(False);
 end;
 
 function TfrmDatastore.CreateRiqDatabase(): boolean;
