@@ -15,7 +15,10 @@ uses
   dxSkinStardust, dxSkinSummer2008, dxSkinsDefaultPainters, dxSkinValentine,
   dxSkinXmas2008Blue, StdCtrls, cxButtons, ComCtrls, ShlObj, cxShellCommon,
   cxControls, cxContainer, cxEdit, cxLabel, cxTextEdit, cxMaskEdit,
-  cxDropDownEdit, cxShellComboBox;
+  cxDropDownEdit, cxShellComboBox, dxSkinBlueprint, dxSkinDevExpressDarkStyle,
+  dxSkinDevExpressStyle, dxSkinHighContrast, dxSkinSevenClassic,
+  dxSkinSharpPlus, dxSkinTheAsphaltWorld, dxSkinVS2010, dxSkinWhiteprint,
+  siComp, siLngLnk, PrjConst;
 
 type
   TfrmSelectRetailPath = class(TForm)
@@ -23,6 +26,7 @@ type
     butCancel: TcxButton;
     shellCBRpro8Path: TcxShellComboBox;
     labelMessage: TcxLabel;
+    siLangLinked_frmSelectRetailPath: TsiLangLinked;
     procedure butSelectClick(Sender: TObject);
   private
     { Private declarations }
@@ -45,7 +49,7 @@ begin
   end
   else
   begin
-    ShowMessage('Retail Pro not found in selected path.');
+    ShowMessage(SRetailProNotFoundInSelected);
   end;
 
 end;

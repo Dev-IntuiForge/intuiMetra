@@ -20,7 +20,7 @@ uses
   ShlObj, cxShellCommon, cxDropDownEdit, cxShellComboBox, dxSkinBlueprint,
   dxSkinDevExpressDarkStyle, dxSkinDevExpressStyle, dxSkinHighContrast,
   dxSkinSevenClassic, dxSkinSharpPlus, dxSkinTheAsphaltWorld, dxSkinVS2010,
-  dxSkinWhiteprint;
+  dxSkinWhiteprint, PrjConst;
 
 type
   TfrmSettings = class(TForm)
@@ -82,7 +82,7 @@ procedure TfrmSettings.SaveSettings();
 begin
   if ValidateRproPath(shellCBRpro8Path.AbsolutePath) = false then
   begin
-    ShowMessage('Retail Pro 8 Path is invalid. Ignoring new input.');
+    ShowMessage(SRetailPro8PathIsInvalidIg);
     shellCBRpro8Path.AbsolutePath := frmDatastore.Settings.Rpro8Path;
   end
   else frmDatastore.Settings.Rpro8Path      := shellCBRpro8Path.AbsolutePath;

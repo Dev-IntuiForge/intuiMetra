@@ -5,7 +5,7 @@ interface
 uses
   uEdition,
 
-  IniFiles;
+  IniFiles, PrjConst;
 
 type
   TSettings = class
@@ -121,23 +121,23 @@ begin
   intWS         := iniSettings.ReadInteger( 'RetailPro', 'WS',                    1);
   strDB         := 'PG';
   //showmessage('strDB: '+strDB);
-  iUpdateDays   := iniSettings.ReadInteger('RetailPro', 'DaysToUpdate', 0);
+  iUpdateDays   := iniSettings.ReadInteger('RetailPro', SDaysToUpdate, 0);
 
   bPreferences  := true;
-  bStores       := iniSettings.ReadBool('Areas', 'Stores',              true);
-  bEmployees    := iniSettings.ReadBool('Areas', 'Employees',           true);
-  bInventory    := iniSettings.ReadBool('Areas', 'IncludeInventory',    true);
-  bCustomers    := iniSettings.ReadBool('Areas', 'IncludeCustomers',    true);
-  bInvoices     := iniSettings.ReadBool('Areas', 'IncludeInvoices',     true);
-  bPOs          := iniSettings.ReadBool('Areas', 'IncludePOs',          true);
-  bSalesOrders  := iniSettings.ReadBool('Areas', 'IncludeSalesOrders',  true);
-  bVouchers     := iniSettings.ReadBool('Areas', 'IncludeVouchers',     true);
-  bMemos        := iniSettings.ReadBool('Areas', 'IncludeMemos',        true);
-  bSlips        := iniSettings.ReadBool('Areas', 'IncludeSlips',        true);
-  bMoveNotes    := iniSettings.ReadBool('Areas', 'IncludeMoveNotes',    true);
-  bMoveOrders   := iniSettings.ReadBool('Areas', 'IncludeMoveOrders',   true);
-  bTOs          := iniSettings.ReadBool('Areas', 'IncludeTOs',          true);
-  bSubLocs      := iniSettings.ReadBool('Areas', 'IncludeSubLocs',      true);
+  bStores       := iniSettings.ReadBool(SAreas, SStores,              true);
+  bEmployees    := iniSettings.ReadBool(SAreas1, 'Employees',           true);
+  bInventory    := iniSettings.ReadBool(SAreas2, 'IncludeInventory',    true);
+  bCustomers    := iniSettings.ReadBool(SAreas3, 'IncludeCustomers',    true);
+  bInvoices     := iniSettings.ReadBool(SAreas4, 'IncludeInvoices',     true);
+  bPOs          := iniSettings.ReadBool(SAreas5, 'IncludePOs',          true);
+  bSalesOrders  := iniSettings.ReadBool(SAreas6, 'IncludeSalesOrders',  true);
+  bVouchers     := iniSettings.ReadBool(SAreas7, 'IncludeVouchers',     true);
+  bMemos        := iniSettings.ReadBool(SAreas8, 'IncludeMemos',        true);
+  bSlips        := iniSettings.ReadBool(SAreas9, 'IncludeSlips',        true);
+  bMoveNotes    := iniSettings.ReadBool(SAreas10, 'IncludeMoveNotes',    true);
+  bMoveOrders   := iniSettings.ReadBool(SAreas11, 'IncludeMoveOrders',   true);
+  bTOs          := iniSettings.ReadBool(SAreas12, 'IncludeTOs',          true);
+  bSubLocs      := iniSettings.ReadBool(SAreas13, 'IncludeSubLocs',      true);
 
   bUseRproSubNo := iniSettings.ReadBool(    'Default', 'UseRproSubId',  true);
   iSubID        := iniSettings.ReadInteger( 'Default', 'SubId',         -1);
@@ -185,20 +185,20 @@ begin
 
  // Load Settings
   iniSettings.WriteString( 'RetailPro', 'Rpro8Path',    strRpro8Path);
-  iniSettings.WriteInteger('RetailPro', 'DaysToUpdate', iUpdateDays);
+  iniSettings.WriteInteger('RetailPro', SDaysToUpdate1, iUpdateDays);
 
-  iniSettings.WriteBool('Areas', 'IncludeInventory',    bInventory);
-  iniSettings.WriteBool('Areas', 'IncludeCustomers',    bCustomers);
-  iniSettings.WriteBool('Areas', 'IncludeInvoices',     bInvoices);
-  iniSettings.WriteBool('Areas', 'IncludePOs',          bPOs);
-  iniSettings.WriteBool('Areas', 'IncludeSalesOrders',  bSalesOrders);
-  iniSettings.WriteBool('Areas', 'IncludeVouchers',     bVouchers);
-  iniSettings.WriteBool('Areas', 'IncludeMemos',        bMemos);
-  iniSettings.WriteBool('Areas', 'IncludeSlips',        bSlips);
-  iniSettings.WriteBool('Areas', 'IncludeMoveNotes',    bMoveNotes);
-  iniSettings.WriteBool('Areas', 'IncludeMoveOrders',   bMoveOrders);
-  iniSettings.WriteBool('Areas', 'IncludeTOs',          bTOs);
-  iniSettings.WriteBool('Areas', 'IncludeSubLocs',      bSubLocs);
+  iniSettings.WriteBool(SAreas14, 'IncludeInventory',    bInventory);
+  iniSettings.WriteBool(SAreas15, 'IncludeCustomers',    bCustomers);
+  iniSettings.WriteBool(SAreas16, 'IncludeInvoices',     bInvoices);
+  iniSettings.WriteBool(SAreas17, 'IncludePOs',          bPOs);
+  iniSettings.WriteBool(SAreas18, 'IncludeSalesOrders',  bSalesOrders);
+  iniSettings.WriteBool(SAreas19, 'IncludeVouchers',     bVouchers);
+  iniSettings.WriteBool(SAreas20, 'IncludeMemos',        bMemos);
+  iniSettings.WriteBool(SAreas21, 'IncludeSlips',        bSlips);
+  iniSettings.WriteBool(SAreas22, 'IncludeMoveNotes',    bMoveNotes);
+  iniSettings.WriteBool(SAreas23, 'IncludeMoveOrders',   bMoveOrders);
+  iniSettings.WriteBool(SAreas24, 'IncludeTOs',          bTOs);
+  iniSettings.WriteBool(SAreas25, 'IncludeSubLocs',      bSubLocs);
 
   iniSettings.WriteBool(    'Default', 'UseRproSubId',  bUseRproSubNo);
   iniSettings.WriteInteger( 'Default', 'SubId',         iSubID);

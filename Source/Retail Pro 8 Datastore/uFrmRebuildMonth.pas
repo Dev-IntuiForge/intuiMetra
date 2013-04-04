@@ -17,7 +17,7 @@ uses
   cxDropDownEdit, cxLabel, DateUtils, dxSkinBlueprint,
   dxSkinDevExpressDarkStyle, dxSkinDevExpressStyle, dxSkinHighContrast,
   dxSkinSevenClassic, dxSkinSharpPlus, dxSkinTheAsphaltWorld, dxSkinVS2010,
-  dxSkinWhiteprint;
+  dxSkinWhiteprint, siComp, siLngLnk, PrjConst;
 
 type
   TfrmRebuildMonth = class(TForm)
@@ -29,6 +29,7 @@ type
     labelArea: TcxLabel;
     labelMonth: TcxLabel;
     labelYear: TcxLabel;
+    siLangLinked_frmRebuildMonth: TsiLangLinked;
     procedure butRebuildClick(Sender: TObject);
     procedure FormShow(Sender: TObject);
   private
@@ -52,7 +53,7 @@ implementation
 
 procedure TfrmRebuildMonth.butRebuildClick(Sender: TObject);
 begin
-  ModalResult := MessageDlg('Warning: Performing a rebuild will delete all data for the selected month. Continue?',
+  ModalResult := MessageDlg(SWarningPerformingARebuildWi1,
                                 mtWarning, [mbYes, mbNo], 0);
 end;
 

@@ -18,7 +18,8 @@ uses
   dxSkinXmas2008Blue, StdCtrls, cxButtons, ComCtrls, cxControls, cxContainer,
   cxEdit, cxListView, cxLabel, dxSkinBlueprint, dxSkinDevExpressDarkStyle,
   dxSkinDevExpressStyle, dxSkinHighContrast, dxSkinSevenClassic,
-  dxSkinSharpPlus, dxSkinTheAsphaltWorld, dxSkinVS2010, dxSkinWhiteprint;
+  dxSkinSharpPlus, dxSkinTheAsphaltWorld, dxSkinVS2010, dxSkinWhiteprint,
+  siComp, siLngLnk, PrjConst;
 
 type
   TfrmAdmin = class(TForm)
@@ -27,6 +28,7 @@ type
     ListViewTableStatus: TcxListView;
     labelTableStatus: TcxLabel;
     butExit: TcxButton;
+    siLangLinked_frmAdmin: TsiLangLinked;
     procedure butDeleteTablesClick(Sender: TObject);
     procedure butTruncateTablesClick(Sender: TObject);
     procedure FormShow(Sender: TObject);
@@ -105,7 +107,7 @@ begin
   AddTableStatus('rp8vouchersasn');
   AddTableStatus('rp8vouchersformer');
   AddTableStatus('rp8voucherspending');
-  AddTableStatus('stores');
+  AddTableStatus(SStores13);
 
 end;
 
@@ -118,11 +120,11 @@ begin
 
   if TableExists(strTablename) then
   begin
-    ListItem.SubItems.Add('Built');
+    ListItem.SubItems.Add(SBuilt);
   end
   else
   begin
-    ListItem.SubItems.Add('Not Built');
+    ListItem.SubItems.Add(SNotBuilt);
   end;
 
 end;

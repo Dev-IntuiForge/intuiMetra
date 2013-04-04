@@ -4,6 +4,7 @@ program R8DataStore;
 
 uses
   ExceptionLog,
+  LocOnFly,
   Forms,
   uFrmDatastore in 'uFrmDatastore.pas' {frmDatastore},
   uSettings in 'uSettings.pas',
@@ -43,11 +44,15 @@ uses
   ONLINE in '..\..\..\Licensing (Tags)\V1.6\ONLINE.pas' {frmOnline},
   SKCA32 in '..\..\..\Licensing (Tags)\V1.6\SKCA32.PAS',
   ufrmRIQLicensing in '..\..\..\Licensing (Tags)\V1.6\ufrmRIQLicensing.pas' {frmRIQLicensing},
-  ufrmLicenseInfo in '..\..\..\Licensing (Tags)\V1.6\ufrmLicenseInfo.pas' {frmLicenseInfo};
+  ufrmLicenseInfo in '..\..\..\Licensing (Tags)\V1.6\ufrmLicenseInfo.pas' {frmLicenseInfo},
+  PrjConst in 'PrjConst.pas';
+
+{$R R8DataStore.KLR}
 
 {$R *.res}
 
 begin
+  LocalizerOnFly.InitReg;
   if uCheckPrevious.RestoreIfRunning(Application.Handle, 1) then exit;
 
   Application.Initialize;

@@ -146,6 +146,7 @@
 			<DCCReference Include="..\..\..\Licensing (Tags)\V1.6\ufrmLicenseInfo.pas">
 				<Form>frmLicenseInfo</Form>
 			</DCCReference>
+			<DCCReference Include="PrjConst.pas"/>
 			<None Include="Runtime\R8Datastore.ini"/>
 			<BuildConfiguration Include="Debug">
 				<Key>Cfg_2</Key>
@@ -183,7 +184,7 @@
 						<VersionInfo Name="Private">False</VersionInfo>
 						<VersionInfo Name="DLL">False</VersionInfo>
 						<VersionInfo Name="Locale">5129</VersionInfo>
-						<VersionInfo Name="CodePage">1252</VersionInfo>
+						<VersionInfo Name="CodePage">65001</VersionInfo>
 					</VersionInfo>
 					<VersionInfoKeys>
 						<VersionInfoKeys Name="CompanyName">Retail IQ Ltd</VersionInfoKeys>
@@ -210,7 +211,7 @@
 						<Excluded_Packages Name="C:\Program Files\DevExpress VCL\Library\RS16\dclcxPivotGridChartRS16.bpl">ExpressPivotGrid connection to ExpressQuantumGrid Chart View by Developer Express Inc.</Excluded_Packages>
 					</Excluded_Packages>
 					<Parameters_Win32>
-						<Parameters_Win32 Name="DebugCWD">D:\GIT Workspace\FlexQuery Datastore\Source\Retail Pro 8 Datastore\Debug</Parameters_Win32>
+						<Parameters_Win32 Name="DebugCWD">D:\GIT Workspace\FlexQuery Datastore\Source\Retail Pro 8 Datastore\Release</Parameters_Win32>
 					</Parameters_Win32>
 				</Delphi.Personality>
 				<Platforms>

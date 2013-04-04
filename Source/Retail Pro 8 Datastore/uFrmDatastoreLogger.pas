@@ -30,7 +30,7 @@ uses
   dxSkinSevenClassic, dxSkinSharpPlus, dxSkinTheAsphaltWorld, dxSkinVS2010,
   dxSkinWhiteprint, Menus, ComCtrls, dxCore, cxLabel, cxMaskEdit, cxCalendar,
   StdCtrls, cxButtons, UniProvider, PostgreSQLUniProvider, cxNavigator,
-  cxDateUtils;
+  cxDateUtils, PrjConst;
 
 type
   TfrmDatastoreLogger = class(TForm)
@@ -191,11 +191,11 @@ begin
   end
   else
   begin
-    strMessage := '"DaysToUpdate: ';
+    strMessage := SDaysToUpdate2;
 
     if Settings.DaysToUpdate = 0 then
     begin
-      strMessage := strMessage + ' All of time" ';
+      strMessage := strMessage + SAllOfTime1;
     end
     else strMessage := strMessage + IntToStr(Settings.DaysToUpdate) + '" ';
   end;
@@ -216,8 +216,8 @@ begin
   strMessage := strMessage + ' "SubLocs: '   + BoolToStr(Settings.IncludeSubLocs, true)     + '"';
   // ~~~~~~~~~ Stop Log Message ~~~~~~~~//
 
-  if m_bRebuild then strEvent := 'Start Rebuild'
-  else strEvent := 'Start Update';
+  if m_bRebuild then strEvent := SStartRebuild
+  else strEvent := SStartUpdate;
 
   LogEvent(strEvent, strMessage);
 
@@ -239,10 +239,10 @@ begin
 
   m_bLogging := false;
 
-  if m_bRebuild = true then strEvent := 'End Rebuild'
-  else strEvent := 'End Update';
+  if m_bRebuild = true then strEvent := SEndRebuild
+  else strEvent := SEndUpdate;
 
-  LogEvent(strEvent, 'Process Log: ' + #13 + m_DatastoreLog.Text);
+  LogEvent(strEvent, SProcessLog + #13 + m_DatastoreLog.Text);
 end;
 
 procedure TfrmDatastoreLogger.FormClose(Sender: TObject;
@@ -283,8 +283,8 @@ var
 begin
   strLog := 'Error in ';
 
-  if m_bRebuild then strLog := strLog + 'Rebuild'
-  else strLog := strLog + 'Update';
+  if m_bRebuild then strLog := strLog + SRebuild
+  else strLog := strLog + SUpdate1;
 
   strLog := strLog + ': "' + strDetails + '" Error Message: "' + strError + '"';
 
@@ -356,7 +356,7 @@ var
 begin
   if CompareDate(dateStart.Date, dateEnd.Date) > 0 then
   begin
-    ShowMessage('Start date is less than end date. Cannot export.');
+    ShowMessage(SStartDateIsLessThanEndDate);
     Exit;
   end;
 
@@ -397,7 +397,7 @@ begin
   LogExport.SaveToFile(strLogFile);
   FreeAndNil(LogExport);
 
-  ShowMessage('Saving log to text complete. Saved to: ' + strLogFile);
+  ShowMessage(SSavingLogToTextCompleteSav + strLogFile);
 end;
 
 end.

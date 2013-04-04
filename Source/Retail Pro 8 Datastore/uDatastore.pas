@@ -24,7 +24,7 @@ uses
   uEdition,
 
   SysUtils, DateUtils, MSXML_TLB, Forms, Variants, Uni, Classes, IniFiles,
-  Dialogs, DB, Windows, Character;
+  Dialogs, DB, Windows, Character, PrjConst;
 
 type
   TDatastore = class
@@ -201,7 +201,7 @@ begin
     Rda2Server := CoRda2Server.Create;
   except on E: exception do
     begin
-      strErrorMessage := 'Could not initialize Retail Pro connection. Ensure RDA2.dll is registered. Error: ';
+      strErrorMessage := SCouldNotInitializeRetailPro;
       frmDatastoreLogger.LogError(strErrorMessage, E.Message);
       ShowMessage(strErrorMessage + E.Message);
       Result := false;
@@ -322,7 +322,7 @@ begin
   // Initial Error handling
   if m_bIsProcessing = true then
   begin
-    ShowMessage('Previous update or build did not complete. Please restart the Datastore before trying again.');
+    ShowMessage(SPreviousUpdateOrBuildDidNot);
     Exit;
   end;
   m_bIsProcessing := true;
@@ -352,7 +352,7 @@ begin
     else if strArea = 'memos'           then m_iBuildMonthTableId       := tblMemos
     else if strArea = 'slips'           then m_iBuildMonthTableId       := tblSlips
     else if strArea = 'movement notes'  then m_iBuildMonthTableId       := tblMovNotes
-    else if strArea = 'all'             then m_iBuildMonthTableId       := -1
+    else if strArea = SAll1             then m_iBuildMonthTableId       := -1
     else Exit;
   end
   else
@@ -367,17 +367,17 @@ begin
 
   m_dsStats.TimeStart := now;
   iStartTime := GetTickCount();
-  if bRebuild then UpdateLog('Starting a Rebuild at ' + FormatDateTime('yyyy/mm/dd hh:mm:ssam/pm', now))
-  else UpdateLog('Starting an Update at ' + FormatDateTime('yyyy/mm/dd hh:mm:ssam/pm', now));
+  if bRebuild then UpdateLog(SStartingARebuildAt + FormatDateTime('yyyy/mm/dd hh:mm:ssam/pm', now))
+  else UpdateLog(SStartingAnUpdateAt + FormatDateTime('yyyy/mm/dd hh:mm:ssam/pm', now));
 
-  UpdateLog('Version: ' + GetAppVersion());
+  UpdateLog(SVersion + GetAppVersion());
 
   UpdateLog('');
-  UpdateLog('Options Set:');
-  if bAutoRun then UpdateLog('Run Type: Automatic')
-              else UpdateLog('Run Type: Manual');
-  if m_bSuppressErrors then UpdateLog('Error messages are being suppressed');
-  if m_bBuildMonth     then UpdateLog('Month rebuild set for ' + IntToStr(m_iBuildMonthYear) + '/' + IntToStr(m_iBuildMonth));
+  UpdateLog(SOptionsSet);
+  if bAutoRun then UpdateLog(SRunTypeAutomatic)
+              else UpdateLog(SRunTypeManual);
+  if m_bSuppressErrors then UpdateLog(SErrorMessagesAreBeingSuppres);
+  if m_bBuildMonth     then UpdateLog(SMonthRebuildSetFor + IntToStr(m_iBuildMonthYear) + '/' + IntToStr(m_iBuildMonth));
   UpdateLog('');
 
   // Get Days to update
@@ -407,10 +407,10 @@ begin
   // Check if the database exists
   // If It does not, do a full build with the settings provided
   // Do a full build or an update as required
-  frmDatastore.ProgressBarMessage('Building Tables');
+  frmDatastore.ProgressBarMessage(SBuildingTables);
   Build(m_Settings, bRebuild);
 
-  frmDatastore.ProgressBarMessage('Updating Tables');
+  frmDatastore.ProgressBarMessage(SUpdatingTables);
   Update(iDaysToUpdate, m_Settings);
 
   if Settings.AlwaysRunDeltaQtyUpdate then
@@ -421,7 +421,7 @@ begin
 
   if m_bRunDBMaint then
   begin
-    UpdateLog('Performing database maintenance.');
+    UpdateLog(SPerformingDatabaseMaintenance);
     MaintainDatabase(m_Settings);
     UpdateLog('');
   end;
@@ -430,7 +430,7 @@ begin
   m_dsStats.TimeEnd := now;
   fTimeTaken := GetSecondsPassed(iStartTime, iEndTime);
 
-  frmDatastore.ProgressBarMessage('Finished');
+  frmDatastore.ProgressBarMessage(SFinished);
 
 //  if ListErrors.Count > 0 then
 //  begin
@@ -444,10 +444,10 @@ begin
 //    UpdateLog(strFailedAreasDetail + strFailedAreas);
 //  end;
 
-  UpdateLog('Records Processed: '   + IntToStr(m_dsStats.RecordsProcessed) +
-            ' Records Added: '      + IntToStr(m_dsStats.RecordsAdded) +
-            ' Records Updated: '    + IntToStr(m_dsStats.RecordsUpdated) +
-            ' Errors Encountered: ' + IntToStr(m_dsStats.ErrorsEncountered));
+  UpdateLog(SRecordsProcessed1   + IntToStr(m_dsStats.RecordsProcessed) +
+            SRecordsAdded      + IntToStr(m_dsStats.RecordsAdded) +
+            SRecordsUpdated    + IntToStr(m_dsStats.RecordsUpdated) +
+            SErrorsEncountered + IntToStr(m_dsStats.ErrorsEncountered));
 
   FileLastRun := TStringList.Create();
   FileLastRun.Clear;
@@ -457,24 +457,24 @@ begin
 
   if bRebuild then
   begin
-    UpdateLog('Finished Rebuild. Total time taken: ' + TimeTakenAsStr(fTimeTaken));
+    UpdateLog(SFinishedRebuildTotalTimeTak + TimeTakenAsStr(fTimeTaken));
   end
-  else UpdateLog('Finished Update. Total time taken: ' + TimeTakenAsStr(fTimeTaken));
+  else UpdateLog(SFinishedUpdateTotalTimeTake + TimeTakenAsStr(fTimeTaken));
 
 
   // Datastore Summary
   UpdateLog('');
-  if bRebuild then UpdateLog('Rebuild Summary')
-  else             UpdateLog('Update Summary');
+  if bRebuild then UpdateLog(SRebuildSummary)
+  else             UpdateLog(SUpdateSummary);
                    UpdateLog('~~~~~~~~~~~~~~~');
-  UpdateLog('Started at:  ' + TimeToStr(m_dsStats.TimeStart));
-  UpdateLog('Finished at: ' + TimeToStr(m_dsStats.TimeEnd));
-  UpdateLog('Duration:    ' + TimeTakenAsStr(fTimeTaken));
-  UpdateLog('Total Records Processed:  ' + IntToStr(m_dsStats.RecordsProcessed));
-  UpdateLog('Total Records Added:      ' + IntToStr(m_dsStats.RecordsAdded));
-  UpdateLog('Total Records Updated:    ' + IntToStr(m_dsStats.RecordsUpdated));
-  UpdateLog('Total Records Skipped:    ' + IntToStr(m_dsStats.RecordsSkipped));
-  UpdateLog('Total Errors Encountered: ' + IntToStr(m_dsStats.ErrorsEncountered));
+  UpdateLog(SStartedAt + TimeToStr(m_dsStats.TimeStart));
+  UpdateLog(SFinishedAt + TimeToStr(m_dsStats.TimeEnd));
+  UpdateLog(SDuration + TimeTakenAsStr(fTimeTaken));
+  UpdateLog(STotalRecordsProcessed + IntToStr(m_dsStats.RecordsProcessed));
+  UpdateLog(STotalRecordsAdded + IntToStr(m_dsStats.RecordsAdded));
+  UpdateLog(STotalRecordsUpdated + IntToStr(m_dsStats.RecordsUpdated));
+  UpdateLog(STotalRecordsSkipped + IntToStr(m_dsStats.RecordsSkipped));
+  UpdateLog(STotalErrorsEncountered + IntToStr(m_dsStats.ErrorsEncountered));
 
 
   frmDatastoreLogger.EndLogging;
@@ -553,7 +553,7 @@ begin
 
   // Ensure the Indices are Setup
   //DropIndices();
-  UpdateLog('Processing Indices');
+  UpdateLog(SProcessingIndices);
   try
     CreateIndices();
   except on e: Exception do
@@ -597,11 +597,11 @@ var
 begin
   //Run through each table and update it for the days required
   iStartTime := GetTickCount();
-  UpdateLog('Starting Preferences (' + FormatDateTime('hh:mm:ssam/pm', now) + ')');
+  UpdateLog(SStartingPreferences + FormatDateTime('hh:mm:ssam/pm', now) + ')');
   PopulatePreferences();
   iEndTime := GetTickCount();
   fTimeTaken := GetSecondsPassed(iStartTime, iEndTime);
-  UpdateLog('Updated Preferences. Time Taken: ' + TimeTakenAsStr(fTimeTaken));
+  UpdateLog(SUpdatedPreferencesTimeTaken + TimeTakenAsStr(fTimeTaken));
   UpdateLog('');
 
   if not m_bBuildMonth then
@@ -752,35 +752,35 @@ begin
   iRecordsSkipped   := m_dsStats.RecordsSkipped - iRecordsSkipped;
   iInvnEmptyRows    := m_dsStats.InvnEmptyRows - iInvnEmptyRows;
 
-  UpdateLog('Records Processed: ' + IntToStr(iRecordsProcessed));
+  UpdateLog(SRecordsProcessed2 + IntToStr(iRecordsProcessed));
 
   if iRecordsAdded > 0 then
   begin
-    UpdateLog('Records Added: ' + IntToStr(iRecordsAdded));
+    UpdateLog(SRecordsAdded1 + IntToStr(iRecordsAdded));
   end;
 
   if iRecordsUpdated > 0 then
   begin
-    UpdateLog('Records Updated: ' + IntToStr(iRecordsUpdated));
+    UpdateLog(SRecordsUpdated1 + IntToStr(iRecordsUpdated));
   end;
 
   if iRecordsSkipped > 0 then
   begin
-    UpdateLog('Records Skipped: ' + IntToStr(iRecordsSkipped));
+    UpdateLog(SRecordsSkipped + IntToStr(iRecordsSkipped));
   end;
 
   if iInvnEmptyRows > 0 then
   begin
-    UpdateLog('Empty Rows in Inventory: ' + IntToStr(iInvnEmptyRows));
+    UpdateLog(SEmptyRowsInInventory + IntToStr(iInvnEmptyRows));
   end;
 
   if iErrors > 0 then
   begin
-    UpdateLog('Errors Encounted: ' + IntToStr(iErrors));
+    UpdateLog(SErrorsEncounted + IntToStr(iErrors));
   end;
 
   //UpdateLog(strRecordsLine);
-  UpdateLog('Updated ' + strSectionName + '. Time Taken: ' + TimeTakenAsStr(fTimeTaken));
+  UpdateLog(SUpdated + strSectionName + STimeTaken + TimeTakenAsStr(fTimeTaken));
   UpdateLog('');
 end;
 
@@ -906,7 +906,7 @@ begin
           RdaTable.Close;
           RdaHistory.SetMonthYear(i, iCurrentYear);
           RdaTable.Open;
-          UpdateLog('    Updating ' + strTableName + ' History: ' + FormatSettings.LongMonthNames[i] + ' ' + IntToStr(iCurrentYear));
+          UpdateLog(SUpdating + strTableName + SHistory + FormatSettings.LongMonthNames[i] + ' ' + IntToStr(iCurrentYear));
           UpdateTableFromRpro(RdaTable, iTableId, FieldList, iUpdateDays, iRecordCount);
 
           // Rebuild Mode
@@ -1004,7 +1004,7 @@ begin
   RdaTable.First;
   iTotalRecordCount := 0;
 
-  frmDatastore.ProgressBarMessage('Counting Records');
+  frmDatastore.ProgressBarMessage(SCountingRecords);
   while not RdaTable.Eof do
   begin
     iTotalRecordCount := iTotalRecordCount + 1;
@@ -1047,7 +1047,7 @@ begin
       frmDatastore.SubTable2.Open;
     end;
 
-    iPriceLevels := StrToInt(Rda2Server.Preferences.documentElement.getElementsByTagName('INVENTORY')[0].attributes.getNamedItem('NO_OF_PRICES').text);
+    iPriceLevels := StrToInt(Rda2Server.Preferences.documentElement.getElementsByTagName('INVENTORY')[0].attributes.getNamedItem(SNO_OF_PRICES).text);
   end;
 
   // if this is the Tenders table, we need to set up another table
@@ -1128,7 +1128,7 @@ begin
     if not m_bRebuildMode then
     begin
       DatabasePG.SetFieldAsInteger('SubId', m_iCurrentSubId);
-      DatabasePG.SetFieldAsString('Filename', strFilename);
+      DatabasePG.SetFieldAsString(SFilename, strFilename);
     end
     else
     begin
@@ -2250,7 +2250,7 @@ begin
   NewTable.TableName := 'RP8InvoiceTenders';
 
   NewTable.AddField('SubId', 2);
-  NewTable.AddField('Filename', 1, 40);
+  NewTable.AddField(SFilename1, 1, 40);
   NewTable.AddField('DocSeqNum', 2);
   NewTable.AddField('DocRef', 2);
   NewTable.AddField('SubDocSeqNum', 2);
@@ -2355,7 +2355,7 @@ begin
         strOutputLine := strOutputLine + m_strOutputDelimiter + PrepareOutputField(iDocSeqNum, 2);
         strOutputLine := strOutputLine + m_strOutputDelimiter + PrepareOutputField(varDocSID, 2);
         strOutputLine := strOutputLine + m_strOutputDelimiter + PrepareOutputField(0, 2);
-        strOutputLine := strOutputLine + m_strOutputDelimiter + PrepareOutputField('Undefined', 1);
+        strOutputLine := strOutputLine + m_strOutputDelimiter + PrepareOutputField(SUndefined, 1);
         strOutputLine := strOutputLine + m_strOutputDelimiter + PrepareOutputField(RdaTender.Undefined, 3);
         strOutputLine := strOutputLine + m_strOutputDelimiter + PrepareOutputField('', 1);
         strOutputLine := strOutputLine + m_strOutputDelimiter + PrepareOutputField('', 1);
@@ -2370,7 +2370,7 @@ begin
           SubTable2.FieldByName('DocSeqNum').AsInteger :=  i + 1;
           SubTable2.FieldByName('DocRef').AsVariant :=  varDocSID;
           SubTable2.FieldByName('DocSeqNum').AsInteger :=  0;
-          SubTable2.FieldByName('TenderType').AsVariant :=  'Undefined';
+          SubTable2.FieldByName('TenderType').AsVariant :=  SUndefined1;
           SubTable2.FieldByName('Amount').AsVariant :=  RdaTender.Undefined;
           SubTable2.FieldByName('Description').AsVariant :=  '';
           SubTable2.FieldByName('Info').AsVariant :=  '';
@@ -3010,7 +3010,7 @@ end;
 
 function TDatastore.GetRproSubId(): integer;
 begin
-  Result := StrToInt(Rda2Server.Preferences.documentElement.getElementsByTagName('STORES_AND_REGIONS')[0].attributes.getNamedItem('SBS_NO').text);
+  Result := StrToInt(Rda2Server.Preferences.documentElement.getElementsByTagName(SSTORES_AND_REGIONS4)[0].attributes.getNamedItem('SBS_NO').text);
 end;
 
 function TDatastore.RunDatastoreCopy(OutputFile: TStringList; strTablename: string; iYear: integer = -1; iMonth: integer = -1): boolean;
@@ -3028,7 +3028,7 @@ begin
   except on e: exception do
     begin
       // First check if we should retry this problem
-      if e.Message = 'extra data after last expected column' then bRetry := true
+      if e.Message = SExtraDataAfterLastExpectedC then bRetry := true
       else bRetry := false;
 
       strExceptionMessage := e.Message;
@@ -3227,7 +3227,7 @@ begin
   begin
     SQL[0] := 'DELETE FROM rp8datastore.' + strTablename;
     ParamByName('SubId').AsInteger := iSubId;
-    ParamByName('Filename').AsString := strRproFilename;
+    ParamByName(SFilename2).AsString := strRproFilename;
 
     Execute;
   end;
@@ -3271,22 +3271,22 @@ begin
   else bHandleLogging := false;
 
 
-  UpdateLog('Starting a Delta Qty Update (' + FormatDateTime('hh:mm:ssam/pm', now) + ')');
+  UpdateLog(SStartingADeltaQtyUpdate + FormatDateTime('hh:mm:ssam/pm', now) + ')');
 
   if dtStart = 0 then
   begin
-     UpdateLog('    For all of time.');
+     UpdateLog(SForAllOfTime);
   end
   else
   begin
-    UpdateLog('    Date Range: ' +  FormatDateTime('dd/mm/yy', dtStart) + ' to ' + FormatDateTime('dd/mm/yy', dtEnd));
+    UpdateLog(SDateRange +  FormatDateTime('dd/mm/yy', dtStart) + STo + FormatDateTime('dd/mm/yy', dtEnd));
   end;
   m_DeltaQtyUpdater.GenerateDeltaQtys(Rda2Server, dtStart, dtEnd);
 
   iEndTime := GetTickCount();
   fTimeTaken := GetSecondsPassed(iStartTime, iEndTime);
 
-  UpdateLog('Finished Delta Qty Update.  Time Taken: ' + TimeTakenAsStr(fTimeTaken));
+  UpdateLog(SFinishedDeltaQtyUpdateTime + TimeTakenAsStr(fTimeTaken));
   UpdateLog('');
 
   if bHandleLogging then frmDatastoreLogger.EndDeltaLog();

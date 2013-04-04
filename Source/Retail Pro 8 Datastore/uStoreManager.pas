@@ -6,7 +6,7 @@ uses
   uDatastoreStatistics,
 
   MSXML_TLB, SysUtils, uDatabaseHandler, uDatabaseSQL, uDatabasePG, uTable,
-  Variants, uTableFunctions, uTableBuilder;
+  Variants, uTableFunctions, uTableBuilder, PrjConst;
 
 type
   TStoreManager = class
@@ -85,13 +85,13 @@ begin
   //Database.ClearTable('Stores');
 
   // Get the Subsidiary Number
-  iXMLSubNo := StrToInt(XMLPreferences.documentElement.getElementsByTagName('STORES_AND_REGIONS')[0].attributes.getNamedItem('SBS_NO').text);
+  iXMLSubNo := StrToInt(XMLPreferences.documentElement.getElementsByTagName(SSTORES_AND_REGIONS)[0].attributes.getNamedItem('SBS_NO').text);
 
   // Get the Store Number
-  iCurrentStoreNo := StrToInt(XMLPreferences.documentElement.getElementsByTagName('STORES_AND_REGIONS')[0].attributes.getNamedItem('STORE_NUMBER').text);
+  iCurrentStoreNo := StrToInt(XMLPreferences.documentElement.getElementsByTagName(SSTORES_AND_REGIONS1)[0].attributes.getNamedItem(SSTORE_NUMBER).text);
 
   // Find the Stores and Regions Node
-  XMLNodeList := XMLPreferences.DocumentElement.getElementsByTagName('STORE');
+  XMLNodeList := XMLPreferences.DocumentElement.getElementsByTagName(SSTORE);
 
   if not Assigned(XMLNodeList) then
   begin
@@ -153,13 +153,13 @@ begin
   //Database.ClearTable('Stores');
 
   // Get the Subsidiary Number
-  iXMLSubNo := StrToInt(XMLPreferences.documentElement.getElementsByTagName('STORES_AND_REGIONS')[0].attributes.getNamedItem('SBS_NO').text);
+  iXMLSubNo := StrToInt(XMLPreferences.documentElement.getElementsByTagName(SSTORES_AND_REGIONS2)[0].attributes.getNamedItem('SBS_NO').text);
 
   // Get the Store Number
-  iCurrentStoreNo := StrToInt(XMLPreferences.documentElement.getElementsByTagName('STORES_AND_REGIONS')[0].attributes.getNamedItem('STORE_NUMBER').text);
+  iCurrentStoreNo := StrToInt(XMLPreferences.documentElement.getElementsByTagName(SSTORES_AND_REGIONS3)[0].attributes.getNamedItem(SSTORE_NUMBER1).text);
 
   // Find the Stores and Regions Node
-  XMLNodeList := XMLPreferences.DocumentElement.getElementsByTagName('STORE');
+  XMLNodeList := XMLPreferences.DocumentElement.getElementsByTagName(SSTORE1);
 
   if not Assigned(XMLNodeList) then
   begin

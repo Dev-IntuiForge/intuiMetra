@@ -38,7 +38,7 @@ uses
   dxSkinDevExpressStyle, dxSkinHighContrast, dxSkinSevenClassic,
   dxSkinSharpPlus, dxSkinTheAsphaltWorld, dxSkinVS2010, dxSkinWhiteprint,
   ExtCtrls, uVIQBrowser, cxImage, cxDBEdit, uLicenseChecking,
-  ABSMain, siComp, shellapi;
+  ABSMain, siComp, shellapi, PrjConst;
 
 type
   { Enumerations }
@@ -118,7 +118,6 @@ type
     butBuildDeltaQty: TcxButton;
     butUpdate: TcxButton;
     butRebuild: TcxButton;
-    siLang_frmDatastore: TsiLang;
     dxBarButtonLicensing: TdxBarButton;
     dxBarButtonLiveSupport: TdxBarButton;
 
@@ -209,8 +208,8 @@ begin
 
   //Versions
   vIQLicense.ClearVersions;
-  vIQLicense.AddVersion('Single Subsidiary');
-  vIQLicense.AddVersion('Multi Subsidiary');
+  vIQLicense.AddVersion(SSingleSubsidiary);
+  vIQLicense.AddVersion(SMultiSubsidiary);
 
   //Modules
   vIQLicense.ClearModules;
@@ -237,7 +236,7 @@ begin
     vIQLicense.LicenseFileName := 'DataStore.vlf';
 
   //Set application InternalName
-   vIQLicense.InternalName :='DataStore';
+   vIQLicense.InternalName :=SDataStore;
 
 
 end;
@@ -291,7 +290,7 @@ procedure TfrmDatastore.butRebuildClick(Sender: TObject);
 var
   iMessageResult: integer;
 begin
-  iMessageResult := MessageDlg('Warning: Performing a rebuild will delete all data in the selected tables and process data for all of time. Continue?',
+  iMessageResult := MessageDlg(SWarningPerformingARebuildWi,
                                 mtWarning, [mbYes, mbNo], 0);
 
   if iMessageResult = mrNo then Exit;
@@ -413,7 +412,7 @@ begin
 
    InitializeLicensing;
    if not qPvtLabel.Locate('InternalName;PrivateLabelID', VarArrayOf([vIQLicense.InternalName,vIQLicense.PrivateLabelID]), []) then
-     qPvtLabel.Locate('InternalName;PrivateLabelID', VarArrayOf(['DataStore',0]),[]);
+     qPvtLabel.Locate('InternalName;PrivateLabelID', VarArrayOf([SDataStore1,0]),[]);
   if (vIQLicense.Licensed)and (vIQLicense.AppLicensed('Retail Pro 8'))
     and (vIQLicense.ModuleLicensed('FlexQuery DataStore')) then
 
@@ -432,7 +431,7 @@ begin
     g_DB := Settings.DB;
 
     // Update the Form's title bar
-    Caption := 'Retail Pro 8 DataStore ' + GetAppVersion() + ' -- ' + ExtractFilePath(ParamStr(0));
+    Caption := SRetailPro8DataStore + GetAppVersion() + ' -- ' + ExtractFilePath(ParamStr(0));
 
     case vIQLicense.VersionID of
        0: Settings.Edition := deSingleSub;
@@ -441,17 +440,17 @@ begin
 
     if Settings.Edition = deSingleSub then
     begin
-      Caption := Caption + ' (Single Subsidiary)';
+      Caption := Caption + SSingleSubsidiary1;
     end
     else if Settings.Edition = deMultiSub then
     begin
-      Caption := Caption + ' (Multi Subsidiary)';
+      Caption := Caption + SMultiSubsidiary1;
     end;
 
 
     if ConnectDatabase() = false then
     begin
-      ShowMessage('Could not connect to Database');
+      ShowMessage(SCouldNotConnectToDatabase);
       Result := false;
       Application.Terminate;
     end;
@@ -464,7 +463,7 @@ begin
     strRpro8Path := Settings.Rpro8Path;
     if ValidateRetailProPath(strRpro8Path) = false then
     begin
-      ShowMessage('Could not find Retail Pro 8. Shutting down the DataStore');
+      ShowMessage(SCouldNotFindRetailPro8Shu);
       Application.Terminate;
     end
     else
@@ -490,9 +489,9 @@ begin
   begin
     if not vIQLicense.AppLicensed('Retail Pro 8') then
 
-      showMessage('Your license does not support connecting to Retail Pro 8');
+      showMessage(SYourLicenseDoesNotSupportCo);
     if not vIQLicense.ModuleLicensed('FlexQuery DataStore') then
-      showMessage('Your license does not include a FlexQuery DataStore license');
+      showMessage(SYourLicenseDoesNotIncludeA);
      //Application.Terminate;
     result:=false;
   end;
@@ -559,19 +558,19 @@ begin
 
   if Settings.DaysToUpdate = 0 then
   begin
-    textDaysToRefresh.Caption := 'All of time';
+    textDaysToRefresh.Caption := SAllOfTime;
   end
   else textDaysToRefresh.Caption := IntToStr(Settings.DaysToUpdate);
 
   try
-    if (TableLastUpdate.Active) and (TableLastUpdate.Locate('SubId;TableName', VarArrayOf([-1, 'Datastore']), [])) then
+    if (TableLastUpdate.Active) and (TableLastUpdate.Locate('SubId;TableName', VarArrayOf([-1, SDatastore2]), [])) then
     begin
       textLastUpdate.Caption := DateTimeToStr(TableLastUpdate.FieldByName('LastUpdated').AsDateTime);
     end
-    else textLastUpdate.Caption := 'Database not built';
+    else textLastUpdate.Caption := SDatabaseNotBuilt;
   except on e: exception do
     begin
-      textLastUpdate.Caption := 'Database not built';
+      textLastUpdate.Caption := SDatabaseNotBuilt1;
     end;
   end;
 
@@ -604,7 +603,7 @@ end;
 procedure TfrmDatastore.UpdateProgressBar(iRecordsProcessed: integer);
 begin
   cxProgressBar.Position := cxProgressBar.Position + iRecordsProcessed;
-  cxProgressBar.Properties.Text := 'Records Processed: ' + FloatToStr(cxProgressBar.Position) + '/' + FloatToStr(cxProgressBar.Properties.Max);
+  cxProgressBar.Properties.Text := SRecordsProcessed + FloatToStr(cxProgressBar.Position) + '/' + FloatToStr(cxProgressBar.Properties.Max);
 
 
   //frmDatastore.Refresh;
@@ -651,7 +650,7 @@ begin
   begin
     if ConnectDatabaseAsPostGres() = false then
     begin
-      ShowMessage('Could not connect to the database with user Postgres.');
+      ShowMessage(SCouldNotConnectToTheDatabas);
       Result := false;
       Exit;
     end;
