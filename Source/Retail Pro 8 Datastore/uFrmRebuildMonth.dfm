@@ -4452,7 +4452,6 @@ object frmRebuildMonth: TfrmRebuildMonth
     UseDefaultLanguage = True
     StoreAsUTF8 = True
     NumOfLanguages = 6
-    LangDispatcher = frmDatastore.siLangDispatcher1
     LangDelim = 1
     LangNames.Strings = (
       'Native'
@@ -4462,7 +4461,6 @@ object frmRebuildMonth: TfrmRebuildMonth
       'French'
       'German')
     Language = 'Native'
-    CommonContainer = frmDatastore.siLang_frmDatastore
     ExcludedProperties.Strings = (
       'Category'
       'SecondaryShortCuts'

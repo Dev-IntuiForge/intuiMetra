@@ -147,6 +147,7 @@
 				<Form>frmLicenseInfo</Form>
 			</DCCReference>
 			<DCCReference Include="PrjConst.pas"/>
+			<DCCReference Include="..\..\..\Licensing (Tags)\V1.6\ulicenseConstants.pas"/>
 			<None Include="Runtime\R8Datastore.ini"/>
 			<BuildConfiguration Include="Debug">
 				<Key>Cfg_2</Key>
@@ -176,8 +177,8 @@
 						<VersionInfo Name="AutoIncBuild">True</VersionInfo>
 						<VersionInfo Name="MajorVer">1</VersionInfo>
 						<VersionInfo Name="MinorVer">1</VersionInfo>
-						<VersionInfo Name="Release">4</VersionInfo>
-						<VersionInfo Name="Build">6</VersionInfo>
+						<VersionInfo Name="Release">5</VersionInfo>
+						<VersionInfo Name="Build">2</VersionInfo>
 						<VersionInfo Name="Debug">False</VersionInfo>
 						<VersionInfo Name="PreRelease">False</VersionInfo>
 						<VersionInfo Name="Special">False</VersionInfo>
@@ -189,7 +190,7 @@
 					<VersionInfoKeys>
 						<VersionInfoKeys Name="CompanyName">Retail IQ Ltd</VersionInfoKeys>
 						<VersionInfoKeys Name="FileDescription">FlexQuery DataStore for Retail Pro 8</VersionInfoKeys>
-						<VersionInfoKeys Name="FileVersion">1.1.4.6</VersionInfoKeys>
+						<VersionInfoKeys Name="FileVersion">1.1.5.2</VersionInfoKeys>
 						<VersionInfoKeys Name="InternalName">RP8Datastore</VersionInfoKeys>
 						<VersionInfoKeys Name="LegalCopyright">(c/c) Retail IQ Ltd</VersionInfoKeys>
 						<VersionInfoKeys Name="LegalTrademarks">FlexQuery</VersionInfoKeys>

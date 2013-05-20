@@ -67,7 +67,8 @@ begin
   begin
     cbMonth.Properties.Items.Add(FormatSettings.LongMonthNames[i]);
   end;
-  cbMonth.ItemIndex := 0;
+
+  cbMonth.ItemIndex := MonthOf(Date) - 1;
 
   cbYear.Properties.Items.Clear;
   i := YearOf(Date);

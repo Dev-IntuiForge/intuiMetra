@@ -63,18 +63,36 @@ begin
     OutputFile.SaveToFile(strFilename);
   end;
 
-  UniLoader.TableName := strDatabaseName;
-  UniLoader.CreateColumns;
-  UniLoader.Load;
+//  try
+    UniLoader.TableName := strDatabaseName;
+    UniLoader.CreateColumns;
+    UniLoader.Load;
 
-  frmDatastore.RP8Datastore.DsStats.AddRecord(m_CurrentOutputFile.Count);
+    frmDatastore.RP8Datastore.DsStats.AddRecord(m_CurrentOutputFile.Count);
+//  except on e: exception do
+//    begin
+//      strMessage :=  'Could not load data in datastore.' +
+//                    ' Table: ''' + strDatabaseName + '''';
+//
+//      if iYear <> - 1 then
+//      begin
+//        strMessage := strMessage +
+//                    ' Year: ''' + IntToStr(iYear) + '''' +
+//                    ' Month: ''' + IntToStr(iMonth) + '''';
+//      end;
+//
+//      frmDatastore.RP8Datastore.LogError(strMessage, e.Message);
+//      frmDatastore.RP8Datastore.DsStats.AddSkippedRecord(m_CurrentOutputFile.Count);
+//
+////      OutputFile.SaveToFile(ExtractFilePath(ParamStr(0)) + 'Error.txt');
+//    end;
+//
+//  end;
 
   if bAutoClear then
   begin
     OutputFile.Clear;
   end;
-
-  //CopyWithSavedFile(OutputFile, strDatabaseName);
 end;
 
 function PrepareOutputField(RdaField: IRdaField; iFieldType: integer): string;

@@ -45,7 +45,8 @@ uses
   SKCA32 in '..\..\..\Licensing (Tags)\V1.6\SKCA32.PAS',
   ufrmRIQLicensing in '..\..\..\Licensing (Tags)\V1.6\ufrmRIQLicensing.pas' {frmRIQLicensing},
   ufrmLicenseInfo in '..\..\..\Licensing (Tags)\V1.6\ufrmLicenseInfo.pas' {frmLicenseInfo},
-  PrjConst in 'PrjConst.pas';
+  PrjConst in 'PrjConst.pas',
+  ulicenseConstants in '..\..\..\Licensing (Tags)\V1.6\ulicenseConstants.pas';
 
 {$R R8DataStore.KLR}
 

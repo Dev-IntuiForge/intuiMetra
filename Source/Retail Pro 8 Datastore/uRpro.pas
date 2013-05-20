@@ -47,6 +47,11 @@ begin
     strFilename := 'RC';
     bMultipleFiles := true;
   end
+  else if iTableId = tblPendVouchers then
+  begin
+    strFilename := 'RcPend';
+    bMultipleFiles := false;
+  end
   else if iTableId = tblSlips then
   begin
     strFilename := 'TR';
@@ -67,9 +72,11 @@ begin
     begin
       strFilename := strFilename + '0';
     end;
+
+    strFilename := strFileName + IntToStr(iMonth);
   end;
 
-  strFilename := strFilename + IntToStr(iMonth) + '.Dat';
+  strFilename := strFilename  + '.Dat';
 
   Result := strFilename;
 end;

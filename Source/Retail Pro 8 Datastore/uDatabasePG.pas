@@ -156,6 +156,7 @@ function TDatabasePG.SetTable(strTable: string): boolean;
 begin
   frmDatastore.UniTable.Active := false;
   frmDatastore.UniTable.TableName := strTable;
+  frmDatastore.UniTable.FilterSQL := '';
   frmDatastore.UniTable.Active := true;
 end;
 

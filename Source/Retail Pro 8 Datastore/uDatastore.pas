@@ -98,7 +98,7 @@ type
 
     function Build(Settings: TSettings; bRebuild: boolean): boolean;
     function Update(iDays: integer; Settings: TSettings): boolean;
-    function PrepareUpdateTable(iDays: integer; strSectionName: string; iTableId: integer): boolean;
+    function PrepareAndUpdateTable(iDays: integer; strSectionName: string; iTableId: integer): boolean;
 
     procedure StartWrite();
     procedure EndWrite();
@@ -125,7 +125,7 @@ type
     function CloseSubtables(): boolean;
 
     function RunDatastoreCopy(OutputFile: TStringList; strTablename: string; iYear: integer = -1; iMonth: integer = -1): boolean;
-    function SetTable(strTablename: string): boolean;
+    function SetTable(Table: TUniTable; strTablename: string; strFilename: string): boolean;
 
     { Specific Tables }
     procedure SetupPreferences();
@@ -162,7 +162,6 @@ type
     procedure DeleteFileData(iTableId: integer; strRproFilename: string; iSubId: integer);
     procedure DeleteMonthRelatedData();
     procedure DeleteMonth(strTablename: string; strRproFilename: string; iSubId: integer);
-
 
   public
     property RecordCuttoff: integer read m_iRecordCutoff write m_iRecordCutoff;
@@ -221,7 +220,7 @@ begin
   end;
 
    // Setup Initial Data
-  m_strRpro8Path := strRproPathToUse;
+  m_strRpro8Path  := strRproPathToUse;
   m_bIsProcessing := false;
 
 
@@ -283,8 +282,6 @@ begin
 
     m_strCurrentSubName := Settings.SubName;
   end;
-
-  m_bIsProcessing := false;
 end;
 
 procedure TDatastore.Shutdown();
@@ -325,6 +322,7 @@ begin
     ShowMessage(SPreviousUpdateOrBuildDidNot);
     Exit;
   end;
+
   m_bIsProcessing := true;
   // Logging might not exist
   if TableExists('DatastoreLog') = false then
@@ -562,6 +560,8 @@ begin
     end;
   end;
 
+  UpdateLog('');
+
   // Clear tables if needed
   if m_bBuildMonth then
   begin
@@ -637,83 +637,83 @@ begin
 
   if bIncludeInventory = true then
   begin
-    PrepareUpdateTable(iDays, 'Departments', tblDepartments);
-    PrepareUpdateTable(iDays, 'Vendors', tblVendors);
-    PrepareUpdateTable(iDays, 'Inventory', tblItems);
+    PrepareAndUpdateTable(iDays, 'Departments', tblDepartments);
+    PrepareAndUpdateTable(iDays, 'Vendors', tblVendors);
+    PrepareAndUpdateTable(iDays, 'Inventory', tblItems);
   end;
 
   if bIncludeCustomers = true then
   begin
     if m_bRebuildMode then
     begin
-      PrepareUpdateTable(iDays, 'Customers', tblCustomers);
+      PrepareAndUpdateTable(iDays, 'Customers', tblCustomers);
     end
     else
     begin
       m_bRebuildMode := true;
       DatabasePG.ClearTable('RP8Customers', m_iCurrentSubId);
-      PrepareUpdateTable(iDays, 'Customers', tblCustomers);
+      PrepareAndUpdateTable(iDays, 'Customers', tblCustomers);
       m_bRebuildMode := false;
     end;
   end;
 
   if bIncludeInvoices = true then
   begin
-    PrepareUpdateTable(iDays, 'Invoices', tblInvoices);
+    PrepareAndUpdateTable(iDays, 'Invoices', tblInvoices);
   end;
 
   if bIncludePOs = true then
   begin
-    PrepareUpdateTable(iDays, 'POs', tblPOs);
+    PrepareAndUpdateTable(iDays, 'POs', tblPOs);
   end;
 
   if bIncludeSalesOrders = true then
   begin
-    PrepareUpdateTable(iDays, 'SOs', tblSOs);
+    PrepareAndUpdateTable(iDays, 'SOs', tblSOs);
   end;
 
   if bIncludeVouchers = true then
   begin
-    PrepareUpdateTable(iDays, 'Vouchers', tblFrmrVouchers);
-    PrepareUpdateTable(iDays, 'Pending Vouchers', tblPendVouchers);
-    PrepareUpdateTable(iDays, 'ASNs', tblASNVouchers);
+    PrepareAndUpdateTable(iDays, 'Vouchers', tblFrmrVouchers);
+    PrepareAndUpdateTable(iDays, 'Pending Vouchers', tblPendVouchers);
+    PrepareAndUpdateTable(iDays, 'ASNs', tblASNVouchers);
   end;
 
   if bIncludeMemos = true then
   begin
-    PrepareUpdateTable(iDays, 'Memos', tblMemos);
+    PrepareAndUpdateTable(iDays, 'Memos', tblMemos);
   end;
 
   if bIncludeSlips = true then
   begin
-    PrepareUpdateTable(iDays, 'Slips', tblSlips);
+    PrepareAndUpdateTable(iDays, 'Slips', tblSlips);
   end;
 
   if bIncludeMoveNotes = true then
   begin
-    PrepareUpdateTable(iDays, 'Movement Notes', tblMovNotes);
+    PrepareAndUpdateTable(iDays, 'Movement Notes', tblMovNotes);
   end;
 
   if bIncludeMoveOrders = true then
   begin
-    PrepareUpdateTable(iDays, 'Movement Orders', tblMovOrders);
+    PrepareAndUpdateTable(iDays, 'Movement Orders', tblMovOrders);
   end;
 
   if bIncludeTOs = true then
   begin
-    PrepareUpdateTable(iDays, 'TOs', tblTOs);
+    PrepareAndUpdateTable(iDays, 'TOs', tblTOs);
   end;
 
   if bIncludeSubLocs = true then
   begin
-    PrepareUpdateTable(iDays, 'SubLocDefs', tblSubLocDefs);
-    PrepareUpdateTable(iDays, 'SubLocs', tblSublocs);
+    PrepareAndUpdateTable(iDays, 'SubLocDefs', tblSubLocDefs);
+    PrepareAndUpdateTable(iDays, 'SubLocs', tblSublocs);
   end;
 
   Result := false;
 end;
 
-function TDatastore.PrepareUpdateTable(iDays: integer; strSectionName: string; iTableId: integer): boolean;
+function TDatastore.PrepareAndUpdateTable(iDays: integer; strSectionName: string; iTableId: integer): boolean;
 var
   iStartTime: Int64;
   iEndTime:   Int64;
@@ -790,6 +790,8 @@ var
   RdaHistory: IRdaHistory;
   FieldList: IRdaCollection;
 
+  strFilename: string;
+
   iCurrentYear: integer;
   iStartMonth: integer;
 
@@ -802,10 +804,13 @@ var
 
   strTableName: string;
 
+  bFileError: boolean;
   strErrorMessage: string;
 
   bCopySuccessful: boolean;
 begin
+  bFileError := false;
+
   // Important: If table is SubLocQtys(tblSubLocs), do the following:
   //  Delete the contents of the table for the current sub
   //  Later we must ensure very line is updated into the table
@@ -838,11 +843,13 @@ begin
     FieldList := RdaTable.Document.AllFieldNames;
   except on e: exception do
     begin
-      strErrorMessage := 'Could not create RDA Table: ' + GetTableName(iTableId);
+      strErrorMessage := 'Could not open RDA Table: ' + GetTableName(iTableId);
       LogError(strErrorMessage, e.Message);
       Exit;
     end;
   end;
+
+  strFilename := GetRproFilename(RdaTable, iTableId);
 
   iRecordCount := 0;
   iStartMonth := 1;
@@ -880,12 +887,6 @@ begin
     iCurrentYear := 0;
   end;
 
-  // Set the Table
-  if not m_bRebuildMode then
-  begin
-    if SetTable(GetTableName(iTableId)) = false then Exit;
-  end;
-
   // Iterate through History and Update each document
   if bHistoryAvailable = true then
   begin
@@ -904,8 +905,28 @@ begin
           end;
 
           RdaTable.Close;
-          RdaHistory.SetMonthYear(i, iCurrentYear);
-          RdaTable.Open;
+          bFileError := false;
+
+          try
+            RdaHistory.SetMonthYear(i, iCurrentYear);
+            RdaTable.Open;
+          except on e: exception do
+            begin
+              bFileError := true;
+              strErrorMessage := 'Failed to open history file.' +
+                                 ' Month: ' + IntToStr(i) +
+                                 ' Year: ' + IntToStr(iCurrentYear) +
+                                 ' File: ' + GetRproFilename(iTableId, iCurrentYear, i);
+            end;
+          end;
+
+          if bFileError then
+          begin
+            Continue;
+          end;
+
+          if SetTable(frmDatastore.UniTable, GetTableName(iTableId), strFilename) = false then Exit;
+
           UpdateLog(SUpdating + strTableName + SHistory + FormatSettings.LongMonthNames[i] + ' ' + IntToStr(iCurrentYear));
           UpdateTableFromRpro(RdaTable, iTableId, FieldList, iUpdateDays, iRecordCount);
 
@@ -929,6 +950,12 @@ begin
   end
   else
   begin
+     // Set the Table
+    if SetTable(frmDatastore.UniTable, GetTableName(iTableId), strFilename) = false then
+    begin
+      Exit;
+    end;
+
     UpdateTableFromRpro(RdaTable, iTableId, FieldList, iUpdateDays, iRecordCount);
 
     // Rebuild Mode
@@ -945,7 +972,7 @@ begin
   // Setup Table for write
   if not m_bRebuildMode then
   begin
-    if SetTable(GetTableName(iTableId)) = false then Exit;
+    if SetTable(frmDatastore.UniTable, GetTableName(iTableId), RdaTable.FileName) = false then Exit;
   end;
 
   // Log Update Time
@@ -964,6 +991,7 @@ var
   RdaField: IRdaField;
 
   iFieldType: integer;
+  iFieldSize: integer;
   strFieldName: string;
   varValue: variant;
   strFilename: string;
@@ -1078,7 +1106,7 @@ begin
     begin
       EndWrite();
       StartWrite();
-      if SetTable(GetTableName(iTableId)) = false then Exit;
+      if SetTable(frmDatastore.UniTable, GetTableName(iTableId), RdaTable.FileName) = false then Exit;
       iCurrentRecordCount := 0;
     end;
     RdaDocument := RdaTable.Document;
@@ -1144,13 +1172,28 @@ begin
 
       iFieldType := RdaField.FieldType;
       strFieldName := GetRproFieldName(RdaField);
-      if iFieldType = ftpEnum then //showmessage('Enumerated field '+strfieldname+': '+RDAField.Text+#13#10+'Value: '+inttostr(rdaField.Value));
-        varValue := RdaField.Text
-      else
-        varValue := RdaField.Value;
+      iFieldSize := frmDatastore.UniTable.Fields.FindField(strFieldName).Size;
 
       // is this field a SID?
       bFieldIsSid := Pos('sid', LowerCase(RdaField.Name)) > 0;
+
+      if iFieldType = ftpEnum then
+      begin
+        varValue := RdaField.Text
+      end
+      else if (iFieldType = ftpstring) and
+              (bFieldIsSid = false)    and
+              (Length(VarToStr(RdaField.Value)) > iFieldSize) then
+      begin
+        LogError('Length of string field is greater than its size. Truncating field.',
+                 'Field: ''' + strFieldName + '''' +
+                 ' FieldSize: ''' + IntToStr(iFieldSize) +  '''' +
+                 ' Length: ''' + IntToStr(Length(VarToStr(RdaField.Value))) + '''' +
+                 ' Value: ''' + RdaField.Text + '''');
+
+        varValue := Copy(VarToStr(RdaField.Value), 1, iFieldSize);
+      end
+      else varValue := RdaField.Value;
 
       if bFieldIsSid then
       begin
@@ -1615,8 +1658,7 @@ begin
   begin
     m_strSubTable1Name := GetSubTableName(ntblPOItems);
 
-    frmDatastore.SubTable1.TableName := GetSubTableName(ntblPOItems);
-    if not m_bRebuildMode then frmDatastore.SubTable1.Open;
+    SetTable(frmDatastore.SubTable1, GetSubTableName(ntblPOItems), RdaTable.FileName);
 
     m_bSubTable1Active  := true;
     m_bSubTable2Active  := false;
@@ -1627,8 +1669,7 @@ begin
   begin
     m_strSubTable1Name := GetSubTableName(ntblInvoiceItems);
 
-    frmDatastore.SubTable1.TableName := GetSubTableName(ntblInvoiceItems);
-    if not m_bRebuildMode then frmDatastore.SubTable1.Open;
+    SetTable(frmDatastore.SubTable1, GetSubTableName(ntblInvoiceItems), RdaTable.FileName);
 
     m_bSubTable1Active  := true;
     m_bSubTable2Active  := false;
@@ -1641,12 +1682,10 @@ begin
     m_strSubTable2Name := GetSubTableName(ntblSODeposits);
     m_strSubTable3Name := GetSubTableName(ntblSOHistory);
 
-    frmDatastore.SubTable1.TableName := GetSubTableName(ntblSOItems);
-    if not m_bRebuildMode then frmDatastore.SubTable1.Open;
-    frmDatastore.SubTable2.TableName := GetSubTableName(ntblSODeposits);
-    if not m_bRebuildMode then frmDatastore.SubTable2.Open;
-    frmDatastore.SubTable3.TableName := GetSubTableName(ntblSOHistory);
-    if not m_bRebuildMode then frmDatastore.SubTable3.Open;
+
+    SetTable(frmDatastore.SubTable1, GetSubTableName(ntblSOItems),    RdaTable.FileName);
+    SetTable(frmDatastore.SubTable2, GetSubTableName(ntblSODeposits), RdaTable.FileName);
+    SetTable(frmDatastore.SubTable3, GetSubTableName(ntblSOHistory),  RdaTable.FileName);
 
     m_bSubTable1Active  := true;
     m_bSubTable2Active  := true;
@@ -1657,8 +1696,7 @@ begin
   begin
     m_strSubTable1Name := GetSubTableName(ntblVoucherItems);
 
-    frmDatastore.SubTable1.TableName := GetSubTableName(ntblVoucherItems);
-    if not m_bRebuildMode then frmDatastore.SubTable1.Open;
+    SetTable(frmDatastore.SubTable1, GetSubTableName(ntblVoucherItems), RdaTable.FileName);
 
     m_bSubTable1Active  := true;
     m_bSubTable2Active  := false;
@@ -1669,8 +1707,7 @@ begin
   begin
     m_strSubTable1Name := GetSubTableName(ntblMemoItems);
 
-    frmDatastore.SubTable1.TableName := GetSubTableName(ntblMemoItems);
-    if not m_bRebuildMode then frmDatastore.SubTable1.Open;
+    SetTable(frmDatastore.SubTable1, GetSubTableName(ntblMemoItems), RdaTable.FileName);
 
     m_bSubTable1Active  := true;
     m_bSubTable2Active  := false;
@@ -1681,8 +1718,7 @@ begin
   begin
     m_strSubTable1Name := GetSubTableName(ntblSlipItems);
 
-    frmDatastore.SubTable1.TableName := GetSubTableName(ntblSlipItems);
-    if not m_bRebuildMode then frmDatastore.SubTable1.Open;
+    SetTable(frmDatastore.SubTable1, GetSubTableName(ntblSlipItems), RdaTable.FileName);
 
     m_bSubTable1Active  := true;
     m_bSubTable2Active  := false;
@@ -1693,8 +1729,7 @@ begin
   begin
     m_strSubTable1Name := GetSubTableName(ntblMovNoteItems);
 
-    frmDatastore.SubTable1.TableName := GetSubTableName(ntblMovNoteItems);
-    if not m_bRebuildMode then frmDatastore.SubTable1.Open;
+    SetTable(frmDatastore.SubTable1, GetSubTableName(ntblMovNoteItems), RdaTable.FileName);
 
     m_bSubTable1Active  := true;
     m_bSubTable2Active  := false;
@@ -1705,8 +1740,7 @@ begin
   begin
     m_strSubTable1Name := GetSubTableName(ntblMovOrdItems);
 
-    frmDatastore.SubTable1.TableName := GetSubTableName(ntblMovOrdItems);
-    if not m_bRebuildMode then frmDatastore.SubTable1.Open;
+    SetTable(frmDatastore.SubTable1, GetSubTableName(ntblMovOrdItems), RdaTable.FileName);
 
     m_bSubTable1Active  := true;
     m_bSubTable2Active  := false;
@@ -1717,8 +1751,7 @@ begin
   begin
     m_strSubTable1Name := GetSubTableName(ntblTOItems);
 
-    frmDatastore.SubTable1.TableName := GetSubTableName(ntblTOItems);
-    if not m_bRebuildMode then frmDatastore.SubTable1.Open;
+    SetTable(frmDatastore.SubTable1, GetSubTableName(ntblTOItems), RdaTable.FileName);
 
     m_bSubTable1Active  := true;
     m_bSubTable2Active  := false;
@@ -1813,18 +1846,17 @@ var
   SubDocField: IRdaField;
   SubDocFieldList: IRdaCollection;
 
+  varFieldValue: variant;
+  strFieldName: string;
+  iFieldSize: integer;
+  bFieldIsSid: boolean;
+
   i: integer;
   j: integer;
 
   // Rebuild Mode
   strOutputLine: string;
 begin
-  // If this sub doc already exists, delete it from the system
-//  while Table.Locate('SubId;DocRef', VarArrayOf([m_iCurrentSubId, strId]), []) do
-//  begin
-//    Table.Delete;
-//  end;
-
   for i := 0 to SubDoc.Count - 1 do
   begin
     m_dsStats.AddProcessedRecord();
@@ -1865,23 +1897,41 @@ begin
     // Advance through every field in the document
      for j := 0 to SubDocFieldList.length - 1 do
      begin
-      SubDocField := SubDoc.FieldByName(SubDocFieldList.item(j));
+      SubDocField   := SubDoc.FieldByName(SubDocFieldList.item(j));
+      varFieldValue := SubDocField.Value;
+      strFieldName  := GetRproFieldName(SubDocField);
+      bFieldIsSid   := Pos('sid', LowerCase(strFieldName)) > 0;
+      iFieldSize    := Table.Fields.FindField(strFieldName).Size;
+
+      if (SubDocField.FieldType = ftpstring) and
+         (bFieldIsSid = false)    and
+         (Length(VarToStr(varFieldValue)) > iFieldSize) then
+      begin
+        LogError('Length of string field is greater than its size. Truncating field.',
+                 'DocRef: ''' + strId + '''' +
+                 ' Field: ''' + strFieldName + '''' +
+                 ' FieldSize: ''' + IntToStr(iFieldSize) +  '''' +
+                 ' Length: ''' + IntToStr(Length(VarToStr(SubDocField.Value))) + '''' +
+                 ' Value: ''' + SubDocField.Text + '''');
+
+        varFieldValue := Copy(VarToStr(SubDocField.Value), 1, iFieldSize);
+      end;
 
       if m_bRebuildMode then
       begin
-        strOutputLine := strOutputLine + m_strOutputDelimiter + PrepareOutputField(SubDocField, SubDocField.FieldType);
+        strOutputLine := strOutputLine + m_strOutputDelimiter + PrepareOutputField(varFieldValue, SubDocField.FieldType);
       end
       else
       begin
-        if (VarIsNull(SubDocField.Value)) or (VarIsEmpty(SubDocField.Value)) then Continue;
+        if (VarIsNull(varFieldValue)) or (VarIsEmpty(varFieldValue)) then Continue;
 
         case SubDocField.FieldType of
-          1: Table.FieldByName(GetRproFieldName(SubDocField)).AsString := SubDocField.Value;
-          2: Table.FieldByName(GetRproFieldName(SubDocField)).AsVariant := SubDocField.Value;
-          3: Table.FieldByName(GetRproFieldName(SubDocField)).AsFloat := SubDocField.Value;
-          4: Table.FieldByName(GetRproFieldName(SubDocField)).AsDateTime := SubDocField.Value;
-          5: Table.FieldByName(GetRproFieldName(SubDocField)).AsBoolean := SubDocField.Value;
-          6: Table.FieldByName(GetRproFieldName(SubDocField)).AsString := SubDocField.Text;
+          1: Table.FieldByName(GetRproFieldName(SubDocField)).AsString    := varFieldValue;
+          2: Table.FieldByName(GetRproFieldName(SubDocField)).AsVariant   := varFieldValue;
+          3: Table.FieldByName(GetRproFieldName(SubDocField)).AsFloat     := varFieldValue;
+          4: Table.FieldByName(GetRproFieldName(SubDocField)).AsDateTime  := varFieldValue;
+          5: Table.FieldByName(GetRproFieldName(SubDocField)).AsBoolean   := varFieldValue;
+          6: Table.FieldByName(GetRproFieldName(SubDocField)).AsString    := varFieldValue;
         end;
       end;
      end;
@@ -1986,7 +2036,7 @@ begin
 //    SetupEmployees;
 
   // Setup table for editing
-  if SetTable('RP8Employees') = false then Exit;
+  if SetTable(frmDatastore.UniTable, 'RP8Employees', '') = false then Exit;
 
   // Find the Clerk Node
   XMLNodeList := XMLPref.DocumentElement.getElementsByTagName('CLERK');
@@ -3166,52 +3216,48 @@ var
 begin
   if not m_bBuildMonth then Exit;
 
-  case m_iBuildMonthTableId of
-    tblInvoices:
-      begin
-        strFilename := GetRproFilename(tblInvoices, m_iBuildMonthYear, m_iBuildMonth);
-        DeleteMonth('RP8Invoices', strFilename, m_iCurrentSubId);
-        DeleteMonth('RP8InvoiceItem', strFilename, m_iCurrentSubId);
-        DeleteMonth('RP8InvoiceTenders', strFilename, m_iCurrentSubId);
-      end;
-    tblFrmrVouchers:
-      begin
-        strFilename := GetRproFilename(tblFrmrVouchers, m_iBuildMonthYear, m_iBuildMonth);
-        DeleteMonth('RP8VouchersFormer', strFilename, m_iCurrentSubId);
-        DeleteMonth('RP8VoucherItems', strFilename, m_iCurrentSubId);
-      end;
-    tblAsnVouchers:
-      begin
-        strFilename := GetRproFilename(tblAsnVouchers, m_iBuildMonthYear, m_iBuildMonth);
-        //DeleteMonth('RP8VouchersASN', strFilename, m_iCurrentSubId);
-        DatabasePG.ClearTable('RP8VouchersASN', m_iCurrentSubId);
-        DeleteMonth('RP8VoucherItems', strFilename, m_iCurrentSubId);
-      end;
-    tblPendVouchers:
-      begin
-        strFilename := GetRproFilename(tblPendVouchers, m_iBuildMonthYear, m_iBuildMonth);
-        //DeleteMonth('RP8VouchersPending', strFilename, m_iCurrentSubId);
-        DatabasePG.ClearTable('RP8VouchersPending', m_iCurrentSubId);
-        DeleteMonth('RP8VoucherItems', strFilename, m_iCurrentSubId);
-      end;
-    tblMemos:
-      begin
-        strFilename := GetRproFilename(tblMemos, m_iBuildMonthYear, m_iBuildMonth);
-        DeleteMonth('RP8Memos', strFilename, m_iCurrentSubId);
-        DeleteMonth('RP8MemoItems', strFilename, m_iCurrentSubId);
-      end;
-    tblSlips:
-      begin
-        strFilename := GetRproFilename(tblSlips, m_iBuildMonthYear, m_iBuildMonth);
-        DeleteMonth('RP8Slips', strFilename, m_iCurrentSubId);
-        DeleteMonth('RP8SlipItems', strFilename, m_iCurrentSubId);
-      end;
-    tblMovNotes:
-      begin
-        strFilename := GetRproFilename(tblMovNotes, m_iBuildMonthYear, m_iBuildMonth);
-        DeleteMonth('RP8MovementNotes', strFilename, m_iCurrentSubId);
-        DeleteMonth('RP8MovementNoteItems', strFilename, m_iCurrentSubId);
-      end;
+  if (m_iBuildMonthTableId = -1) or (m_iBuildMonthTableId = tblInvoices) then
+  begin
+    strFilename := GetRproFilename(tblInvoices, m_iBuildMonthYear, m_iBuildMonth);
+    DeleteMonth('RP8Invoices', strFilename, m_iCurrentSubId);
+    DeleteMonth('RP8InvoiceItem', strFilename, m_iCurrentSubId);
+    DeleteMonth('RP8InvoiceTenders', strFilename, m_iCurrentSubId);
+  end;
+
+  if (m_iBuildMonthTableId = -1) or (m_iBuildMonthTableId = tblFrmrVouchers) then
+  begin
+    strFilename := GetRproFilename(tblFrmrVouchers, m_iBuildMonthYear, m_iBuildMonth);
+    DeleteMonth('RP8VouchersFormer', strFilename, m_iCurrentSubId);
+    DeleteMonth('RP8VoucherItems', strFilename, m_iCurrentSubId);
+
+    strFilename := GetRproFilename(tblPendVouchers, m_iBuildMonthYear, m_iBuildMonth);
+    DatabasePG.ClearTable('RP8VouchersPending', m_iCurrentSubId);
+    DeleteMonth('RP8VoucherItems', strFilename, m_iCurrentSubId);
+
+    strFilename := GetRproFilename(tblAsnVouchers, m_iBuildMonthYear, m_iBuildMonth);
+    DatabasePG.ClearTable('RP8VouchersASN', m_iCurrentSubId);
+    DeleteMonth('RP8VoucherItems', strFilename, m_iCurrentSubId);
+  end;
+
+  if (m_iBuildMonthTableId = -1) or (m_iBuildMonthTableId = tblMemos) then
+  begin
+    strFilename := GetRproFilename(tblMemos, m_iBuildMonthYear, m_iBuildMonth);
+    DeleteMonth('RP8Memos', strFilename, m_iCurrentSubId);
+    DeleteMonth('RP8MemoItems', strFilename, m_iCurrentSubId);
+  end;
+
+  if (m_iBuildMonthTableId = -1) or (m_iBuildMonthTableId = tblSlips) then
+  begin
+    strFilename := GetRproFilename(tblSlips, m_iBuildMonthYear, m_iBuildMonth);
+    DeleteMonth('RP8Slips', strFilename, m_iCurrentSubId);
+    DeleteMonth('RP8SlipItems', strFilename, m_iCurrentSubId);
+  end;
+
+  if (m_iBuildMonthTableId = -1) or (m_iBuildMonthTableId = tblMovNotes) then
+  begin
+    strFilename := GetRproFilename(tblMovNotes, m_iBuildMonthYear, m_iBuildMonth);
+    DeleteMonth('RP8MovementNotes', strFilename, m_iCurrentSubId);
+    DeleteMonth('RP8MovementNoteItems', strFilename, m_iCurrentSubId);
   end;
 end;
 
@@ -3233,10 +3279,29 @@ begin
   end;
 end;
 
-function TDatastore.SetTable(strTablename: string): boolean;
+function TDatastore.SetTable(Table: TUniTable; strTablename: string; strFilename: string): boolean;
 begin
+  if (Table.Active) and (ToLower(strTablename) = ToLower(Table.TableName)) then
+  begin
+    if (strFilename = '') and (Pos(strFilename, Table.FilterSQL) > 0) then
+    begin
+      // Table is already setup and open
+      Result := true;
+      Exit;
+    end;
+  end;
+
   try
-    DatabasePG.SetTable(strTablename);
+    Table.Active := false;
+    Table.TableName := strTablename;
+
+    if strFilename <> '' then
+    begin
+      Table.FilterSQL := 'filename = ''' + strFilename + '''';
+    end
+    else Table.FilterSQL := '';
+
+    Table.Active := true;
   except on e: exception do
     begin
       LogError('Could not set table: ' + strTablename, e.Message);

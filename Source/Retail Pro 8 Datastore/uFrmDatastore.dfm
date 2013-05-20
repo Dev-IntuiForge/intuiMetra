@@ -4310,12 +4310,10 @@ object frmDatastore: TfrmDatastore
   OldCreateOrder = False
   Position = poScreenCenter
   OnClose = FormClose
+  OnCloseQuery = FormCloseQuery
   OnCreate = FormCreate
   OnDestroy = FormDestroy
   OnShow = FormShow
-  DesignSize = (
-    803
-    541)
   PixelsPerInch = 96
   TextHeight = 13
   object gbDatastoreMain: TcxGroupBox
@@ -4326,6 +4324,24 @@ object frmDatastore: TfrmDatastore
     ExplicitTop = 462
     Height = 58
     Width = 803
+    object cxdbiPLBrand: TcxDBImage
+      Left = 0
+      Top = 3
+      TabStop = False
+      DataBinding.DataField = 'Image'
+      DataBinding.DataSource = dsPL
+      Properties.GraphicClassName = 'TdxPNGImage'
+      Properties.GraphicTransparency = gtTransparent
+      Properties.ReadOnly = True
+      Properties.ShowFocusRect = False
+      Properties.Stretch = True
+      Style.BorderStyle = ebsNone
+      StyleFocused.BorderStyle = ebsNone
+      StyleHot.BorderStyle = ebsNone
+      TabOrder = 0
+      Height = 49
+      Width = 258
+    end
   end
   object cxMemoLog: TcxMemo
     Left = 0
@@ -4354,31 +4370,12 @@ object frmDatastore: TfrmDatastore
     ExplicitTop = 520
     Width = 803
   end
-  object cxdbiPLBrand: TcxDBImage
-    Left = 0
-    Top = 470
-    TabStop = False
-    Anchors = [akLeft, akBottom]
-    DataBinding.DataField = 'Image'
-    DataBinding.DataSource = dsPL
-    Properties.GraphicClassName = 'TdxPNGImage'
-    Properties.GraphicTransparency = gtTransparent
-    Properties.ReadOnly = True
-    Properties.ShowFocusRect = False
-    Properties.Stretch = True
-    Style.BorderStyle = ebsNone
-    StyleFocused.BorderStyle = ebsNone
-    StyleHot.BorderStyle = ebsNone
-    TabOrder = 3
-    Height = 52
-    Width = 254
-  end
   object cxGroupBox1: TcxGroupBox
     Left = 0
     Top = 26
     Align = alTop
     PanelStyle.Active = True
-    TabOrder = 8
+    TabOrder = 7
     Height = 233
     Width = 803
     object gbCommands: TcxGroupBox
@@ -4530,8 +4527,8 @@ object frmDatastore: TfrmDatastore
         Transparent = True
       end
       object butUpdateDeltaQty: TcxButton
-        Left = 156
-        Top = 186
+        Left = 150
+        Top = 179
         Width = 122
         Height = 23
         Anchors = [akLeft, akBottom]
@@ -4576,8 +4573,8 @@ object frmDatastore: TfrmDatastore
         OnClick = butUpdateDeltaQtyClick
       end
       object butBuildDeltaQty: TcxButton
-        Left = 28
-        Top = 186
+        Left = 22
+        Top = 179
         Width = 122
         Height = 23
         Anchors = [akLeft, akBottom]
@@ -4622,8 +4619,8 @@ object frmDatastore: TfrmDatastore
         OnClick = butBuildDeltaQtyClick
       end
       object butUpdate: TcxButton
-        Left = 156
-        Top = 130
+        Left = 150
+        Top = 123
         Width = 122
         Height = 50
         Anchors = [akLeft, akBottom]
@@ -4667,8 +4664,8 @@ object frmDatastore: TfrmDatastore
         OnClick = butUpdateClick
       end
       object butRebuild: TcxButton
-        Left = 28
-        Top = 131
+        Left = 22
+        Top = 124
         Width = 122
         Height = 49
         Anchors = [akLeft, akBottom]
@@ -4807,9 +4804,10 @@ object frmDatastore: TfrmDatastore
     SpecificOptions.Strings = (
       'PostgreSQL.Schema=rp8datastore'
       'PostgreSQL.UseUnicode=True')
-    Username = 'fq'
-    Password = 'FQ20111114'
+    Username = 'reportuser'
+    Password = 'report'
     Server = 'localhost'
+    Connected = True
     OnError = UniConnectionError
     Left = 42
     Top = 335
@@ -9475,6 +9473,7 @@ object frmDatastore: TfrmDatastore
     Top = 360
   end
   object UniTable: TUniTable
+    TableName = 'rp8'
     Connection = UniConnection
     Left = 128
     Top = 384
@@ -9579,7 +9578,6 @@ object frmDatastore: TfrmDatastore
   object Timer1: TTimer
     Enabled = False
     Interval = 10000
-    OnTimer = Timer1Timer
     Left = 272
     Top = 176
   end

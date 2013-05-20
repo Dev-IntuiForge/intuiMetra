@@ -93,7 +93,6 @@ type
     barButDbMaint: TdxBarButton;
     Timer1: TTimer;
     dxbarbuttonHelp: TdxBarButton;
-    cxdbiPLBrand: TcxDBImage;
     qPvtLabel: TABSQuery;
     dsPL: TDataSource;
     dbDefaults: TABSDatabase;
@@ -120,6 +119,7 @@ type
     butRebuild: TcxButton;
     dxBarButtonLicensing: TdxBarButton;
     dxBarButtonLiveSupport: TdxBarButton;
+    cxdbiPLBrand: TcxDBImage;
 
     procedure FormClose(Sender: TObject; var Action: TCloseAction);
     procedure FormShow(Sender: TObject);
@@ -140,10 +140,10 @@ type
     procedure barButDbMaintClick(Sender: TObject);
     procedure butBuildDeltaQtyClick(Sender: TObject);
     procedure butUpdateDeltaQtyClick(Sender: TObject);
-    procedure Timer1Timer(Sender: TObject);
     procedure dxbarbuttonHelpClick(Sender: TObject);
     procedure dxBarButtonLicensingClick(Sender: TObject);
     procedure dxBarButtonLiveSupportClick(Sender: TObject);
+    procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
   private
     CommandLine: TCommandLine;
     m_OutputFile: TStringList;
@@ -182,6 +182,9 @@ type
     property LoaderOutputFile: TStringList read m_OutputFile write m_OutputFile;
 
     procedure RunActionType();
+
+    procedure BeginProcessing();
+    procedure EndProcessing();
   end;
 
   procedure InitializeLicensing(Silent: Boolean=False);
@@ -198,47 +201,35 @@ implementation
 
 procedure InitializeLicensing(Silent: Boolean);
 begin
-  //licensing setup
+  // licensing setup
+  vIQLicense := TvIQLicense.Create('{62dbb309' + '-b297' + '-4752' + '-85f0' + '-88aeca5a840e}',27695, 155);
+  // Application-specific settings
 
-  vIQLicense :=TvIQLicense.Create('{62dbb309' + '-b297' + '-4752' + '-85f0' + '-88aeca5a840e}',27695, 155);
-  //Application-specific settings
-
-  //Product Name
+  // Product Name
   vIQLicense.ProductName := 'FlexQuery DataStore for Retail Pro 8';
 
-  //Versions
+  // Versions
   vIQLicense.ClearVersions;
   vIQLicense.AddVersion(SSingleSubsidiary);
   vIQLicense.AddVersion(SMultiSubsidiary);
 
-  //Modules
+  // Modules
   vIQLicense.ClearModules;
   vIQLicense.AddModule('FlexQuery');
   vIQLicense.AddModule('FlexQuery Viewer');
   vIQLicense.AddModule('FlexQuery DataStore');
 
-  //Applications
+  // Applications
   vIQLicense.ClearApps;
   vIQLicense.AddApp('Retail Pro 9');
   vIQLicense.AddApp('Retail Pro 8');
 
-  //License File Location
-
-
-
-
-   //License File Location
+  // License File Location
   vIQLicense.LicenseFilePath := includetrailingPathDelimiter(extractfilepath(paramstr(0))+'Licensing');
-  //showmessage(vIQLicense.LicenseFilePath);
-//  if fileexists(vIQLicense.LicenseFilePath+'FlexQuery.vlf') then
-//    vIQLicense.LicenseFileName := 'FlexQuery.vlf'
-//  else
-    vIQLicense.LicenseFileName := 'DataStore.vlf';
+  vIQLicense.LicenseFileName := 'DataStore.vlf';
 
-  //Set application InternalName
-   vIQLicense.InternalName :=SDataStore;
-
-
+  // Set application InternalName
+  vIQLicense.InternalName :=SDataStore;
 end;
 
 
@@ -270,7 +261,9 @@ begin
 
   if frmRebuildMonth.ShowModal = mrYes then
   begin
+    BeginProcessing();
     RP8Datastore.Run(true, 0, Settings, -1, '', false, true, frmRebuildMonth.Area, frmRebuildMonth.Year, frmRebuildMonth.Month);
+    EndProcessing();
   end;
 
   FreeAndNil(frmRebuildMonth);
@@ -303,6 +296,7 @@ end;
 
 procedure TfrmDatastore.butUpdateClick(Sender: TObject);
 begin
+
   timer1.Enabled := True;
   UpdateDatastore();
   RefreshDetails();
@@ -311,7 +305,9 @@ end;
 
 procedure TfrmDatastore.butUpdateDeltaQtyClick(Sender: TObject);
 begin
+  BeginProcessing();
   RP8Datastore.UpdateDeltaQtys(date, date);
+  EndProcessing();
 end;
 
 procedure TfrmDatastore.CoolTrayIconDblClick(Sender: TObject);
@@ -321,9 +317,13 @@ end;
 
 procedure TfrmDatastore.FormClose(Sender: TObject; var Action: TCloseAction);
 begin
-
   RP8Datastore.Shutdown();
   Shutdown();
+end;
+
+procedure TfrmDatastore.FormCloseQuery(Sender: TObject; var CanClose: Boolean);
+begin
+  CanClose := not RP8Datastore.IsProcessing;
 end;
 
 procedure TfrmDatastore.FormCreate(Sender: TObject);
@@ -337,7 +337,6 @@ begin
 
   if Initialise() = false then
   begin
-
     Application.Terminate;
   end;
 end;
@@ -411,18 +410,12 @@ begin
     end;
 
    InitializeLicensing;
-   if not qPvtLabel.Locate('InternalName;PrivateLabelID', VarArrayOf([vIQLicense.InternalName,vIQLicense.PrivateLabelID]), []) then
-     qPvtLabel.Locate('InternalName;PrivateLabelID', VarArrayOf([SDataStore1,0]),[]);
-  if (vIQLicense.Licensed)and (vIQLicense.AppLicensed('Retail Pro 8'))
-    and (vIQLicense.ModuleLicensed('FlexQuery DataStore')) then
+   //cxDBiPLBrand.DataBinding.DataSource := vIQLicense.dsPvtLabel;
 
-
+   qpvtLabel.Locate('InternalName;PrivateLabelID', vararrayof(['DataStore',0]),[]);
+  if (vIQLicense.Licensed)and (vIQLicense.AppLicensed('Retail Pro 8')) and
+     (vIQLicense.ModuleLicensed('FlexQuery DataStore')) then
   begin
-
-
-
-
-
     // Load Settings
     if CommandLine.IniFile = '' then strIniFileName := ChangeFileExt(Application.ExeName,'.ini')
     else strIniFileName := ExtractFilePath(Application.ExeName) + CommandLine.IniFile;
@@ -455,8 +448,10 @@ begin
       Application.Terminate;
     end;
 
+    UniConnection.Username := 'dsadmin';
+      UniConnection.Password := 'FQ2'+'0111'+'114';
     // Start Logging
-    frmDatastoreLogger.SetupLogging(cxMemoLog.Lines, UniConnection.Username, UniConnection.Password, Settings.LogDays);
+    frmDatastoreLogger.SetupLogging(cxMemoLog.Lines, 'dsadmin', 'FQ2'+'0111'+'114', Settings.LogDays);
     frmDatastoreLogger.RunLogMaintenance();
 
     // Validate the Retail Pro Path
@@ -475,36 +470,33 @@ begin
     RP8Datastore  := TDatastore.Create;
     RP8Datastore.Initialise('', Settings);
 
-
-
-    {// TEMPORARY LICENSING SECTION
-    if (bSuppressMessages = false) and (DaysBetween(date, TempKillDate) < 7) then
-    begin
-      ShowMessage('The Retail Pro 8 DataStore will expire in ' + IntToStr(DaysBetween(date, TempKillDate)) + ' days. Please contact your business partner to update.');
-    end;  }
-
     Result := true;
   end
   else
   begin
     if not vIQLicense.AppLicensed('Retail Pro 8') then
+      ShowMessage(SYourLicenseDoesNotSupportCo);
 
-      showMessage(SYourLicenseDoesNotSupportCo);
     if not vIQLicense.ModuleLicensed('FlexQuery DataStore') then
-      showMessage(SYourLicenseDoesNotIncludeA);
+      ShowMessage(SYourLicenseDoesNotIncludeA);
+
      //Application.Terminate;
-    result:=false;
+    Result := false;
   end;
 end;
 
 procedure TfrmDatastore.RebuildDatastore();
 begin
+  BeginProcessing();
   RP8Datastore.Run(true, -1, Settings, -1, '', false);
+  EndProcessing();
 end;
 
 procedure TfrmDatastore.UpdateDatastore();
 begin
+  BeginProcessing();
   RP8Datastore.Run(false, -1, Settings, -1, '', false);
+  EndProcessing();
 end;
 
 procedure TfrmDatastore.Shutdown();
@@ -518,12 +510,6 @@ begin
 
   // Close Application
   Application.Terminate;
-end;
-
-procedure TfrmDatastore.Timer1Timer(Sender: TObject);
-begin
-  self.Refresh;
-  self.Repaint;
 end;
 
 procedure TfrmDatastore.UniConnectionError(Sender: TObject; E: EDAError;
@@ -595,9 +581,9 @@ begin
   cxProgressBar.Properties.Max := iTotalRecords;
   UpdateProgressBar(0);
 
-  frmDatastore.Refresh;
+  Application.ProcessMessages;
+//  frmDatastore.Refresh;
 
-  //frmDatastore.Repaint;
 end;
 
 procedure TfrmDatastore.UpdateProgressBar(iRecordsProcessed: integer);
@@ -606,21 +592,17 @@ begin
   cxProgressBar.Properties.Text := SRecordsProcessed + FloatToStr(cxProgressBar.Position) + '/' + FloatToStr(cxProgressBar.Properties.Max);
 
 
-  //frmDatastore.Refresh;
-  //cxprogressbar.Refresh;
-  cxprogressbar.Repaint;
-  if cxProgressBar.Position=cxProgressBar.Properties.Max then  cxmemolog.Repaint;
-
-  //cxmemolog.Refresh;
-  //cxmemolog.Repaint;
-  //frmDatastore.Repaint;
+  Application.ProcessMessages;
+//  cxprogressbar.Repaint;
+//
+//  if cxProgressBar.Position = cxProgressBar.Properties.Max then cxmemolog.Repaint;
 end;
 
 procedure TfrmDatastore.ProgressBarMessage(strMessage: string);
 begin
   cxProgressBar.Properties.Text := strMessage;
-  frmDatastore.Refresh;
-  //frmDatastore.Repaint;
+//  frmDatastore.Refresh;
+Application.ProcessMessages;
 end;
 
 function TfrmDatastore.ConnectDatabase(): boolean;
@@ -671,7 +653,7 @@ begin
     try
       UniConnection.Disconnect;
       UniConnection.Username := 'dsadmin';
-      UniConnection.Password := 'FQ20111114';
+      UniConnection.Password := 'FQ2'+'0111'+'114';
       UniConnection.Connect;
     except on E: exception do
       begin
@@ -1098,6 +1080,46 @@ begin
                      CommandLine.RebuildMonthYear, CommandLine.RebuildMonthNo);
     Application.Terminate;
   end;
+end;
+
+procedure TfrmDatastore.BeginProcessing();
+begin
+  butUpdateDeltaQty.Enabled := false;
+  butBuildDeltaQty.Enabled  := false;
+  butUpdate.Enabled         := false;
+  butRebuild.Enabled        := false;
+
+  barButExit.Enabled             := false;
+  barButCommandLine.Enabled      := false;
+  barButSettings.Enabled         := false;
+  barButAdmin.Enabled            := false;
+  barButViewLog.Enabled          := false;
+  barButtonRebuildMonth.Enabled  := false;
+  barButDbMaint.Enabled          := false;
+  dxBarSubItem1.Enabled          := false;
+  dxBarButtonLicensing.Enabled   := false;
+  dxBarButtonHelp.Enabled        := false;
+  dxBarButtonLiveSupport.Enabled := false;
+end;
+
+procedure TfrmDatastore.EndProcessing();
+begin
+  butUpdateDeltaQty.Enabled := true;
+  butBuildDeltaQty.Enabled  := true;
+  butUpdate.Enabled         := true;
+  butRebuild.Enabled        := true;
+
+  barButExit.Enabled             := true;
+  barButCommandLine.Enabled      := true;
+  barButSettings.Enabled         := true;
+  barButAdmin.Enabled            := true;
+  barButViewLog.Enabled          := true;
+  barButtonRebuildMonth.Enabled  := true;
+  barButDbMaint.Enabled          := true;
+  dxBarSubItem1.Enabled          := true;
+  dxBarButtonLicensing.Enabled   := true;
+  dxBarButtonHelp.Enabled        := true;
+  dxBarButtonLiveSupport.Enabled := true;
 end;
 
 
