@@ -928,7 +928,14 @@ begin
           if SetTable(frmDatastore.UniTable, GetTableName(iTableId), strFilename) = false then Exit;
 
           UpdateLog(SUpdating + strTableName + SHistory + FormatSettings.LongMonthNames[i] + ' ' + IntToStr(iCurrentYear));
-          UpdateTableFromRpro(RdaTable, iTableId, FieldList, iUpdateDays, iRecordCount);
+
+          try
+            UpdateTableFromRpro(RdaTable, iTableId, FieldList, iUpdateDays, iRecordCount);
+          except on e: exception do
+            begin
+              LogError('Failed to update history (' + IntToStr(i) + '/' + IntToStr(iCurrentYear) + ')', e.Message);
+            end;
+          end;
 
           // Rebuild Mode
           if m_bRebuildMode then
@@ -956,7 +963,13 @@ begin
       Exit;
     end;
 
-    UpdateTableFromRpro(RdaTable, iTableId, FieldList, iUpdateDays, iRecordCount);
+    try
+      UpdateTableFromRpro(RdaTable, iTableId, FieldList, iUpdateDays, iRecordCount);
+    except on e: exception do
+      begin
+        LogError('Failed to update table', e.Message);
+      end;
+    end;
 
     // Rebuild Mode
     if m_bRebuildMode then
