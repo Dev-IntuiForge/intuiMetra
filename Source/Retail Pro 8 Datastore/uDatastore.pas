@@ -45,7 +45,6 @@ type
     m_iCurrentSubId: integer;
     m_strCurrentSubName: string;
 
-    m_strRpro8Path: string;
     m_bRebuildMode: boolean;
 
     m_OutputFile: TStringList;
@@ -168,7 +167,7 @@ type
     property CurrentSubId: integer read m_iCurrentSubId;
     property IsProcessing: boolean read m_bIsProcessing;
 
-    function Initialise(strRproPath: string; Settings: TSettings): boolean;
+    function Initialise(Settings: TSettings): boolean;
     procedure Shutdown();
 
     procedure Run(bRebuild: boolean; iDays: integer;
@@ -186,7 +185,7 @@ implementation
 
 uses uFrmDatastore;
 
-function TDatastore.Initialise(strRproPath: string; Settings: TSettings): boolean;
+function TDatastore.Initialise(Settings: TSettings): boolean;
 var
   strRproPathToUse: string;
   strErrorMessage: string;
@@ -208,21 +207,8 @@ begin
     end;
   end;
 
-  // Connect to Retail Pro 8
-  if strRproPath = '' then  strRproPathToUse := Settings.Rpro8Path
-  else strRproPathToUse := strRproPath;
-
-  if ConnectRda(strRproPathToUse, Settings.WS) = false then
-  begin
-    // Failed to connect to Retail Pro!
-    Result := false;
-    Exit;
-  end;
-
-   // Setup Initial Data
-  m_strRpro8Path  := strRproPathToUse;
+  // Setup Initial Data
   m_bIsProcessing := false;
-
 
   SetupInternalTables();
 
@@ -376,7 +362,15 @@ begin
               else UpdateLog(SRunTypeManual);
   if m_bSuppressErrors then UpdateLog(SErrorMessagesAreBeingSuppres);
   if m_bBuildMonth     then UpdateLog(SMonthRebuildSetFor + IntToStr(m_iBuildMonthYear) + '/' + IntToStr(m_iBuildMonth));
+  UpdateLog('Rpro Path: ''' + Settings.Rpro8Path + ''' Workstation: ''' + IntToStr(Settings.WS) + '''');
   UpdateLog('');
+
+  // Connect to Retail Pro
+  if ConnectRda(Settings.Rpro8Path, Settings.WS) = false then
+  begin
+    UpdateLog('Could not connect to Rda. Stopping update.');
+    Exit;
+  end;
 
   // Get Days to update
   if iDays >= 0 then iDaysToUpdate := iDays
@@ -481,6 +475,9 @@ begin
 //  begin
 //    ShowMessage(strFailedAreasDetail + strFailedAreas + '. Please check the log for further details.');
 //  end;
+
+  // Close RDA
+  Rda2Server.Disconnect;
 
   m_bIsProcessing := false;
 end;
@@ -894,7 +891,7 @@ begin
     begin
       for i := iStartMonth to 12 do
       begin
-        if Rpro8HistoryExists(iTableId, iCurrentYear, i, m_strRpro8Path) then
+        if Rpro8HistoryExists(iTableId, iCurrentYear, i, m_Settings.Rpro8Path) then
         begin
           if m_bRebuildMode then
           begin
@@ -985,7 +982,7 @@ begin
   // Setup Table for write
   if not m_bRebuildMode then
   begin
-    if SetTable(frmDatastore.UniTable, GetTableName(iTableId), RdaTable.FileName) = false then Exit;
+    if SetTable(frmDatastore.UniTable, GetTableName(iTableId), strFilename) = false then Exit;
   end;
 
   // Log Update Time
@@ -1119,7 +1116,7 @@ begin
     begin
       EndWrite();
       StartWrite();
-      if SetTable(frmDatastore.UniTable, GetTableName(iTableId), RdaTable.FileName) = false then Exit;
+      if SetTable(frmDatastore.UniTable, GetTableName(iTableId), GetRproFilename(RdaTable, iTableId)) = false then Exit;
       iCurrentRecordCount := 0;
     end;
     RdaDocument := RdaTable.Document;
@@ -1539,28 +1536,32 @@ function TDatastore.ConnectRda(strRpro8Path: string; RPROWS: Integer=1): boolean
 var
   bConnected: Boolean;
 begin
+  if Rda2Server.Connected then Rda2Server.Disconnect;
+
   // Connect to the Rpro8 Database
   try
     Rda2Server.Connect(strRpro8Path, RPROWS, '', '');
   except on e: exception do
     begin
-      ShowMessage('Could not connect to RDA: ' + e.Message);
-      Application.Terminate;
+      LogError('Could not connect to RDA.', e.Message);
     end;
   end;
 
   bConnected := Rda2Server.Connected;
 
   // Return the Result
-  result:= bConnected;
-
-  frmDatastore.TableLastUpdate.Active := false;
+  Result := bConnected;
 end;
 
 procedure TDatastore.WriteLastUpdate(strTableName: string);
 var
   strEditSQL: string;
 begin
+  if frmDatastore.TableLastUpdate.Active = false then
+  begin
+    frmDatastore.TableLastUpdate.Open;
+  end;
+
   try
     if TableExists(strTableName) then
     begin
@@ -1617,6 +1618,11 @@ procedure TDatastore.ResetLastUpdate(strTableName: string);
 var
   strEditSQL: string;
 begin
+  if frmDatastore.TableLastUpdate.Active = false then
+  begin
+    frmDatastore.TableLastUpdate.Open;
+  end;
+
   if TableExists(strTableName) then
   begin
      if frmDatastore.TableLastUpdate.Locate('SubId;TableName', VarArrayOf([m_iCurrentSubId, strTableName]), []) then

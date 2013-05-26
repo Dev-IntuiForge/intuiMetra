@@ -48,6 +48,8 @@ type
     labelLogDays: TcxLabel;
     cbDbMaint: TcxCheckBox;
     cbRunDeltaQty: TcxCheckBox;
+    seWorkstation: TcxSpinEdit;
+    labelWorkstation: TcxLabel;
     procedure FormShow(Sender: TObject);
     procedure butSaveClick(Sender: TObject);
     procedure cxCheckBox1PropertiesChange(Sender: TObject);
@@ -86,6 +88,8 @@ begin
     shellCBRpro8Path.AbsolutePath := frmDatastore.Settings.Rpro8Path;
   end
   else frmDatastore.Settings.Rpro8Path      := shellCBRpro8Path.AbsolutePath;
+
+  frmDatastore.Settings.WS                  := seWorkstation.Value;
 
   frmDatastore.Settings.DaysToUpdate        := seDaysToUpdate.Value;
   frmDatastore.Settings.SubID               := seSubNo.Value;
@@ -172,6 +176,7 @@ begin
   // 12 - SubLocs
 
   shellCBRpro8Path.AbsolutePath   := frmDatastore.Settings.Rpro8Path;
+  seWorkstation.Value             := frmDatastore.Settings.WS;
   seDaysToUpdate.Value            := frmDatastore.Settings.DaysToUpdate;
   seSubNo.Value                   := frmDatastore.Settings.SubID;
   teSubName.Text                  := frmDatastore.Settings.SubName;

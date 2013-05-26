@@ -4717,8 +4717,8 @@ object frmDatastore: TfrmDatastore
       Height = 222
       Width = 499
       object clbAreas: TcxCheckListBox
-        Left = 3
-        Top = 15
+        Left = 4
+        Top = 9
         Width = 495
         Height = 93
         Columns = 3

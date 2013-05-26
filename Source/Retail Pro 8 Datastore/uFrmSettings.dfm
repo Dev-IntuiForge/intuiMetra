@@ -325,6 +325,18 @@ object frmSettings: TfrmSettings
       Visible = False
       Width = 241
     end
+    object seWorkstation: TcxSpinEdit
+      Left = 232
+      Top = 68
+      TabOrder = 20
+      Width = 65
+    end
+    object labelWorkstation: TcxLabel
+      Left = 160
+      Top = 69
+      Caption = 'Workstation:'
+      Transparent = True
+    end
   end
   object gbButtons: TcxGroupBox
     Left = 0
@@ -335,20 +347,20 @@ object frmSettings: TfrmSettings
     Height = 74
     Width = 563
     object butSave: TcxButton
-      Left = 118
-      Top = 24
-      Width = 75
-      Height = 25
+      Left = 86
+      Top = 16
+      Width = 100
+      Height = 40
       Caption = 'Save'
       ModalResult = 1
       TabOrder = 0
       OnClick = butSaveClick
     end
     object butCancel: TcxButton
-      Left = 336
-      Top = 24
-      Width = 75
-      Height = 25
+      Left = 368
+      Top = 16
+      Width = 100
+      Height = 40
       Caption = 'Cancel'
       ModalResult = 2
       TabOrder = 1

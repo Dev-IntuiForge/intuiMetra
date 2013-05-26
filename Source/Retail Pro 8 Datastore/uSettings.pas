@@ -14,7 +14,7 @@ type
     strIniFile: string;
 
     strRpro8Path: string;
-    intws: Integer;
+    iWorkStation: Integer;
     strDB: string;
     iUpdateDays: integer;
 
@@ -54,7 +54,7 @@ type
   public
     { Properties }
     property Rpro8Path:          string  read strRpro8Path write strRpro8Path;
-    property WS:                 Integer Read intWS        write intws;
+    property WS:                 Integer Read iWorkStation write iWorkStation;
     property DB:                 string  read strDB        write strDB;
     property DaysToUpdate:       integer read iUpdateDays  write iUpdateDays;
 
@@ -118,7 +118,7 @@ begin
 
   // Load Settings
   strRpro8Path  := iniSettings.ReadString( 'RetailPro', 'Rpro8Path',    'C:\Retail');
-  intWS         := iniSettings.ReadInteger( 'RetailPro', 'WS',                    1);
+  iWorkStation  := iniSettings.ReadInteger('RetailPro', 'WS',           1);
   strDB         := 'PG';
   //showmessage('strDB: '+strDB);
   iUpdateDays   := iniSettings.ReadInteger('RetailPro', SDaysToUpdate, 0);
@@ -185,6 +185,7 @@ begin
 
  // Load Settings
   iniSettings.WriteString( 'RetailPro', 'Rpro8Path',    strRpro8Path);
+  iniSettings.WriteInteger('RetailPro', 'WS',           iWorkStation);
   iniSettings.WriteInteger('RetailPro', SDaysToUpdate1, iUpdateDays);
 
   iniSettings.WriteBool(SAreas14, 'IncludeInventory',    bInventory);

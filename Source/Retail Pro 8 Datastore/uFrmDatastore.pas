@@ -468,7 +468,7 @@ begin
     end;
 
     RP8Datastore  := TDatastore.Create;
-    RP8Datastore.Initialise('', Settings);
+    RP8Datastore.Initialise(Settings);
 
     Result := true;
   end
