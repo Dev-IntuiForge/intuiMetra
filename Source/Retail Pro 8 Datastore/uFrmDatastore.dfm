@@ -4804,6 +4804,7 @@ object frmDatastore: TfrmDatastore
     SpecificOptions.Strings = (
       'PostgreSQL.Schema=rp8datastore'
       'PostgreSQL.UseUnicode=True')
+    DefaultTransaction.DefaultConnection = UniConnection
     Username = 'reportuser'
     Password = 'report'
     Server = 'localhost'

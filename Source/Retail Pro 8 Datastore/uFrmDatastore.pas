@@ -38,7 +38,7 @@ uses
   dxSkinDevExpressStyle, dxSkinHighContrast, dxSkinSevenClassic,
   dxSkinSharpPlus, dxSkinTheAsphaltWorld, dxSkinVS2010, dxSkinWhiteprint,
   ExtCtrls, uVIQBrowser, cxImage, cxDBEdit, uLicenseChecking,
-  ABSMain, siComp, shellapi, PrjConst;
+  ABSMain, siComp, shellapi, PrjConst, dxSkinOffice2013White;
 
 type
   { Enumerations }
@@ -616,21 +616,20 @@ begin
     UniConnection.ProviderName := 'SQLite';
   end;
 
-
-
   bGenerateDatabase := false;
   uniConnection.Server := Settings.ServerAddress;
+
   try
     UniConnection.Connect;
   except on E: exception do
-    begin  
+    begin
       bGenerateDatabase := true;
     end;
   end;
 
   if bGenerateDatabase then
   begin
-    if ConnectDatabaseAsPostGres() = false then
+    if ConnectDatabaseAsPostgres() = false then
     begin
       ShowMessage(SCouldNotConnectToTheDatabas);
       Result := false;

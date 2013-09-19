@@ -88,7 +88,7 @@ type
 
     property Edition: TDatastoreEdition read m_Edition write m_Edition;
 
-    Property ServerAddress:       String read strServerAddress;
+    Property ServerAddress:       String read strServerAddress write strServerAddress;
 
     { Methods }
     function LoadSettings(strNewIniFile: string): Boolean;
@@ -150,7 +150,7 @@ begin
   bAlwaysRunDbMaint := iniSettings.ReadBool('Default', 'AlwaysRunDbMaint', false);
   bAlwaysRunDeltaQtyUpdate := iniSettings.ReadBool('Default', 'AlwaysRunDeltaQtyUpdate', false);
 
-  strServerAddress := iniSettings.ReadString(  'Default', 'ServerAddress','LocalHost');
+  strServerAddress := iniSettings.ReadString('Default', 'ServerAddress', 'localhost');
 
   iEdition       := iniSettings.ReadInteger('Default', 'Edition', 0);
   if iEdition = 1 then Edition := deMultiSub
@@ -183,7 +183,7 @@ begin
   // Load Ini File
   iniSettings := TIniFile.Create(strIniFile);
 
- // Load Settings
+  // Save Settings
   iniSettings.WriteString( 'RetailPro', 'Rpro8Path',    strRpro8Path);
   iniSettings.WriteInteger('RetailPro', 'WS',           iWorkStation);
   iniSettings.WriteInteger('RetailPro', SDaysToUpdate1, iUpdateDays);
@@ -210,6 +210,8 @@ begin
   iniSettings.WriteInteger('Logging', 'LogDaysToKeep', iLogDays);
   iniSettings.WriteBool('Default', 'AlwaysRunDbMaint', bAlwaysRunDbMaint);
   iniSettings.WriteBool('Default', 'AlwaysRunDeltaQtyUpdate', bAlwaysRunDeltaQtyUpdate);
+
+  iniSettings.WriteString('Default', 'ServerAddress', strServerAddress);
 
   if Edition = deMultiSub then iniSettings.WriteInteger('Default', 'Edition', 1)
                           else iniSettings.WriteInteger('Default', 'Edition', 0);
