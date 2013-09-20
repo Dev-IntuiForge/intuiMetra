@@ -16,14 +16,13 @@ uses
   dxSkinXmas2008Blue, Menus, StdCtrls, cxButtons, cxTextEdit, dxSkinBlueprint,
   dxSkinDevExpressDarkStyle, dxSkinDevExpressStyle, dxSkinHighContrast,
   dxSkinSevenClassic, dxSkinSharpPlus, dxSkinTheAsphaltWorld, dxSkinVS2010,
-  dxSkinWhiteprint, siComp, siLngLnk;
+  dxSkinWhiteprint, dxSkinOffice2013White;
 
 type
   TfrmPassword = class(TForm)
     tePassword: TcxTextEdit;
     butOk: TcxButton;
     butCancel: TcxButton;
-    siLangLinked_frmPassword: TsiLangLinked;
     procedure FormShow(Sender: TObject);
   private
     { Private declarations }

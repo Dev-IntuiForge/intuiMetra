@@ -18,7 +18,7 @@ uses
   cxDropDownEdit, cxShellComboBox, dxSkinBlueprint, dxSkinDevExpressDarkStyle,
   dxSkinDevExpressStyle, dxSkinHighContrast, dxSkinSevenClassic,
   dxSkinSharpPlus, dxSkinTheAsphaltWorld, dxSkinVS2010, dxSkinWhiteprint,
-  siComp, siLngLnk, PrjConst;
+  PrjConst, dxSkinOffice2013White;
 
 type
   TfrmSelectRetailPath = class(TForm)
@@ -26,7 +26,6 @@ type
     butCancel: TcxButton;
     shellCBRpro8Path: TcxShellComboBox;
     labelMessage: TcxLabel;
-    siLangLinked_frmSelectRetailPath: TsiLangLinked;
     procedure butSelectClick(Sender: TObject);
   private
     { Private declarations }

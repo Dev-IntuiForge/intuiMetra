@@ -1,0 +1,124 @@
+[Captions]
+TfrmDatastore.barButAdmin=Admin~!@#$~!@#$Administración~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.barButCommandLine=Command Line~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.barButDbMaint=Run Database Maintenance~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.barButExit=Exit~!@#$~!@#$Salir~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.barButSettings=Settings~!@#$~!@#$Configuración~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.barButtonRebuildMonth=Rebuild Month...~!@#$~!@#$Reconstruir mes...~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.barButViewLog=View Log~!@#$~!@#$Ver registro~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.BarSubItemFile=File~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.BarSubItemHelp=Help~!@#$~!@#$Ayuda~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.butBuildDeltaQty=Build Delta Qtys~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.butRebuild=Build~!@#$~!@#$Construir~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.butUpdate=Update~!@#$~!@#$Actualizar~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.butUpdateDeltaQty=Update Delta Qtys~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.dxbarbuttonHelp=Help~!@#$~!@#$Ayuda~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.dxBarManagerBar1=Main Menu~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.dxBarSubItem1=Advanced~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.gbCommands=Datastore Commands~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.gbDetails=Areas~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.labelDaysToRefresh=Days to Update:~!@#$~!@#$Días para actualizar~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.labelDB=Database:~!@#$~!@#$Base de Datos~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.labelLastUpdate=Last Update:~!@#$LAST UPDATE:~!@#$Ultima actualización:~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.labelRproPath=Rpro Path:~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.labelSubName=Subsidiary Name:~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.labelSubNo=Subsidiary:~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.textDaysToRefresh=textDaysToRefresh~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.textDB=textDB~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.textLastUpdate=textLastUpdate~!@#$~!@#$Ultima actualización:~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.textRproPath=textRproPath~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.textSubName=textSubName~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.textSubNo=textSubNo~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+TfrmDatastore.TfrmDatastore=Retail Pro 8 DataStore~!@#$RP8 DataStore~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$~!@#$
+
+[CharSets]
+TfrmDatastore.dxBarManager=DEFAULT_CHARSET~!@#$DEFAULT_CHARSET~!@#$ANSI_CHARSET~!@#$ANSI_CHARSET~!@#$DEFAULT_CHARSET~!@#$ANSI_CHARSET~!@#$RUSSIAN_CHARSET~!@#$DEFAULT_CHARSET~!@#$CHINESEBIG5_CHARSET~!@#$EASTEUROPE_CHARSET~!@#$SHIFTJIS_CHARSET~!@#$DEFAULT_CHARSET~!@#$
+TfrmDatastore.dxBarManagerBar1=DEFAULT_CHARSET~!@#$DEFAULT_CHARSET~!@#$ANSI_CHARSET~!@#$ANSI_CHARSET~!@#$DEFAULT_CHARSET~!@#$ANSI_CHARSET~!@#$RUSSIAN_CHARSET~!@#$DEFAULT_CHARSET~!@#$CHINESEBIG5_CHARSET~!@#$EASTEUROPE_CHARSET~!@#$SHIFTJIS_CHARSET~!@#$DEFAULT_CHARSET~!@#$
+TfrmDatastore.TfrmDatastore=DEFAULT_CHARSET~!@#$DEFAULT_CHARSET~!@#$ANSI_CHARSET~!@#$ANSI_CHARSET~!@#$DEFAULT_CHARSET~!@#$ANSI_CHARSET~!@#$RUSSIAN_CHARSET~!@#$DEFAULT_CHARSET~!@#$CHINESEBIG5_CHARSET~!@#$EASTEUROPE_CHARSET~!@#$SHIFTJIS_CHARSET~!@#$DEFAULT_CHARSET~!@#$
+
+[Collections]
+TfrmDatastore.clbAreas.Items-0+.Text=Preferences~!@#$~!@#$~!@#$
+TfrmDatastore.clbAreas.Items-1+.Text=Inventory~!@#$~!@#$~!@#$
+TfrmDatastore.clbAreas.Items-10+.Text=Movement Orders~!@#$~!@#$~!@#$
+TfrmDatastore.clbAreas.Items-11+.Text=Transfer Orders~!@#$~!@#$~!@#$
+TfrmDatastore.clbAreas.Items-12+.Text=SubLocs~!@#$~!@#$~!@#$
+TfrmDatastore.clbAreas.Items-2+.Text=Customers~!@#$~!@#$~!@#$
+TfrmDatastore.clbAreas.Items-3+.Text=Invoices~!@#$~!@#$~!@#$
+TfrmDatastore.clbAreas.Items-4+.Text=Purchase Orders~!@#$~!@#$~!@#$
+TfrmDatastore.clbAreas.Items-5+.Text=Sales Orders~!@#$~!@#$~!@#$
+TfrmDatastore.clbAreas.Items-6+.Text=Vouchers~!@#$~!@#$~!@#$
+TfrmDatastore.clbAreas.Items-7+.Text=Memos~!@#$~!@#$~!@#$
+TfrmDatastore.clbAreas.Items-8+.Text=Slips~!@#$~!@#$~!@#$
+TfrmDatastore.clbAreas.Items-9+.Text=Movement Notes~!@#$~!@#$~!@#$
+
+[Dialogs]
+TfrmDatastore.Abort=&Abort~!@#$~!@#$~!@#$
+TfrmDatastore.All=&All~!@#$~!@#$~!@#$
+TfrmDatastore.Cancel=Cancel~!@#$~!@#$~!@#$
+TfrmDatastore.Confirm=Confirm~!@#$~!@#$~!@#$
+TfrmDatastore.Error=Error~!@#$~!@#$~!@#$
+TfrmDatastore.Help=&Help~!@#$~!@#$~!@#$
+TfrmDatastore.Ignore=&Ignore~!@#$~!@#$~!@#$
+TfrmDatastore.Information=Information~!@#$~!@#$~!@#$
+TfrmDatastore.No=&No~!@#$~!@#$~!@#$
+TfrmDatastore.No To All=N&o to All~!@#$~!@#$~!@#$
+TfrmDatastore.OK=OK~!@#$~!@#$~!@#$
+TfrmDatastore.Retry=&Retry~!@#$~!@#$~!@#$
+TfrmDatastore.Warning=Warning~!@#$~!@#$~!@#$
+TfrmDatastore.Yes=&Yes~!@#$~!@#$~!@#$
+TfrmDatastore.Yes To All=Yes to &All~!@#$~!@#$~!@#$
+
+[Fonts]
+TfrmDatastore.dxBarManager=Tahoma~!@#$~!@#$Tahoma~!@#$
+TfrmDatastore.dxBarManagerBar1=Tahoma~!@#$~!@#$Tahoma~!@#$
+TfrmDatastore.TfrmDatastore=Tahoma~!@#$~!@#$Tahoma~!@#$
+
+[Hints]
+TfrmDatastore.barButAdmin=Admin~!@#$~!@#$~!@#$
+TfrmDatastore.barButCommandLine=Command Line~!@#$~!@#$~!@#$
+TfrmDatastore.barButDbMaint=Run Database Maintenance~!@#$~!@#$~!@#$
+TfrmDatastore.barButExit=Exit~!@#$~!@#$~!@#$
+TfrmDatastore.barButSettings=Settings~!@#$~!@#$~!@#$
+TfrmDatastore.barButtonRebuildMonth=Rebuild Month~!@#$~!@#$~!@#$
+TfrmDatastore.barButViewLog=View Log~!@#$~!@#$~!@#$
+TfrmDatastore.dxbarbuttonHelp=Help~!@#$~!@#$~!@#$
+
+[Language names - for internal use only!]
+Language_1=English
+Language_10=Hungarian
+Language_11=Japanese
+Language_12=Korean
+Language_2=English (custom)
+Language_3=Spanish
+Language_4=French
+Language_5=Italian
+Language_6=German
+Language_7=Russian
+Language_8=Portuguese
+Language_9=Traditional Chinese
+
+[Multilines]
+TfrmDatastore.cxMemo1.Lines="Command Line: E.g. R8DataStore -update 7 or R8DataStore update_wk.ini",,"Parameter              Description","-build                 Tells the Datastore to run a build","-ini ""filename.ini""    Run with selected ini file","-update                Tells the Datastore to run an update","-update x              Update over x number of days"~!@#$"Test english custom"~!@#$"Test Spanish Custom"~!@#$
+TfrmDatastore.dxBarManager.Categories=Default~!@#$~!@#$~!@#$
+TfrmDatastore.UniConnection.SpecificOptions=PostgreSQL.Schema=rp8datastore,PostgreSQL.UseUnicode=True~!@#$~!@#$~!@#$
+
+[OPTIONS]
+CommentsFile=
+DELIMITER=~!@#$
+IsUTF8File=0
+
+[Other]
+TfrmDatastore.cxdbiPLBrand.Properties.GraphicClassName=TdxPNGImage~!@#$~!@#$~!@#$
+TfrmDatastore.cxProgressBar.Properties.Text=Record 100/1000~!@#$~!@#$~!@#$
+TfrmDatastore.dbDefaults.CurrentVersion=7.05 ~!@#$~!@#$~!@#$
+TfrmDatastore.dbDefaults.DatabaseFileName=Defaults.abs~!@#$~!@#$~!@#$
+TfrmDatastore.dbDefaults.Password=sysadm1n~!@#$~!@#$~!@#$
+TfrmDatastore.dbDefaults.SessionName=Default~!@#$~!@#$~!@#$
+TfrmDatastore.dxSkinController.SkinName=MoneyTwins~!@#$~!@#$~!@#$
+TfrmDatastore.qPvtLabel.CurrentVersion=7.05 ~!@#$~!@#$~!@#$
+TfrmDatastore.UniConnection.Database=RIQ~!@#$~!@#$~!@#$
+TfrmDatastore.UniConnection.Password=FQ20111114~!@#$~!@#$~!@#$
+TfrmDatastore.UniConnection.ProviderName=PostgreSQL~!@#$~!@#$~!@#$
+TfrmDatastore.UniConnection.Server=localhost~!@#$~!@#$~!@#$
+TfrmDatastore.UniConnection.Username=fq~!@#$~!@#$~!@#$
+

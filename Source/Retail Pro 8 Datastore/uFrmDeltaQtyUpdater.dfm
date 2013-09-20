@@ -1,4 +1,4 @@
-object Form1: TForm1
+object frmDeltaQtyUpdater: TfrmDeltaQtyUpdater
   Left = 0
   Top = 0
   Caption = 'frmDeltaQtyUpdater'

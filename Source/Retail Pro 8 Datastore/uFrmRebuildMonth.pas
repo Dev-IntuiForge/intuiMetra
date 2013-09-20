@@ -17,7 +17,7 @@ uses
   cxDropDownEdit, cxLabel, DateUtils, dxSkinBlueprint,
   dxSkinDevExpressDarkStyle, dxSkinDevExpressStyle, dxSkinHighContrast,
   dxSkinSevenClassic, dxSkinSharpPlus, dxSkinTheAsphaltWorld, dxSkinVS2010,
-  dxSkinWhiteprint, siComp, siLngLnk, PrjConst;
+  dxSkinWhiteprint, PrjConst, dxSkinOffice2013White;
 
 type
   TfrmRebuildMonth = class(TForm)
@@ -29,7 +29,6 @@ type
     labelArea: TcxLabel;
     labelMonth: TcxLabel;
     labelYear: TcxLabel;
-    siLangLinked_frmRebuildMonth: TsiLangLinked;
     procedure butRebuildClick(Sender: TObject);
     procedure FormShow(Sender: TObject);
   private

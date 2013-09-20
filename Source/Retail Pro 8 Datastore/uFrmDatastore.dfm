@@ -4831,8 +4831,486 @@ object frmDatastore: TfrmDatastore
     Left = 44
     Top = 440
   end
-  object CoolTrayIcon: TCoolTrayIcon
-    CycleInterval = 0
+  object dxSkinController: TdxSkinController
+    NativeStyle = False
+    SkinName = 'MoneyTwins'
+    Left = 720
+    Top = 352
+  end
+  object dxBarManager: TdxBarManager
+    Font.Charset = DEFAULT_CHARSET
+    Font.Color = clWindowText
+    Font.Height = -11
+    Font.Name = 'Tahoma'
+    Font.Style = []
+    Categories.Strings = (
+      'Default')
+    Categories.ItemsVisibles = (
+      2)
+    Categories.Visibles = (
+      True)
+    MenuAnimations = maUnfold
+    PopupMenuLinks = <>
+    UseSystemFont = False
+    Left = 720
+    Top = 296
+    DockControlHeights = (
+      0
+      0
+      26
+      0)
+    object dxBarManagerBar1: TdxBar
+      AllowClose = False
+      AllowCustomizing = False
+      AllowQuickCustomizing = False
+      AllowReset = False
+      Caption = 'Main Menu'
+      CaptionButtons = <>
+      DockedDockingStyle = dsTop
+      DockedLeft = 0
+      DockedTop = 0
+      DockingStyle = dsTop
+      FloatLeft = 825
+      FloatTop = 8
+      FloatClientWidth = 0
+      FloatClientHeight = 0
+      IsMainMenu = True
+      ItemLinks = <
+        item
+          Visible = True
+          ItemName = 'barButSettings'
+        end
+        item
+          Visible = True
+          ItemName = 'barButViewLog'
+        end
+        item
+          Visible = True
+          ItemName = 'dxBarSubItem1'
+        end
+        item
+          Visible = True
+          ItemName = 'barButExit'
+        end
+        item
+          BeginGroup = True
+          Visible = True
+          ItemName = 'dxBarButtonLicensing'
+        end
+        item
+          Visible = True
+          ItemName = 'dxbarbuttonHelp'
+        end
+        item
+          Visible = True
+          ItemName = 'dxBarButtonLiveSupport'
+        end>
+      MultiLine = True
+      OneOnRow = True
+      Row = 0
+      SizeGrip = False
+      UseOwnFont = False
+      Visible = True
+      WholeRow = True
+    end
+    object BarSubItemFile: TdxBarSubItem
+      Caption = 'File'
+      Category = 0
+      Visible = ivAlways
+      ItemLinks = <>
+    end
+    object barButExit: TdxBarButton
+      Caption = 'Exit'
+      Category = 0
+      Hint = 'Exit'
+      Visible = ivAlways
+      OnClick = barButExitClick
+    end
+    object BarSubItemHelp: TdxBarSubItem
+      Caption = 'Help'
+      Category = 0
+      Visible = ivAlways
+      ItemLinks = <
+        item
+          Visible = True
+          ItemName = 'barButCommandLine'
+        end>
+    end
+    object barButCommandLine: TdxBarButton
+      Caption = 'Command Line'
+      Category = 0
+      Hint = 'Command Line'
+      Visible = ivAlways
+    end
+    object barButSettings: TdxBarButton
+      Caption = 'Settings'
+      Category = 0
+      Hint = 'Settings'
+      Visible = ivAlways
+      OnClick = barButSettingsClick
+    end
+    object barButAdmin: TdxBarButton
+      Caption = 'Admin'
+      Category = 0
+      Hint = 'Admin'
+      Visible = ivAlways
+      OnClick = barButAdminClick
+    end
+    object barButViewLog: TdxBarButton
+      Caption = 'View Log'
+      Category = 0
+      Hint = 'View Log'
+      Visible = ivAlways
+      OnClick = barButViewLogClick
+    end
+    object dxBarSubItem1: TdxBarSubItem
+      Caption = 'Advanced'
+      Category = 0
+      Visible = ivAlways
+      ItemLinks = <
+        item
+          Visible = True
+          ItemName = 'barButAdmin'
+        end
+        item
+          Visible = True
+          ItemName = 'barButtonRebuildMonth'
+        end
+        item
+          Visible = True
+          ItemName = 'barButDbMaint'
+        end>
+    end
+    object barButtonRebuildMonth: TdxBarButton
+      Caption = 'Rebuild Month...'
+      Category = 0
+      Hint = 'Rebuild Month'
+      Visible = ivAlways
+      OnClick = barButtonRebuildMonthClick
+    end
+    object barButDbMaint: TdxBarButton
+      Caption = 'Run Database Maintenance'
+      Category = 0
+      Hint = 'Run Database Maintenance'
+      Visible = ivAlways
+      OnClick = barButDbMaintClick
+    end
+    object dxbarbuttonHelp: TdxBarButton
+      Caption = 'Help'
+      Category = 0
+      Hint = 'Help'
+      Visible = ivAlways
+      Glyph.Data = {
+        36040000424D3604000000000000360000002800000010000000100000000100
+        2000000000000004000000000000000000000000000000000000000000000000
+        0000000000000000000100000009000000140000001F00000028000000290000
+        0022000000180000000B00000002000000000000000000000000000000000000
+        000000000003000000131E0F035D4A2407AC6E360BDE87420DF786410CF76D35
+        0AE1482306B41D0E03680000001A000000050000000000000000000000000000
+        0003000000143D1E078D965727EDD39869FFECC09BFFF9D9BAFFF8D6B6FFE9B9
+        8FFFCD8E5BFF8F511FF23A1D059E0000001F0000000400000000000000010000
+        000E3F200888B87946FAEEC6A4FFEEB889FFDD8C4DFFC06721FFBE6724FFCC7B
+        3CFFE6A976FFE7B488FFAE6A34FC3A1C069D0000001900000002000000052211
+        054D9E6134E8F1D1B5FFEEAC72FFE07F2DFFC2671CFFDDC3AEFFF3EAE3FFB974
+        3DFFCC6618FFDC8B4DFFE7B68AFF905121F11D0E03650000000A00000009552C
+        0C96E1B38DFFF8D5B3FFEEA15AFFE99449FFC6742FFFFCFBF9FFFFFFFFFFCB96
+        6DFFCF6719FFD0681AFFE8AC7BFFCF9160FF492408B1000000160000000B8645
+        12CCF7E1CDFFF7C697FFF1AA65FFEEA25AFFD5853EFFC58C5DFFCFA27EFFB964
+        20FFD66E1EFFD56C1CFFDE8D4EFFEBBE98FF70390CDE0000001F0000000AAA59
+        18F0FEF8F3FFF9C088FFF5B371FFF2AC66FFEEA25AFFC37F44FFD0A682FFBE68
+        21FFDC7320FFD9701FFFD9772CFFF9DDC4FF8E4610F60000002400000009B363
+        1DF0FEFAF5FFFAC895FFF8BC7FFFEDAC6BFFE79D5BFFCF9765FFFFFFFFFFDBB8
+        9AFFBE6D2AFFD26E1DFFDD7C30FFF9E1CBFF914812F600000022000000069758
+        1EC6FAEADBFFFCD9B5FFFAC48DFFD49A65FFE2BFA1FFCD935FFFE9D0BBFFFFFF
+        FFFFF3E8E0FFC3712DFFE79859FFF0CAAAFF783D10D80000001A000000036940
+        1788EFCCA9FFFEEAD7FFFBCA99FFDBAE86FFFFFFFFFFE7CCB4FFDEB895FFFFFF
+        FFFFFFFFFFFFCB854AFFF2C096FFDCA376FF532A0BA200000010000000012B1C
+        0C3AC08B53E0FAEBDAFFFDDFC0FFDEA774FFECD8C5FFFFFFFFFFFFFFFFFFFFFF
+        FFFFDFBEA1FFD49156FFF2D1B4FFA6632FE82312055100000006000000000000
+        0002583B1A6DDFAF7DF7FAEBDBFFFBE5D1FFE4B78EFFD9A87BFFD6A577FFD5A1
+        73FFE2B58CFFF2D4BAFFC9874FF948250A810000000D00000001000000000000
+        000000000002593E1D6CC6945AE0F2D0ADFFFBECDCFFFEFAF5FFFEF9F4FFF9E5
+        D1FFE9BB92FFB06E36E44B270A7B0000000C0000000200000000000000000000
+        000000000000000000012D2010386E4B2285A26A2DC4C27B30EFBF7328EF9757
+        1BC763370F8B2715054100000007000000010000000000000000000000000000
+        0000000000000000000000000001000000020000000300000005000000050000
+        0005000000040000000200000000000000000000000000000000}
+      PaintStyle = psCaptionGlyph
+      OnClick = dxbarbuttonHelpClick
+    end
+    object dxBarButtonLicensing: TdxBarButton
+      Caption = 'Licensing'
+      Category = 0
+      Hint = 'Show Licensing details'
+      Visible = ivAlways
+      Glyph.Data = {
+        9E020000424D9E0200000000000036000000280000000E0000000E0000000100
+        18000000000068020000C40E0000C40E00000000000000000000000000000000
+        030A0C102C38124154144A611E6582286F8B0D2C390103040000000000000000
+        00000000D0D4071419174E6650AFD497F0FF57BBE14EACCE3C90B15BB7DB5DCD
+        F60A212C000000000000000000000000D0D4457C917AE1FF73CFF071BAD6257C
+        9E3587A9368DAE64B8D8399FC7031B22000000000000000000000000D0D44480
+        966BC9ED82CFEB7ABCD8237EA0297B9C27779851A5C62D8EB60A1E2500000000
+        0000000000000000D0D44581986EC9EC98DAF289C6E0308AAD2C81A21F749549
+        9DBF3A9EC60E242C000000000000000000000000D0D44B889E78D4F489D2ED8F
+        CAE03A96B94197B93F96B65BB3D42F96BD02171F000000000000000000000000
+        D0D4518BA19AEBFFBFF3FF96CFE55BA1BD49A4C55696B05CA2C169C6EA09232E
+        000000000000000000000000D0D445718269B3D02D88AB2489B03AA8D240A4CC
+        6EA4BA01577A041C27040505000000000000000000000000D0D4000101000000
+        86E7FF0000000000000000003F65741572990000000000000000000000000000
+        00000000D0D400000000000092FFFF0000000000000000002F697F2089B20000
+        00000000000000000000000000000000D0D400000000000078F1FF0000000000
+        0000000021586E3094BC000000000000000000000000000000000000D0D40000
+        0000040735A1CC244C5B00000000000019688B3F9CC100000000000000000000
+        0000000000000000D0D40000000000001A668743B0DC257C9F2589AF2F84A60D
+        2A34000000000000000000000000000000000000D0D400000000000003080A1D
+        4A5C3F6F82194E630C252F000000000000000000000000000000000000000000
+        D0D4}
+      PaintStyle = psCaptionGlyph
+      OnClick = dxBarButtonLicensingClick
+    end
+    object dxBarButtonLiveSupport: TdxBarButton
+      Caption = 'Live Support'
+      Category = 0
+      Hint = 'Live Support'
+      Visible = ivAlways
+      OnClick = dxBarButtonLiveSupportClick
+    end
+  end
+  object uniSQLCreateDB: TUniSQL
+    Connection = UniConnection
+    SQL.Strings = (
+      'CREATE DATABASE "RIQ"'
+      '  WITH OWNER = dsadmin'
+      '       ENCODING = '#39'UTF8'#39
+      '       TABLESPACE = pg_default'
+      '       CONNECTION LIMIT = -1;')
+    Left = 368
+    Top = 392
+  end
+  object uniSQLCreateUserDsAdmin: TUniSQL
+    Connection = UniConnection
+    SQL.Strings = (
+      'CREATE ROLE DsAdmin LOGIN'
+      '  ENCRYPTED PASSWORD '#39'md5c9faa32a88078fe86f080b5a15787ff7'#39
+      
+        '  SUPERUSER INHERIT CREATEDB CREATEROLE VALID UNTIL '#39'2050-01-01 ' +
+        '00:00:00'#39';')
+    Left = 368
+    Top = 344
+  end
+  object uniSQLCreateSchema: TUniSQL
+    Connection = UniConnection
+    SQL.Strings = (
+      'CREATE SCHEMA rp8datastore'
+      '  AUTHORIZATION dsadmin;')
+    Left = 368
+    Top = 440
+  end
+  object uniSQLChangePostgresPW: TUniSQL
+    Connection = UniConnection
+    SQL.Strings = (
+      
+        'ALTER USER Postgres WITH PASSWORD '#39'u[N=6w;N~0"AB=nj$2n$s-[M~/-EW' +
+        'L_>0+~sxVek#G<]=cjO=6}kTjR>F?@-%'#39';')
+    Left = 496
+    Top = 440
+  end
+  object uniSQLCreateUserReport: TUniSQL
+    Connection = UniConnection
+    SQL.Strings = (
+      'CREATE ROLE reportuser LOGIN'
+      '  ENCRYPTED PASSWORD '#39'md5583b7f34fbf3891acd49d6c88e310fd7'#39
+      '  NOSUPERUSER INHERIT NOCREATEDB NOCREATEROLE;')
+    Left = 488
+    Top = 344
+  end
+  object uniSQLDBAccess: TUniSQL
+    Connection = UniConnection
+    SQL.Strings = (
+      'GRANT CONNECT, TEMPORARY ON DATABASE "RIQ" TO public;'
+      'GRANT ALL ON DATABASE "RIQ" TO dsadmin;'
+      ''
+      'ALTER DEFAULT PRIVILEGES IN SCHEMA rp8datastore '
+      '    GRANT SELECT ON TABLES'
+      '    TO public;'
+      ''
+      'ALTER DEFAULT PRIVILEGES '
+      
+        '    GRANT INSERT, SELECT, UPDATE, DELETE, TRUNCATE, REFERENCES, ' +
+        'TRIGGER ON TABLES'
+      '    TO dsadmin;')
+    Left = 496
+    Top = 392
+  end
+  object uniSQLCreateIndices: TUniSQL
+    Connection = UniConnection
+    SQL.Strings = (
+      'CREATE UNIQUE INDEX DefaultDepartments'
+      '  ON rp8datastore.rp8inventorydepartments'
+      '  USING btree'
+      '  (subid, dcs);')
+    Left = 296
+    Top = 416
+  end
+  object uniSQLDropIndices: TUniSQL
+    Connection = UniConnection
+    SQL.Strings = (
+      'DROP INDEX IF EXISTS :IndexName;')
+    Left = 312
+    Top = 328
+    ParamData = <
+      item
+        DataType = ftUnknown
+        Name = 'IndexName'
+      end>
+  end
+  object uniSQLCopy: TUniSQL
+    Connection = UniConnection
+    Left = 600
+    Top = 360
+  end
+  object UniTable: TUniTable
+    TableName = 'rp8'
+    Connection = UniConnection
+    Left = 128
+    Top = 384
+  end
+  object SubTable1: TUniTable
+    Connection = UniConnection
+    Left = 240
+    Top = 328
+  end
+  object SubTable2: TUniTable
+    Connection = UniConnection
+    Left = 240
+    Top = 376
+  end
+  object SubTable3: TUniTable
+    Connection = UniConnection
+    Left = 240
+    Top = 424
+  end
+  object uniSQLVacuum: TUniSQL
+    Connection = UniConnection
+    SQL.Strings = (
+      'VACUUM FULL ANALYZE;')
+    Left = 616
+    Top = 440
+  end
+  object queryUserList: TUniQuery
+    Connection = UniConnection
+    SQL.Strings = (
+      'SELECT usename FROM PG_USER'
+      'WHERE usename = :user;')
+    Left = 720
+    Top = 40
+    ParamData = <
+      item
+        DataType = ftUnknown
+        Name = 'user'
+      end>
+  end
+  object queryRiqDb: TUniQuery
+    Connection = UniConnection
+    SQL.Strings = (
+      'SELECT datname from PG_DATABASE'
+      'WHERE datname = '#39'RIQ'#39';')
+    Left = 656
+    Top = 40
+  end
+  object querySchemaExists: TUniQuery
+    Connection = UniConnection
+    SQL.Strings = (
+      'SELECT nspname from PG_NAMESPACE'
+      'WHERE nspname = '#39'rp8datastore'#39';')
+    Left = 576
+    Top = 40
+  end
+  object uniSQLDeleteMonth: TUniSQL
+    Connection = UniConnection
+    SQL.Strings = (
+      'DELETE FROM :Tablename'
+      'WHERE subid = :SubId AND filename = :Filename;')
+    Left = 712
+    Top = 96
+    ParamData = <
+      item
+        DataType = ftUnknown
+        Name = 'Tablename'
+      end
+      item
+        DataType = ftUnknown
+        Name = 'SubId'
+      end
+      item
+        DataType = ftUnknown
+        Name = 'Filename'
+      end>
+  end
+  object queryFindIndex: TUniQuery
+    Connection = UniConnection
+    SQL.Strings = (
+      'SELECT relname from PG_CLASS'
+      'WHERE relname = :IndexName;')
+    Left = 488
+    Top = 40
+    ParamData = <
+      item
+        DataType = ftUnknown
+        Name = 'IndexName'
+      end>
+  end
+  object queryCommon: TUniQuery
+    Connection = UniConnection
+    SQL.Strings = (
+      'SELECT * FROM datastorecommon;')
+    Left = 576
+    Top = 96
+  end
+  object UniQuery: TUniQuery
+    Connection = UniConnection
+    Left = 720
+    Top = 152
+  end
+  object Timer1: TTimer
+    Enabled = False
+    Interval = 10000
+    Left = 272
+    Top = 176
+  end
+  object qPvtLabel: TABSQuery
+    CurrentVersion = '7.05 '
+    DatabaseName = 'dbdecDefaults'
+    InMemory = False
+    ReadOnly = True
+    RequestLive = True
+    SQL.Strings = (
+      'select * from PrivateLabel')
+    Left = 224
+    Top = 16
+  end
+  object dsPL: TDataSource
+    DataSet = qPvtLabel
+    Left = 160
+    Top = 16
+  end
+  object dbDefaults: TABSDatabase
+    CurrentVersion = '7.05 '
+    DatabaseFileName = 'Defaults.abs'
+    DatabaseName = 'dbdecDefaults'
+    Exclusive = False
+    Password = 'Ja*He!54Af'
+    HandleShared = True
+    MaxConnections = 500
+    MultiUser = True
+    SessionName = 'Default'
+    DisableTempFiles = True
+    Left = 88
+    Top = 16
+  end
+  object TrayIconDatastore: TTrayIcon
+    Hint = 'Retail Pro 8 Datastore'
     Icon.Data = {
       0000010012001010000001000800680500002601000010100000010008006805
       00008E060000101000000100200068040000F60B00001818000001000800C806
@@ -9128,488 +9606,26 @@ object frmDatastore: TfrmDatastore
       0882200882200882200882200882200882200882200882200882200882200882
       200882200882200882200882200882200882209418FF0F956EDB601AF194FA00
       00000049454E44AE426082}
-    IconVisible = True
-    IconIndex = 0
-    OnDblClick = CoolTrayIconDblClick
+    PopupMenu = PopupMenuTray
+    OnDblClick = TrayIconDatastoreDblClick
     Left = 720
-    Top = 440
+    Top = 464
   end
-  object dxSkinController: TdxSkinController
-    NativeStyle = False
-    SkinName = 'MoneyTwins'
+  object PopupMenuTray: TPopupMenu
     Left = 720
-    Top = 352
-  end
-  object dxBarManager: TdxBarManager
-    Font.Charset = DEFAULT_CHARSET
-    Font.Color = clWindowText
-    Font.Height = -11
-    Font.Name = 'Tahoma'
-    Font.Style = []
-    Categories.Strings = (
-      'Default')
-    Categories.ItemsVisibles = (
-      2)
-    Categories.Visibles = (
-      True)
-    MenuAnimations = maUnfold
-    PopupMenuLinks = <>
-    UseSystemFont = False
-    Left = 720
-    Top = 296
-    DockControlHeights = (
-      0
-      0
-      26
-      0)
-    object dxBarManagerBar1: TdxBar
-      AllowClose = False
-      AllowCustomizing = False
-      AllowQuickCustomizing = False
-      AllowReset = False
-      Caption = 'Main Menu'
-      CaptionButtons = <>
-      DockedDockingStyle = dsTop
-      DockedLeft = 0
-      DockedTop = 0
-      DockingStyle = dsTop
-      FloatLeft = 825
-      FloatTop = 8
-      FloatClientWidth = 0
-      FloatClientHeight = 0
-      IsMainMenu = True
-      ItemLinks = <
-        item
-          Visible = True
-          ItemName = 'barButSettings'
-        end
-        item
-          Visible = True
-          ItemName = 'barButViewLog'
-        end
-        item
-          Visible = True
-          ItemName = 'dxBarSubItem1'
-        end
-        item
-          Visible = True
-          ItemName = 'barButExit'
-        end
-        item
-          BeginGroup = True
-          Visible = True
-          ItemName = 'dxBarButtonLicensing'
-        end
-        item
-          Visible = True
-          ItemName = 'dxbarbuttonHelp'
-        end
-        item
-          Visible = True
-          ItemName = 'dxBarButtonLiveSupport'
-        end>
-      MultiLine = True
-      OneOnRow = True
-      Row = 0
-      SizeGrip = False
-      UseOwnFont = False
-      Visible = True
-      WholeRow = True
+    Top = 408
+    object btnRestore: TMenuItem
+      Caption = 'Restore'
+      OnClick = btnRestoreClick
     end
-    object BarSubItemFile: TdxBarSubItem
-      Caption = 'File'
-      Category = 0
-      Visible = ivAlways
-      ItemLinks = <>
-    end
-    object barButExit: TdxBarButton
+    object btnExit: TMenuItem
       Caption = 'Exit'
-      Category = 0
-      Hint = 'Exit'
-      Visible = ivAlways
-      OnClick = barButExitClick
-    end
-    object BarSubItemHelp: TdxBarSubItem
-      Caption = 'Help'
-      Category = 0
-      Visible = ivAlways
-      ItemLinks = <
-        item
-          Visible = True
-          ItemName = 'barButCommandLine'
-        end>
-    end
-    object barButCommandLine: TdxBarButton
-      Caption = 'Command Line'
-      Category = 0
-      Hint = 'Command Line'
-      Visible = ivAlways
-    end
-    object barButSettings: TdxBarButton
-      Caption = 'Settings'
-      Category = 0
-      Hint = 'Settings'
-      Visible = ivAlways
-      OnClick = barButSettingsClick
-    end
-    object barButAdmin: TdxBarButton
-      Caption = 'Admin'
-      Category = 0
-      Hint = 'Admin'
-      Visible = ivAlways
-      OnClick = barButAdminClick
-    end
-    object barButViewLog: TdxBarButton
-      Caption = 'View Log'
-      Category = 0
-      Hint = 'View Log'
-      Visible = ivAlways
-      OnClick = barButViewLogClick
-    end
-    object dxBarSubItem1: TdxBarSubItem
-      Caption = 'Advanced'
-      Category = 0
-      Visible = ivAlways
-      ItemLinks = <
-        item
-          Visible = True
-          ItemName = 'barButAdmin'
-        end
-        item
-          Visible = True
-          ItemName = 'barButtonRebuildMonth'
-        end
-        item
-          Visible = True
-          ItemName = 'barButDbMaint'
-        end>
-    end
-    object barButtonRebuildMonth: TdxBarButton
-      Caption = 'Rebuild Month...'
-      Category = 0
-      Hint = 'Rebuild Month'
-      Visible = ivAlways
-      OnClick = barButtonRebuildMonthClick
-    end
-    object barButDbMaint: TdxBarButton
-      Caption = 'Run Database Maintenance'
-      Category = 0
-      Hint = 'Run Database Maintenance'
-      Visible = ivAlways
-      OnClick = barButDbMaintClick
-    end
-    object dxbarbuttonHelp: TdxBarButton
-      Caption = 'Help'
-      Category = 0
-      Hint = 'Help'
-      Visible = ivAlways
-      Glyph.Data = {
-        36040000424D3604000000000000360000002800000010000000100000000100
-        2000000000000004000000000000000000000000000000000000000000000000
-        0000000000000000000100000009000000140000001F00000028000000290000
-        0022000000180000000B00000002000000000000000000000000000000000000
-        000000000003000000131E0F035D4A2407AC6E360BDE87420DF786410CF76D35
-        0AE1482306B41D0E03680000001A000000050000000000000000000000000000
-        0003000000143D1E078D965727EDD39869FFECC09BFFF9D9BAFFF8D6B6FFE9B9
-        8FFFCD8E5BFF8F511FF23A1D059E0000001F0000000400000000000000010000
-        000E3F200888B87946FAEEC6A4FFEEB889FFDD8C4DFFC06721FFBE6724FFCC7B
-        3CFFE6A976FFE7B488FFAE6A34FC3A1C069D0000001900000002000000052211
-        054D9E6134E8F1D1B5FFEEAC72FFE07F2DFFC2671CFFDDC3AEFFF3EAE3FFB974
-        3DFFCC6618FFDC8B4DFFE7B68AFF905121F11D0E03650000000A00000009552C
-        0C96E1B38DFFF8D5B3FFEEA15AFFE99449FFC6742FFFFCFBF9FFFFFFFFFFCB96
-        6DFFCF6719FFD0681AFFE8AC7BFFCF9160FF492408B1000000160000000B8645
-        12CCF7E1CDFFF7C697FFF1AA65FFEEA25AFFD5853EFFC58C5DFFCFA27EFFB964
-        20FFD66E1EFFD56C1CFFDE8D4EFFEBBE98FF70390CDE0000001F0000000AAA59
-        18F0FEF8F3FFF9C088FFF5B371FFF2AC66FFEEA25AFFC37F44FFD0A682FFBE68
-        21FFDC7320FFD9701FFFD9772CFFF9DDC4FF8E4610F60000002400000009B363
-        1DF0FEFAF5FFFAC895FFF8BC7FFFEDAC6BFFE79D5BFFCF9765FFFFFFFFFFDBB8
-        9AFFBE6D2AFFD26E1DFFDD7C30FFF9E1CBFF914812F600000022000000069758
-        1EC6FAEADBFFFCD9B5FFFAC48DFFD49A65FFE2BFA1FFCD935FFFE9D0BBFFFFFF
-        FFFFF3E8E0FFC3712DFFE79859FFF0CAAAFF783D10D80000001A000000036940
-        1788EFCCA9FFFEEAD7FFFBCA99FFDBAE86FFFFFFFFFFE7CCB4FFDEB895FFFFFF
-        FFFFFFFFFFFFCB854AFFF2C096FFDCA376FF532A0BA200000010000000012B1C
-        0C3AC08B53E0FAEBDAFFFDDFC0FFDEA774FFECD8C5FFFFFFFFFFFFFFFFFFFFFF
-        FFFFDFBEA1FFD49156FFF2D1B4FFA6632FE82312055100000006000000000000
-        0002583B1A6DDFAF7DF7FAEBDBFFFBE5D1FFE4B78EFFD9A87BFFD6A577FFD5A1
-        73FFE2B58CFFF2D4BAFFC9874FF948250A810000000D00000001000000000000
-        000000000002593E1D6CC6945AE0F2D0ADFFFBECDCFFFEFAF5FFFEF9F4FFF9E5
-        D1FFE9BB92FFB06E36E44B270A7B0000000C0000000200000000000000000000
-        000000000000000000012D2010386E4B2285A26A2DC4C27B30EFBF7328EF9757
-        1BC763370F8B2715054100000007000000010000000000000000000000000000
-        0000000000000000000000000001000000020000000300000005000000050000
-        0005000000040000000200000000000000000000000000000000}
-      PaintStyle = psCaptionGlyph
-      OnClick = dxbarbuttonHelpClick
-    end
-    object dxBarButtonLicensing: TdxBarButton
-      Caption = 'Licensing'
-      Category = 0
-      Hint = 'Show Licensing details'
-      Visible = ivAlways
-      Glyph.Data = {
-        9E020000424D9E0200000000000036000000280000000E0000000E0000000100
-        18000000000068020000C40E0000C40E00000000000000000000000000000000
-        030A0C102C38124154144A611E6582286F8B0D2C390103040000000000000000
-        00000000D0D4071419174E6650AFD497F0FF57BBE14EACCE3C90B15BB7DB5DCD
-        F60A212C000000000000000000000000D0D4457C917AE1FF73CFF071BAD6257C
-        9E3587A9368DAE64B8D8399FC7031B22000000000000000000000000D0D44480
-        966BC9ED82CFEB7ABCD8237EA0297B9C27779851A5C62D8EB60A1E2500000000
-        0000000000000000D0D44581986EC9EC98DAF289C6E0308AAD2C81A21F749549
-        9DBF3A9EC60E242C000000000000000000000000D0D44B889E78D4F489D2ED8F
-        CAE03A96B94197B93F96B65BB3D42F96BD02171F000000000000000000000000
-        D0D4518BA19AEBFFBFF3FF96CFE55BA1BD49A4C55696B05CA2C169C6EA09232E
-        000000000000000000000000D0D445718269B3D02D88AB2489B03AA8D240A4CC
-        6EA4BA01577A041C27040505000000000000000000000000D0D4000101000000
-        86E7FF0000000000000000003F65741572990000000000000000000000000000
-        00000000D0D400000000000092FFFF0000000000000000002F697F2089B20000
-        00000000000000000000000000000000D0D400000000000078F1FF0000000000
-        0000000021586E3094BC000000000000000000000000000000000000D0D40000
-        0000040735A1CC244C5B00000000000019688B3F9CC100000000000000000000
-        0000000000000000D0D40000000000001A668743B0DC257C9F2589AF2F84A60D
-        2A34000000000000000000000000000000000000D0D400000000000003080A1D
-        4A5C3F6F82194E630C252F000000000000000000000000000000000000000000
-        D0D4}
-      PaintStyle = psCaptionGlyph
-      OnClick = dxBarButtonLicensingClick
-    end
-    object dxBarButtonLiveSupport: TdxBarButton
-      Caption = 'Live Support'
-      Category = 0
-      Hint = 'Live Support'
-      Visible = ivAlways
-      OnClick = dxBarButtonLiveSupportClick
+      OnClick = btnExitClick
     end
   end
-  object uniSQLCreateDB: TUniSQL
-    Connection = UniConnection
-    SQL.Strings = (
-      'CREATE DATABASE "RIQ"'
-      '  WITH OWNER = dsadmin'
-      '       ENCODING = '#39'UTF8'#39
-      '       TABLESPACE = pg_default'
-      '       CONNECTION LIMIT = -1;')
-    Left = 368
-    Top = 392
-  end
-  object uniSQLCreateUserDsAdmin: TUniSQL
-    Connection = UniConnection
-    SQL.Strings = (
-      'CREATE ROLE DsAdmin LOGIN'
-      '  ENCRYPTED PASSWORD '#39'md5c9faa32a88078fe86f080b5a15787ff7'#39
-      
-        '  SUPERUSER INHERIT CREATEDB CREATEROLE VALID UNTIL '#39'2050-01-01 ' +
-        '00:00:00'#39';')
-    Left = 368
-    Top = 344
-  end
-  object uniSQLCreateSchema: TUniSQL
-    Connection = UniConnection
-    SQL.Strings = (
-      'CREATE SCHEMA rp8datastore'
-      '  AUTHORIZATION dsadmin;')
-    Left = 368
-    Top = 440
-  end
-  object uniSQLChangePostgresPW: TUniSQL
-    Connection = UniConnection
-    SQL.Strings = (
-      
-        'ALTER USER Postgres WITH PASSWORD '#39'u[N=6w;N~0"AB=nj$2n$s-[M~/-EW' +
-        'L_>0+~sxVek#G<]=cjO=6}kTjR>F?@-%'#39';')
-    Left = 496
-    Top = 440
-  end
-  object uniSQLCreateUserReport: TUniSQL
-    Connection = UniConnection
-    SQL.Strings = (
-      'CREATE ROLE reportuser LOGIN'
-      '  ENCRYPTED PASSWORD '#39'md5583b7f34fbf3891acd49d6c88e310fd7'#39
-      '  NOSUPERUSER INHERIT NOCREATEDB NOCREATEROLE;')
-    Left = 488
-    Top = 344
-  end
-  object uniSQLDBAccess: TUniSQL
-    Connection = UniConnection
-    SQL.Strings = (
-      'GRANT CONNECT, TEMPORARY ON DATABASE "RIQ" TO public;'
-      'GRANT ALL ON DATABASE "RIQ" TO dsadmin;'
-      ''
-      'ALTER DEFAULT PRIVILEGES IN SCHEMA rp8datastore '
-      '    GRANT SELECT ON TABLES'
-      '    TO public;'
-      ''
-      'ALTER DEFAULT PRIVILEGES '
-      
-        '    GRANT INSERT, SELECT, UPDATE, DELETE, TRUNCATE, REFERENCES, ' +
-        'TRIGGER ON TABLES'
-      '    TO dsadmin;')
-    Left = 496
-    Top = 392
-  end
-  object uniSQLCreateIndices: TUniSQL
-    Connection = UniConnection
-    SQL.Strings = (
-      'CREATE UNIQUE INDEX DefaultDepartments'
-      '  ON rp8datastore.rp8inventorydepartments'
-      '  USING btree'
-      '  (subid, dcs);')
-    Left = 296
-    Top = 416
-  end
-  object uniSQLDropIndices: TUniSQL
-    Connection = UniConnection
-    SQL.Strings = (
-      'DROP INDEX IF EXISTS :IndexName;')
-    Left = 312
-    Top = 328
-    ParamData = <
-      item
-        DataType = ftUnknown
-        Name = 'IndexName'
-      end>
-  end
-  object uniSQLCopy: TUniSQL
-    Connection = UniConnection
-    Left = 600
-    Top = 360
-  end
-  object UniTable: TUniTable
-    TableName = 'rp8'
-    Connection = UniConnection
-    Left = 128
-    Top = 384
-  end
-  object SubTable1: TUniTable
-    Connection = UniConnection
-    Left = 240
-    Top = 328
-  end
-  object SubTable2: TUniTable
-    Connection = UniConnection
-    Left = 240
-    Top = 376
-  end
-  object SubTable3: TUniTable
-    Connection = UniConnection
-    Left = 240
-    Top = 424
-  end
-  object uniSQLVacuum: TUniSQL
-    Connection = UniConnection
-    SQL.Strings = (
-      'VACUUM FULL ANALYZE;')
-    Left = 616
-    Top = 440
-  end
-  object queryUserList: TUniQuery
-    Connection = UniConnection
-    SQL.Strings = (
-      'SELECT usename FROM PG_USER'
-      'WHERE usename = :user;')
+  object ApplicationEvents1: TApplicationEvents
+    OnMinimize = ApplicationEvents1Minimize
     Left = 720
-    Top = 40
-    ParamData = <
-      item
-        DataType = ftUnknown
-        Name = 'user'
-      end>
-  end
-  object queryRiqDb: TUniQuery
-    Connection = UniConnection
-    SQL.Strings = (
-      'SELECT datname from PG_DATABASE'
-      'WHERE datname = '#39'RIQ'#39';')
-    Left = 656
-    Top = 40
-  end
-  object querySchemaExists: TUniQuery
-    Connection = UniConnection
-    SQL.Strings = (
-      'SELECT nspname from PG_NAMESPACE'
-      'WHERE nspname = '#39'rp8datastore'#39';')
-    Left = 576
-    Top = 40
-  end
-  object uniSQLDeleteMonth: TUniSQL
-    Connection = UniConnection
-    SQL.Strings = (
-      'DELETE FROM :Tablename'
-      'WHERE subid = :SubId AND filename = :Filename;')
-    Left = 712
-    Top = 96
-    ParamData = <
-      item
-        DataType = ftUnknown
-        Name = 'Tablename'
-      end
-      item
-        DataType = ftUnknown
-        Name = 'SubId'
-      end
-      item
-        DataType = ftUnknown
-        Name = 'Filename'
-      end>
-  end
-  object queryFindIndex: TUniQuery
-    Connection = UniConnection
-    SQL.Strings = (
-      'SELECT relname from PG_CLASS'
-      'WHERE relname = :IndexName;')
-    Left = 488
-    Top = 40
-    ParamData = <
-      item
-        DataType = ftUnknown
-        Name = 'IndexName'
-      end>
-  end
-  object queryCommon: TUniQuery
-    Connection = UniConnection
-    SQL.Strings = (
-      'SELECT * FROM datastorecommon;')
-    Left = 576
-    Top = 96
-  end
-  object UniQuery: TUniQuery
-    Connection = UniConnection
-    Left = 720
-    Top = 152
-  end
-  object Timer1: TTimer
-    Enabled = False
-    Interval = 10000
-    Left = 272
-    Top = 176
-  end
-  object qPvtLabel: TABSQuery
-    CurrentVersion = '7.05 '
-    DatabaseName = 'dbdecDefaults'
-    InMemory = False
-    ReadOnly = True
-    RequestLive = True
-    SQL.Strings = (
-      'select * from PrivateLabel')
-    Left = 224
-    Top = 16
-  end
-  object dsPL: TDataSource
-    DataSet = qPvtLabel
-    Left = 160
-    Top = 16
-  end
-  object dbDefaults: TABSDatabase
-    CurrentVersion = '7.05 '
-    DatabaseFileName = 'Defaults.abs'
-    DatabaseName = 'dbdecDefaults'
-    Exclusive = False
-    Password = 'Ja*He!54Af'
-    HandleShared = True
-    MaxConnections = 500
-    MultiUser = True
-    SessionName = 'Default'
-    DisableTempFiles = True
-    Left = 88
-    Top = 16
+    Top = 224
   end
 end

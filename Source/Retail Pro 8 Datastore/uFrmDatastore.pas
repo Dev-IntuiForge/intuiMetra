@@ -38,7 +38,7 @@ uses
   dxSkinDevExpressStyle, dxSkinHighContrast, dxSkinSevenClassic,
   dxSkinSharpPlus, dxSkinTheAsphaltWorld, dxSkinVS2010, dxSkinWhiteprint,
   ExtCtrls, uVIQBrowser, cxImage, cxDBEdit, uLicenseChecking,
-  ABSMain, siComp, shellapi, PrjConst, dxSkinOffice2013White;
+  ABSMain, shellapi, PrjConst, dxSkinOffice2013White, AppEvnts;
 
 type
   { Enumerations }
@@ -54,7 +54,6 @@ type
     TableLastUpdate: TUniTable;
     PostgreSQLUniProvider1: TPostgreSQLUniProvider;
     cxMemoLog: TcxMemo;
-    CoolTrayIcon: TCoolTrayIcon;
     dxSkinController: TdxSkinController;
     dxBarManager: TdxBarManager;
     dxBarManagerBar1: TdxBar;
@@ -120,6 +119,11 @@ type
     dxBarButtonLicensing: TdxBarButton;
     dxBarButtonLiveSupport: TdxBarButton;
     cxdbiPLBrand: TcxDBImage;
+    TrayIconDatastore: TTrayIcon;
+    PopupMenuTray: TPopupMenu;
+    btnRestore: TMenuItem;
+    btnExit: TMenuItem;
+    ApplicationEvents1: TApplicationEvents;
 
     procedure FormClose(Sender: TObject; var Action: TCloseAction);
     procedure FormShow(Sender: TObject);
@@ -128,7 +132,6 @@ type
     procedure barButExitClick(Sender: TObject);
     procedure butRebuildClick(Sender: TObject);
     procedure butUpdateClick(Sender: TObject);
-    procedure CoolTrayIconDblClick(Sender: TObject);
     procedure FormCreate(Sender: TObject);
     procedure barButSettingsClick(Sender: TObject);
     procedure barButAdminClick(Sender: TObject);
@@ -144,6 +147,10 @@ type
     procedure dxBarButtonLicensingClick(Sender: TObject);
     procedure dxBarButtonLiveSupportClick(Sender: TObject);
     procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
+    procedure TrayIconDatastoreDblClick(Sender: TObject);
+    procedure btnExitClick(Sender: TObject);
+    procedure btnRestoreClick(Sender: TObject);
+    procedure ApplicationEvents1Minimize(Sender: TObject);
   private
     CommandLine: TCommandLine;
     m_OutputFile: TStringList;
@@ -233,6 +240,12 @@ begin
 end;
 
 
+procedure TfrmDatastore.ApplicationEvents1Minimize(Sender: TObject);
+begin
+  Hide();
+  WindowState := wsMinimized;
+end;
+
 procedure TfrmDatastore.barButAdminClick(Sender: TObject);
 begin
   frmAdmin.ShowModal;
@@ -274,6 +287,26 @@ begin
   frmDatastoreLogger.ShowModal;
 end;
 
+procedure TfrmDatastore.btnExitClick(Sender: TObject);
+begin
+  Application.MainForm.Close;
+end;
+
+procedure TfrmDatastore.btnRestoreClick(Sender: TObject);
+begin
+  Show();
+  WindowState := wsNormal;
+  Application.BringToFront;
+end;
+
+procedure TfrmDatastore.TrayIconDatastoreDblClick(Sender: TObject);
+begin
+  Application.MainForm.Show();
+  WindowState := wsNormal;
+  Application.BringToFront;
+end;
+
+
 procedure TfrmDatastore.butBuildDeltaQtyClick(Sender: TObject);
 begin
   RP8Datastore.UpdateDeltaQtys(0, 0);
@@ -296,8 +329,7 @@ end;
 
 procedure TfrmDatastore.butUpdateClick(Sender: TObject);
 begin
-
-  timer1.Enabled := True;
+  Timer1.Enabled := True;
   UpdateDatastore();
   RefreshDetails();
   Timer1.Enabled := False;
@@ -308,11 +340,6 @@ begin
   BeginProcessing();
   RP8Datastore.UpdateDeltaQtys(date, date);
   EndProcessing();
-end;
-
-procedure TfrmDatastore.CoolTrayIconDblClick(Sender: TObject);
-begin
-  CoolTrayIcon.ShowMainForm();
 end;
 
 procedure TfrmDatastore.FormClose(Sender: TObject; var Action: TCloseAction);
@@ -328,9 +355,6 @@ end;
 
 procedure TfrmDatastore.FormCreate(Sender: TObject);
 begin
-  //siLang_frmDatastore.ActiveLanguage := 3;
-
-
   frmDatastoreLogger := TFrmDatastoreLogger.Create(nil);
   SetProgressBar(0);
   m_bExecuteRebuild := false;
@@ -338,7 +362,8 @@ begin
   if Initialise() = false then
   begin
     Application.Terminate;
-  end;
+  end
+  else TrayIconDatastore.Visible := true;
 end;
 
 procedure TfrmDatastore.FormDestroy(Sender: TObject);
@@ -348,10 +373,8 @@ end;
 
 procedure TfrmDatastore.FormShow(Sender: TObject);
 begin
-  //siLang_frmDataStore.Language :='English';
   RunActionType();
   RefreshDetails();
-
 end;
 
 function TfrmDatastore.Initialise(): boolean;
@@ -362,57 +385,46 @@ var
   strRpro8Path: string;
 
   bSuppressMessages: boolean;
-
 begin
   Result := false;
   bSuppressMessages := false;
   m_ActionType := atNormal;
 
-  // The following is a temporary measure before licensing is properly introduced
-  //TempKillDate := EncodeDate(2013, 01, 1);
+  if not dbDefaults.Connected then dbDefaults.Open;
+  if not qPvtLabel.Active then qPvtLabel.Open;
 
-  {if CompareDate(date, TempKillDate) >= 0 then
+  // Create Objects
+  CommandLine   := TCommandLine.Create;
+  Settings      := TSettings.Create;
+
+  // Parse the Command Line
+  CommandLine.Parse();
+  if CommandLine.BuildDatastore then
   begin
-    ShowMessage('The Retail Pro 8 DataStore has expired. Please contact your business partner to update.');
-    Application.Terminate;
-  end;}
+    m_ActionType := atBuild;
+    bSuppressMessages := true;
+  end
+  else if CommandLine.UpdateDatastore then
+  begin
+    m_ActionType := atUpdate;
+    bSuppressMessages := true;
+  end
+  else if CommandLine.RebuildMonth then
+  begin
+    m_ActionType := atBuildMonth;
+    bSuppressMessages := true;
+  end;
 
+  if CommandLine.RunDbMaint then
+  begin
+    MaintainDatabase(Settings);
+    bSuppressMessages := true;
+  end;
 
-   if not dbDefaults.Connected then dbDefaults.Open;
-   if not qPvtLabel.Active then qPvtLabel.Open;
+  InitializeLicensing;
 
-   // Create Objects
-    CommandLine   := TCommandLine.Create;
-    Settings      := TSettings.Create;
+  qpvtLabel.Locate('InternalName;PrivateLabelID', vararrayof(['DataStore',0]),[]);
 
-    // Parse the Command Line
-    CommandLine.Parse();
-    if CommandLine.BuildDatastore then
-    begin
-      m_ActionType := atBuild;
-      bSuppressMessages := true;
-    end
-    else if CommandLine.UpdateDatastore then
-    begin
-      m_ActionType := atUpdate;
-      bSuppressMessages := true;
-    end
-    else if CommandLine.RebuildMonth then
-    begin
-      m_ActionType := atBuildMonth;
-      bSuppressMessages := true;
-    end;
-
-    if CommandLine.RunDbMaint then
-    begin
-      MaintainDatabase(Settings);
-      bSuppressMessages := true;
-    end;
-
-   InitializeLicensing;
-   //cxDBiPLBrand.DataBinding.DataSource := vIQLicense.dsPvtLabel;
-
-   qpvtLabel.Locate('InternalName;PrivateLabelID', vararrayof(['DataStore',0]),[]);
   if (vIQLicense.Licensed)and (vIQLicense.AppLicensed('Retail Pro 8')) and
      (vIQLicense.ModuleLicensed('FlexQuery DataStore')) then
   begin
@@ -439,7 +451,6 @@ begin
     begin
       Caption := Caption + SMultiSubsidiary1;
     end;
-
 
     if ConnectDatabase() = false then
     begin
@@ -506,7 +517,7 @@ begin
   CommandLine.Free;
   Settings.Free;
 
-  freeandnil(vIQLicense);
+  FreeAndNil(vIQLicense);
 
   // Close Application
   Application.Terminate;
@@ -582,8 +593,6 @@ begin
   UpdateProgressBar(0);
 
   Application.ProcessMessages;
-//  frmDatastore.Refresh;
-
 end;
 
 procedure TfrmDatastore.UpdateProgressBar(iRecordsProcessed: integer);
@@ -593,9 +602,6 @@ begin
 
 
   Application.ProcessMessages;
-//  cxprogressbar.Repaint;
-//
-//  if cxProgressBar.Position = cxProgressBar.Properties.Max then cxmemolog.Repaint;
 end;
 
 procedure TfrmDatastore.ProgressBarMessage(strMessage: string);
@@ -978,22 +984,27 @@ end;
 
 procedure TfrmDatastore.dxBarButtonLiveSupportClick(Sender: TObject);
 begin
-    //access web-based Live Support
-   ShellExecute(handle,'open',PChar('http://support.retailiq.co.nz/?techniciangroup=<osr>'), '','',SW_SHOWNORMAL);
+  //access web-based Live Support
+  ShellExecute(Handle,
+              'open',
+              PChar('http://support.retailiq.co.nz/?techniciangroup=<osr>'),
+              '',
+              '',
+              SW_SHOWNORMAL);
 end;
 
 procedure TfrmDatastore.dxbarbuttonHelpClick(Sender: TObject);
 begin
    //access web-based help
   frmVIQBrowser := TfrmVIQBrowser.Create(nil);
-  URLHome :='www.flexquery.com/help';
-  frmVIQBrowser.Showmodal;
-  freeandnil(frmVIQBrowser);
+  URLHome := 'www.flexquery.com/help';
+  frmVIQBrowser.ShowModal;
+  FreeAndNil(frmVIQBrowser);
 end;
 
 procedure TfrmDatastore.dxBarButtonLicensingClick(Sender: TObject);
 begin
-//  ViewLicensing
+  // ViewLicensing
   vIQLicense.LicenseCheck(False);
 end;
 
@@ -1017,7 +1028,6 @@ begin
   except on E: exception do
     begin
       // This most likely failed because the RIQ Database already exists
-      //owmessage('Failed to create RIQ database: '+e.Message);
       Result := true;
       Exit;
     end;

@@ -33,7 +33,7 @@ uses
   uTableBuilder in 'uTableBuilder.pas',
   uDatastoreStatistics in 'uDatastoreStatistics.pas',
   uDeltaQtyUpdater in 'uDeltaQtyUpdater.pas',
-  uFrmDeltaQtyUpdater in 'uFrmDeltaQtyUpdater.pas' {Form1},
+  uFrmDeltaQtyUpdater in 'uFrmDeltaQtyUpdater.pas' {frmDeltaQtyUpdater},
   uEdition in 'uEdition.pas',
   uLicensechecking in '..\..\..\Licensing\Source\uLicensechecking.pas',
   uVIQLicenseFunctions in '..\..\..\Licensing\Source\uVIQLicenseFunctions.pas',
@@ -54,7 +54,7 @@ uses
 
 begin
   LocalizerOnFly.InitReg;
-  if uCheckPrevious.RestoreIfRunning(Application.Handle, 1) then exit;
+  if uCheckPrevious.RestoreIfRunning(Application.Handle, 1) then Exit;
 
   Application.Initialize;
   Application.MainFormOnTaskbar := True;
@@ -63,14 +63,6 @@ begin
   Application.CreateForm(TfrmSettings, frmSettings);
   Application.CreateForm(TfrmPGDatastoreCopy, frmPGDatastoreCopy);
   Application.CreateForm(TfrmAdmin, frmAdmin);
-  Application.CreateForm(TForm1, Form1);
-  //Application.CreateForm(TfrmOffline, frmOffline);
   Application.CreateForm(TfrmXMLDoc, frmXMLDoc);
-  //Application.CreateForm(TfrmVIQBrowser, frmVIQBrowser);
-  //Application.CreateForm(TfrmUnlockScreen, frmUnlockScreen);
-  //Application.CreateForm(TfrmOnline, frmOnline);
-  //Application.CreateForm(TfrmRIQLicensing, frmRIQLicensing);
-
-  //Application.CreateForm(TfrmLicenseInfo, frmLicenseInfo);
   Application.Run;
 end.

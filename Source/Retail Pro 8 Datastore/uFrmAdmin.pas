@@ -19,7 +19,7 @@ uses
   cxEdit, cxListView, cxLabel, dxSkinBlueprint, dxSkinDevExpressDarkStyle,
   dxSkinDevExpressStyle, dxSkinHighContrast, dxSkinSevenClassic,
   dxSkinSharpPlus, dxSkinTheAsphaltWorld, dxSkinVS2010, dxSkinWhiteprint,
-  siComp, siLngLnk, PrjConst;
+  PrjConst, dxSkinOffice2013White;
 
 type
   TfrmAdmin = class(TForm)
@@ -28,7 +28,6 @@ type
     ListViewTableStatus: TcxListView;
     labelTableStatus: TcxLabel;
     butExit: TcxButton;
-    siLangLinked_frmAdmin: TsiLangLinked;
     procedure butDeleteTablesClick(Sender: TObject);
     procedure butTruncateTablesClick(Sender: TObject);
     procedure FormShow(Sender: TObject);

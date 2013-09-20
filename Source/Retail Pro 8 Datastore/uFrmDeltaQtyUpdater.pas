@@ -7,7 +7,7 @@ uses
   Dialogs;
 
 type
-  TForm1 = class(TForm)
+  TfrmDeltaQtyUpdater = class(TForm)
   private
     { Private declarations }
   public
@@ -15,7 +15,7 @@ type
   end;
 
 var
-  Form1: TForm1;
+  frmDeltaQtyUpdater: TfrmDeltaQtyUpdater;
 
 implementation
 
