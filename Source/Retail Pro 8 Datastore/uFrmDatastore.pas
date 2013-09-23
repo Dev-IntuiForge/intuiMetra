@@ -30,7 +30,7 @@ uses
   dxSkinOffice2010Black, dxSkinOffice2010Blue, dxSkinOffice2010Silver,
   dxSkinPumpkin, dxSkinSeven, dxSkinSharp, dxSkinSilver, dxSkinSpringTime,
   dxSkinStardust, dxSkinSummer2008, dxSkinsDefaultPainters, dxSkinValentine,
-  dxSkinXmas2008Blue, CoolTrayIcon, dxSkinsForm, dxSkinsdxStatusBarPainter,
+  dxSkinXmas2008Blue, dxSkinsForm, dxSkinsdxStatusBarPainter,
   dxSkinsdxBarPainter, cxClasses, dxBar, dxStatusBar, cxGroupBox, Menus,
   StdCtrls, cxButtons, cxLabel, cxProgressBar, DALoader, UniLoader,
   IdBaseComponent, IdThreadComponent, cxCheckListBox, cxCheckGroup, cxRichEdit,
@@ -526,9 +526,10 @@ end;
 procedure TfrmDatastore.UniConnectionError(Sender: TObject; E: EDAError;
   var Fail: Boolean);
 begin
-  Fail := false; // The Uni Connection will not evoke any errors beyond here
+  if UniConnection.Connected then Fail := false // The Uni Connection will not evoke any errors beyond here
+  else Fail := true;
 
-  if Fail = false then
+  if (UniConnection.Connected) and (Fail = false) then
   begin
     RP8Datastore.LogError('', e.Message);
   end;
@@ -616,19 +617,15 @@ var
   bGenerateDatabase: boolean;
 begin
   // Setup Database connection
-  if g_DB = 'SL' then
-  begin
-    UniConnection.Database := ExtractFilePath(Application.ExeName) + 'Data\rp8.db';
-    UniConnection.ProviderName := 'SQLite';
-  end;
-
   bGenerateDatabase := false;
-  uniConnection.Server := Settings.ServerAddress;
+  UniConnection.Server := Settings.ServerAddress;
 
   try
     UniConnection.Connect;
-  except on E: exception do
+  except on E1: EUniError do
     begin
+      ShowMessage('Error Code: ''' + IntToStr(E1.ErrorCode) + '''');
+      ShowMessage(E1.Message);
       bGenerateDatabase := true;
     end;
   end;
@@ -660,7 +657,7 @@ begin
       UniConnection.Username := 'dsadmin';
       UniConnection.Password := 'FQ2'+'0111'+'114';
       UniConnection.Connect;
-    except on E: exception do
+    except on E2: exception do
       begin
         ShowMessage('Unable to log in as dsadmin');
         Result := false;
@@ -670,7 +667,7 @@ begin
 
     try
       uniSQLChangePostgresPW.Execute;
-    except on E: exception do
+    except on E3: exception do
       begin
         ShowMessage('Unable to change Postgres password.');
         Result := false;
@@ -697,7 +694,7 @@ begin
       UniConnection.Disconnect;
       UniConnection.Database := 'RIQ';
       UniConnection.Connect;
-    except on E: exception do
+    except on E4: exception do
       begin
         ShowMessage('Could not connect to the newly created RIQ Database');
         Result := false;
@@ -710,7 +707,7 @@ begin
       UniConnection.Username := 'dsadmin';
       UniConnection.Password := 'FQ20111114';
       UniConnection.Connect;
-    except on E: exception do
+    except on E5: exception do
       begin
         ShowMessage('Unable to log in as dsadmin');
         Result := false;
@@ -742,7 +739,7 @@ begin
       uniSQLDBAccess.SQL.Add('    GRANT INSERT, SELECT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON TABLES');
       uniSQLDBAccess.SQL.Add('    TO dsadmin;');
       uniSQLDBAccess.Execute;
-    except on E: exception do
+    except on E6: exception do
       begin
         ShowMessage('Could not change database access rights.');
         Result := false;
@@ -777,7 +774,7 @@ begin
       uniSQLDBAccess.SQL.Add('  TO reportuser;');
       uniSQLDBAccess.Execute;
 
-    except on E: exception do
+    except on E7: exception do
       begin
         ShowMessage('Could not create rp8datastore schema.');
         Result := false;
@@ -789,7 +786,7 @@ begin
       UniConnection.Disconnect;
       UniConnection.SpecificOptions.Values['PostgreSQL.Schema'] := 'rp8datastore';
       UniConnection.Connect;
-    except on E: exception do
+    except on E8: exception do
       begin
         ShowMessage('Could not set the rp8datastore schema.');
         Result := false;
