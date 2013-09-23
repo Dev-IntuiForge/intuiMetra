@@ -45,7 +45,8 @@ uses
   ufrmRIQLicensing in '..\..\..\Licensing (Tags)\V1.6\ufrmRIQLicensing.pas' {frmRIQLicensing},
   ufrmLicenseInfo in '..\..\..\Licensing (Tags)\V1.6\ufrmLicenseInfo.pas' {frmLicenseInfo},
   PrjConst in 'PrjConst.pas',
-  ulicenseConstants in '..\..\..\Licensing (Tags)\V1.6\ulicenseConstants.pas';
+  ulicenseConstants in '..\..\..\Licensing (Tags)\V1.6\ulicenseConstants.pas',
+  uFrmPgConnectDialog in 'uFrmPgConnectDialog.pas' {frmPgConnectDialog};
 
 {$R R8DataStore.KLR}
 
@@ -63,5 +64,6 @@ begin
   Application.CreateForm(TfrmPGDatastoreCopy, frmPGDatastoreCopy);
   Application.CreateForm(TfrmAdmin, frmAdmin);
   Application.CreateForm(TfrmXMLDoc, frmXMLDoc);
+  Application.CreateForm(TfrmPgConnectDialog, frmPgConnectDialog);
   Application.Run;
 end.
