@@ -3,7 +3,7 @@ unit uFrmDatastore;
 interface
 
 uses
-  ufrmSettings,
+  uFrmSettings,
   DateUtils,
   uIndices,
   uFrmPGDatastoreCopy,
@@ -16,7 +16,8 @@ uses
   uFrmRebuildMonth,
   uDbMaintenance,
   uEdition,
-  ufrmvIQingUtils,
+  uFrmvIQingUtils,
+  uFrmPgConnectDialog,
 
   Windows, Messages, SysUtils, Variants, Classes, Graphics, Controls, Forms,
   Dialogs, uDatastore, uCommandLine, uSettings, DB, DBAccess, Uni,
@@ -152,6 +153,9 @@ type
     procedure btnRestoreClick(Sender: TObject);
     procedure ApplicationEvents1Minimize(Sender: TObject);
   private
+    m_RP8Datastore: TDatastore;
+    m_Settings: TSettings;
+
     CommandLine: TCommandLine;
     m_OutputFile: TStringList;
     m_bExecuteRebuild: boolean;
@@ -161,8 +165,6 @@ type
     function ValidateRetailProPath(var strRetailPath: string): boolean;
 
   public
-    RP8Datastore: TDatastore;
-    Settings: TSettings;
     { Public declarations }
     function Initialise(): boolean;
     procedure RebuildDatastore();
@@ -179,12 +181,18 @@ type
     function ConnectDatabaseAsPostgres(): boolean;
     function PerformDatabaseClean(): boolean;
 
+    // Properties
+    property RP8Datastore: TDatastore read m_RP8Datastore;
+    property Settings:     TSettings  read m_Settings;
+
     // Database Creation
     function CreateUserDsAdmin(): boolean;
     function CreateUserReportUser(): boolean;
 
     function CreateRiqDatabase(): boolean;
     function CreateDatastoreSchema(): boolean;
+
+    function GenerateDatabase(): Boolean;
 
     property LoaderOutputFile: TStringList read m_OutputFile write m_OutputFile;
 
@@ -253,7 +261,7 @@ end;
 
 procedure TfrmDatastore.barButDbMaintClick(Sender: TObject);
 begin
-  MaintainDatabase(Settings);
+  MaintainDatabase(m_Settings);
   ShowMessage('Database Maintenance Complete');
 end;
 
@@ -275,7 +283,7 @@ begin
   if frmRebuildMonth.ShowModal = mrYes then
   begin
     BeginProcessing();
-    RP8Datastore.Run(true, 0, Settings, -1, '', false, true, frmRebuildMonth.Area, frmRebuildMonth.Year, frmRebuildMonth.Month);
+    m_RP8Datastore.Run(true, 0, m_Settings, -1, '', false, true, frmRebuildMonth.Area, frmRebuildMonth.Year, frmRebuildMonth.Month);
     EndProcessing();
   end;
 
@@ -309,7 +317,7 @@ end;
 
 procedure TfrmDatastore.butBuildDeltaQtyClick(Sender: TObject);
 begin
-  RP8Datastore.UpdateDeltaQtys(0, 0);
+  m_RP8Datastore.UpdateDeltaQtys(0, 0);
 end;
 
 procedure TfrmDatastore.butRebuildClick(Sender: TObject);
@@ -338,19 +346,19 @@ end;
 procedure TfrmDatastore.butUpdateDeltaQtyClick(Sender: TObject);
 begin
   BeginProcessing();
-  RP8Datastore.UpdateDeltaQtys(date, date);
+  m_RP8Datastore.UpdateDeltaQtys(date, date);
   EndProcessing();
 end;
 
 procedure TfrmDatastore.FormClose(Sender: TObject; var Action: TCloseAction);
 begin
-  RP8Datastore.Shutdown();
+  m_RP8Datastore.Shutdown();
   Shutdown();
 end;
 
 procedure TfrmDatastore.FormCloseQuery(Sender: TObject; var CanClose: Boolean);
 begin
-  CanClose := not RP8Datastore.IsProcessing;
+  CanClose := not m_RP8Datastore.IsProcessing;
 end;
 
 procedure TfrmDatastore.FormCreate(Sender: TObject);
@@ -395,7 +403,7 @@ begin
 
   // Create Objects
   CommandLine   := TCommandLine.Create;
-  Settings      := TSettings.Create;
+  m_Settings    := TSettings.Create;
 
   // Parse the Command Line
   CommandLine.Parse();
@@ -417,7 +425,7 @@ begin
 
   if CommandLine.RunDbMaint then
   begin
-    MaintainDatabase(Settings);
+    MaintainDatabase(m_Settings);
     bSuppressMessages := true;
   end;
 
@@ -432,22 +440,22 @@ begin
     if CommandLine.IniFile = '' then strIniFileName := ChangeFileExt(Application.ExeName,'.ini')
     else strIniFileName := ExtractFilePath(Application.ExeName) + CommandLine.IniFile;
 
-    Settings.LoadSettings(strIniFileName);
-    g_DB := Settings.DB;
+    m_Settings.LoadSettings(strIniFileName);
+    g_DB := m_Settings.DB;
 
     // Update the Form's title bar
     Caption := SRetailPro8DataStore + GetAppVersion() + ' -- ' + ExtractFilePath(ParamStr(0));
 
     case vIQLicense.VersionID of
-       0: Settings.Edition := deSingleSub;
-       1: Settings.Edition := deMultiSub;
+       0: m_Settings.Edition := deSingleSub;
+       1: m_Settings.Edition := deMultiSub;
     end;
 
-    if Settings.Edition = deSingleSub then
+    if m_Settings.Edition = deSingleSub then
     begin
       Caption := Caption + SSingleSubsidiary1;
     end
-    else if Settings.Edition = deMultiSub then
+    else if m_Settings.Edition = deMultiSub then
     begin
       Caption := Caption + SMultiSubsidiary1;
     end;
@@ -457,16 +465,18 @@ begin
       ShowMessage(SCouldNotConnectToDatabase);
       Result := false;
       Application.Terminate;
+      Exit;
     end;
 
     UniConnection.Username := 'dsadmin';
-      UniConnection.Password := 'FQ2'+'0111'+'114';
+    UniConnection.Password := 'FQ2' + '0111' + '114';
+
     // Start Logging
-    frmDatastoreLogger.SetupLogging(cxMemoLog.Lines, 'dsadmin', 'FQ2'+'0111'+'114', Settings.LogDays);
+    frmDatastoreLogger.SetupLogging(cxMemoLog.Lines, 'dsadmin', 'FQ2' + '0111' + '114', m_Settings.LogDays);
     frmDatastoreLogger.RunLogMaintenance();
 
     // Validate the Retail Pro Path
-    strRpro8Path := Settings.Rpro8Path;
+    strRpro8Path := m_Settings.Rpro8Path;
     if ValidateRetailProPath(strRpro8Path) = false then
     begin
       ShowMessage(SCouldNotFindRetailPro8Shu);
@@ -474,12 +484,12 @@ begin
     end
     else
     begin
-      Settings.Rpro8Path := strRpro8Path;
-      Settings.WriteSettings;
+      m_Settings.Rpro8Path := strRpro8Path;
+      m_Settings.WriteSettings;
     end;
 
-    RP8Datastore  := TDatastore.Create;
-    RP8Datastore.Initialise(Settings);
+    m_RP8Datastore  := TDatastore.Create;
+    m_RP8Datastore.Initialise(m_Settings);
 
     Result := true;
   end
@@ -499,23 +509,23 @@ end;
 procedure TfrmDatastore.RebuildDatastore();
 begin
   BeginProcessing();
-  RP8Datastore.Run(true, -1, Settings, -1, '', false);
+  m_RP8Datastore.Run(true, -1, m_Settings, -1, '', false);
   EndProcessing();
 end;
 
 procedure TfrmDatastore.UpdateDatastore();
 begin
   BeginProcessing();
-  RP8Datastore.Run(false, -1, Settings, -1, '', false);
+  m_RP8Datastore.Run(false, -1, m_Settings, -1, '', false);
   EndProcessing();
 end;
 
 procedure TfrmDatastore.Shutdown();
 begin
   // Free Objects
-  RP8Datastore.Free;
-  CommandLine.Free;
-  Settings.Free;
+  FreeAndNil(m_RP8Datastore);
+  FreeAndNil(CommandLine);
+  FreeAndNil(m_Settings);
 
   FreeAndNil(vIQLicense);
 
@@ -531,7 +541,7 @@ begin
 
   if (UniConnection.Connected) and (Fail = false) then
   begin
-    RP8Datastore.LogError('', e.Message);
+    m_RP8Datastore.LogError('', e.Message);
   end;
 end;
 
@@ -546,19 +556,19 @@ begin
   if g_DB = 'SL' then textDB.Caption := 'SQLite'
   else if g_DB = 'PG' then textDB.Caption := 'PostgreSQL';
 
-  if Settings.UseRproSubId then
+  if m_Settings.UseRproSubId then
   begin
-    textSubNo.Caption := IntToStr(RP8Datastore.GetRproSubId());
+    textSubNo.Caption := IntToStr(m_RP8Datastore.GetRproSubId());
   end
-  else textSubNo.Caption := IntToStr(Settings.SubID);
-  textSubName.Caption := Settings.SubName;
-  textRproPath.Caption := Settings.Rpro8Path;
+  else textSubNo.Caption := IntToStr(m_Settings.SubID);
+  textSubName.Caption := m_Settings.SubName;
+  textRproPath.Caption := m_Settings.Rpro8Path;
 
-  if Settings.DaysToUpdate = 0 then
+  if m_Settings.DaysToUpdate = 0 then
   begin
     textDaysToRefresh.Caption := SAllOfTime;
   end
-  else textDaysToRefresh.Caption := IntToStr(Settings.DaysToUpdate);
+  else textDaysToRefresh.Caption := IntToStr(m_Settings.DaysToUpdate);
 
   try
     if (TableLastUpdate.Active) and (TableLastUpdate.Locate('SubId;TableName', VarArrayOf([-1, SDatastore2]), [])) then
@@ -572,19 +582,19 @@ begin
     end;
   end;
 
-  clbAreas.Items[1].Checked       := Settings.IncludePreferences;
-  clbAreas.Items[1].Checked       := Settings.IncludeInventory;
-  clbAreas.Items[2].Checked       := Settings.IncludeCustomers;
-  clbAreas.Items[3].Checked       := Settings.IncludeInvoices;
-  clbAreas.Items[4].Checked       := Settings.IncludePOs;
-  clbAreas.Items[5].Checked       := Settings.IncludeSalesOrders;
-  clbAreas.Items[6].Checked       := Settings.IncludeVouchers;
-  clbAreas.Items[7].Checked       := Settings.IncludeMemos;
-  clbAreas.Items[8].Checked       := Settings.IncludeSlips;
-  clbAreas.Items[9].Checked       := Settings.IncludeMoveNotes;
-  clbAreas.Items[10].Checked      := Settings.IncludeMoveOrders;
-  clbAreas.Items[11].Checked      := Settings.IncludeTOs;
-  clbAreas.Items[12].Checked      := Settings.IncludeSubLocs;
+  clbAreas.Items[1].Checked       := m_Settings.IncludePreferences;
+  clbAreas.Items[1].Checked       := m_Settings.IncludeInventory;
+  clbAreas.Items[2].Checked       := m_Settings.IncludeCustomers;
+  clbAreas.Items[3].Checked       := m_Settings.IncludeInvoices;
+  clbAreas.Items[4].Checked       := m_Settings.IncludePOs;
+  clbAreas.Items[5].Checked       := m_Settings.IncludeSalesOrders;
+  clbAreas.Items[6].Checked       := m_Settings.IncludeVouchers;
+  clbAreas.Items[7].Checked       := m_Settings.IncludeMemos;
+  clbAreas.Items[8].Checked       := m_Settings.IncludeSlips;
+  clbAreas.Items[9].Checked       := m_Settings.IncludeMoveNotes;
+  clbAreas.Items[10].Checked      := m_Settings.IncludeMoveOrders;
+  clbAreas.Items[11].Checked      := m_Settings.IncludeTOs;
+  clbAreas.Items[12].Checked      := m_Settings.IncludeSubLocs;
 end;
 
 procedure TfrmDatastore.SetProgressBar(iTotalRecords: integer);
@@ -614,189 +624,266 @@ end;
 
 function TfrmDatastore.ConnectDatabase(): boolean;
 var
-  bGenerateDatabase: boolean;
+  frmConnectDialog  : TfrmPgConnectDialog;
+  bPostgresExists   : Boolean;
+  bGenerateDatabase : Boolean;
 begin
   // Setup Database connection
-  bGenerateDatabase := false;
-  UniConnection.Server := Settings.ServerAddress;
+  bGenerateDatabase    := false;
+  bPostgresExists      := true;
+  UniConnection.Server := m_Settings.ServerAddress;
+  frmConnectDialog     := nil;
 
+  // Try to Connect
   try
     UniConnection.Connect;
   except on E1: EUniError do
     begin
-      ShowMessage('Error Code: ''' + IntToStr(E1.ErrorCode) + '''');
-      ShowMessage(E1.Message);
-      bGenerateDatabase := true;
+      if E1.ErrorCode = 10061 then
+      begin
+        bPostgresExists := false;
+      end
+      else if E1.ErrorCode = 28000 then
+      begin
+        ShowMessage('Postgres server is not configured for multi-user access.');
+        bPostgresExists := false;
+      end
+      else bGenerateDatabase := true;
     end;
   end;
 
+  // If the postgres install fails to connect at all
+  if bPostgresExists = false then
+  begin
+    frmConnectDialog := TfrmPgConnectDialog.Create(nil);
+    frmConnectDialog.UpdateDefaultDeatails(m_Settings.ServerAddress,
+                                           m_Settings.ServerPort);
+  end;
+
+  while bPostgresExists = false do
+  begin
+    if frmConnectDialog.ShowModal = mrOk then
+    begin
+      UniConnection.Server := frmConnectDialog.IPAddress;
+      UniConnection.Port   := frmConnectDialog.Port;
+
+      try
+        UniConnection.Connect;
+        bPostgresExists := true;
+      except on E1: EUniError do
+        begin
+          if E1.ErrorCode = 10061 then
+          begin
+            bPostgresExists := false;
+          end
+          else if E1.ErrorCode = 28000 then
+          begin
+            ShowMessage('Postgres server is not configured for multi-user access.');
+            bPostgresExists := false;
+          end
+          else
+          begin
+            bPostgresExists   := true;
+            bGenerateDatabase := true;
+          end;
+        end;
+      end;
+
+      if (bPostgresExists) or (bGenerateDatabase) then
+      begin
+        // We must update the settings in the program
+        m_Settings.ServerAddress     := frmConnectDialog.IpAddress;
+        m_Settings.ServerPort        := frmConnectDialog.Port;
+
+        m_Settings.WriteSettings();
+      end;
+    end
+    else
+    begin
+      bGenerateDatabase := false;
+      bPostgresExists   := false;
+      Break;
+    end;
+  end;
+
+  FreeAndNil(frmConnectDialog);
+
+  // If the postgres install exists but the database needs to be updated
   if bGenerateDatabase then
   begin
-    if ConnectDatabaseAsPostgres() = false then
-    begin
-      ShowMessage(SCouldNotConnectToTheDatabas);
-      Result := false;
-      Exit;
-    end;
-
-    if PerformDatabaseClean() = false then
+    if GenerateDatabase() = false then
     begin
       Result := false;
       Exit;
     end;
-
-    if CreateUserDsAdmin() = false then
-    begin
-      ShowMessage('Could not create user DsAdmin.');
-      Result := false;
-      Exit;
-    end;
-
-    try
-      UniConnection.Disconnect;
-      UniConnection.Username := 'dsadmin';
-      UniConnection.Password := 'FQ2'+'0111'+'114';
-      UniConnection.Connect;
-    except on E2: exception do
-      begin
-        ShowMessage('Unable to log in as dsadmin');
-        Result := false;
-        Exit;
-      end;
-    end;
-
-    try
-      uniSQLChangePostgresPW.Execute;
-    except on E3: exception do
-      begin
-        ShowMessage('Unable to change Postgres password.');
-        Result := false;
-        Exit;
-      end;
-    end;
-
-    if CreateUserReportUser() = false then
-    begin
-      ShowMessage('Could not create user ReportUser.');
-      Result := false;
-      Exit;
-    end;
-
-
-    if CreateRiqDatabase() = false then
-    begin
-      ShowMessage('Could not create RIQ Database.');
-      Result := false;
-      Exit;
-    end;
-
-    try
-      UniConnection.Disconnect;
-      UniConnection.Database := 'RIQ';
-      UniConnection.Connect;
-    except on E4: exception do
-      begin
-        ShowMessage('Could not connect to the newly created RIQ Database');
-        Result := false;
-        Exit;
-      end;
-    end;
-
-    try
-      UniConnection.Disconnect;
-      UniConnection.Username := 'dsadmin';
-      UniConnection.Password := 'FQ20111114';
-      UniConnection.Connect;
-    except on E5: exception do
-      begin
-        ShowMessage('Unable to log in as dsadmin');
-        Result := false;
-        Exit;
-      end;
-    end;
-
-    try
-      uniSQLDBAccess.SQL.Clear;
-      uniSQLDBAccess.SQL.Add('GRANT CONNECT, TEMPORARY ON DATABASE "RIQ" TO public;');
-      uniSQLDBAccess.Execute;
-
-      uniSQLDBAccess.SQL.Clear;
-      uniSQLDBAccess.SQL.Add('GRANT CONNECT, TEMPORARY ON DATABASE "RIQ" TO reportuser;');
-      uniSQLDBAccess.Execute;
-
-      uniSQLDBAccess.SQL.Clear;
-      uniSQLDBAccess.SQL.Add('GRANT ALL ON DATABASE "RIQ" TO dsadmin;');
-      uniSQLDBAccess.Execute;
-
-      uniSQLDBAccess.SQL.Clear;
-      uniSQLDBAccess.SQL.Add('ALTER DEFAULT PRIVILEGES');
-      uniSQLDBAccess.SQL.Add('    GRANT SELECT ON TABLES');
-      uniSQLDBAccess.SQL.Add('    TO public;');
-      uniSQLDBAccess.Execute;
-
-      uniSQLDBAccess.SQL.Clear;
-      uniSQLDBAccess.SQL.Add('ALTER DEFAULT PRIVILEGES');
-      uniSQLDBAccess.SQL.Add('    GRANT INSERT, SELECT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON TABLES');
-      uniSQLDBAccess.SQL.Add('    TO dsadmin;');
-      uniSQLDBAccess.Execute;
-    except on E6: exception do
-      begin
-        ShowMessage('Could not change database access rights.');
-        Result := false;
-        Exit;
-      end;
-    end;
-
-    try
-      CreateDatastoreSchema();
-
-      uniSQLDBAccess.SQL.Clear;
-      uniSQLDBAccess.SQL.Add('GRANT USAGE ON SCHEMA rp8datastore TO reportuser;');
-      uniSQLDBAccess.Execute;
-
-      //uniSQLDBAccess.SQL.Clear;
-      //uniSQLDBAccess.SQL.Add('ALTER ROLE fq SET search_path=rp8datastore;');
-      //uniSQLDBAccess.Execute;
-
-      uniSQLDBAccess.SQL.Clear;
-      uniSQLDBAccess.SQL.Add('ALTER ROLE reportuser SET search_path=rp8datastore;');
-      uniSQLDBAccess.Execute;
-
-      uniSQLDBAccess.SQL.Clear;
-      uniSQLDBAccess.SQL.Add('ALTER DEFAULT PRIVILEGES IN SCHEMA rp8datastore');
-      uniSQLDBAccess.SQL.Add('  GRANT SELECT ON TABLES');
-      uniSQLDBAccess.SQL.Add('  TO public;');
-      uniSQLDBAccess.Execute;
-
-      uniSQLDBAccess.SQL.Clear;
-      uniSQLDBAccess.SQL.Add('ALTER DEFAULT PRIVILEGES IN SCHEMA rp8datastore');
-      uniSQLDBAccess.SQL.Add('  GRANT SELECT ON TABLES');
-      uniSQLDBAccess.SQL.Add('  TO reportuser;');
-      uniSQLDBAccess.Execute;
-
-    except on E7: exception do
-      begin
-        ShowMessage('Could not create rp8datastore schema.');
-        Result := false;
-        Exit;
-      end;
-    end;
-
-    try
-      UniConnection.Disconnect;
-      UniConnection.SpecificOptions.Values['PostgreSQL.Schema'] := 'rp8datastore';
-      UniConnection.Connect;
-    except on E8: exception do
-      begin
-        ShowMessage('Could not set the rp8datastore schema.');
-        Result := false;
-        Exit;
-      end;
-    end;
-
   end;
 
   Result := UniConnection.Connected;
+end;
+
+function TfrmDatastore.GenerateDatabase(): Boolean;
+begin
+  if ConnectDatabaseAsPostgres() = false then
+  begin
+    ShowMessage(SCouldNotConnectToTheDatabas);
+    Result := false;
+    Exit;
+  end;
+
+  if PerformDatabaseClean() = false then
+  begin
+    Result := false;
+    Exit;
+  end;
+
+  if CreateUserDsAdmin() = false then
+  begin
+    ShowMessage('Could not create user DsAdmin.');
+    Result := false;
+    Exit;
+  end;
+
+  try
+    UniConnection.Disconnect;
+    UniConnection.Username := 'dsadmin';
+    UniConnection.Password := 'FQ2'+'0111'+'114';
+    UniConnection.Connect;
+  except on E2: exception do
+    begin
+      ShowMessage('Unable to log in as dsadmin');
+      Result := false;
+      Exit;
+    end;
+  end;
+
+  try
+    uniSQLChangePostgresPW.Execute;
+  except on E3: exception do
+    begin
+      ShowMessage('Unable to change Postgres password.');
+      Result := false;
+      Exit;
+    end;
+  end;
+
+  if CreateUserReportUser() = false then
+  begin
+    ShowMessage('Could not create user ReportUser.');
+    Result := false;
+    Exit;
+  end;
+
+
+  if CreateRiqDatabase() = false then
+  begin
+    ShowMessage('Could not create RIQ Database.');
+    Result := false;
+    Exit;
+  end;
+
+  try
+    UniConnection.Disconnect;
+    UniConnection.Database := 'RIQ';
+    UniConnection.Connect;
+  except on E4: exception do
+    begin
+      ShowMessage('Could not connect to the newly created RIQ Database');
+      Result := false;
+      Exit;
+    end;
+  end;
+
+  try
+    UniConnection.Disconnect;
+    UniConnection.Username := 'dsadmin';
+    UniConnection.Password := 'FQ20111114';
+    UniConnection.Connect;
+  except on E5: exception do
+    begin
+      ShowMessage('Unable to log in as dsadmin');
+      Result := false;
+      Exit;
+    end;
+  end;
+
+  try
+    uniSQLDBAccess.SQL.Clear;
+    uniSQLDBAccess.SQL.Add('GRANT CONNECT, TEMPORARY ON DATABASE "RIQ" TO public;');
+    uniSQLDBAccess.Execute;
+
+    uniSQLDBAccess.SQL.Clear;
+    uniSQLDBAccess.SQL.Add('GRANT CONNECT, TEMPORARY ON DATABASE "RIQ" TO reportuser;');
+    uniSQLDBAccess.Execute;
+
+    uniSQLDBAccess.SQL.Clear;
+    uniSQLDBAccess.SQL.Add('GRANT ALL ON DATABASE "RIQ" TO dsadmin;');
+    uniSQLDBAccess.Execute;
+
+    uniSQLDBAccess.SQL.Clear;
+    uniSQLDBAccess.SQL.Add('ALTER DEFAULT PRIVILEGES');
+    uniSQLDBAccess.SQL.Add('    GRANT SELECT ON TABLES');
+    uniSQLDBAccess.SQL.Add('    TO public;');
+    uniSQLDBAccess.Execute;
+
+    uniSQLDBAccess.SQL.Clear;
+    uniSQLDBAccess.SQL.Add('ALTER DEFAULT PRIVILEGES');
+    uniSQLDBAccess.SQL.Add('    GRANT INSERT, SELECT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON TABLES');
+    uniSQLDBAccess.SQL.Add('    TO dsadmin;');
+    uniSQLDBAccess.Execute;
+  except on E6: exception do
+    begin
+      ShowMessage('Could not change database access rights.');
+      Result := false;
+      Exit;
+    end;
+  end;
+
+  try
+    CreateDatastoreSchema();
+
+    uniSQLDBAccess.SQL.Clear;
+    uniSQLDBAccess.SQL.Add('GRANT USAGE ON SCHEMA rp8datastore TO reportuser;');
+    uniSQLDBAccess.Execute;
+
+    //uniSQLDBAccess.SQL.Clear;
+    //uniSQLDBAccess.SQL.Add('ALTER ROLE fq SET search_path=rp8datastore;');
+    //uniSQLDBAccess.Execute;
+
+    uniSQLDBAccess.SQL.Clear;
+    uniSQLDBAccess.SQL.Add('ALTER ROLE reportuser SET search_path=rp8datastore;');
+    uniSQLDBAccess.Execute;
+
+    uniSQLDBAccess.SQL.Clear;
+    uniSQLDBAccess.SQL.Add('ALTER DEFAULT PRIVILEGES IN SCHEMA rp8datastore');
+    uniSQLDBAccess.SQL.Add('  GRANT SELECT ON TABLES');
+    uniSQLDBAccess.SQL.Add('  TO public;');
+    uniSQLDBAccess.Execute;
+
+    uniSQLDBAccess.SQL.Clear;
+    uniSQLDBAccess.SQL.Add('ALTER DEFAULT PRIVILEGES IN SCHEMA rp8datastore');
+    uniSQLDBAccess.SQL.Add('  GRANT SELECT ON TABLES');
+    uniSQLDBAccess.SQL.Add('  TO reportuser;');
+    uniSQLDBAccess.Execute;
+
+  except on E7: exception do
+    begin
+      ShowMessage('Could not create rp8datastore schema.');
+      Result := false;
+      Exit;
+    end;
+  end;
+
+  try
+    UniConnection.Disconnect;
+    UniConnection.SpecificOptions.Values['PostgreSQL.Schema'] := 'rp8datastore';
+    UniConnection.Connect;
+  except on E8: exception do
+    begin
+      ShowMessage('Could not set the rp8datastore schema.');
+      Result := false;
+      Exit;
+    end;
+  end;
 end;
 
 function TfrmDatastore.ValidateRetailProPath(var strRetailPath: string): boolean;
@@ -992,7 +1079,7 @@ end;
 
 procedure TfrmDatastore.dxbarbuttonHelpClick(Sender: TObject);
 begin
-   //access web-based help
+  // Access web-based help
   frmVIQBrowser := TfrmVIQBrowser.Create(nil);
   URLHome := 'www.flexquery.com/help';
   frmVIQBrowser.ShowModal;
@@ -1067,23 +1154,23 @@ procedure TfrmDatastore.RunActionType();
 begin
   if m_ActionType = atBuild then
   begin
-    RP8Datastore.SuppressErrors := true;
+    m_RP8Datastore.SuppressErrors := true;
     RebuildDatastore();
     Application.Terminate;
   end
   else if m_ActionType = atUpdate then
   begin
-    RP8Datastore.SuppressErrors := true;
-    RP8Datastore.Run(false, CommandLine.DaysToUpdate, Settings, -1, '', true);
+    m_RP8Datastore.SuppressErrors := true;
+    m_RP8Datastore.Run(false, CommandLine.DaysToUpdate, m_Settings, -1, '', true);
     Application.Terminate;
   end
   else if m_ActionType = atBuildMonth then
   begin
-    RP8Datastore.SuppressErrors := true;
-    RP8Datastore.Run(true, -1, Settings, -1, '', true,
-                     true,
-                     CommandLine.RebuildMonthArea,
-                     CommandLine.RebuildMonthYear, CommandLine.RebuildMonthNo);
+    m_RP8Datastore.SuppressErrors := true;
+    m_RP8Datastore.Run(true, -1, m_Settings, -1, '', true,
+                       true,
+                       CommandLine.RebuildMonthArea,
+                       CommandLine.RebuildMonthYear, CommandLine.RebuildMonthNo);
     Application.Terminate;
   end;
 end;
