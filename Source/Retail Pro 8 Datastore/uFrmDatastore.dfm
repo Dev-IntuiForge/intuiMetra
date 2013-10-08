@@ -4839,7 +4839,7 @@ object frmDatastore: TfrmDatastore
   object dxBarManager: TdxBarManager
     Font.Charset = DEFAULT_CHARSET
     Font.Color = clWindowText
-    Font.Height = -12
+    Font.Height = -11
     Font.Name = 'Tahoma'
     Font.Style = []
     Categories.Strings = (
@@ -5279,7 +5279,7 @@ object frmDatastore: TfrmDatastore
     Top = 176
   end
   object qPvtLabel: TABSQuery
-    CurrentVersion = '7.20 '
+    CurrentVersion = '7.05 '
     DatabaseName = 'dbdecDefaults'
     InMemory = False
     ReadOnly = True
@@ -5295,7 +5295,7 @@ object frmDatastore: TfrmDatastore
     Top = 16
   end
   object dbDefaults: TABSDatabase
-    CurrentVersion = '7.20 '
+    CurrentVersion = '7.05 '
     DatabaseFileName = 'Defaults.abs'
     DatabaseName = 'dbdecDefaults'
     Exclusive = False
