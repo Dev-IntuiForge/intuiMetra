@@ -4452,6 +4452,7 @@ object frmDatastoreLogger: TfrmDatastoreLogger
     SpecificOptions.Strings = (
       'PostgreSQL.Schema=rp8datastore'
       'PostgreSQL.UseUnicode=True')
+    DefaultTransaction.DefaultConnection = UniConnectionLog
     Username = 'fq'
     Password = '**********'
     Server = 'localhost'

@@ -30,7 +30,7 @@ uses
   dxSkinSevenClassic, dxSkinSharpPlus, dxSkinTheAsphaltWorld, dxSkinVS2010,
   dxSkinWhiteprint, Menus, ComCtrls, dxCore, cxLabel, cxMaskEdit, cxCalendar,
   StdCtrls, cxButtons, UniProvider, PostgreSQLUniProvider, cxNavigator,
-  cxDateUtils, PrjConst;
+  cxDateUtils, PrjConst, dxSkinOffice2013White;
 
 type
   TfrmDatastoreLogger = class(TForm)
@@ -80,7 +80,12 @@ type
     function CreateLogTable(Database: TDatabasePG): boolean;
     procedure OpenLog();
 
-    procedure SetupLogging(Memo: TStrings; strUserName: string; strPGPass: string; iDaysToKeepLog: integer);
+    procedure SetupLogging(Memo           : TStrings;
+                           strUserName    : string;
+                           strPGPass      : string;
+                           iDaysToKeepLog : integer;
+                           strServer      : string;
+                           iPort          : Integer);
 
     procedure StartLogging(iSubId: integer; bRebuild: boolean; Settings: TSettings);
     procedure StartDeltaLog(iSubId: integer);
@@ -150,7 +155,12 @@ begin
   TableLog.Open;
 end;
 
-procedure TfrmDatastoreLogger.SetupLogging(Memo: TStrings; strUserName: string; strPGPass: string; iDaysToKeepLog: integer);
+procedure TfrmDatastoreLogger.SetupLogging(Memo           : TStrings;
+                                           strUserName    : string;
+                                           strPGPass      : string;
+                                           iDaysToKeepLog : integer;
+                                           strServer      : string;
+                                           iPort          : Integer);
 begin
   m_DatastoreLog := TRiqLogger.Create;
   m_DatastoreLog.Memo := Memo; //frmDatastore.cxMemoLog.Lines;
@@ -160,12 +170,14 @@ begin
   // Open the Postgres Database
   UniConnectionLog.UserName := strUserName;
   UniConnectionLog.Password := strPGPass;
+  UniConnectionLog.Server   := strServer;
+  UniConnectionLog.Port     := iPort;
 
   try
     UniConnectionLog.Connect;
   except on e: exception do
     begin
-      ShowMessage('Could not connect to Log: ' + e.Message);  
+      ShowMessage('Could not connect to Log: ' + e.Message);
     end;
   end;
 

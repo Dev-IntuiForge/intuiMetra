@@ -47,7 +47,7 @@ type
     bAlwaysRunDeltaQtyUpdate: boolean;
 
     m_strServerAddress : String;
-    m_iServerPort       : Integer;
+    m_iServerPort      : Integer;
 
   private
     procedure SetEditionSettings();

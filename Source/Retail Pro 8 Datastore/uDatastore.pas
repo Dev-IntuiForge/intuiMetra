@@ -1029,6 +1029,9 @@ var
   // Document Sequence Number
   iDocSeqNum: integer;
 
+  // Database
+  Field : TField;
+
 begin
   iPriceLevels := 0;
   if m_bRebuildMode then
@@ -1104,6 +1107,25 @@ begin
   end;
 
   iDocSeqNum := -1;
+
+  // Parse each field and check if they exist, report them if they do not
+  for i := 0 to FieldList.Length - 1 do
+  begin
+    RdaField := RdaTable.Document.FieldByName(FieldList.item(i));
+
+    strFieldName := GetRproFieldName(RdaField);
+
+    Field := frmDatastore.UniTable.Fields.FindField(strFieldName);
+
+    if not Assigned(Field) then
+    begin
+      LogError('Could not parse Retail Pro field for Datastore.',
+               'Field ''' + strFieldName + '''  for table '' ' + GetTableName(iTableId)
+               + ''' does not exist in Postgres.');
+    end;
+  end;
+
+
   while not RdaTable.Eof do
   begin
     iDocSeqNum := iDocSeqNum + 1;
@@ -1176,13 +1198,23 @@ begin
     end;
 
     // Advance through every field in the document
-     for i := 0 to FieldList.length - 1 do
-     begin
+    for i := 0 to FieldList.Length - 1 do
+    begin
       RdaField := RdaTable.Document.FieldByName(FieldList.item(i));
 
       iFieldType := RdaField.FieldType;
       strFieldName := GetRproFieldName(RdaField);
-      iFieldSize := frmDatastore.UniTable.Fields.FindField(strFieldName).Size;
+
+      Field := frmDatastore.UniTable.Fields.FindField(strFieldName);
+
+      if Field <> nil then
+      begin
+        iFieldSize := frmDatastore.UniTable.Fields.FindField(strFieldName).Size;
+      end
+      else
+      begin
+        Continue;
+      end;
 
       // is this field a SID?
       bFieldIsSid := Pos('sid', LowerCase(RdaField.Name)) > 0;

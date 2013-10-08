@@ -472,7 +472,13 @@ begin
     UniConnection.Password := 'FQ2' + '0111' + '114';
 
     // Start Logging
-    frmDatastoreLogger.SetupLogging(cxMemoLog.Lines, 'dsadmin', 'FQ2' + '0111' + '114', m_Settings.LogDays);
+    frmDatastoreLogger.SetupLogging(cxMemoLog.Lines,
+                                    'dsadmin',
+                                    'FQ2' + '0111' + '114',
+                                    m_Settings.LogDays,
+                                    UniConnection.Server,
+                                    UniConnection.Port);
+
     frmDatastoreLogger.RunLogMaintenance();
 
     // Validate the Retail Pro Path
