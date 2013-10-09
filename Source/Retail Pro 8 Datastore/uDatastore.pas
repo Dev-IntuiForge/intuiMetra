@@ -567,7 +567,9 @@ begin
   end
   else if (bRebuild = true) and (m_bCurrentBuildIsUpdate = false) then
   begin
+    UpdateLog('Clearing data from selected tables:');
     ClearSelectedTables(m_iCurrentSubId);
+    UpdateLog('');
   end;
 
   Result := true;
@@ -1052,6 +1054,13 @@ begin
     RdaTable.Next;
   end;
 
+  if iTotalRecordCount = 0 then
+  begin
+    RdaTable.Close;
+    Result := true;
+    Exit;
+  end;
+
   frmDatastore.SetProgressBar(iTotalRecordCount);
 
   // Advance through each document from the table in Retail Pro
@@ -1125,6 +1134,7 @@ begin
     end;
   end;
 
+  RdaTable.First;
 
   while not RdaTable.Eof do
   begin
@@ -2834,6 +2844,8 @@ begin
 
   if m_Settings.IncludeInventory then
   begin
+    UpdateLog('Clearing Inventory Tables');
+
     DatabasePG.ClearTable('RP8InventoryDepartments', iSubId);
     DatabasePG.ClearTable('RP8InventoryVendors', iSubId);
     DatabasePG.ClearTable('RP8InventoryItems', iSubId);
@@ -2849,6 +2861,8 @@ begin
 
   if m_Settings.IncludeCustomers then
   begin
+    UpdateLog('Clearing Customer Table');
+
     DatabasePG.ClearTable('RP8Customers', iSubId);
 
     ResetLastUpdate('RP8Customers');
@@ -2856,6 +2870,8 @@ begin
 
   if m_Settings.IncludeInvoices then
   begin
+    UpdateLog('Clearing Invoice Tables');
+
     DatabasePG.ClearTable('RP8Invoices', iSubId);
     DatabasePG.ClearTable('RP8InvoiceItem', iSubId);
     DatabasePG.ClearTable('RP8InvoiceTenders', iSubId);
@@ -2867,6 +2883,8 @@ begin
 
   if m_Settings.IncludePOs then
   begin
+    UpdateLog('Clearing Purchase Order Tables');
+
     DatabasePG.ClearTable('RP8POs', iSubId);
     DatabasePG.ClearTable('RP8POItems', iSubId);
 
@@ -2876,6 +2894,8 @@ begin
 
   if m_Settings.IncludeSalesOrders then
   begin
+    UpdateLog('Clearing Sales Orders Tables');
+
     DatabasePG.ClearTable('RP8SOs', iSubId);
     DatabasePG.ClearTable('RP8SOItems', iSubId);
     DatabasePG.ClearTable('RP8SODeposits', iSubId);
@@ -2889,6 +2909,8 @@ begin
 
   if m_Settings.IncludeVouchers then
   begin
+    UpdateLog('Clearing Voucher Tables');
+
     DatabasePG.ClearTable('RP8VouchersFormer', iSubId);
     DatabasePG.ClearTable('RP8VouchersPending', iSubId);
     DatabasePG.ClearTable('RP8VouchersASN', iSubId);
@@ -2902,6 +2924,7 @@ begin
 
   if m_Settings.IncludeMemos then
   begin
+    UpdateLog('Clearing Memo Tables');
     DatabasePG.ClearTable('RP8Memos', iSubId);
     DatabasePG.ClearTable('RP8MemoItems', iSubId);
 
@@ -2911,6 +2934,7 @@ begin
 
   if m_Settings.IncludeSlips then
   begin
+    UpdateLog('Clearing Slip Tables');
     DatabasePG.ClearTable('RP8Slips', iSubId);
     DatabasePG.ClearTable('RP8SlipItems', iSubId);
 
@@ -2920,6 +2944,7 @@ begin
 
   if m_Settings.IncludeMoveNotes then
   begin
+    UpdateLog('Clearing Movement Note Tables');
     DatabasePG.ClearTable('RP8MovementNotes', iSubId);
     DatabasePG.ClearTable('RP8MovementNoteItems', iSubId);
 
@@ -2929,6 +2954,7 @@ begin
 
   if m_Settings.IncludeMoveOrders then
   begin
+    UpdateLog('Clearing Movement Order Tables');
     DatabasePG.ClearTable('RP8MovementOrders', iSubId);
     DatabasePG.ClearTable('RP8MovementOrderItems', iSubId);
 
@@ -2938,6 +2964,7 @@ begin
 
   if m_Settings.IncludeTOs then
   begin
+    UpdateLog('Clearing Transfer Order Tables');
     DatabasePG.ClearTable('RP8TOs', iSubId);
     DatabasePG.ClearTable('RP8TOItems', iSubId);
 
@@ -2947,6 +2974,7 @@ begin
 
   if m_Settings.IncludeSubLocs then
   begin
+    UpdateLog('Clearing SubLoc Tables');
     DatabasePG.ClearTable('RP8SubLocDefs', iSubId);
     DatabasePG.ClearTable('RP8SubLocs', iSubId);
 
@@ -2956,6 +2984,7 @@ begin
 
   if m_Settings.IncludePreferences then
   begin
+    UpdateLog('Clearing Employee Table');
     DatabasePG.ClearTable('RP8Employees', iSubId);
 
     ResetLastUpdate('RP8Employees');

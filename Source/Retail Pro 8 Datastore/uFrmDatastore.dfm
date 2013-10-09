@@ -4381,7 +4381,7 @@ object frmDatastore: TfrmDatastore
     object gbCommands: TcxGroupBox
       Left = 4
       Top = 3
-      Caption = 'Datastore Commands'
+      Caption = 'DataStore Commands'
       TabOrder = 0
       DesignSize = (
         293
