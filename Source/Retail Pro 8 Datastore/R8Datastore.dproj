@@ -3,7 +3,7 @@
 			<ProjectGuid>{4FCADCFE-F94F-47AB-AE21-8ED8C8E3851C}</ProjectGuid>
 			<ProjectVersion>13.4</ProjectVersion>
 			<MainSource>R8DataStore.dpr</MainSource>
-			<Config Condition="'$(Config)'==''">Debug</Config>
+			<Config Condition="'$(Config)'==''">Release</Config>
 			<DCC_DCCCompiler>DCC32</DCC_DCCCompiler>
 			<Base>True</Base>
 			<AppType>Application</AppType>
@@ -181,7 +181,7 @@
 						<VersionInfo Name="MajorVer">1</VersionInfo>
 						<VersionInfo Name="MinorVer">1</VersionInfo>
 						<VersionInfo Name="Release">5</VersionInfo>
-						<VersionInfo Name="Build">11</VersionInfo>
+						<VersionInfo Name="Build">12</VersionInfo>
 						<VersionInfo Name="Debug">False</VersionInfo>
 						<VersionInfo Name="PreRelease">False</VersionInfo>
 						<VersionInfo Name="Special">False</VersionInfo>
@@ -193,7 +193,7 @@
 					<VersionInfoKeys>
 						<VersionInfoKeys Name="CompanyName">Retail IQ Ltd</VersionInfoKeys>
 						<VersionInfoKeys Name="FileDescription">FlexQuery DataStore for Retail Pro 8</VersionInfoKeys>
-						<VersionInfoKeys Name="FileVersion">1.1.5.11</VersionInfoKeys>
+						<VersionInfoKeys Name="FileVersion">1.1.5.12</VersionInfoKeys>
 						<VersionInfoKeys Name="InternalName">RP8Datastore</VersionInfoKeys>
 						<VersionInfoKeys Name="LegalCopyright">(c/c) Retail IQ Ltd</VersionInfoKeys>
 						<VersionInfoKeys Name="LegalTrademarks">FlexQuery</VersionInfoKeys>
