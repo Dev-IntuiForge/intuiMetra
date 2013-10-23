@@ -1,24 +1,24 @@
 [General]
 FileVersion=1.1
 FileType=QSetupIniFile
-OperatingSystem=Win2003  5.2  3790 - x86 Server (Service Pack 2)
-ProcessorNameString=Intel(R) Core(TM)2 Quad CPU  Q8200 @ 2.33GHz
-ComputerRAM=4060 MB
-ProjectDrive=D:\  (54.82 GB Free)
-DateTime=26-MAY-2013  13:40:20
+OperatingSystem=Win7.64  6.1  7601 - x64 Workstation (Service Pack 1)
+ProcessorNameString=Intel(R) Core(TM) i7-3770 CPU @ 3.40GHz
+ComputerRAM=12162 MB
+ProjectDrive=D:\  (125.42 GB Free)
+DateTime=19-OCT-2013 08:01:47
 OutputType=EXE
 Language=ENGLISH
-ComposerVersion=10.0.2.1
+ComposerVersion=11.0.0.2
 License=PRO
 
 [Project]
 ProjectName=rp8datastore
 ProjectDirectory=D:\GIT Workspace\FlexQuery Datastore\Install\Installer\RP8Datastore
 NonSFXDirectory=D:\GIT Workspace\FlexQuery Datastore\Install\Installer\RP8Datastore\NonSFX
-MediaFileName=FlexQuery Datastore for RP8 Setup v1.1.5.3.exe
+MediaFileName=FlexQuery Datastore for RP8 Setup v1.1.5.11.exe
 CopyMediaToFName=I:\Flexquery\Trunk\V3\Installer Creation\Flexquery_SetupRP9v3.95a LA.exe
 ProgramDescriptiveName=FlexQuery DataStore for Retail Pro 8
-ProgramVersion=1.1.5.3
+ProgramVersion=1.1.5.11
 CompanyName=Retail IQ Ltd
 ProgVerLiveUpdate=1
 RegisterAsApp=1
@@ -100,8 +100,8 @@ RunTimeDir_1=|0||0||0||1|0|0||1|0|1|C:\|0|0|0|0|0|0|0|0|
 RunTimeDir_2=|0|PostgreSQL|1|HKEY_LOCAL_MACHINE\SOFTWARE\PostgreSQL Global Development Group\PostgreSQL\Location|0||1|0|0||1|0|1|<ProgramFilesDir>\PostgreSQL\9.0|0|0|0|0|0|0|0|0|
 
 [Dialogs]
-SelectedDialogs=*Welcome,*License,Readme,User Information,Setup Type,*Custom,*Destination,Associate,*Shortcuts,*Confirm Setup,*Copy Files,*Complete
-LicenseTextFile=D:\RIQ\Licence Agreement\Licence RIQ.rtf
+SelectedDialogs=Welcome,*License,Readme,User Information,Setup Type,*Custom,*Destination,Associate,*Shortcuts,*Confirm Setup,*Copy Files,*Complete
+LicenseTextFile=D:\RIQ\License Agreement\Licence RIQ.rtf
 ReadmeTextFile=
 ReadmeTextFile2=D:\GIT Workspace\FlexQuery Datastore\Documentation\Changelog.txt
 UseNotepad=0
@@ -147,6 +147,7 @@ ProgramLinkWorkDir=<Application Folder>\RP8Datastore
 ProgramLinkRun=Normal Window
 ProgramLinkIconFile=<Application Folder>\RP8Datastore\R8Datastore.exe
 ProgramLinkIconNum=0
+ProgramLinkRunAsAdmin=0
 StartMenuLinkName=FlexQuery Datastore for Retail Pro 8
 DesktopLinkName=FlexQuery Datastore for Retail Pro 8
 SendToLinkName=Flexquery for Retail Pro 9
@@ -167,9 +168,9 @@ SelectedByEndUser=1
 AddUninstallShortcut=1
 UnInstallSubFolder=0
 UnInstallSubFolderText=
-Item-000=*|FQ Datastore for RP8 User Guide|<Application Folder>\RP8Datastore\User Guide\RP8Datastore User Guide.pdf|FlexQuery Datastore for Retail Pro 8|||Normal Window||0|1||0|0|
-Item-001=*|FlexQuery Datastore - Build|<Application Folder>\RP8Datastore\R8Datastore.exe|FlexQuery Datastore for Retail Pro 8|-build|<Application Folder>\RP8Datastore|Normal Window||0|1||0|0|
-Item-002=*|FlexQuery Datastore - Update|<Application Folder>\RP8Datastore\R8Datastore.exe|FlexQuery Datastore for Retail Pro 8|-update|<Application Folder>\RP8Datastore|Normal Window||0|1||0|0|
+Item-000=*|FQ Datastore for RP8 User Guide|<Application Folder>\RP8Datastore\User Guide\RP8Datastore User Guide.pdf|FlexQuery Datastore for Retail Pro 8|||Normal Window||0|1||0|0|||
+Item-001=*|FlexQuery Datastore - Build|<Application Folder>\RP8Datastore\R8Datastore.exe|FlexQuery Datastore for Retail Pro 8|-build|<Application Folder>\RP8Datastore|Normal Window||0|1||0|0|||
+Item-002=*|FlexQuery Datastore - Update|<Application Folder>\RP8Datastore\R8Datastore.exe|FlexQuery Datastore for Retail Pro 8|-update|<Application Folder>\RP8Datastore|Normal Window||0|1||0|0|||
 
 [Billboard]
 AddBillboard=0
@@ -191,6 +192,7 @@ AutoUpdateSubFolder=0
 AutoUpdateSubFolderText=
 AutoUpdateShortcutIcon=0
 AutoUpdateShortcutIconText=
+AutoUpdateRunAsAdmin=1
 ReqConfirmDownload=0
 ReqConfirmDownloadForce=0
 ReqConfirmInstall=0
@@ -351,10 +353,10 @@ TypicalCompactData=5
 Description=All main files for the datastore
 SizeInKB=0
 Item-000=Fol*<Application Folder>[3]
-Item-001=Fil*D:\RIQ\Licence Agreement\Licence RIQ.rtf
-Item-002=Dir*<Application Folder>\Common
-Item-003=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\Common\pg_hba.conf[50331648]
-Item-004=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\Common\postgresql-9.0.2-1-windows.exe[50331648]
+Item-001=Dir*<Application Folder>\Common
+Item-002=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\Common\pg_hba.conf[50331648]
+Item-003=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\Common\postgresql-9.0.2-1-windows.exe[50331648]
+Item-004=Fil*D:\RIQ\License Agreement\Licence RIQ.rtf
 Item-005=Dir*<Application Folder>\rp8datastore
 Item-006=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\Defaults.abs[50331648]
 Item-007=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\R8DataStore.exe[50331648]
