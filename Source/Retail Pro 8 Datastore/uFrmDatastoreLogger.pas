@@ -33,6 +33,8 @@ uses
   cxDateUtils, PrjConst, dxSkinOffice2013White;
 
 type
+  TDsLogType = (dsltError, dsltRebuild, dsltUpdate, dsltDailyQty);
+
   TfrmDatastoreLogger = class(TForm)
     TableLog: TUniTable;
     SQLTruncateLog: TUniSQL;
@@ -66,12 +68,15 @@ type
     m_DatastoreLog: TRiqLogger;
     m_bLogging: boolean;
     m_iSubId: integer;
-    m_bRebuild: boolean;
+
+    m_LogType : TDsLogType;
 
     m_iDaysToKeepLog: integer;
 
 
     procedure TruncateLog();
+
+    function GetLogTypeName(LogType: TDsLogType): string;
 
   public
     { Public declarations }
@@ -87,7 +92,8 @@ type
                            strServer      : string;
                            iPort          : Integer);
 
-    procedure StartLogging(iSubId: integer; bRebuild: boolean; Settings: TSettings);
+    procedure StartLogging(iSubId: integer; bRebuild: boolean; Settings: TSettings); Overload;
+    procedure StartLogging(iSubId: Integer; LogType: TDsLogType); Overload;
     procedure StartDeltaLog(iSubId: integer);
     procedure EndLogging();
     procedure EndDeltaLog();
@@ -194,10 +200,12 @@ begin
   m_DatastoreLog.Clear;
   m_bLogging := true;
   m_iSubId := iSubId;
-  m_bRebuild := bRebuild;
+
+  if bRebuild then m_LogType := dsltRebuild
+  else m_LogType := dsltUpdate;
 
   // ~~~~~~~~~ Create Log Message ~~~~~~~~//
-  if m_bRebuild then
+  if bRebuild then
   begin
     strMessage := '';
   end
@@ -228,16 +236,33 @@ begin
   strMessage := strMessage + ' "SubLocs: '   + BoolToStr(Settings.IncludeSubLocs, true)     + '"';
   // ~~~~~~~~~ Stop Log Message ~~~~~~~~//
 
-  if m_bRebuild then strEvent := SStartRebuild
+  if bRebuild then strEvent := SStartRebuild
   else strEvent := SStartUpdate;
 
   LogEvent(strEvent, strMessage);
-
 end;
 
-procedure TfrmDatastoreLogger.cxGrid1DBTableView1FocusedRecordChanged(
-  Sender: TcxCustomGridTableView; APrevFocusedRecord,
-  AFocusedRecord: TcxCustomGridRecord; ANewItemRecordFocusingChanged: Boolean);
+procedure TfrmDatastoreLogger.StartLogging(iSubId: Integer; LogType: TDsLogType);
+var
+  strEvent: string;
+  strMessage: string;
+begin
+  if TableLog.Active = false then Exit;
+
+  m_DatastoreLog.Clear;
+  m_bLogging := true;
+  m_iSubId := iSubId;
+  m_LogType := LogType;
+
+  strEvent := GetLogTypeName(m_LogType);
+
+  LogEvent(strEvent, strMessage);
+end;
+
+procedure TfrmDatastoreLogger.cxGrid1DBTableView1FocusedRecordChanged(Sender: TcxCustomGridTableView;
+                                                                      APrevFocusedRecord,
+                                                                      AFocusedRecord: TcxCustomGridRecord;
+                                                                      ANewItemRecordFocusingChanged: Boolean);
 begin
   memoLog.Clear;
   memoLog.Lines.Text := TableLog.FieldByName('log').AsString;
@@ -251,18 +276,17 @@ begin
 
   m_bLogging := false;
 
-  if m_bRebuild = true then strEvent := SEndRebuild
-  else strEvent := SEndUpdate;
 
-  LogEvent(strEvent, SProcessLog + #13 + m_DatastoreLog.Text);
+  strEvent := GetLogTypeName(m_LogType);
+
+  LogEvent('End ' + strEvent,
+           SProcessLog + #13 + m_DatastoreLog.Text);
 end;
 
 procedure TfrmDatastoreLogger.FormClose(Sender: TObject;
-  var Action: TCloseAction);
+                                        var Action: TCloseAction);
 begin
   if TableLog.State = dsEdit then TableLog.Post;
-
-
 end;
 
 procedure TfrmDatastoreLogger.FormCreate(Sender: TObject);
@@ -295,8 +319,7 @@ var
 begin
   strLog := 'Error in ';
 
-  if m_bRebuild then strLog := strLog + SRebuild
-  else strLog := strLog + SUpdate1;
+  strLog := strLog + GetLogTypeName(m_LogType);
 
   strLog := strLog + ': "' + strDetails + '" Error Message: "' + strError + '"';
 
@@ -410,6 +433,17 @@ begin
   FreeAndNil(LogExport);
 
   ShowMessage(SSavingLogToTextCompleteSav + strLogFile);
+end;
+
+function TfrmDatastoreLogger.GetLogTypeName(LogType: TDsLogType): string;
+begin
+  case m_LogType of
+    dsltError     : Result := 'Error';
+    dsltRebuild   : Result := 'Rebuild';
+    dsltUpdate    : Result := 'Update';
+    dsltDailyQty  : Result := 'InvnDailyQty';
+    else Result := '';
+  end;
 end;
 
 end.

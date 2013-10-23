@@ -3,6 +3,7 @@ program R8DataStore;
 
 
 uses
+  ExceptionLog,
   LocOnFly,
   Forms,
   uFrmDatastore in 'uFrmDatastore.pas' {frmDatastore},
@@ -46,7 +47,10 @@ uses
   ufrmLicenseInfo in '..\..\..\Licensing (Tags)\V1.6\ufrmLicenseInfo.pas' {frmLicenseInfo},
   PrjConst in 'PrjConst.pas',
   ulicenseConstants in '..\..\..\Licensing (Tags)\V1.6\ulicenseConstants.pas',
-  uFrmPgConnectDialog in 'uFrmPgConnectDialog.pas' {frmPgConnectDialog};
+  uFrmPgConnectDialog in 'uFrmPgConnectDialog.pas' {frmPgConnectDialog},
+  uDmDeltaQty in 'DeltaQty\uDmDeltaQty.pas' {dmDeltaQty: TDataModule},
+  uDsDailyQuantityProcessor in 'DeltaQty\uDsDailyQuantityProcessor.pas',
+  uDatastoreMainFormUpdater in 'uDatastoreMainFormUpdater.pas';
 
 {$R R8DataStore.KLR}
 

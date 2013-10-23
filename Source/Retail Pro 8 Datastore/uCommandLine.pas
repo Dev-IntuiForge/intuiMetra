@@ -22,6 +22,7 @@ type
     strRebuildMonthArea: string;
 
     bRunDbMaint: boolean;
+    m_bRunDailyQty: Boolean;
 
     function NextParam(iIndex: integer): integer;
 
@@ -31,6 +32,7 @@ type
     procedure ParamIni(iIndex: integer);
     procedure ParamMaint(iIndex: integer);
     procedure ParamRebuildMonth(iIndex: integer);
+    procedure ParamDailyQty(iIndex: integer);
 
   public
     property ParamsExist:     boolean read bParamsExist;
@@ -47,8 +49,9 @@ type
     property RebuildMonthYear: integer read iRebuildMonthYear   write iRebuildMonthYear;
     property RebuildMonthArea: string  read strRebuildMonthArea write strRebuildMonthArea;
 
-    procedure Parse();
+    property RunDailyQty:      Boolean read m_bRunDailyQty      write m_bRunDailyQty;
 
+    procedure Parse();
   end;
 
 implementation
@@ -65,6 +68,7 @@ begin
   strIniFile := '';
 
   bParamsExist := false;
+  m_bRunDailyQty := false;
 
   i := 1;
   while i < ParamCount() + 1 do
@@ -82,7 +86,9 @@ begin
     else if strParam = '-maint' then
       ParamMaint(i)
     else if strParam = '-rebuildmonth' then
-      ParamRebuildMonth(i);
+      ParamRebuildMonth(i)
+    else if strParam = '-dailyqty' then
+      ParamDailyQty(i);
 
     i := NextParam(i);
 
@@ -167,6 +173,11 @@ end;
 procedure TCommandLine.ParamMaint(iIndex: integer);
 begin
   bRunDbMaint := true;
+end;
+
+procedure TCommandLine.ParamDailyQty(iIndex: integer);
+begin
+  m_bRunDailyQty := true;
 end;
 
 procedure TCommandLine.ParamRebuildMonth(iIndex: integer);

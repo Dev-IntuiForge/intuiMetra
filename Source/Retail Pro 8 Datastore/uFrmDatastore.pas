@@ -3,6 +3,9 @@ unit uFrmDatastore;
 interface
 
 uses
+  { Local }
+  PrjConst,
+
   uFrmSettings,
   DateUtils,
   uIndices,
@@ -18,7 +21,14 @@ uses
   uEdition,
   uFrmvIQingUtils,
   uFrmPgConnectDialog,
+  uDsDailyQuantityProcessor,
+  uDatastoreMainFormUpdater,
 
+  { Licensing }
+  uVIQBrowser,
+  uLicenseChecking,
+
+  { VCL Auto-Gen }
   Windows, Messages, SysUtils, Variants, Classes, Graphics, Controls, Forms,
   Dialogs, uDatastore, uCommandLine, uSettings, DB, DBAccess, Uni,
   UniProvider, SQLiteUniProvider, MemDS, PostgreSQLUniProvider, cxGraphics,
@@ -38,15 +48,15 @@ uses
   cxShellBrowserDialog, dxSkinBlueprint, dxSkinDevExpressDarkStyle,
   dxSkinDevExpressStyle, dxSkinHighContrast, dxSkinSevenClassic,
   dxSkinSharpPlus, dxSkinTheAsphaltWorld, dxSkinVS2010, dxSkinWhiteprint,
-  ExtCtrls, uVIQBrowser, cxImage, cxDBEdit, uLicenseChecking,
-  ABSMain, shellapi, PrjConst, dxSkinOffice2013White, AppEvnts;
+  ExtCtrls,  cxImage, cxDBEdit, ABSMain, shellapi, dxSkinOffice2013White, AppEvnts;
 
 type
   { Enumerations }
-  TDsActionType = ( atNormal = 1,
-                    atBuild = 2,
-                    atUpdate = 3,
-                    atBuildMonth = 4 );
+  TDsActionType = ( atNormal      = 1,
+                    atBuild       = 2,
+                    atUpdate      = 3,
+                    atBuildMonth  = 4,
+                    atDailyQty    = 5 );
 
   TfrmDatastore = class(TForm)
     UniConnection: TUniConnection;
@@ -91,7 +101,6 @@ type
     queryCommon: TUniQuery;
     UniQuery: TUniQuery;
     barButDbMaint: TdxBarButton;
-    Timer1: TTimer;
     dxbarbuttonHelp: TdxBarButton;
     qPvtLabel: TABSQuery;
     dsPL: TDataSource;
@@ -125,6 +134,8 @@ type
     btnRestore: TMenuItem;
     btnExit: TMenuItem;
     ApplicationEvents1: TApplicationEvents;
+    TimerDsRun: TTimer;
+    btnUpdateDailyQtys: TcxButton;
 
     procedure FormClose(Sender: TObject; var Action: TCloseAction);
     procedure FormShow(Sender: TObject);
@@ -152,15 +163,16 @@ type
     procedure btnExitClick(Sender: TObject);
     procedure btnRestoreClick(Sender: TObject);
     procedure ApplicationEvents1Minimize(Sender: TObject);
+    procedure btnUpdateDailyQtysClick(Sender: TObject);
   private
-    m_RP8Datastore: TDatastore;
-    m_Settings: TSettings;
+    m_RP8Datastore        : TDatastore;
+    m_Settings            : TSettings;
 
-    CommandLine: TCommandLine;
-    m_OutputFile: TStringList;
-    m_bExecuteRebuild: boolean;
+    CommandLine           : TCommandLine;
+    m_OutputFile          : TStringList;
+    m_bExecuteRebuild     : boolean;
 
-    m_ActionType: TDsActionType;
+    m_ActionType          : TDsActionType;
 
     function ValidateRetailProPath(var strRetailPath: string): boolean;
 
@@ -200,6 +212,9 @@ type
 
     procedure BeginProcessing();
     procedure EndProcessing();
+
+    // Daily Qtys
+    procedure UpdateDailyQtys();
   end;
 
   procedure InitializeLicensing(Silent: Boolean=False);
@@ -307,6 +322,11 @@ begin
   Application.BringToFront;
 end;
 
+procedure TfrmDatastore.btnUpdateDailyQtysClick(Sender: TObject);
+begin
+  UpdateDailyQtys();
+end;
+
 procedure TfrmDatastore.TrayIconDatastoreDblClick(Sender: TObject);
 begin
   Application.MainForm.Show();
@@ -329,18 +349,18 @@ begin
 
   if iMessageResult = mrNo then Exit;
 
-  Timer1.Enabled := True;
+  TimerDsRun.Enabled := True;
   RebuildDatastore();
   RefreshDetails();
-  Timer1.Enabled := False;
+  TimerDsRun.Enabled := False;
 end;
 
 procedure TfrmDatastore.butUpdateClick(Sender: TObject);
 begin
-  Timer1.Enabled := True;
+  TimerDsRun.Enabled := True;
   UpdateDatastore();
   RefreshDetails();
-  Timer1.Enabled := False;
+  TimerDsRun.Enabled := False;
 end;
 
 procedure TfrmDatastore.butUpdateDeltaQtyClick(Sender: TObject);
@@ -402,8 +422,8 @@ begin
   if not qPvtLabel.Active then qPvtLabel.Open;
 
   // Create Objects
-  CommandLine   := TCommandLine.Create;
-  m_Settings    := TSettings.Create;
+  CommandLine           := TCommandLine.Create;
+  m_Settings            := TSettings.Create;
 
   // Parse the Command Line
   CommandLine.Parse();
@@ -420,6 +440,11 @@ begin
   else if CommandLine.RebuildMonth then
   begin
     m_ActionType := atBuildMonth;
+    bSuppressMessages := true;
+  end
+  else if CommandLine.RunDailyQty then
+  begin
+    m_ActionType := atDailyQty;
     bSuppressMessages := true;
   end;
 
@@ -616,7 +641,6 @@ procedure TfrmDatastore.UpdateProgressBar(iRecordsProcessed: integer);
 begin
   cxProgressBar.Position := cxProgressBar.Position + iRecordsProcessed;
   cxProgressBar.Properties.Text := SRecordsProcessed + FloatToStr(cxProgressBar.Position) + '/' + FloatToStr(cxProgressBar.Properties.Max);
-
 
   Application.ProcessMessages;
 end;
@@ -1178,15 +1202,21 @@ begin
                        CommandLine.RebuildMonthArea,
                        CommandLine.RebuildMonthYear, CommandLine.RebuildMonthNo);
     Application.Terminate;
+  end
+  else if m_ActionType = atDailyQty then
+  begin
+    UpdateDailyQtys();
+    Application.Terminate;
   end;
 end;
 
 procedure TfrmDatastore.BeginProcessing();
 begin
-  butUpdateDeltaQty.Enabled := false;
-  butBuildDeltaQty.Enabled  := false;
-  butUpdate.Enabled         := false;
-  butRebuild.Enabled        := false;
+  butUpdateDeltaQty.Enabled   := false;
+  butBuildDeltaQty.Enabled    := false;
+  butUpdate.Enabled           := false;
+  butRebuild.Enabled          := false;
+  btnUpdateDailyQtys.Enabled  := false;
 
   barButExit.Enabled             := false;
   barButCommandLine.Enabled      := false;
@@ -1203,10 +1233,11 @@ end;
 
 procedure TfrmDatastore.EndProcessing();
 begin
-  butUpdateDeltaQty.Enabled := true;
-  butBuildDeltaQty.Enabled  := true;
-  butUpdate.Enabled         := true;
-  butRebuild.Enabled        := true;
+  butUpdateDeltaQty.Enabled   := true;
+  butBuildDeltaQty.Enabled    := true;
+  butUpdate.Enabled           := true;
+  butRebuild.Enabled          := true;
+  btnUpdateDailyQtys.Enabled  := true;
 
   barButExit.Enabled             := true;
   barButCommandLine.Enabled      := true;
@@ -1221,6 +1252,28 @@ begin
   dxBarButtonLiveSupport.Enabled := true;
 end;
 
+procedure TfrmDatastore.UpdateDailyQtys();
+var
+  dsMainFormUpdater   : TDatastoreMainFormUpdater;
+  dsDailyQtyProcessor : TDsDailyQuantityProcessor;
+begin
+  BeginProcessing();
+
+  dsMainFormUpdater   := TDatastoreMainFormUpdater.Create(cxProgressBar);
+  dsDailyQtyProcessor := TDsDailyQuantityProcessor.Create(dsMainFormUpdater);
+
+  if dsDailyQtyProcessor.Initialise(UniConnection,
+                                    Settings.Rpro8Path, Settings.WS,
+                                    Settings.InvnDailyQtyAutoPrune, Settings.InvnDailyQtyPruneDays) then
+  begin
+    dsDailyQtyProcessor.Update(Settings.SubID);
+  end;
+
+  FreeAndNil(dsDailyQtyProcessor);
+  FreeAndNil(dsMainFormUpdater);
+
+  EndProcessing();
+end;
 
 
 end.
