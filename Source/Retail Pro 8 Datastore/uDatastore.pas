@@ -310,6 +310,7 @@ begin
   end;
 
   m_bIsProcessing := true;
+
   // Logging might not exist
   if TableExists('DatastoreLog') = false then
   begin
@@ -1151,6 +1152,7 @@ begin
       if SetTable(frmDatastore.UniTable, GetTableName(iTableId), GetRproFilename(RdaTable, iTableId)) = false then Exit;
       iCurrentRecordCount := 0;
     end;
+
     RdaDocument := RdaTable.Document;
 
     frmDatastore.UpdateProgressBar(1);
@@ -1574,7 +1576,7 @@ begin
   EndWrite();
 end;
 
-function TDatastore.ConnectRda(strRpro8Path: string; RPROWS: Integer=1): boolean;
+function TDatastore.ConnectRda(strRpro8Path: string; RPROWS: Integer = 1): boolean;
 var
   bConnected: Boolean;
 begin

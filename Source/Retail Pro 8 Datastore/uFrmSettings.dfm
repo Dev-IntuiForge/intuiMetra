@@ -4,8 +4,8 @@ object frmSettings: TfrmSettings
   BorderIcons = []
   BorderStyle = bsDialog
   Caption = 'DataStore Settings'
-  ClientHeight = 412
-  ClientWidth = 563
+  ClientHeight = 445
+  ClientWidth = 561
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWindowText
@@ -23,8 +23,10 @@ object frmSettings: TfrmSettings
     Align = alClient
     PanelStyle.Active = True
     TabOrder = 0
-    Height = 338
-    Width = 563
+    ExplicitWidth = 563
+    ExplicitHeight = 338
+    Height = 371
+    Width = 561
     object labelRproPath: TcxLabel
       Left = 24
       Top = 48
@@ -316,8 +318,8 @@ object frmSettings: TfrmSettings
       Width = 278
     end
     object cbRunDeltaQty: TcxCheckBox
-      Left = 288
-      Top = 304
+      Left = 15
+      Top = 329
       Caption = 'Run Delta Qty Update after a Build or Update'
       Properties.OnChange = cxCheckBox1PropertiesChange
       TabOrder = 19
@@ -337,15 +339,40 @@ object frmSettings: TfrmSettings
       Caption = 'Workstation:'
       Transparent = True
     end
+    object cbInvnDailyQtyAutoPrune: TcxCheckBox
+      Left = 330
+      Top = 304
+      Caption = 'Inventory Daily Quantity Auto Prune'
+      Properties.OnChange = cbInvnDailyQtyAutoPrunePropertiesChange
+      TabOrder = 22
+      Transparent = True
+      Width = 199
+    end
+    object seInvnDailyQtyPruneDays: TcxSpinEdit
+      Left = 464
+      Top = 329
+      TabOrder = 23
+      Width = 65
+    end
+    object lblInvnDailyQtyPruneDays: TcxLabel
+      Left = 369
+      Top = 330
+      Caption = 'Auto Prune Days:'
+      Properties.Alignment.Horz = taRightJustify
+      Transparent = True
+      AnchorX = 458
+    end
   end
   object gbButtons: TcxGroupBox
     Left = 0
-    Top = 338
+    Top = 371
     Align = alBottom
     PanelStyle.Active = True
     TabOrder = 1
+    ExplicitTop = 338
+    ExplicitWidth = 563
     Height = 74
-    Width = 563
+    Width = 561
     object butSave: TcxButton
       Left = 86
       Top = 16

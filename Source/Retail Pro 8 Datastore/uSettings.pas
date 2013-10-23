@@ -49,6 +49,9 @@ type
     m_strServerAddress : String;
     m_iServerPort      : Integer;
 
+    m_InvnDailyQtyAutoPrune : Boolean;
+    m_InvnDailyQtyPruneDays : Integer;
+
   private
     procedure SetEditionSettings();
 
@@ -91,6 +94,9 @@ type
 
     property ServerAddress:      String  read m_strServerAddress write m_strServerAddress;
     property ServerPort:         Integer read m_iServerPort      write m_iServerPort;
+
+    property InvnDailyQtyAutoPrune: Boolean read m_InvnDailyQtyAutoPrune write m_InvnDailyQtyAutoPrune;
+    property InvnDailyQtyPruneDays: Integer read m_InvnDailyQtyPruneDays write m_InvnDailyQtyPruneDays;
 
     { Methods }
     function LoadSettings(strNewIniFile: string): Boolean;
@@ -155,6 +161,9 @@ begin
   m_strServerAddress := iniSettings.ReadString('Default', 'ServerAddress', 'localhost');
   m_iServerPort      := iniSettings.ReadInteger('Default', 'ServerPort', 5432);
 
+  m_InvnDailyQtyAutoPrune := iniSettings.ReadBool('InvnDailyQty', 'AutoPrune', true);
+  m_InvnDailyQtyPruneDays := iniSettings.ReadInteger('InvnDailyQty', 'AutoPruneDays', 365);
+
   iEdition       := iniSettings.ReadInteger('Default', 'Edition', 0);
   if iEdition = 1 then Edition := deMultiSub
   else
@@ -216,6 +225,9 @@ begin
 
   iniSettings.WriteString( 'Default', 'ServerAddress', m_strServerAddress);
   iniSettings.WriteInteger('Default', 'ServerPort',    m_iServerPort);
+
+  iniSettings.WriteBool('InvnDailyQty', 'AutoPrune', m_InvnDailyQtyAutoPrune);
+  iniSettings.WriteInteger('InvnDailyQty', 'AutoPruneDays', m_InvnDailyQtyPruneDays);
 
   if Edition = deMultiSub then iniSettings.WriteInteger('Default', 'Edition', 1)
                           else iniSettings.WriteInteger('Default', 'Edition', 0);

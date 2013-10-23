@@ -4528,7 +4528,7 @@ object frmDatastore: TfrmDatastore
       end
       object butUpdateDeltaQty: TcxButton
         Left = 150
-        Top = 179
+        Top = 194
         Width = 122
         Height = 23
         Anchors = [akLeft, akBottom]
@@ -4574,7 +4574,7 @@ object frmDatastore: TfrmDatastore
       end
       object butBuildDeltaQty: TcxButton
         Left = 22
-        Top = 179
+        Top = 194
         Width = 122
         Height = 23
         Anchors = [akLeft, akBottom]
@@ -4708,6 +4708,51 @@ object frmDatastore: TfrmDatastore
         TabOrder = 15
         OnClick = butRebuildClick
       end
+      object btnUpdateDailyQtys: TcxButton
+        Left = 22
+        Top = 179
+        Width = 250
+        Height = 23
+        Anchors = [akLeft, akBottom]
+        Caption = 'Update Daily Qtys'
+        OptionsImage.Glyph.Data = {
+          36040000424D3604000000000000360000002800000010000000100000000100
+          2000000000000004000000000000000000000000000000000000000000000000
+          0000000000000000000000000000000000000000000000000000000000004830
+          0E5CA65309EB885010B600000000000000000000000000000000000000000000
+          0000000000000000000000000000000000000000000050371465AA5B0EEBB45A
+          0BFFDFB26CFFAE560AF75236106A000000000000000000000000000000000000
+          0000000000000000000000000000523C1B65B06716EBBC6E15FFE0B979FFF6E4
+          BEFFF6E4BEFFD29B48FF99560FD0000000000000000000000000000000000000
+          00000000000055412465B87827ECC57D25FFE4C087FFF7E7C5FFF7E7C5FFF7E7
+          C5FFF7E7C2FFEFD5A8FFAE5208FA462F10590000000000000000000000003D32
+          2146C38E40EFCE913EFFE8C998FFF8E9CBFFF8E8CBFFF8E8C9FFF8E8C9FFF8E8
+          C9FFF8E8C7FFF8E8C7FFC98B32FF885214B4000000000000000000000000715D
+          3F81D3A25EFBF7E5C9FFFAECD2FFF8ECD1FFF8ECD0FFF8EBD0FFF8EBD0FFF8EB
+          CDFFF8EBCDFFF8EBCDFFE0B97FFFA6570CEA0000000000000000000000000000
+          0000BF945AE2E9CBA1FFFAEDD8FFF8EDD5FFF8EFD5FFF8EDD5FFF8EDD5FFF8ED
+          D4FFF8EDD2FFF8ECD2FFF4E4C6FFB05209FD3B290F4A00000000000000000000
+          00008F7653A2E0B57DFFFAEFDCFFFAEFDBFFFAEFDBFFFAEFD9FFFAEFD9FFFAEF
+          D9FFFAEFD9FFFAEDD8FFFAEDD6FFC37C23FF6F4B198F00000000000000000000
+          00003F362945D3A15BFCF7EBD4FFFBF3E0FFFBF2DFFFFAF2DFFFFAF2DDFFFAF0
+          DCFFFAF0DCFFFAF0DCFFFAEFDCFFD19B50FF915B1ABF00000000000000000000
+          000000000000CDA469EEF0DCBEFFFBF3E3FFFBF3E3FFFBF3E3FFFBF3E0FFFBF3
+          E0FFFBF3E0FFFAF0DDFFF7EBD6FFDCB279FFA76217E000000000000000000000
+          000000000000BD9C72D3ECD1ADFFFCF4E8FFFCF4E8FFFCF4E8FFFBF4E5FFFAF3
+          E1FFF7EDDCFFF0E5D0FFEFE3CDFFE4C79DFFB16313F100000000000000000000
+          0000000000009F896CAFE8C99EFFFCF6EDFFFCF7ECFFF3EDE3FF8A857CFFB9B0
+          9EFFE9DBC5FFEBDFCAFFF8EFE0FFF3E1C7FFB4610FFA00000000000000000000
+          0000000000007D6E5C87E5C397FFC6CDE8FF4360C3FF08126BFF1E1D1CFFCDC7
+          BBFFF3ECDDFFF7F0E4FFFCF7ECFFF8EDDDFFB45F0DFE00000000000000000000
+          000000000000574E435DE5C091FF3357D2FF102ECBFF020FB0FF817D79FFFCFA
+          F3FFFCFAF3FFFCF8F2FFFCF8F2FFFBF6ECFFB55C0DFF00000000000000000000
+          00000000000035302A38E5C090FF7791E3FF4A6EE1FF0D27C6FFEDD6B8FFEBD0
+          AEFFE8CDA8FFDDB781FFD8AA6CFFD6A763FFB86310FF00000000000000000000
+          000000000000000000000000000028384555335889AE0C245F81000000000000
+          0000000000000000000000000000000000000000000000000000}
+        TabOrder = 16
+        OnClick = btnUpdateDailyQtysClick
+      end
     end
     object gbDetails: TcxGroupBox
       Left = 299
@@ -4775,12 +4820,12 @@ object frmDatastore: TfrmDatastore
           
             'Command Line: E.g. R8DataStore -update 7 or R8DataStore update_w' +
             'k.ini'
-          ''
           'Parameter              Description'
           '-build                 Tells the Datastore to run a build'
           '-ini "filename.ini"    Run with selected ini file'
           '-update                Tells the Datastore to run an update'
-          '-update x              Update over x number of days')
+          '-update x              Update over x number of days'
+          '-dailyqty              Update Inventory Daily Quantities')
         ParentFont = False
         Properties.ReadOnly = True
         Style.BorderStyle = ebsNone
@@ -4805,8 +4850,8 @@ object frmDatastore: TfrmDatastore
       'PostgreSQL.Schema=rp8datastore'
       'PostgreSQL.UseUnicode=True')
     DefaultTransaction.DefaultConnection = UniConnection
-    Username = 'reportuser'
-    Password = 'report'
+    Username = 'dsadmin'
+    Password = 'FQ20111114'
     Server = 'localhost'
     OnError = UniConnectionError
     Left = 42
@@ -4839,7 +4884,7 @@ object frmDatastore: TfrmDatastore
   object dxBarManager: TdxBarManager
     Font.Charset = DEFAULT_CHARSET
     Font.Color = clWindowText
-    Font.Height = -12
+    Font.Height = -11
     Font.Name = 'Tahoma'
     Font.Style = []
     Categories.Strings = (
@@ -5272,14 +5317,8 @@ object frmDatastore: TfrmDatastore
     Left = 720
     Top = 152
   end
-  object Timer1: TTimer
-    Enabled = False
-    Interval = 10000
-    Left = 272
-    Top = 176
-  end
   object qPvtLabel: TABSQuery
-    CurrentVersion = '7.20 '
+    CurrentVersion = '7.05 '
     DatabaseName = 'dbdecDefaults'
     InMemory = False
     ReadOnly = True
@@ -5295,7 +5334,7 @@ object frmDatastore: TfrmDatastore
     Top = 16
   end
   object dbDefaults: TABSDatabase
-    CurrentVersion = '7.20 '
+    CurrentVersion = '7.05 '
     DatabaseFileName = 'Defaults.abs'
     DatabaseName = 'dbdecDefaults'
     Exclusive = False
@@ -9626,5 +9665,10 @@ object frmDatastore: TfrmDatastore
     OnMinimize = ApplicationEvents1Minimize
     Left = 720
     Top = 224
+  end
+  object TimerDsRun: TTimer
+    Interval = 10000
+    Left = 600
+    Top = 184
   end
 end

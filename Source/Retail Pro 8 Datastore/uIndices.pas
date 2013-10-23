@@ -69,6 +69,7 @@ begin
 
   // Items
   CreateIndex('DefaultItems',                'rp8inventoryitems',        'subid, filename, DocSeqNum');
+  CreateIndex('defaultinventorylookup',      'rp8inventoryitems',        'subid, filename, DocSeqNum, itemsid');
   CreateIndex('defaultinventoryqtys',        'rp8inventoryqtys',         'subid, filename, DocSeqNum, storeno');
   CreateIndex('defaultinventorypricelevels', 'rp8inventorypricelevels',  'subid, filename, DocSeqNum, pricelevel');
 
@@ -79,6 +80,7 @@ begin
 
   // Invoices
   CreateIndex('defaultinvoices',             'rp8invoices',              'subid, filename, DocSeqNum');
+  CreateIndex('defaultinvoicelookup',        'rp8invoices',              'subid, filename, DocSeqNum, docsid, docdate');
   CreateIndex('defaultinvoiceitems',         'rp8invoiceitem',           'subid, filename, DocSeqNum, SubDocSeqNum');
   CreateIndex('defaultinvoicetenders',       'rp8invoicetenders',        'subid, filename, DocSeqNum, SubDocSeqNum');
 

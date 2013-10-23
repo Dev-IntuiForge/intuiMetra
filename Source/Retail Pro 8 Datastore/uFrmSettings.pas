@@ -20,7 +20,7 @@ uses
   ShlObj, cxShellCommon, cxDropDownEdit, cxShellComboBox, dxSkinBlueprint,
   dxSkinDevExpressDarkStyle, dxSkinDevExpressStyle, dxSkinHighContrast,
   dxSkinSevenClassic, dxSkinSharpPlus, dxSkinTheAsphaltWorld, dxSkinVS2010,
-  dxSkinWhiteprint, PrjConst;
+  dxSkinWhiteprint, PrjConst, dxSkinOffice2013White;
 
 type
   TfrmSettings = class(TForm)
@@ -50,12 +50,16 @@ type
     cbRunDeltaQty: TcxCheckBox;
     seWorkstation: TcxSpinEdit;
     labelWorkstation: TcxLabel;
+    cbInvnDailyQtyAutoPrune: TcxCheckBox;
+    seInvnDailyQtyPruneDays: TcxSpinEdit;
+    lblInvnDailyQtyPruneDays: TcxLabel;
     procedure FormShow(Sender: TObject);
     procedure butSaveClick(Sender: TObject);
     procedure cxCheckBox1PropertiesChange(Sender: TObject);
     procedure bAreasSelectAllClick(Sender: TObject);
     procedure bAreasUntickAllClick(Sender: TObject);
     procedure bAreasReverseClick(Sender: TObject);
+    procedure cbInvnDailyQtyAutoPrunePropertiesChange(Sender: TObject);
   private
     { Private declarations }
     procedure SaveSettings();
@@ -66,6 +70,8 @@ type
     procedure ReverseAreas();
 
     procedure SetupEditionLimitations();
+
+    procedure RefreshInvnDailyQty();
   public
     { Public declarations }
     procedure PopulateSettings();
@@ -118,6 +124,9 @@ begin
 
   frmDatastore.Settings.AlwaysRunDeltaQtyUpdate := cbRunDeltaQty.Checked;
 
+  frmDatastore.Settings.InvnDailyQtyAutoPrune := cbInvnDailyQtyAutoPrune.Checked;
+  frmDatastore.Settings.InvnDailyQtyPruneDays := seInvnDailyQtyPruneDays.Value;
+
   frmDatastore.Settings.WriteSettings();
 end;
 
@@ -139,6 +148,11 @@ end;
 procedure TfrmSettings.butSaveClick(Sender: TObject);
 begin
   SaveSettings();
+end;
+
+procedure TfrmSettings.cbInvnDailyQtyAutoPrunePropertiesChange(Sender: TObject);
+begin
+  RefreshInvnDailyQty();
 end;
 
 procedure TfrmSettings.cxCheckBox1PropertiesChange(Sender: TObject);
@@ -204,7 +218,11 @@ begin
   cbDBMaint.Checked               := frmDatastore.Settings.AlwaysRunDbMaint;
   cbRunDeltaQty.Checked           := frmDatastore.Settings.AlwaysRunDeltaQtyUpdate;
 
+  cbInvnDailyQtyAutoPrune.Checked := frmDatastore.Settings.InvnDailyQtyAutoPrune;
+  seInvnDailyQtyPruneDays.Value   := frmDatastore.Settings.InvnDailyQtyPruneDays;
+
   SetupEditionLimitations();
+  RefreshInvnDailyQty();
 end;
 
 procedure TfrmSettings.SetupEditionLimitations();
@@ -246,6 +264,12 @@ begin
   begin
     clbAreas.Items[i].Checked := not clbAreas.Items[i].Checked;
   end;
+end;
+
+procedure TfrmSettings.RefreshInvnDailyQty();
+begin
+  lblInvnDailyQtyPruneDays.Enabled := cbInvnDailyQtyAutoPrune.Checked;
+  seInvnDailyQtyPruneDays.Enabled  := cbInvnDailyQtyAutoPrune.Checked;
 end;
 
 end.
