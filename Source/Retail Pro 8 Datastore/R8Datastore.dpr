@@ -3,7 +3,6 @@ program R8DataStore;
 
 
 uses
-  ExceptionLog,
   LocOnFly,
   Forms,
   uFrmDatastore in 'uFrmDatastore.pas' {frmDatastore},
