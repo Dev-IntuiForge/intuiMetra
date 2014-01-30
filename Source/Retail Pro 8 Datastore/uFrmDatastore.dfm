@@ -5207,6 +5207,7 @@ object frmDatastore: TfrmDatastore
       item
         DataType = ftUnknown
         Name = 'IndexName'
+        Value = nil
       end>
   end
   object uniSQLCopy: TUniSQL
@@ -5253,6 +5254,7 @@ object frmDatastore: TfrmDatastore
       item
         DataType = ftUnknown
         Name = 'user'
+        Value = nil
       end>
   end
   object queryRiqDb: TUniQuery
@@ -5282,14 +5284,17 @@ object frmDatastore: TfrmDatastore
       item
         DataType = ftUnknown
         Name = 'Tablename'
+        Value = nil
       end
       item
         DataType = ftUnknown
         Name = 'SubId'
+        Value = nil
       end
       item
         DataType = ftUnknown
         Name = 'Filename'
+        Value = nil
       end>
   end
   object queryFindIndex: TUniQuery
@@ -5303,6 +5308,7 @@ object frmDatastore: TfrmDatastore
       item
         DataType = ftUnknown
         Name = 'IndexName'
+        Value = nil
       end>
   end
   object queryCommon: TUniQuery
@@ -5318,7 +5324,7 @@ object frmDatastore: TfrmDatastore
     Top = 152
   end
   object qPvtLabel: TABSQuery
-    CurrentVersion = '7.20 '
+    CurrentVersion = '7.30 '
     DatabaseName = 'dbdecDefaults'
     InMemory = False
     ReadOnly = True
@@ -5334,7 +5340,7 @@ object frmDatastore: TfrmDatastore
     Top = 16
   end
   object dbDefaults: TABSDatabase
-    CurrentVersion = '7.20 '
+    CurrentVersion = '7.30 '
     DatabaseFileName = 'Defaults.abs'
     DatabaseName = 'dbdecDefaults'
     Exclusive = False

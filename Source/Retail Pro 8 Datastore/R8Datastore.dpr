@@ -34,22 +34,12 @@ uses
   uDeltaQtyUpdater in 'uDeltaQtyUpdater.pas',
   uFrmDeltaQtyUpdater in 'uFrmDeltaQtyUpdater.pas' {frmDeltaQtyUpdater},
   uEdition in 'uEdition.pas',
-  uLicensechecking in '..\..\..\Licensing\Source\uLicensechecking.pas',
-  uVIQLicenseFunctions in '..\..\..\Licensing\Source\uVIQLicenseFunctions.pas',
-  ufrmOffline in '..\..\..\Licensing\Source\ufrmOffline.pas' {frmOffline},
-  ufrmvIQingUtils in '..\..\..\Licensing\Source\ufrmvIQingUtils.pas' {frmXMLDoc},
-  uVIQBrowser in '..\..\..\Licensing\Source\uVIQBrowser.pas' {frmVIQBrowser},
-  Unlock_Screen in '..\..\..\Licensing (Tags)\V1.6\Unlock_Screen.pas' {frmUnlockScreen},
-  ONLINE in '..\..\..\Licensing (Tags)\V1.6\ONLINE.pas' {frmOnline},
-  SKCA32 in '..\..\..\Licensing (Tags)\V1.6\SKCA32.PAS',
-  ufrmRIQLicensing in '..\..\..\Licensing (Tags)\V1.6\ufrmRIQLicensing.pas' {frmRIQLicensing},
-  ufrmLicenseInfo in '..\..\..\Licensing (Tags)\V1.6\ufrmLicenseInfo.pas' {frmLicenseInfo},
   PrjConst in 'PrjConst.pas',
-  ulicenseConstants in '..\..\..\Licensing (Tags)\V1.6\ulicenseConstants.pas',
   uFrmPgConnectDialog in 'uFrmPgConnectDialog.pas' {frmPgConnectDialog},
   uDmDeltaQty in 'DeltaQty\uDmDeltaQty.pas' {dmDeltaQty: TDataModule},
   uDsDailyQuantityProcessor in 'DeltaQty\uDsDailyQuantityProcessor.pas',
-  uDatastoreMainFormUpdater in 'uDatastoreMainFormUpdater.pas';
+  uDatastoreMainFormUpdater in 'uDatastoreMainFormUpdater.pas',
+  uDsLicense in 'uDsLicense.pas';
 
 {$R R8DataStore.KLR}
 
@@ -66,7 +56,6 @@ begin
   Application.CreateForm(TfrmSettings, frmSettings);
   Application.CreateForm(TfrmPGDatastoreCopy, frmPGDatastoreCopy);
   Application.CreateForm(TfrmAdmin, frmAdmin);
-  Application.CreateForm(TfrmXMLDoc, frmXMLDoc);
   Application.CreateForm(TfrmPgConnectDialog, frmPgConnectDialog);
   Application.Run;
 end.

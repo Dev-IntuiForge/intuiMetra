@@ -1,232 +1,207 @@
-﻿	<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
-		<PropertyGroup>
-			<ProjectGuid>{4FCADCFE-F94F-47AB-AE21-8ED8C8E3851C}</ProjectGuid>
-			<ProjectVersion>13.4</ProjectVersion>
-			<MainSource>R8DataStore.dpr</MainSource>
-			<Config Condition="'$(Config)'==''">Release</Config>
-			<DCC_DCCCompiler>DCC32</DCC_DCCCompiler>
-			<Base>True</Base>
-			<AppType>Application</AppType>
-			<FrameworkType>VCL</FrameworkType>
-			<Platform Condition="'$(Platform)'==''">Win32</Platform>
-			<TargetedPlatforms>1</TargetedPlatforms>
-			<Platform>Win32</Platform>
-		</PropertyGroup>
-		<PropertyGroup Condition="'$(Config)'=='Base' or '$(Base)'!=''">
-			<Base>true</Base>
-		</PropertyGroup>
-		<PropertyGroup Condition="'$(Config)'=='Release' or '$(Cfg_1)'!=''">
-			<Cfg_1>true</Cfg_1>
-			<CfgParent>Base</CfgParent>
-			<Base>true</Base>
-		</PropertyGroup>
-		<PropertyGroup Condition="'$(Platform)'=='Win32' and '$(Cfg_1)'=='true' or '$(Cfg_1_Win32)'!=''">
-			<Cfg_1_Win32>true</Cfg_1_Win32>
-			<CfgParent>Cfg_1</CfgParent>
-			<Cfg_1>true</Cfg_1>
-			<Base>true</Base>
-		</PropertyGroup>
-		<PropertyGroup Condition="'$(Config)'=='Debug' or '$(Cfg_2)'!=''">
-			<Cfg_2>true</Cfg_2>
-			<CfgParent>Base</CfgParent>
-			<Base>true</Base>
-		</PropertyGroup>
-		<PropertyGroup Condition="'$(Base)'!=''">
-			<VerInfo_Build>22</VerInfo_Build>
-			<VerInfo_AutoGenVersion>true</VerInfo_AutoGenVersion>
-			<VerInfo_Keys>CompanyName=;FileDescription=;FileVersion=1.1.1.22;InternalName=;LegalCopyright=;LegalTrademarks=;OriginalFilename=;ProductName=;ProductVersion=1.0;Comments=</VerInfo_Keys>
-			<VerInfo_Locale>5129</VerInfo_Locale>
-			<DCC_Namespace>Vcl;Vcl.Imaging;Vcl.Touch;Vcl.Samples;Vcl.Shell;System;Xml;Data;Datasnap;Web;Soap;Winapi;$(DCC_Namespace)</DCC_Namespace>
-			<VerInfo_Release>1</VerInfo_Release>
-			<VerInfo_IncludeVerInfo>true</VerInfo_IncludeVerInfo>
-			<VerInfo_MinorVer>1</VerInfo_MinorVer>
-			<DCC_UsePackage>vclx;vcl;vclimg;dbrtl;Rave90VCL;bdertl;rtl;vclactnband;xmlrtl;VclSmp;svnui;svn;TeeUI;TeeDB;Tee;vcldb;vcldbx;vcltouch;dsnap;dsnapcon;vclib;ibxpress;adortl;IndyCore;IndySystem;IndyProtocols;inet;intrawebdb_110_150;Intraweb_110_150;vclie;inetdb;webdsnap;websnap;inetdbbde;inetdbxpress;soaprtl;vclribbon;DbxCommonDriver;DBXInterBaseDriver;DBXMySQLDriver;dbexpress;dbxcds;CodeSiteExpressVcl;vclAbsDBd15;crcontrols150;dac150;CoolTrayIcon_D140;xf40_d2011;DCPdelphi2009;XmlComponents_2007_XE;dxCoreRS15;cxLibraryRS15;dxGDIPlusRS15;dxThemeRS15;cxPageControlRS15;cxEditorsRS15;cxDataRS15;dxBarRS15;dxComnRS15;dxBarExtDBItemsRS15;dxBarExtItemsRS15;dxBarDBNavRS15;dxRibbonRS15;dxTabbedMDIRS15;dxLayoutControlRS15;cxSchedulerRS15;cxExportRS15;cxTreeListRS15;cxGridRS15;cxVerticalGridRS15;dxmdsRS15;dxSpellCheckerRS15;cxSpreadSheetRS15;dxDockingRS15;dxNavBarRS15;dcldxSkinsCoreRS15;dxSkinsCoreRS15;dxSkinBlackRS15;dxSkinBlueRS15;dxSkinCaramelRS15;dxSkinCoffeeRS15;dxSkinDarkRoomRS15;dxSkinDarkSideRS15;dxSkinFoggyRS15;dxSkinGlassOceansRS15;dxSkiniMaginaryRS15;dxSkinLilianRS15;dxSkinLiquidSkyRS15;dxSkinLondonLiquidSkyRS15;dxSkinMcSkinRS15;dxSkinMoneyTwinsRS15;dxSkinOffice2007BlackRS15;dxSkinOffice2007BlueRS15;dxSkinOffice2007GreenRS15;dxSkinOffice2007PinkRS15;dxSkinOffice2007SilverRS15;dxSkinOffice2010BlackRS15;dxSkinOffice2010BlueRS15;dxSkinOffice2010SilverRS15;dxSkinPumpkinRS15;dxSkinSevenRS15;dxSkinSharpRS15;dxSkinSilverRS15;dxSkinSpringTimeRS15;dxSkinStardustRS15;dxSkinSummer2008RS15;dxSkinValentineRS15;dxSkinXmas2008BlueRS15;dxPSCoreRS15;dxPSTeeChartRS15;dxPSLnksRS15;dxPSDBTeeChartRS15;dxPScxPCProdRS15;cxPivotGridRS15;cxPivotGridOLAPRS15;dxdbtrRS15;dxtrmdRS15;dxorgcRS15;dxdborRS15;dxFlowChartRS15;cxPageControldxBarPopupMenuRS15;cxBarEditItemRS15;cxSchedulerGridRS15;cxTreeListdxBarPopupMenuRS15;dxSkinscxPCPainterRS15;dxSkinscxSchedulerPainterRS15;dxSkinsdxBarPainterRS15;dxSkinsdxNavBarPainterRS15;dxSkinsdxRibbonPainterRS15;dxSkinsdxDLPainterRS15;dxPScxCommonRS15;dxPScxExtCommonRS15;dxPSdxLCLnkRS15;dxPScxPivotGridLnkRS15;dxPScxSchedulerLnkRS15;dxPScxSSLnkRS15;dxPScxTLLnkRS15;dxPScxVGridLnkRS15;dxPSdxDBOCLnkRS15;dxPSdxOCLnkRS15;dxPSdxDBTVLnkRS15;dxPSdxFCLnkRS15;dxPScxGridLnkRS15;dxPsPrVwAdvRS15;dxPSPrVwRibbonRS15;cxPivotGridChartRS15;dacvcl150;unidacvcl150;unidac150;$(DCC_UsePackage)</DCC_UsePackage>
-			<DCC_ExeOutput>Runtime\</DCC_ExeOutput>
-			<DCC_DependencyCheckOutputName>Runtime\R8Datastore.exe</DCC_DependencyCheckOutputName>
-			<DCC_ImageBase>00400000</DCC_ImageBase>
-			<DCC_Platform>x86</DCC_Platform>
-			<DCC_E>false</DCC_E>
-			<DCC_N>false</DCC_N>
-			<DCC_S>false</DCC_S>
-			<DCC_F>false</DCC_F>
-			<DCC_K>false</DCC_K>
-		</PropertyGroup>
-		<PropertyGroup Condition="'$(Cfg_1)'!=''">
-			<DCC_ExeOutput>Release\</DCC_ExeOutput>
-			<DCC_DcuOutput>Output\</DCC_DcuOutput>
-			<DCC_MapFile>3</DCC_MapFile>
-			<DCC_LocalDebugSymbols>false</DCC_LocalDebugSymbols>
-			<DCC_Define>RELEASE;EUREKALOG;EUREKALOG_VER6;$(DCC_Define)</DCC_Define>
-			<DCC_SymbolReferenceInfo>0</DCC_SymbolReferenceInfo>
-		</PropertyGroup>
-		<PropertyGroup Condition="'$(Cfg_1_Win32)'!=''">
-			<DCC_UnitSearchPath>D:\GIT Workspace\Licensing (Tags)\V1.6;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
-		</PropertyGroup>
-		<PropertyGroup Condition="'$(Cfg_2)'!=''">
-			<DCC_ExeOutput>debug\</DCC_ExeOutput>
-			<DCC_RemoteDebug>true</DCC_RemoteDebug>
-			<DCC_Optimize>false</DCC_Optimize>
-			<DCC_DcuOutput>Output\</DCC_DcuOutput>
-			<DCC_DebugInfoInExe>true</DCC_DebugInfoInExe>
-			<DCC_MapFile>3</DCC_MapFile>
-			<DCC_Define>DEBUG;EUREKALOG;EUREKALOG_VER6;$(DCC_Define)</DCC_Define>
-		</PropertyGroup>
-		<ItemGroup>
-			<DelphiCompile Include="R8DataStore.dpr">
-				<MainSource>MainSource</MainSource>
-			</DelphiCompile>
-			<DCCReference Include="uFrmDatastore.pas">
-				<Form>frmDatastore</Form>
-			</DCCReference>
-			<DCCReference Include="uSettings.pas"/>
-			<DCCReference Include="uDatabaseHandler.pas"/>
-			<DCCReference Include="uStoreManager.pas"/>
-			<DCCReference Include="uCommandLine.pas"/>
-			<DCCReference Include="uDatastore.pas"/>
-			<DCCReference Include="uTable.pas"/>
-			<DCCReference Include="uDatabaseSQL.pas"/>
-			<DCCReference Include="uDatabasePG.pas"/>
-			<DCCReference Include="uFrmSettings.pas">
-				<Form>frmSettings</Form>
-			</DCCReference>
-			<DCCReference Include="uCommon.pas"/>
-			<DCCReference Include="uIndices.pas"/>
-			<DCCReference Include="uDBMaintenance.pas"/>
-			<DCCReference Include="uFrmPGDatastoreCopy.pas">
-				<Form>ufrmPGDatastoreCopy</Form>
-			</DCCReference>
-			<DCCReference Include="uRproHelper.pas"/>
-			<DCCReference Include="uRiqLogger.pas"/>
-			<DCCReference Include="uFrmSelectRetailPath.pas">
-				<Form>frmSelectRetailPath</Form>
-			</DCCReference>
-			<DCCReference Include="uRpro.pas"/>
-			<DCCReference Include="uFrmAdmin.pas">
-				<Form>frmAdmin</Form>
-			</DCCReference>
-			<DCCReference Include="uTableFunctions.pas"/>
-			<DCCReference Include="uFrmPassword.pas">
-				<Form>frmPassword</Form>
-			</DCCReference>
-			<DCCReference Include="uFrmDatastoreLogger.pas">
-				<Form>frmDatastoreLogger</Form>
-			</DCCReference>
-			<DCCReference Include="uFrmRebuildMonth.pas">
-				<Form>frmRebuildMonth</Form>
-			</DCCReference>
-			<DCCReference Include="uCheckPrevious.pas"/>
-			<DCCReference Include="uTableBuilder.pas"/>
-			<DCCReference Include="uDatastoreStatistics.pas"/>
-			<DCCReference Include="uDeltaQtyUpdater.pas"/>
-			<DCCReference Include="uFrmDeltaQtyUpdater.pas">
-				<Form>frmDeltaQtyUpdater</Form>
-			</DCCReference>
-			<DCCReference Include="uEdition.pas"/>
-			<DCCReference Include="..\..\..\Licensing\Source\uLicensechecking.pas"/>
-			<DCCReference Include="..\..\..\Licensing\Source\uVIQLicenseFunctions.pas"/>
-			<DCCReference Include="..\..\..\Licensing\Source\ufrmOffline.pas">
-				<Form>frmOffline</Form>
-			</DCCReference>
-			<DCCReference Include="..\..\..\Licensing\Source\ufrmvIQingUtils.pas">
-				<Form>frmXMLDoc</Form>
-			</DCCReference>
-			<DCCReference Include="..\..\..\Licensing\Source\uVIQBrowser.pas">
-				<Form>frmVIQBrowser</Form>
-			</DCCReference>
-			<DCCReference Include="..\..\..\Licensing (Tags)\V1.6\Unlock_Screen.pas">
-				<Form>frmUnlockScreen</Form>
-			</DCCReference>
-			<DCCReference Include="..\..\..\Licensing (Tags)\V1.6\ONLINE.pas">
-				<Form>frmOnline</Form>
-			</DCCReference>
-			<DCCReference Include="..\..\..\Licensing (Tags)\V1.6\SKCA32.PAS"/>
-			<DCCReference Include="..\..\..\Licensing (Tags)\V1.6\ufrmRIQLicensing.pas">
-				<Form>frmRIQLicensing</Form>
-			</DCCReference>
-			<DCCReference Include="..\..\..\Licensing (Tags)\V1.6\ufrmLicenseInfo.pas">
-				<Form>frmLicenseInfo</Form>
-			</DCCReference>
-			<DCCReference Include="PrjConst.pas"/>
-			<DCCReference Include="..\..\..\Licensing (Tags)\V1.6\ulicenseConstants.pas"/>
-			<DCCReference Include="uFrmPgConnectDialog.pas">
-				<Form>frmPgConnectDialog</Form>
-			</DCCReference>
-			<DCCReference Include="DeltaQty\uDmDeltaQty.pas">
-				<Form>dmDeltaQty</Form>
-				<DesignClass>TDataModule</DesignClass>
-			</DCCReference>
-			<DCCReference Include="DeltaQty\uDsDailyQuantityProcessor.pas"/>
-			<DCCReference Include="uDatastoreMainFormUpdater.pas"/>
-			<None Include="Runtime\R8Datastore.ini"/>
-			<BuildConfiguration Include="Debug">
-				<Key>Cfg_2</Key>
-				<CfgParent>Base</CfgParent>
-			</BuildConfiguration>
-			<BuildConfiguration Include="Base">
-				<Key>Base</Key>
-			</BuildConfiguration>
-			<BuildConfiguration Include="Release">
-				<Key>Cfg_1</Key>
-				<CfgParent>Base</CfgParent>
-			</BuildConfiguration>
-		</ItemGroup>
-		<Import Condition="Exists('$(BDS)\Bin\CodeGear.Delphi.Targets')" Project="$(BDS)\Bin\CodeGear.Delphi.Targets"/>
-		<Import Condition="Exists('$(APPDATA)\Embarcadero\$(BDSAPPDATABASEDIR)\$(PRODUCTVERSION)\UserTools.proj')" Project="$(APPDATA)\Embarcadero\$(BDSAPPDATABASEDIR)\$(PRODUCTVERSION)\UserTools.proj"/>
-		<ProjectExtensions>
-			<Borland.Personality>Delphi.Personality.12</Borland.Personality>
-			<Borland.ProjectType/>
-			<BorlandProject>
-				<Delphi.Personality>
-					<Source>
-						<Source Name="MainSource">R8DataStore.dpr</Source>
-					</Source>
-					<Parameters/>
-					<VersionInfo>
-						<VersionInfo Name="IncludeVerInfo">True</VersionInfo>
-						<VersionInfo Name="AutoIncBuild">True</VersionInfo>
-						<VersionInfo Name="MajorVer">1</VersionInfo>
-						<VersionInfo Name="MinorVer">1</VersionInfo>
-						<VersionInfo Name="Release">5</VersionInfo>
-						<VersionInfo Name="Build">17</VersionInfo>
-						<VersionInfo Name="Debug">False</VersionInfo>
-						<VersionInfo Name="PreRelease">False</VersionInfo>
-						<VersionInfo Name="Special">False</VersionInfo>
-						<VersionInfo Name="Private">False</VersionInfo>
-						<VersionInfo Name="DLL">False</VersionInfo>
-						<VersionInfo Name="Locale">5129</VersionInfo>
-						<VersionInfo Name="CodePage">65001</VersionInfo>
-					</VersionInfo>
-					<VersionInfoKeys>
-						<VersionInfoKeys Name="CompanyName">Retail IQ Ltd</VersionInfoKeys>
-						<VersionInfoKeys Name="FileDescription">FlexQuery DataStore for Retail Pro 8</VersionInfoKeys>
-						<VersionInfoKeys Name="FileVersion">1.1.5.17</VersionInfoKeys>
-						<VersionInfoKeys Name="InternalName">RP8Datastore</VersionInfoKeys>
-						<VersionInfoKeys Name="LegalCopyright">(c/c) Retail IQ Ltd</VersionInfoKeys>
-						<VersionInfoKeys Name="LegalTrademarks">FlexQuery</VersionInfoKeys>
-						<VersionInfoKeys Name="OriginalFilename"/>
-						<VersionInfoKeys Name="ProductName">FlexQuery DataStore for Retail Pro 8</VersionInfoKeys>
-						<VersionInfoKeys Name="ProductVersion">1.1</VersionInfoKeys>
-						<VersionInfoKeys Name="Comments"/>
-					</VersionInfoKeys>
-					<Excluded_Packages>
-						<Excluded_Packages Name="$(BDSBIN)\bcboffice2k150.bpl">Embarcadero C++Builder Office 2000 Servers Package</Excluded_Packages>
-						<Excluded_Packages Name="$(BDSBIN)\bcbofficexp150.bpl">Embarcadero C++Builder Office XP Servers Package</Excluded_Packages>
-						<Excluded_Packages Name="$(BDSBIN)\dcloffice2k150.bpl">Microsoft Office 2000 Sample Automation Server Wrapper Components</Excluded_Packages>
-						<Excluded_Packages Name="$(BDSBIN)\dclofficexp150.bpl">Microsoft Office XP Sample Automation Server Wrapper Components</Excluded_Packages>
-						<Excluded_Packages Name="$(BDSBIN)\dclcrcontrols150.bpl">Devart Controls</Excluded_Packages>
-					</Excluded_Packages>
-					<Parameters_Win32>
-						<Parameters_Win32 Name="DebugCWD">D:\GIT Workspace\FlexQuery Datastore\Source\Retail Pro 8 Datastore\Release</Parameters_Win32>
-					</Parameters_Win32>
-				</Delphi.Personality>
-				<Platforms>
-					<Platform value="Win64">False</Platform>
-					<Platform value="Win32">True</Platform>
-				</Platforms>
-			</BorlandProject>
-			<ProjectFileVersion>12</ProjectFileVersion>
-		</ProjectExtensions>
-	</Project>
+﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <PropertyGroup>
+        <ProjectGuid>{4FCADCFE-F94F-47AB-AE21-8ED8C8E3851C}</ProjectGuid>
+        <ProjectVersion>14.6</ProjectVersion>
+        <MainSource>R8DataStore.dpr</MainSource>
+        <Config Condition="'$(Config)'==''">Release</Config>
+        <DCC_DCCCompiler>DCC32</DCC_DCCCompiler>
+        <Base>True</Base>
+        <AppType>Application</AppType>
+        <FrameworkType>VCL</FrameworkType>
+        <Platform Condition="'$(Platform)'==''">Win32</Platform>
+        <TargetedPlatforms>1</TargetedPlatforms>
+        <Platform>Win32</Platform>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Config)'=='Base' or '$(Base)'!=''">
+        <Base>true</Base>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Config)'=='Release' or '$(Cfg_1)'!=''">
+        <Cfg_1>true</Cfg_1>
+        <CfgParent>Base</CfgParent>
+        <Base>true</Base>
+    </PropertyGroup>
+    <PropertyGroup Condition="('$(Platform)'=='Win32' and '$(Cfg_1)'=='true') or '$(Cfg_1_Win32)'!=''">
+        <Cfg_1_Win32>true</Cfg_1_Win32>
+        <CfgParent>Cfg_1</CfgParent>
+        <Cfg_1>true</Cfg_1>
+        <Base>true</Base>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Config)'=='Debug' or '$(Cfg_2)'!=''">
+        <Cfg_2>true</Cfg_2>
+        <CfgParent>Base</CfgParent>
+        <Base>true</Base>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Base)'!=''">
+        <Manifest_File>None</Manifest_File>
+        <VerInfo_Build>22</VerInfo_Build>
+        <VerInfo_AutoGenVersion>true</VerInfo_AutoGenVersion>
+        <VerInfo_Keys>CompanyName=;FileDescription=;FileVersion=1.1.1.22;InternalName=;LegalCopyright=;LegalTrademarks=;OriginalFilename=;ProductName=;ProductVersion=1.0;Comments=</VerInfo_Keys>
+        <VerInfo_Locale>5129</VerInfo_Locale>
+        <DCC_Namespace>Vcl;Vcl.Imaging;Vcl.Touch;Vcl.Samples;Vcl.Shell;System;Xml;Data;Datasnap;Web;Soap;Winapi;$(DCC_Namespace)</DCC_Namespace>
+        <VerInfo_Release>1</VerInfo_Release>
+        <VerInfo_IncludeVerInfo>true</VerInfo_IncludeVerInfo>
+        <VerInfo_MinorVer>1</VerInfo_MinorVer>
+        <DCC_UsePackage>vclx;vcl;vclimg;dbrtl;Rave90VCL;bdertl;rtl;vclactnband;xmlrtl;VclSmp;svnui;svn;TeeUI;TeeDB;Tee;vcldb;vcldbx;vcltouch;dsnap;dsnapcon;vclib;ibxpress;adortl;IndyCore;IndySystem;IndyProtocols;inet;intrawebdb_110_150;Intraweb_110_150;vclie;inetdb;webdsnap;websnap;inetdbbde;inetdbxpress;soaprtl;vclribbon;DbxCommonDriver;DBXInterBaseDriver;DBXMySQLDriver;dbexpress;dbxcds;CodeSiteExpressVcl;vclAbsDBd15;crcontrols150;dac150;CoolTrayIcon_D140;xf40_d2011;DCPdelphi2009;XmlComponents_2007_XE;dxCoreRS15;cxLibraryRS15;dxGDIPlusRS15;dxThemeRS15;cxPageControlRS15;cxEditorsRS15;cxDataRS15;dxBarRS15;dxComnRS15;dxBarExtDBItemsRS15;dxBarExtItemsRS15;dxBarDBNavRS15;dxRibbonRS15;dxTabbedMDIRS15;dxLayoutControlRS15;cxSchedulerRS15;cxExportRS15;cxTreeListRS15;cxGridRS15;cxVerticalGridRS15;dxmdsRS15;dxSpellCheckerRS15;cxSpreadSheetRS15;dxDockingRS15;dxNavBarRS15;dcldxSkinsCoreRS15;dxSkinsCoreRS15;dxSkinBlackRS15;dxSkinBlueRS15;dxSkinCaramelRS15;dxSkinCoffeeRS15;dxSkinDarkRoomRS15;dxSkinDarkSideRS15;dxSkinFoggyRS15;dxSkinGlassOceansRS15;dxSkiniMaginaryRS15;dxSkinLilianRS15;dxSkinLiquidSkyRS15;dxSkinLondonLiquidSkyRS15;dxSkinMcSkinRS15;dxSkinMoneyTwinsRS15;dxSkinOffice2007BlackRS15;dxSkinOffice2007BlueRS15;dxSkinOffice2007GreenRS15;dxSkinOffice2007PinkRS15;dxSkinOffice2007SilverRS15;dxSkinOffice2010BlackRS15;dxSkinOffice2010BlueRS15;dxSkinOffice2010SilverRS15;dxSkinPumpkinRS15;dxSkinSevenRS15;dxSkinSharpRS15;dxSkinSilverRS15;dxSkinSpringTimeRS15;dxSkinStardustRS15;dxSkinSummer2008RS15;dxSkinValentineRS15;dxSkinXmas2008BlueRS15;dxPSCoreRS15;dxPSTeeChartRS15;dxPSLnksRS15;dxPSDBTeeChartRS15;dxPScxPCProdRS15;cxPivotGridRS15;cxPivotGridOLAPRS15;dxdbtrRS15;dxtrmdRS15;dxorgcRS15;dxdborRS15;dxFlowChartRS15;cxPageControldxBarPopupMenuRS15;cxBarEditItemRS15;cxSchedulerGridRS15;cxTreeListdxBarPopupMenuRS15;dxSkinscxPCPainterRS15;dxSkinscxSchedulerPainterRS15;dxSkinsdxBarPainterRS15;dxSkinsdxNavBarPainterRS15;dxSkinsdxRibbonPainterRS15;dxSkinsdxDLPainterRS15;dxPScxCommonRS15;dxPScxExtCommonRS15;dxPSdxLCLnkRS15;dxPScxPivotGridLnkRS15;dxPScxSchedulerLnkRS15;dxPScxSSLnkRS15;dxPScxTLLnkRS15;dxPScxVGridLnkRS15;dxPSdxDBOCLnkRS15;dxPSdxOCLnkRS15;dxPSdxDBTVLnkRS15;dxPSdxFCLnkRS15;dxPScxGridLnkRS15;dxPsPrVwAdvRS15;dxPSPrVwRibbonRS15;cxPivotGridChartRS15;dacvcl150;unidacvcl150;unidac150;$(DCC_UsePackage)</DCC_UsePackage>
+        <DCC_ExeOutput>Runtime\</DCC_ExeOutput>
+        <DCC_DependencyCheckOutputName>Runtime\R8Datastore.exe</DCC_DependencyCheckOutputName>
+        <DCC_ImageBase>00400000</DCC_ImageBase>
+        <DCC_Platform>x86</DCC_Platform>
+        <DCC_E>false</DCC_E>
+        <DCC_N>false</DCC_N>
+        <DCC_S>false</DCC_S>
+        <DCC_F>false</DCC_F>
+        <DCC_K>false</DCC_K>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Cfg_1)'!=''">
+        <DCC_ExeOutput>Release\</DCC_ExeOutput>
+        <DCC_DcuOutput>Output\</DCC_DcuOutput>
+        <DCC_MapFile>3</DCC_MapFile>
+        <DCC_LocalDebugSymbols>false</DCC_LocalDebugSymbols>
+        <DCC_Define>RELEASE;EUREKALOG;EUREKALOG_VER6;$(DCC_Define)</DCC_Define>
+        <DCC_SymbolReferenceInfo>0</DCC_SymbolReferenceInfo>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Cfg_1_Win32)'!=''">
+        <DCC_Namespace>System.Win;Xml.Win;$(DCC_Namespace)</DCC_Namespace>
+        <DCC_UnitSearchPath>D:\GIT Workspace\Licensing (Tags)\V1.6;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Cfg_2)'!=''">
+        <DCC_ExeOutput>debug\</DCC_ExeOutput>
+        <DCC_RemoteDebug>true</DCC_RemoteDebug>
+        <DCC_Optimize>false</DCC_Optimize>
+        <DCC_DcuOutput>Output\</DCC_DcuOutput>
+        <DCC_DebugInfoInExe>true</DCC_DebugInfoInExe>
+        <DCC_MapFile>3</DCC_MapFile>
+        <DCC_Define>DEBUG;EUREKALOG;EUREKALOG_VER6;$(DCC_Define)</DCC_Define>
+    </PropertyGroup>
+    <ItemGroup>
+        <DelphiCompile Include="$(MainSource)">
+            <MainSource>MainSource</MainSource>
+        </DelphiCompile>
+        <DCCReference Include="uFrmDatastore.pas">
+            <Form>frmDatastore</Form>
+        </DCCReference>
+        <DCCReference Include="uSettings.pas"/>
+        <DCCReference Include="uDatabaseHandler.pas"/>
+        <DCCReference Include="uStoreManager.pas"/>
+        <DCCReference Include="uCommandLine.pas"/>
+        <DCCReference Include="uDatastore.pas"/>
+        <DCCReference Include="uTable.pas"/>
+        <DCCReference Include="uDatabaseSQL.pas"/>
+        <DCCReference Include="uDatabasePG.pas"/>
+        <DCCReference Include="uFrmSettings.pas">
+            <Form>frmSettings</Form>
+        </DCCReference>
+        <DCCReference Include="uCommon.pas"/>
+        <DCCReference Include="uIndices.pas"/>
+        <DCCReference Include="uDBMaintenance.pas"/>
+        <DCCReference Include="uFrmPGDatastoreCopy.pas">
+            <Form>ufrmPGDatastoreCopy</Form>
+        </DCCReference>
+        <DCCReference Include="uRproHelper.pas"/>
+        <DCCReference Include="uRiqLogger.pas"/>
+        <DCCReference Include="uFrmSelectRetailPath.pas">
+            <Form>frmSelectRetailPath</Form>
+        </DCCReference>
+        <DCCReference Include="uRpro.pas"/>
+        <DCCReference Include="uFrmAdmin.pas">
+            <Form>frmAdmin</Form>
+        </DCCReference>
+        <DCCReference Include="uTableFunctions.pas"/>
+        <DCCReference Include="uFrmPassword.pas">
+            <Form>frmPassword</Form>
+        </DCCReference>
+        <DCCReference Include="uFrmDatastoreLogger.pas">
+            <Form>frmDatastoreLogger</Form>
+        </DCCReference>
+        <DCCReference Include="uFrmRebuildMonth.pas">
+            <Form>frmRebuildMonth</Form>
+        </DCCReference>
+        <DCCReference Include="uCheckPrevious.pas"/>
+        <DCCReference Include="uTableBuilder.pas"/>
+        <DCCReference Include="uDatastoreStatistics.pas"/>
+        <DCCReference Include="uDeltaQtyUpdater.pas"/>
+        <DCCReference Include="uFrmDeltaQtyUpdater.pas">
+            <Form>frmDeltaQtyUpdater</Form>
+        </DCCReference>
+        <DCCReference Include="uEdition.pas"/>
+        <DCCReference Include="PrjConst.pas"/>
+        <DCCReference Include="uFrmPgConnectDialog.pas">
+            <Form>frmPgConnectDialog</Form>
+        </DCCReference>
+        <DCCReference Include="DeltaQty\uDmDeltaQty.pas">
+            <Form>dmDeltaQty</Form>
+            <DesignClass>TDataModule</DesignClass>
+        </DCCReference>
+        <DCCReference Include="DeltaQty\uDsDailyQuantityProcessor.pas"/>
+        <DCCReference Include="uDatastoreMainFormUpdater.pas"/>
+        <DCCReference Include="uDsLicense.pas"/>
+        <None Include="Runtime\R8Datastore.ini"/>
+        <BuildConfiguration Include="Debug">
+            <Key>Cfg_2</Key>
+            <CfgParent>Base</CfgParent>
+        </BuildConfiguration>
+        <BuildConfiguration Include="Base">
+            <Key>Base</Key>
+        </BuildConfiguration>
+        <BuildConfiguration Include="Release">
+            <Key>Cfg_1</Key>
+            <CfgParent>Base</CfgParent>
+        </BuildConfiguration>
+    </ItemGroup>
+    <Import Condition="Exists('$(BDS)\Bin\CodeGear.Delphi.Targets')" Project="$(BDS)\Bin\CodeGear.Delphi.Targets"/>
+    <Import Condition="Exists('$(APPDATA)\Embarcadero\$(BDSAPPDATABASEDIR)\$(PRODUCTVERSION)\UserTools.proj')" Project="$(APPDATA)\Embarcadero\$(BDSAPPDATABASEDIR)\$(PRODUCTVERSION)\UserTools.proj"/>
+    <ProjectExtensions>
+        <Borland.Personality>Delphi.Personality.12</Borland.Personality>
+        <Borland.ProjectType/>
+        <BorlandProject>
+            <Delphi.Personality>
+                <Source>
+                    <Source Name="MainSource">R8DataStore.dpr</Source>
+                </Source>
+                <Parameters/>
+                <VersionInfo>
+                    <VersionInfo Name="IncludeVerInfo">True</VersionInfo>
+                    <VersionInfo Name="AutoIncBuild">True</VersionInfo>
+                    <VersionInfo Name="MajorVer">1</VersionInfo>
+                    <VersionInfo Name="MinorVer">1</VersionInfo>
+                    <VersionInfo Name="Release">5</VersionInfo>
+                    <VersionInfo Name="Build">19</VersionInfo>
+                    <VersionInfo Name="Debug">False</VersionInfo>
+                    <VersionInfo Name="PreRelease">False</VersionInfo>
+                    <VersionInfo Name="Special">False</VersionInfo>
+                    <VersionInfo Name="Private">False</VersionInfo>
+                    <VersionInfo Name="DLL">False</VersionInfo>
+                    <VersionInfo Name="Locale">5129</VersionInfo>
+                    <VersionInfo Name="CodePage">65001</VersionInfo>
+                </VersionInfo>
+                <VersionInfoKeys>
+                    <VersionInfoKeys Name="CompanyName">Retail IQ Ltd</VersionInfoKeys>
+                    <VersionInfoKeys Name="FileDescription">FlexQuery DataStore for Retail Pro 8</VersionInfoKeys>
+                    <VersionInfoKeys Name="FileVersion">1.1.5.19</VersionInfoKeys>
+                    <VersionInfoKeys Name="InternalName">RP8Datastore</VersionInfoKeys>
+                    <VersionInfoKeys Name="LegalCopyright">(c/c) Retail IQ Ltd</VersionInfoKeys>
+                    <VersionInfoKeys Name="LegalTrademarks">FlexQuery</VersionInfoKeys>
+                    <VersionInfoKeys Name="OriginalFilename"/>
+                    <VersionInfoKeys Name="ProductName">FlexQuery DataStore for Retail Pro 8</VersionInfoKeys>
+                    <VersionInfoKeys Name="ProductVersion">1.1</VersionInfoKeys>
+                    <VersionInfoKeys Name="Comments"/>
+                </VersionInfoKeys>
+                <Excluded_Packages>
+                    <Excluded_Packages Name="$(BDSBIN)\dcloffice2k180.bpl">Microsoft Office 2000 Sample Automation Server Wrapper Components</Excluded_Packages>
+                    <Excluded_Packages Name="$(BDSBIN)\dclofficexp180.bpl">Microsoft Office XP Sample Automation Server Wrapper Components</Excluded_Packages>
+                </Excluded_Packages>
+                <Parameters_Win32>
+                    <Parameters_Win32 Name="DebugCWD">D:\GIT Workspace\FlexQuery Datastore\Source\Retail Pro 8 Datastore\Release</Parameters_Win32>
+                </Parameters_Win32>
+            </Delphi.Personality>
+            <Platforms>
+                <Platform value="Win32">True</Platform>
+                <Platform value="Win64">False</Platform>
+            </Platforms>
+        </BorlandProject>
+        <ProjectFileVersion>12</ProjectFileVersion>
+    </ProjectExtensions>
+</Project>
 
 <!-- EurekaLog First Line
 [Exception Log]

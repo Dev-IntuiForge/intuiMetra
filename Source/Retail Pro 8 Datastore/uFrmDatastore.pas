@@ -24,9 +24,13 @@ uses
   uDsDailyQuantityProcessor,
   uDatastoreMainFormUpdater,
 
-  { Licensing }
-  uVIQBrowser,
+  uDsLicense,
+
+  { vIQing Licensing }
   uLicenseChecking,
+
+  { vIQing Utils }
+  uVIQBrowser,
 
   { VCL Auto-Gen }
   Windows, Messages, SysUtils, Variants, Classes, Graphics, Controls, Forms,
@@ -217,50 +221,13 @@ type
     procedure UpdateDailyQtys();
   end;
 
-  procedure InitializeLicensing(Silent: Boolean=False);
-
 var
   frmDatastore: TfrmDatastore;
   g_DB: String;
-  vIQLicense: TvIQLicense;
 
 implementation
 
 {$R *.dfm}
-
-
-procedure InitializeLicensing(Silent: Boolean);
-begin
-  // licensing setup
-  vIQLicense := TvIQLicense.Create('{62dbb309' + '-b297' + '-4752' + '-85f0' + '-88aeca5a840e}',27695, 155);
-  // Application-specific settings
-
-  // Product Name
-  vIQLicense.ProductName := 'FlexQuery DataStore for Retail Pro 8';
-
-  // Versions
-  vIQLicense.ClearVersions;
-  vIQLicense.AddVersion(SSingleSubsidiary);
-  vIQLicense.AddVersion(SMultiSubsidiary);
-
-  // Modules
-  vIQLicense.ClearModules;
-  vIQLicense.AddModule('FlexQuery');
-  vIQLicense.AddModule('FlexQuery Viewer');
-  vIQLicense.AddModule('FlexQuery DataStore');
-
-  // Applications
-  vIQLicense.ClearApps;
-  vIQLicense.AddApp('Retail Pro 9');
-  vIQLicense.AddApp('Retail Pro 8');
-
-  // License File Location
-  vIQLicense.LicenseFilePath := includetrailingPathDelimiter(extractfilepath(paramstr(0))+'Licensing');
-  vIQLicense.LicenseFileName := 'DataStore.vlf';
-
-  // Set application InternalName
-  vIQLicense.InternalName :=SDataStore;
-end;
 
 
 procedure TfrmDatastore.ApplicationEvents1Minimize(Sender: TObject);
@@ -454,87 +421,78 @@ begin
     bSuppressMessages := true;
   end;
 
-  InitializeLicensing;
-
   qpvtLabel.Locate('InternalName;PrivateLabelID', vararrayof(['DataStore',0]),[]);
 
-  if (vIQLicense.Licensed)and (vIQLicense.AppLicensed('Retail Pro 8')) and
-     (vIQLicense.ModuleLicensed('FlexQuery DataStore')) then
+  { Run Licensing }
+  if RunLicensing(ParamCount > 0) = false then
   begin
-    // Load Settings
-    if CommandLine.IniFile = '' then strIniFileName := ChangeFileExt(Application.ExeName,'.ini')
-    else strIniFileName := ExtractFilePath(Application.ExeName) + CommandLine.IniFile;
+    Application.Terminate;
+    Exit;
+  end;
 
-    m_Settings.LoadSettings(strIniFileName);
-    g_DB := m_Settings.DB;
+  { Continue Operations }
+  // Load Settings
+  if CommandLine.IniFile = '' then strIniFileName := ChangeFileExt(Application.ExeName,'.ini')
+  else strIniFileName := ExtractFilePath(Application.ExeName) + CommandLine.IniFile;
 
-    // Update the Form's title bar
-    Caption := SRetailPro8DataStore + GetAppVersion() + ' -- ' + ExtractFilePath(ParamStr(0));
+  m_Settings.LoadSettings(strIniFileName);
+  g_DB := m_Settings.DB;
 
-    case vIQLicense.VersionID of
-       0: m_Settings.Edition := deSingleSub;
-       1: m_Settings.Edition := deMultiSub;
-    end;
+  // Update the Form's title bar
+  Caption := SRetailPro8DataStore + GetAppVersion() + ' -- ' + ExtractFilePath(ParamStr(0));
 
-    if m_Settings.Edition = deSingleSub then
-    begin
-      Caption := Caption + SSingleSubsidiary1;
-    end
-    else if m_Settings.Edition = deMultiSub then
-    begin
-      Caption := Caption + SMultiSubsidiary1;
-    end;
+  case vIQLicense.VersionID of
+     0: m_Settings.Edition := deSingleSub;
+     1: m_Settings.Edition := deMultiSub;
+  end;
 
-    if ConnectDatabase() = false then
-    begin
-      ShowMessage(SCouldNotConnectToDatabase);
-      Result := false;
-      Application.Terminate;
-      Exit;
-    end;
+  if m_Settings.Edition = deSingleSub then
+  begin
+    Caption := Caption + SSingleSubsidiary1;
+  end
+  else if m_Settings.Edition = deMultiSub then
+  begin
+    Caption := Caption + SMultiSubsidiary1;
+  end;
 
-    UniConnection.Username := 'dsadmin';
-    UniConnection.Password := 'FQ2' + '0111' + '114';
+  if ConnectDatabase() = false then
+  begin
+    ShowMessage(SCouldNotConnectToDatabase);
+    Result := false;
+    Application.Terminate;
+    Exit;
+  end;
 
-    // Start Logging
-    frmDatastoreLogger.SetupLogging(cxMemoLog.Lines,
-                                    'dsadmin',
-                                    'FQ2' + '0111' + '114',
-                                    m_Settings.LogDays,
-                                    UniConnection.Server,
-                                    UniConnection.Port);
+  UniConnection.Username := 'dsadmin';
+  UniConnection.Password := 'FQ2' + '0111' + '114';
 
-    frmDatastoreLogger.RunLogMaintenance();
+  // Start Logging
+  frmDatastoreLogger.SetupLogging(cxMemoLog.Lines,
+                                  'dsadmin',
+                                  'FQ2' + '0111' + '114',
+                                  m_Settings.LogDays,
+                                  UniConnection.Server,
+                                  UniConnection.Port);
 
-    // Validate the Retail Pro Path
-    strRpro8Path := m_Settings.Rpro8Path;
-    if ValidateRetailProPath(strRpro8Path) = false then
-    begin
-      ShowMessage(SCouldNotFindRetailPro8Shu);
-      Application.Terminate;
-    end
-    else
-    begin
-      m_Settings.Rpro8Path := strRpro8Path;
-      m_Settings.WriteSettings;
-    end;
+  frmDatastoreLogger.RunLogMaintenance();
 
-    m_RP8Datastore  := TDatastore.Create;
-    m_RP8Datastore.Initialise(m_Settings);
-
-    Result := true;
+  // Validate the Retail Pro Path
+  strRpro8Path := m_Settings.Rpro8Path;
+  if ValidateRetailProPath(strRpro8Path) = false then
+  begin
+    ShowMessage(SCouldNotFindRetailPro8Shu);
+    Application.Terminate;
   end
   else
   begin
-    if not vIQLicense.AppLicensed('Retail Pro 8') then
-      ShowMessage(SYourLicenseDoesNotSupportCo);
-
-    if not vIQLicense.ModuleLicensed('FlexQuery DataStore') then
-      ShowMessage(SYourLicenseDoesNotIncludeA);
-
-     //Application.Terminate;
-    Result := false;
+    m_Settings.Rpro8Path := strRpro8Path;
+    m_Settings.WriteSettings;
   end;
+
+  m_RP8Datastore  := TDatastore.Create;
+  m_RP8Datastore.Initialise(m_Settings);
+
+  Result := true;
 end;
 
 procedure TfrmDatastore.RebuildDatastore();

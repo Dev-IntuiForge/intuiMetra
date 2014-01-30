@@ -4,3 +4,7 @@ __history
 *.local
 
 *.identcache
+*.elf
+/Source/Retail Pro 8 Datastore/Release/LastRun.txt
+
+/Source/Retail Pro 8 Datastore/Debug/RPRO.ini
