@@ -34,7 +34,7 @@ type
 
     //Database: TDatabaseHandler;
     StoreManager: TStoreManager;
-    Rda2Server: IRdaDB;
+
     DatabasePG:  TDatabasePG;
     m_Settings: TSettings;
     m_DeltaQtyUpdater: TDeltaQtyUpdater;

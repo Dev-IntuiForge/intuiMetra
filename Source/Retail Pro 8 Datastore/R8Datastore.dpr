@@ -39,7 +39,8 @@ uses
   uDmDeltaQty in 'DeltaQty\uDmDeltaQty.pas' {dmDeltaQty: TDataModule},
   uDsDailyQuantityProcessor in 'DeltaQty\uDsDailyQuantityProcessor.pas',
   uDatastoreMainFormUpdater in 'uDatastoreMainFormUpdater.pas',
-  uDsLicense in 'uDsLicense.pas';
+  uDsLicense in 'uDsLicense.pas',
+  uVIQBrowser in '..\..\..\viqUtils\Source\vIQing Utilities\uVIQBrowser.pas' {frmVIQBrowser};
 
 {$R R8DataStore.KLR}
 
@@ -57,5 +58,11 @@ begin
   Application.CreateForm(TfrmPGDatastoreCopy, frmPGDatastoreCopy);
   Application.CreateForm(TfrmAdmin, frmAdmin);
   Application.CreateForm(TfrmPgConnectDialog, frmPgConnectDialog);
+
+  if frmDatastore.Initialised = false then
+  begin
+    Application.Terminate;
+  end;
+
   Application.Run;
 end.

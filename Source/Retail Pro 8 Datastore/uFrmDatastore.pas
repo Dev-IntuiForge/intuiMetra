@@ -27,7 +27,7 @@ uses
   uDsLicense,
 
   { vIQing Licensing }
-  uLicenseChecking,
+  uVIQLicenseCheck,
 
   { vIQing Utils }
   uVIQBrowser,
@@ -52,7 +52,9 @@ uses
   cxShellBrowserDialog, dxSkinBlueprint, dxSkinDevExpressDarkStyle,
   dxSkinDevExpressStyle, dxSkinHighContrast, dxSkinSevenClassic,
   dxSkinSharpPlus, dxSkinTheAsphaltWorld, dxSkinVS2010, dxSkinWhiteprint,
-  ExtCtrls,  cxImage, cxDBEdit, ABSMain, shellapi, dxSkinOffice2013White, AppEvnts;
+  ExtCtrls,  cxImage, cxDBEdit, ABSMain, shellapi, dxSkinOffice2013White, AppEvnts,
+  dxSkinMetropolis, dxSkinMetropolisDark, dxSkinOffice2013DarkGray,
+  dxSkinOffice2013LightGray;
 
 type
   { Enumerations }
@@ -178,7 +180,11 @@ type
 
     m_ActionType          : TDsActionType;
 
+    m_bInitialised        : Boolean;
+
     function ValidateRetailProPath(var strRetailPath: string): boolean;
+
+
 
   public
     { Public declarations }
@@ -200,6 +206,7 @@ type
     // Properties
     property RP8Datastore: TDatastore read m_RP8Datastore;
     property Settings:     TSettings  read m_Settings;
+    property Initialised : Boolean    read m_bInitialised;
 
     // Database Creation
     function CreateUserDsAdmin(): boolean;
@@ -357,8 +364,13 @@ begin
   if Initialise() = false then
   begin
     Application.Terminate;
+    m_bInitialised := false;
   end
-  else TrayIconDatastore.Visible := true;
+  else
+  begin
+    TrayIconDatastore.Visible := true;
+    m_bInitialised := true;
+  end;
 end;
 
 procedure TfrmDatastore.FormDestroy(Sender: TObject);
@@ -368,6 +380,12 @@ end;
 
 procedure TfrmDatastore.FormShow(Sender: TObject);
 begin
+  if m_bInitialised = false then
+  begin
+    Application.Terminate;
+    Exit;
+  end;
+
   RunActionType();
   RefreshDetails();
 end;
@@ -1066,6 +1084,8 @@ begin
 end;
 
 procedure TfrmDatastore.dxbarbuttonHelpClick(Sender: TObject);
+var
+  frmVIQBrowser: TfrmVIQBrowser;
 begin
   // Access web-based help
   frmVIQBrowser := TfrmVIQBrowser.Create(nil);

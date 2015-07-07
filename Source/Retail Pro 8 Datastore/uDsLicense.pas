@@ -7,49 +7,82 @@ uses
   Dialogs,
 
   { vIQing Licensing }
-  uLicenseChecking;
+  uVIQLicenseCheck,
+
+  { VCL }
+  System.SysUtils;
 
 function RunLicensing(bSuppressSplash: Boolean): Boolean;
 
 var
-  vIQLicense: TvIQLicense;
+  vIQLicense: TvIQLicense2;
 
 implementation
 
 function RunLicensing(bSuppressSplash: Boolean): Boolean;
 var
   bLicensed : Boolean;
+  vIQLicenseFlexQuery : TvIQLicense2;
+
+  bFlexQueryLicenced  : Boolean;
+  bRetailPro8Licensed : Boolean;
 begin
-  if bSuppressSplash then
-  begin
-    vIQLicense := TvIQLicense.Create('FlexQuery', False, '', False, False);   //suppress the splash Screen
-  end
-  else
-  begin
-    vIQLicense := TvIQLicense.Create('Flexecute');  //show the splash screen
-  end;
-
-  bLicensed := vIQLicense.Licensed and
-               vIQLicense.AppLicensed('Retail Pro 8') and
-               vIQLicense.ModuleLicensed('FlexQuery DataStore');
-
-  if not bLicensed then
-  begin
-    // Messages for Unlicesed Modules
-    if vIQLicense.Licensed = true then // If it it not licensed than internal error messages take priority
+  try
+    if bSuppressSplash then
     begin
-      if vIQLicense.AppLicensed('Retail Pro 8') = false then
-      begin
-        ShowMessage('Retail Pro 8 is not licensed for this install. Please contact your dealer.');
-      end
-      else if vIQLicense.ModuleLicensed('FlexQuery DataStore') = false then
-      begin
-        ShowMessage('FlexQuery Datastore is not licensed for this install. Please contact your dealer.');
-      end;
+      vIQLicense := TvIQLicense2.Create('DataStore', False, '', False, False);   //suppress the splash Screen
+    end
+    else
+    begin
+      vIQLicense := TvIQLicense2.Create('DataStore');  //show the splash screen
+    end;
+  except on e: exception do
+    begin
+      Result := false;
+      Exit;
     end;
   end;
 
-  Result := bLicensed;
+  bLicensed := vIQLicense.Licensed;
+
+  // Check FlexQuery License
+  if vIQLicense.VersionID < 2 then
+  begin
+    try
+      vIQLicenseFlexQuery := TvIQLicense2.Create('FlexQuery', False, '', True, False);
+
+      bFlexQueryLicenced  := vIQLicenseFlexQuery.Licensed;
+      bRetailPro8Licensed := vIQLicenseFlexQuery.AppLicensed('Retail Pro 8');
+    finally
+      FreeAndNil(vIQLicenseFlexQuery);
+    end;
+  end;
+
+  // Error Messages
+  if not bLicensed then
+  begin
+    ShowMessage('FlexQuery Datastore is not licensed for this install. Please contact your dealer.');
+  end
+  else if vIQLicense.VersionID < 2 then
+    begin
+      if bFlexQueryLicenced = false then
+      begin
+        ShowMessage('FlexQuery is not licensed for this install. Please contact your dealer.');
+      end
+      else if bRetailPro8Licensed = false then
+      begin
+        ShowMessage('Retail Pro 8 is not licensed for this install. Please contact your dealer.');
+      end;
+  end;
+
+
+  // Are we licensed?
+  if vIQLicense.VersionID < 2 then
+  begin
+    Result := bLicensed and bFlexQueryLicenced and bRetailPro8Licensed;
+  end
+  else Result := bLicensed;
+
 end;
 
 end.

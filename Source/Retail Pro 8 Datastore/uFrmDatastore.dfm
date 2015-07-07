@@ -4330,11 +4330,11 @@ object frmDatastore: TfrmDatastore
       TabStop = False
       DataBinding.DataField = 'Image'
       DataBinding.DataSource = dsPL
+      Properties.FitMode = ifmProportionalStretch
       Properties.GraphicClassName = 'TdxPNGImage'
       Properties.GraphicTransparency = gtTransparent
       Properties.ReadOnly = True
       Properties.ShowFocusRect = False
-      Properties.Stretch = True
       Style.BorderStyle = ebsNone
       StyleFocused.BorderStyle = ebsNone
       StyleHot.BorderStyle = ebsNone
@@ -4345,14 +4345,14 @@ object frmDatastore: TfrmDatastore
   end
   object cxMemoLog: TcxMemo
     Left = 0
-    Top = 259
+    Top = 255
     Align = alClient
     Properties.ReadOnly = True
     Properties.ScrollBars = ssVertical
     Style.Color = clWhite
     TabOrder = 1
-    ExplicitHeight = 203
-    Height = 205
+    ExplicitHeight = 207
+    Height = 209
     Width = 803
   end
   object cxProgressBar: TcxProgressBar
@@ -4372,7 +4372,7 @@ object frmDatastore: TfrmDatastore
   end
   object cxGroupBox1: TcxGroupBox
     Left = 0
-    Top = 26
+    Top = 22
     Align = alTop
     PanelStyle.Active = True
     TabOrder = 7
@@ -4849,13 +4849,12 @@ object frmDatastore: TfrmDatastore
     SpecificOptions.Strings = (
       'PostgreSQL.Schema=rp8datastore'
       'PostgreSQL.UseUnicode=True')
-    DefaultTransaction.DefaultConnection = UniConnection
     Username = 'dsadmin'
-    Password = 'FQ20111114'
     Server = 'localhost'
     OnError = UniConnectionError
     Left = 42
     Top = 335
+    EncryptedPassword = 'B9FFAEFFCDFFCFFFCEFFCEFFCEFFCEFFCEFFCBFF'
   end
   object SQLiteUniProvider: TSQLiteUniProvider
     Left = 127
@@ -4876,7 +4875,6 @@ object frmDatastore: TfrmDatastore
     Top = 440
   end
   object dxSkinController: TdxSkinController
-    NativeStyle = False
     SkinName = 'MoneyTwins'
     Left = 720
     Top = 352
@@ -4901,13 +4899,14 @@ object frmDatastore: TfrmDatastore
     DockControlHeights = (
       0
       0
-      26
+      22
       0)
     object dxBarManagerBar1: TdxBar
       AllowClose = False
       AllowCustomizing = False
       AllowQuickCustomizing = False
       AllowReset = False
+      BorderStyle = bbsNone
       Caption = 'Main Menu'
       CaptionButtons = <>
       DockedDockingStyle = dsTop
@@ -4916,8 +4915,8 @@ object frmDatastore: TfrmDatastore
       DockingStyle = dsTop
       FloatLeft = 825
       FloatTop = 8
-      FloatClientWidth = 0
-      FloatClientHeight = 0
+      FloatClientWidth = 77
+      FloatClientHeight = 158
       IsMainMenu = True
       ItemLinks = <
         item
@@ -5324,7 +5323,7 @@ object frmDatastore: TfrmDatastore
     Top = 152
   end
   object qPvtLabel: TABSQuery
-    CurrentVersion = '7.30 '
+    CurrentVersion = '7.50 '
     DatabaseName = 'dbdecDefaults'
     InMemory = False
     ReadOnly = True
@@ -5340,7 +5339,7 @@ object frmDatastore: TfrmDatastore
     Top = 16
   end
   object dbDefaults: TABSDatabase
-    CurrentVersion = '7.30 '
+    CurrentVersion = '7.50 '
     DatabaseFileName = 'Defaults.abs'
     DatabaseName = 'dbdecDefaults'
     Exclusive = False
