@@ -20,7 +20,8 @@ uses
   ShlObj, cxShellCommon, cxDropDownEdit, cxShellComboBox, dxSkinBlueprint,
   dxSkinDevExpressDarkStyle, dxSkinDevExpressStyle, dxSkinHighContrast,
   dxSkinSevenClassic, dxSkinSharpPlus, dxSkinTheAsphaltWorld, dxSkinVS2010,
-  dxSkinWhiteprint, PrjConst, dxSkinOffice2013White;
+  dxSkinWhiteprint, PrjConst, dxSkinOffice2013White, dxSkinMetropolis, dxSkinMetropolisDark, dxSkinOffice2013DarkGray,
+  dxSkinOffice2013LightGray, dxSkinVisualStudio2013Blue, dxSkinVisualStudio2013Dark, dxSkinVisualStudio2013Light;
 
 type
   TfrmSettings = class(TForm)

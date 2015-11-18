@@ -54,7 +54,7 @@ uses
   dxSkinSharpPlus, dxSkinTheAsphaltWorld, dxSkinVS2010, dxSkinWhiteprint,
   ExtCtrls,  cxImage, cxDBEdit, ABSMain, shellapi, dxSkinOffice2013White, AppEvnts,
   dxSkinMetropolis, dxSkinMetropolisDark, dxSkinOffice2013DarkGray,
-  dxSkinOffice2013LightGray;
+  dxSkinOffice2013LightGray, dxSkinVisualStudio2013Blue, dxSkinVisualStudio2013Dark, dxSkinVisualStudio2013Light;
 
 type
   { Enumerations }
@@ -375,7 +375,7 @@ end;
 
 procedure TfrmDatastore.FormDestroy(Sender: TObject);
 begin
-  FreeAndNil(frmDatastoreLogger);
+  Shutdown();
 end;
 
 procedure TfrmDatastore.FormShow(Sender: TObject);
@@ -444,6 +444,7 @@ begin
   { Run Licensing }
   if RunLicensing(ParamCount > 0) = false then
   begin
+    Result := False;
     Application.Terminate;
     Exit;
   end;
@@ -530,6 +531,7 @@ end;
 procedure TfrmDatastore.Shutdown();
 begin
   // Free Objects
+  FreeAndNil(frmDatastoreLogger);
   FreeAndNil(m_RP8Datastore);
   FreeAndNil(CommandLine);
   FreeAndNil(m_Settings);
@@ -645,8 +647,15 @@ begin
     UniConnection.Connect;
   except on E1: EUniError do
     begin
-      if E1.ErrorCode = 10061 then
+      if E1.ErrorCode = 0 then // Timed out
       begin
+        ShowMessage('Could not connect database to ''' + UniConnection.Server + ''': Connection timed out');
+        Result := False;
+        Exit;
+      end
+      else if E1.ErrorCode = 10061 then    // Connection Refused
+      begin
+        // Connection Refused
         bPostgresExists := false;
       end
       else if E1.ErrorCode = 28000 then
@@ -968,29 +977,31 @@ begin
     end;
   end;
 
-  // If we are STILL not connected, ask the user
-  if UniConnection.Connected = false then
-  begin
-    frmPassword := TFrmPassword.Create(nil);
-    ShowMessage('Could not connect to the postgres database. Please enter the postgres password.');
+  ShowMessage('Could not connect to the postgres database - password has been changed.');
 
-    if frmPassword.ShowModal = mrOk then
-    begin
-      try
-        UniConnection.Database := 'postgres';
-        UniConnection.Username := 'postgres';
-        UniConnection.Password := frmPassword.Password;
-        UniConnection.SpecificOptions.Values['PostgreSQL.Schema'] := '';
-        UniConnection.Connect;
-      except on E: exception do
-        begin
-          // Nothing
-        end;
-      end;
-    end;
-
-    FreeAndNil(frmPassword);
-  end;
+//  // If we are STILL not connected, ask the user
+//  if UniConnection.Connected = false then
+//  begin
+//    frmPassword := TFrmPassword.Create(nil);
+//    ShowMessage('Could not connect to the postgres database. Please enter the postgres password.');
+//
+//    if frmPassword.ShowModal = mrOk then
+//    begin
+//      try
+//        UniConnection.Database := 'postgres';
+//        UniConnection.Username := 'postgres';
+//        UniConnection.Password := frmPassword.Password;
+//        UniConnection.SpecificOptions.Values['PostgreSQL.Schema'] := '';
+//        UniConnection.Connect;
+//      except on E: exception do
+//        begin
+//          // Nothing
+//        end;
+//      end;
+//    end;
+//
+//    FreeAndNil(frmPassword);
+//  end;
 
   Result := UniConnection.Connected;
 end;
@@ -1059,6 +1070,16 @@ begin
   end;
 
   queryUserList.Close;
+
+  if vIQLicense.VersionID < 2 then
+  begin
+    uniSQLCreateUserReport.SQL[1] := '  ENCRYPTED PASSWORD ''md5435640e593ba6d60afc93f6509061802''';
+  end
+  else
+  begin
+    uniSQLCreateUserReport.SQL[1] := '  ENCRYPTED PASSWORD ''md5583b7f34fbf3891acd49d6c88e310fd7''';
+  end;
+
 
   try
     uniSQLCreateUserReport.Execute;

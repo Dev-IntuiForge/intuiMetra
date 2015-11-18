@@ -4438,6 +4438,7 @@ object frmDatastoreLogger: TfrmDatastoreLogger
       item
         DataType = ftUnknown
         Name = 'DateCutoff'
+        Value = nil
       end>
   end
   object dsLog: TUniDataSource
@@ -4452,12 +4453,10 @@ object frmDatastoreLogger: TfrmDatastoreLogger
     SpecificOptions.Strings = (
       'PostgreSQL.Schema=rp8datastore'
       'PostgreSQL.UseUnicode=True')
-    DefaultTransaction.DefaultConnection = UniConnectionLog
     Username = 'fq'
-    Password = '**********'
-    Server = 'localhost'
     Left = 64
     Top = 40
+    EncryptedPassword = 'D5FFD5FFD5FFD5FFD5FFD5FFD5FFD5FFD5FFD5FF'
   end
   object PostgreSQLUniProvider1: TPostgreSQLUniProvider
     Left = 200

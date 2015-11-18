@@ -27,6 +27,7 @@ var
   bFlexQueryLicenced  : Boolean;
   bRetailPro8Licensed : Boolean;
 begin
+  // Check License
   try
     if bSuppressSplash then
     begin
@@ -46,17 +47,22 @@ begin
   bLicensed := vIQLicense.Licensed;
 
   // Check FlexQuery License
-  if vIQLicense.VersionID < 2 then
+  if bLicensed and (vIQLicense.VersionID < 2) then
   begin
+    FreeAndNil(vIQLicense);
+
     try
-      vIQLicenseFlexQuery := TvIQLicense2.Create('FlexQuery', False, '', True, False);
+      vIQLicenseFlexQuery := TvIQLicense2.Create('FQV5', False, '', True, False);
 
       bFlexQueryLicenced  := vIQLicenseFlexQuery.Licensed;
       bRetailPro8Licensed := vIQLicenseFlexQuery.AppLicensed('Retail Pro 8');
     finally
       FreeAndNil(vIQLicenseFlexQuery);
     end;
+
+    vIQLicense := TvIQLicense2.Create('DataStore', False, '', True, False);   //suppress the splash Screen
   end;
+
 
   // Error Messages
   if not bLicensed then

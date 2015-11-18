@@ -16,7 +16,8 @@ uses
   dxSkinXmas2008Blue, Menus, StdCtrls, cxButtons, cxTextEdit, dxSkinBlueprint,
   dxSkinDevExpressDarkStyle, dxSkinDevExpressStyle, dxSkinHighContrast,
   dxSkinSevenClassic, dxSkinSharpPlus, dxSkinTheAsphaltWorld, dxSkinVS2010,
-  dxSkinWhiteprint, dxSkinOffice2013White;
+  dxSkinWhiteprint, dxSkinOffice2013White, dxSkinMetropolis, dxSkinMetropolisDark, dxSkinOffice2013DarkGray,
+  dxSkinOffice2013LightGray, dxSkinVisualStudio2013Blue, dxSkinVisualStudio2013Dark, dxSkinVisualStudio2013Light;
 
 type
   TfrmPassword = class(TForm)

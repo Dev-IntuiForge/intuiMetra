@@ -30,6 +30,7 @@ type
   TDatastore = class
   private
     // Primary Variables
+    m_Rda2Server : IRdaDb;
     m_Edition: TDatastoreEdition;
 
     //Database: TDatabaseHandler;
@@ -196,7 +197,7 @@ begin
 
   // Create the RDA2 Object
   try
-    Rda2Server := CoRda2Server.Create;
+    m_Rda2Server := CoRda2Server.Create;
   except on E: exception do
     begin
       strErrorMessage := SCouldNotInitializeRetailPro;
@@ -478,7 +479,7 @@ begin
 //  end;
 
   // Close RDA
-  Rda2Server.Disconnect;
+  m_Rda2Server.Disconnect;
 
   m_bIsProcessing := false;
 end;
@@ -837,7 +838,7 @@ begin
 
   // Get the Retail Pro data
   try
-    RdaTable := Rda2Server.CreateTableById(iTableId);
+    RdaTable := m_Rda2Server.CreateTableById(iTableId);
     RdaTable.Open;
     RdaTable.First;
     FieldList := RdaTable.Document.AllFieldNames;
@@ -1098,7 +1099,7 @@ begin
       frmDatastore.SubTable2.Open;
     end;
 
-    iPriceLevels := StrToInt(Rda2Server.Preferences.documentElement.getElementsByTagName('INVENTORY')[0].attributes.getNamedItem(SNO_OF_PRICES).text);
+    iPriceLevels := StrToInt(m_Rda2Server.Preferences.documentElement.getElementsByTagName('INVENTORY')[0].attributes.getNamedItem(SNO_OF_PRICES).text);
   end;
 
   // if this is the Tenders table, we need to set up another table
@@ -1394,7 +1395,7 @@ var
   strTableName: string;
 begin
   // Find Table in Retail Pro
-  RdaTable := Rda2Server.CreateTableByID(iTableId);
+  RdaTable := m_Rda2Server.CreateTableByID(iTableId);
   RdaTable.Open;
 
   // Get Table Name
@@ -1420,7 +1421,7 @@ begin
   // Create PO Items Table
   if TableExists(GetSubTableName(ntblPOItems)) = false then
   begin
-    RdaTable := Rda2Server.CreateTableByID(tblPOs);
+    RdaTable := m_Rda2Server.CreateTableByID(tblPOs);
     RdaTable.Open;
     RdaDocument := RdaTable.Document.NestedDocByID[ntblPOItems];
     BuildTable(RdaDocument, GetSubTableName(ntblPOItems), true);
@@ -1433,7 +1434,7 @@ begin
   // Create Receipt Items Table
   if TableExists(GetSubTableName(ntblInvoiceItems)) = false then
   begin
-    RdaTable := Rda2Server.CreateTableByID(tblInvoices);
+    RdaTable := m_Rda2Server.CreateTableByID(tblInvoices);
     RdaTable.Open;
     RdaDocument := RdaTable.Document.NestedDocByID[ntblInvoiceItems];
     BuildTable(RdaDocument, GetSubTableName(ntblInvoiceItems), true);
@@ -1446,7 +1447,7 @@ begin
   // Create Sales Orders Tables
   if TableExists(GetSubTableName(ntblSOItems)) = false then
   begin
-    RdaTable := Rda2Server.CreateTableByID(tblSOs);
+    RdaTable := m_Rda2Server.CreateTableByID(tblSOs);
     RdaTable.Open;
     RdaDocument := RdaTable.Document.NestedDocByID[ntblSOItems];
     BuildTable(RdaDocument, GetSubTableName(ntblSOItems), true);
@@ -1458,7 +1459,7 @@ begin
 
   if TableExists(GetSubTableName(ntblSODeposits)) = false then
   begin
-    RdaTable := Rda2Server.CreateTableByID(tblSOs);
+    RdaTable := m_Rda2Server.CreateTableByID(tblSOs);
     RdaTable.Open;
     RdaDocument := RdaTable.Document.NestedDocByID[ntblSODeposits];
     BuildTable(RdaDocument, GetSubTableName(ntblSODeposits), true);
@@ -1470,7 +1471,7 @@ begin
 
   if TableExists(GetSubTableName(ntblSOHistory)) = false then
   begin
-    RdaTable := Rda2Server.CreateTableByID(tblSOs);
+    RdaTable := m_Rda2Server.CreateTableByID(tblSOs);
     RdaTable.Open;
     RdaDocument := RdaTable.Document.NestedDocByID[ntblSOHistory];
     BuildTable(RdaDocument, GetSubTableName(ntblSOHistory), true);
@@ -1483,7 +1484,7 @@ begin
   // Create Voucher Items Table
   if TableExists(GetSubTableName(ntblVoucherItems)) = false then
   begin
-    RdaTable := Rda2Server.CreateTableByID(tblFrmrVouchers);
+    RdaTable := m_Rda2Server.CreateTableByID(tblFrmrVouchers);
     RdaTable.Open;
     RdaDocument := RdaTable.Document.NestedDocByID[ntblVoucherItems];
     BuildTable(RdaDocument, GetSubTableName(ntblVoucherItems), true);
@@ -1496,7 +1497,7 @@ begin
   // Create Memo Items Table
   if TableExists(GetSubTableName(ntblMemoItems)) = false then
   begin
-    RdaTable := Rda2Server.CreateTableByID(tblMemos);
+    RdaTable := m_Rda2Server.CreateTableByID(tblMemos);
     RdaTable.Open;
     RdaDocument := RdaTable.Document.NestedDocByID[ntblMemoItems];
     BuildTable(RdaDocument, GetSubTableName(ntblMemoItems), true);
@@ -1509,7 +1510,7 @@ begin
   // Create Slip Items Table
   if TableExists(GetSubTableName(ntblSlipItems)) = false then
   begin
-    RdaTable := Rda2Server.CreateTableByID(tblSlips);
+    RdaTable := m_Rda2Server.CreateTableByID(tblSlips);
     RdaTable.Open;
     RdaDocument := RdaTable.Document.NestedDocByID[ntblSlipItems];
     BuildTable(RdaDocument, GetSubTableName(ntblSlipItems), true);
@@ -1522,7 +1523,7 @@ begin
   // Create Movement Note Items Table
   if TableExists(GetSubTableName(ntblMovNoteItems)) = false then
   begin
-    RdaTable := Rda2Server.CreateTableByID(tblMovNotes);
+    RdaTable := m_Rda2Server.CreateTableByID(tblMovNotes);
     RdaTable.Open;
     RdaDocument := RdaTable.Document.NestedDocByID[ntblMovNoteItems];
     BuildTable(RdaDocument, GetSubTableName(ntblMovNoteItems), true);
@@ -1535,7 +1536,7 @@ begin
   // Create Movement Order Items Table
   if TableExists(GetSubTableName(ntblMovOrdItems)) = false then
   begin
-    RdaTable := Rda2Server.CreateTableByID(tblMovOrders);
+    RdaTable := m_Rda2Server.CreateTableByID(tblMovOrders);
     RdaTable.Open;
     RdaDocument := RdaTable.Document.NestedDocByID[ntblMovOrdItems];
     BuildTable(RdaDocument, GetSubTableName(ntblMovOrdItems), true);
@@ -1548,7 +1549,7 @@ begin
   // Create Transfer Order Items Table
   if TableExists(GetSubTableName(ntblTOItems)) = false then
   begin
-    RdaTable := Rda2Server.CreateTableByID(tblTOs);
+    RdaTable := m_Rda2Server.CreateTableByID(tblTOs);
     RdaTable.Open;
     RdaDocument := RdaTable.Document.NestedDocByID[ntblTOItems];
     BuildTable(RdaDocument, GetSubTableName(ntblTOItems), true);
@@ -1580,18 +1581,18 @@ function TDatastore.ConnectRda(strRpro8Path: string; RPROWS: Integer = 1): boole
 var
   bConnected: Boolean;
 begin
-  if Rda2Server.Connected then Rda2Server.Disconnect;
+  if m_Rda2Server.Connected then m_Rda2Server.Disconnect;
 
   // Connect to the Rpro8 Database
   try
-    Rda2Server.Connect(strRpro8Path, RPROWS, '', '');
+    m_Rda2Server.Connect(strRpro8Path, RPROWS, '', '');
   except on e: exception do
     begin
       LogError('Could not connect to RDA.', e.Message);
     end;
   end;
 
-  bConnected := Rda2Server.Connected;
+  bConnected := m_Rda2Server.Connected;
 
   // Return the Result
   Result := bConnected;
@@ -2048,7 +2049,7 @@ var
 begin
   StartWrite();
   // Get the XML Document
-  XMLPref := Rda2Server.Preferences;
+  XMLPref := m_Rda2Server.Preferences;
   //XMLPref.save('Preferences.xml');
 
   // Populate Stores
@@ -2076,7 +2077,7 @@ begin
 
   FreeAndNil(NewTable);
 
-  ///Rda2Server.Preferences.save(ExtractFilePath(paramstr(0)) + '\data\Rpro8Pref.xml');
+  ///m_Rda2Server.Preferences.save(ExtractFilePath(paramstr(0)) + '\data\Rpro8Pref.xml');
 
   // Write Update
   WriteLastUpdate('RP8Employees');
@@ -3142,7 +3143,7 @@ end;
 
 function TDatastore.GetRproSubId(): integer;
 begin
-  Result := StrToInt(Rda2Server.Preferences.documentElement.getElementsByTagName(SSTORES_AND_REGIONS4)[0].attributes.getNamedItem('SBS_NO').text);
+  Result := StrToInt(m_Rda2Server.Preferences.documentElement.getElementsByTagName(SSTORES_AND_REGIONS4)[0].attributes.getNamedItem('SBS_NO').text);
 end;
 
 function TDatastore.RunDatastoreCopy(OutputFile: TStringList; strTablename: string; iYear: integer = -1; iMonth: integer = -1): boolean;
@@ -3428,7 +3429,7 @@ begin
   begin
     UpdateLog(SDateRange +  FormatDateTime('dd/mm/yy', dtStart) + STo + FormatDateTime('dd/mm/yy', dtEnd));
   end;
-  m_DeltaQtyUpdater.GenerateDeltaQtys(Rda2Server, dtStart, dtEnd);
+  m_DeltaQtyUpdater.GenerateDeltaQtys(m_Rda2Server, dtStart, dtEnd);
 
   iEndTime := GetTickCount();
   fTimeTaken := GetSecondsPassed(iStartTime, iEndTime);

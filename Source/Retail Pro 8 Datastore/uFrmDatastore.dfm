@@ -4849,12 +4849,17 @@ object frmDatastore: TfrmDatastore
     SpecificOptions.Strings = (
       'PostgreSQL.Schema=rp8datastore'
       'PostgreSQL.UseUnicode=True')
-    Username = 'dsadmin'
+    Username = 'postgres'
     Server = 'localhost'
+    Connected = True
     OnError = UniConnectionError
     Left = 42
     Top = 335
-    EncryptedPassword = 'B9FFAEFFCDFFCFFFCEFFCEFFCEFFCEFFCEFFCBFF'
+    EncryptedPassword = 
+      '8AFFA4FFB1FFC2FFC9FF88FFC4FFB1FF81FFCFFFDDFFBEFFBDFFC2FF91FF95FF' +
+      'DBFFCDFF91FFDBFF8CFFD2FFA4FFB2FF81FFD0FFD2FFBAFFA8FFB3FFA0FFC1FF' +
+      'CFFFD4FF81FF8CFF87FFA9FF9AFF94FFDCFFB8FFC3FFA2FFC2FF9CFF95FFB0FF' +
+      'C2FFC9FF82FF94FFABFF95FFADFFC1FFB9FFC0FFBFFFD2FFDAFF'
   end
   object SQLiteUniProvider: TSQLiteUniProvider
     Left = 127
@@ -5165,7 +5170,7 @@ object frmDatastore: TfrmDatastore
       'CREATE ROLE reportuser LOGIN'
       '  ENCRYPTED PASSWORD '#39'md5583b7f34fbf3891acd49d6c88e310fd7'#39
       '  NOSUPERUSER INHERIT NOCREATEDB NOCREATEROLE;')
-    Left = 488
+    Left = 496
     Top = 344
   end
   object uniSQLDBAccess: TUniSQL
@@ -5251,9 +5256,9 @@ object frmDatastore: TfrmDatastore
     Top = 40
     ParamData = <
       item
-        DataType = ftUnknown
+        DataType = ftString
         Name = 'user'
-        Value = nil
+        Value = ''
       end>
   end
   object queryRiqDb: TUniQuery
@@ -5269,7 +5274,7 @@ object frmDatastore: TfrmDatastore
     SQL.Strings = (
       'SELECT nspname from PG_NAMESPACE'
       'WHERE nspname = '#39'rp8datastore'#39';')
-    Left = 576
+    Left = 552
     Top = 40
   end
   object uniSQLDeleteMonth: TUniSQL
@@ -5301,7 +5306,7 @@ object frmDatastore: TfrmDatastore
     SQL.Strings = (
       'SELECT relname from PG_CLASS'
       'WHERE relname = :IndexName;')
-    Left = 488
+    Left = 448
     Top = 40
     ParamData = <
       item

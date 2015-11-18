@@ -23,8 +23,6 @@ object frmSettings: TfrmSettings
     Align = alClient
     PanelStyle.Active = True
     TabOrder = 0
-    ExplicitWidth = 563
-    ExplicitHeight = 338
     Height = 371
     Width = 561
     object labelRproPath: TcxLabel
@@ -163,7 +161,6 @@ object frmSettings: TfrmSettings
       Properties.OnChange = cxCheckBox1PropertiesChange
       TabOrder = 12
       Transparent = True
-      Width = 138
     end
     object bAreasReverse: TcxButton
       Left = 511
@@ -315,7 +312,6 @@ object frmSettings: TfrmSettings
       Properties.OnChange = cxCheckBox1PropertiesChange
       TabOrder = 18
       Transparent = True
-      Width = 278
     end
     object cbRunDeltaQty: TcxCheckBox
       Left = 15
@@ -325,7 +321,6 @@ object frmSettings: TfrmSettings
       TabOrder = 19
       Transparent = True
       Visible = False
-      Width = 241
     end
     object seWorkstation: TcxSpinEdit
       Left = 232
@@ -346,7 +341,6 @@ object frmSettings: TfrmSettings
       Properties.OnChange = cbInvnDailyQtyAutoPrunePropertiesChange
       TabOrder = 22
       Transparent = True
-      Width = 199
     end
     object seInvnDailyQtyPruneDays: TcxSpinEdit
       Left = 464
@@ -369,8 +363,6 @@ object frmSettings: TfrmSettings
     Align = alBottom
     PanelStyle.Active = True
     TabOrder = 1
-    ExplicitTop = 338
-    ExplicitWidth = 563
     Height = 74
     Width = 561
     object butSave: TcxButton

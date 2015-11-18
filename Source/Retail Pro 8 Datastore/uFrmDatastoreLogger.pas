@@ -30,7 +30,8 @@ uses
   dxSkinSevenClassic, dxSkinSharpPlus, dxSkinTheAsphaltWorld, dxSkinVS2010,
   dxSkinWhiteprint, Menus, ComCtrls, dxCore, cxLabel, cxMaskEdit, cxCalendar,
   StdCtrls, cxButtons, UniProvider, PostgreSQLUniProvider, cxNavigator,
-  cxDateUtils, PrjConst, dxSkinOffice2013White;
+  cxDateUtils, PrjConst, dxSkinOffice2013White, dxSkinMetropolis, dxSkinMetropolisDark, dxSkinOffice2013DarkGray,
+  dxSkinOffice2013LightGray, dxSkinVisualStudio2013Blue, dxSkinVisualStudio2013Dark, dxSkinVisualStudio2013Light;
 
 type
   TDsLogType = (dsltError, dsltRebuild, dsltUpdate, dsltDailyQty);
