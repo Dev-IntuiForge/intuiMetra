@@ -3,7 +3,7 @@
         <ProjectGuid>{4FCADCFE-F94F-47AB-AE21-8ED8C8E3851C}</ProjectGuid>
         <ProjectVersion>16.0</ProjectVersion>
         <MainSource>R8DataStore.dpr</MainSource>
-        <Config Condition="'$(Config)'==''">Debug</Config>
+        <Config Condition="'$(Config)'==''">Release</Config>
         <DCC_DCCCompiler>DCC32</DCC_DCCCompiler>
         <Base>True</Base>
         <AppType>Application</AppType>

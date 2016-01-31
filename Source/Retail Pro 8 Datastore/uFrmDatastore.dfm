@@ -5282,8 +5282,8 @@ object frmDatastore: TfrmDatastore
     SQL.Strings = (
       'DELETE FROM :Tablename'
       'WHERE subid = :SubId AND filename = :Filename;')
-    Left = 712
-    Top = 96
+    Left = 720
+    Top = 88
     ParamData = <
       item
         DataType = ftUnknown
@@ -5320,12 +5320,12 @@ object frmDatastore: TfrmDatastore
     SQL.Strings = (
       'SELECT * FROM datastorecommon;')
     Left = 576
-    Top = 96
+    Top = 88
   end
   object UniQuery: TUniQuery
     Connection = UniConnection
-    Left = 720
-    Top = 152
+    Left = 648
+    Top = 272
   end
   object qPvtLabel: TABSQuery
     CurrentVersion = '7.50 '
@@ -9673,12 +9673,12 @@ object frmDatastore: TfrmDatastore
   end
   object ApplicationEvents1: TApplicationEvents
     OnMinimize = ApplicationEvents1Minimize
-    Left = 720
-    Top = 224
+    Left = 728
+    Top = 256
   end
   object TimerDsRun: TTimer
     Interval = 10000
-    Left = 600
-    Top = 184
+    Left = 560
+    Top = 272
   end
 end
