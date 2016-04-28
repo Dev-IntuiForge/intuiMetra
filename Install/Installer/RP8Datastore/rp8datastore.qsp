@@ -4,11 +4,11 @@ FileType=QSetupIniFile
 OperatingSystem=Win7.64  6.1  7601 - x64 Workstation (Service Pack 1)
 ProcessorNameString=Intel(R) Core(TM) i7-3770 CPU @ 3.40GHz
 ComputerRAM=12162 MB
-ProjectDrive=D:\  (125.27 GB Free)
-DateTime=24-OCT-2013 12:59:18
+ProjectDrive=D:\  (963.71 GB Free)
+DateTime=13-FEB-2016 08:50:21
 OutputType=EXE
 Language=ENGLISH
-ComposerVersion=11.0.0.2
+ComposerVersion=12.0.0.0
 License=PRO
 
 [Project]
@@ -291,11 +291,15 @@ Item-002=|CompanyName||
 Item-003=|FileDescription||
 Item-004=|FileVersion||
 Item-005=|InternalName||
-Item-006=|LegalCopyright||
-Item-007=|LegalTrademarks||
-Item-008=|OriginalFilename||
-Item-009=|ProductName||
-Item-010=|ProductVersion||
+Item-006=|LastCompile||
+Item-007=|LegalCopyright||
+Item-008=|LegalTrademarks||
+Item-009=|OriginalFileName||
+Item-010=|ProductName||
+Item-011=|ProductVersion||
+Item-012=|PrivateBuildStr||
+Item-013=|SpecialBuildStr||
+Item-014=|OriginalFilename||
 CopyIconFromTargetExe=1
 CopyIconFromOtherApp=0
 OtherIconAppFileName=
@@ -346,7 +350,6 @@ Msm2MsiData=|MSM2MSI_Flexquery_SetupRP9v3_95c LA.msi|1|1|1|0|
 
 [GroupNames]
 Group-000=Datastore
-Group-001=Local PC
 
 [Group-000]
 TypicalCompactData=5
@@ -355,23 +358,14 @@ SizeInKB=0
 Item-000=Fol*<Application Folder>[3]
 Item-001=Dir*<Application Folder>\Common
 Item-002=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\Common\pg_hba.conf[50331648]
-Item-003=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\Common\postgresql-9.0.2-1-windows.exe[50331648]
-Item-004=Fil*D:\RIQ\License Agreement\Licence RIQ.rtf
-Item-005=Dir*<Application Folder>\rp8datastore
-Item-006=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\Defaults.abs[50331648]
-Item-007=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\R8DataStore.exe[50331648]
-Item-008=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\R8Datastore.ini[67108864]
-Item-009=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\R8DataStore.ntv.lng[50331648]
-Item-010=Dir*<Application Folder>\rp8datastore\Licensing
-Item-011=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\Licensing\DataStore.vlf
-Item-012=Dir*<Application Folder>\rp8datastore\User Guide
-Item-013=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\User Guide\RP8Datastore User Guide.pdf
-
-[Group-001]
-TypicalCompactData=15
-Description=Support files needed to allow the datastore to run
-SizeInKB=0
-Item-000=Fol*<Auxiliary Folder>
-Item-001=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\Windows\System32\SKCA32.dll[50331665]
-Item-002=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\Windows\System32\SKCL.dll[50331667]
+Item-003=Fil*D:\RIQ\License Agreement\Licence RIQ.rtf
+Item-004=Dir*<Application Folder>\rp8datastore
+Item-005=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\Defaults.abs[50331648]
+Item-006=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\R8DataStore.exe[50331648]
+Item-007=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\R8Datastore.ini[67108864]
+Item-008=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\R8DataStore.ntv.lng[50331648]
+Item-009=Dir*<Application Folder>\rp8datastore\Licensing
+Item-010=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\Licensing\DataStore.vlf
+Item-011=Dir*<Application Folder>\rp8datastore\User Guide
+Item-012=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\User Guide\RP8Datastore User Guide.pdf
 
