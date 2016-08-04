@@ -17,7 +17,10 @@ uses
   dxSkinSummer2008, dxSkinTheAsphaltWorld, dxSkinsDefaultPainters,
   dxSkinValentine, dxSkinVS2010, dxSkinWhiteprint, dxSkinXmas2008Blue,
   cxControls, cxContainer, cxEdit, cxCheckBox, cxMaskEdit, cxSpinEdit, cxLabel,
-  cxTextEdit, StdCtrls, cxButtons;
+  cxTextEdit, StdCtrls, cxButtons, dxSkinMetropolis, dxSkinMetropolisDark,
+  dxSkinOffice2013DarkGray, dxSkinOffice2013LightGray, dxSkinOffice2016Colorful,
+  dxSkinOffice2016Dark, dxSkinVisualStudio2013Blue, dxSkinVisualStudio2013Dark,
+  dxSkinVisualStudio2013Light;
 
 type
   TfrmPgConnectDialog = class(TForm)

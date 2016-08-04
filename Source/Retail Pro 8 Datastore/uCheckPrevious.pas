@@ -2,7 +2,7 @@ unit uCheckPrevious;
 
 interface
 
-uses Windows, SysUtils;
+uses Windows, SysUtils, uviqutils;
 
 function RestoreIfRunning(const AppHandle: THandle;  MaxInstances: Integer = 1) : boolean;
 
@@ -25,6 +25,12 @@ var
 function RestoreIfRunning(const AppHandle: THandle;  MaxInstances: Integer = 1) : boolean;
 begin
   Result := True;
+
+ // if Appis64bit then
+ // begin
+ //   Result := ProcessExists('r8Datastore.exe');
+ //   exit;
+ // end;
 
   MappingName := StringReplace(
                    ParamStr(0),

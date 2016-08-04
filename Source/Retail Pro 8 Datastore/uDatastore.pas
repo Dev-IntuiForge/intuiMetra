@@ -2066,8 +2066,7 @@ procedure TDatastore.SetupEmployees();
 var
   NewTable: TTableOutline;
 begin
-  if TableExists('RP8Employees') then
-    Exit;
+  if TableExists('RP8Employees') then Exit;
 
   NewTable := TTableOutline.Create();
 

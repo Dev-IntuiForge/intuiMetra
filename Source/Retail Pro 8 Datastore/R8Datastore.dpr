@@ -48,7 +48,6 @@ uses
 
 begin
   LocalizerOnFly.InitReg;
-  if uCheckPrevious.RestoreIfRunning(Application.Handle, 1) then Exit;
 
   Application.Initialize;
   Application.MainFormOnTaskbar := True;

@@ -31,7 +31,7 @@ begin
   try
     if bSuppressSplash then
     begin
-      vIQLicense := TvIQLicense2.Create('DataStore', False, '', False, False);   //suppress the splash Screen
+      vIQLicense := TvIQLicense2.Create('DataStore', False, '', True, False);   //suppress the splash Screen
     end
     else
     begin

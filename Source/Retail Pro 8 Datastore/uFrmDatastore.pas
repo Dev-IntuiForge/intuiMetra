@@ -28,7 +28,7 @@ uses
 
   { vIQing Licensing }
   uVIQLicenseCheck,
-
+  uVIQUtils,
   { vIQing Utils }
   uVIQBrowser,
 
@@ -54,7 +54,8 @@ uses
   dxSkinSharpPlus, dxSkinTheAsphaltWorld, dxSkinVS2010, dxSkinWhiteprint,
   ExtCtrls,  cxImage, cxDBEdit, ABSMain, shellapi, dxSkinOffice2013White, AppEvnts,
   dxSkinMetropolis, dxSkinMetropolisDark, dxSkinOffice2013DarkGray,
-  dxSkinOffice2013LightGray, dxSkinVisualStudio2013Blue, dxSkinVisualStudio2013Dark, dxSkinVisualStudio2013Light;
+  dxSkinOffice2013LightGray, dxSkinVisualStudio2013Blue, dxSkinVisualStudio2013Dark, dxSkinVisualStudio2013Light,
+  dxSkinOffice2016Colorful, dxSkinOffice2016Dark;
 
 type
   { Enumerations }
@@ -371,6 +372,9 @@ begin
     TrayIconDatastore.Visible := true;
     m_bInitialised := true;
   end;
+  if isWin64 then
+    Self.Caption := self.Caption + ' (64bit)';
+
 end;
 
 procedure TfrmDatastore.FormDestroy(Sender: TObject);
@@ -442,7 +446,7 @@ begin
   qpvtLabel.Locate('InternalName;PrivateLabelID', vararrayof(['DataStore',0]),[]);
 
   { Run Licensing }
-  if RunLicensing(ParamCount > 0) = false then
+  if RunLicensing(bSuppressMessages) = false then
   begin
     Result := False;
     Application.Terminate;
@@ -478,7 +482,7 @@ begin
   begin
     ShowMessage(SCouldNotConnectToDatabase);
     Result := false;
-    Application.Terminate;
+    //Application.Terminate;
     Exit;
   end;
 
@@ -647,23 +651,32 @@ begin
     UniConnection.Connect;
   except on E1: EUniError do
     begin
-      if E1.ErrorCode = 0 then // Timed out
-      begin
-        ShowMessage('Could not connect database to ''' + UniConnection.Server + ''': Connection timed out');
-        Result := False;
-        Exit;
-      end
-      else if E1.ErrorCode = 10061 then    // Connection Refused
-      begin
-        // Connection Refused
-        bPostgresExists := false;
-      end
-      else if E1.ErrorCode = 28000 then
-      begin
-        ShowMessage('Postgres server is not configured for multi-user access.');
-        bPostgresExists := false;
-      end
-      else bGenerateDatabase := true;
+
+        if E1.ErrorCode = 0 then // Timed out
+        begin
+           if m_bInitialised then
+           begin
+            ShowMessage('Could not connect database to ''' + UniConnection.Server + ''': Connection timed out');
+            Result := False;
+            Exit;
+           end
+           else
+           begin
+             bGenerateDatabase := true;
+           end;
+        end
+        else if E1.ErrorCode = 10061 then    // Connection Refused
+        begin
+          // Connection Refused
+          bPostgresExists := false;
+        end
+        else if E1.ErrorCode = 28000 then
+        begin
+          ShowMessage('Postgres server is not configured for multi-user access.');
+          bPostgresExists := false;
+        end
+        else bGenerateDatabase := true;
+
     end;
   end;
 
@@ -732,7 +745,7 @@ begin
       Exit;
     end;
   end;
-
+  uniConnection.OnError := UniConnectionError;
   Result := UniConnection.Connected;
 end;
 
@@ -928,24 +941,7 @@ end;
 function TfrmDatastore.ConnectDatabaseAsPostgres(): boolean;
 begin
   UniConnection.Disconnect;
-
-  // First try the original base password
-  if UniConnection.Connected = false then
-  begin
-    try
-      UniConnection.Database := 'postgres';
-      UniConnection.Username := 'postgres';
-      UniConnection.Password := 'u[N=6w;N~0"AB=nj$2n$s-[M~/-EWL_>0+~sxVek#G<]=cjO=6}kTjR>F?@-%';
-      UniConnection.SpecificOptions.Values['PostgreSQL.Schema'] := '';
-      UniConnection.Connect;
-    except on E: exception do
-      begin
-        // Nothing
-      end;
-    end;
-  end;
-
-  // Now try the simple password
+    // First try the simple password
   if UniConnection.Connected = false then
   begin
     try
@@ -976,8 +972,25 @@ begin
       end;
     end;
   end;
+  // Now try the original base password
+  if UniConnection.Connected = false then
+  begin
+    try
+      UniConnection.Database := 'postgres';
+      UniConnection.Username := 'postgres';
+      UniConnection.Password := 'u[N=6w;N~0"AB=nj$2n$s-[M~/-EWL_>0+~sxVek#G<]=cjO=6}kTjR>F?@-%';
+      UniConnection.SpecificOptions.Values['PostgreSQL.Schema'] := '';
+      UniConnection.Connect;
+    except on E: exception do
+      begin
+        // Nothing
+      end;
+    end;
+  end;
 
-  ShowMessage('Could not connect to the postgres database - password has been changed.');
+
+  if UniConnection.Connected = false then
+    ShowMessage('Could not connect to the postgres database - password has been changed.');
 
 //  // If we are STILL not connected, ask the user
 //  if UniConnection.Connected = false then

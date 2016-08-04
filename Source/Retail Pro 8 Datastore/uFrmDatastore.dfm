@@ -4385,7 +4385,7 @@ object frmDatastore: TfrmDatastore
       TabOrder = 0
       DesignSize = (
         293
-        215)
+        216)
       Height = 222
       Width = 293
       object labelLastUpdate: TcxLabel
@@ -4813,7 +4813,7 @@ object frmDatastore: TfrmDatastore
       end
       object cxMemo1: TcxMemo
         Left = 2
-        Top = 106
+        Top = 107
         Align = alBottom
         Enabled = False
         Lines.Strings = (
@@ -4851,8 +4851,6 @@ object frmDatastore: TfrmDatastore
       'PostgreSQL.UseUnicode=True')
     Username = 'postgres'
     Server = 'localhost'
-    Connected = True
-    OnError = UniConnectionError
     Left = 42
     Top = 335
     EncryptedPassword = 

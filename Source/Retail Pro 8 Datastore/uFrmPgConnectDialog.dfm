@@ -89,6 +89,5 @@ object frmPgConnectDialog: TfrmPgConnectDialog
     Caption = 'Local Connection'
     Properties.OnChange = cbLocalConnectionPropertiesChange
     TabOrder = 8
-    Width = 121
   end
 end

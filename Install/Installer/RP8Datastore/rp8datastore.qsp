@@ -4,8 +4,8 @@ FileType=QSetupIniFile
 OperatingSystem=Win7.64  6.1  7601 - x64 Workstation (Service Pack 1)
 ProcessorNameString=Intel(R) Core(TM) i7-3770 CPU @ 3.40GHz
 ComputerRAM=12162 MB
-ProjectDrive=D:\  (963.71 GB Free)
-DateTime=13-FEB-2016 08:50:21
+ProjectDrive=D:\  (927.40 GB Free)
+DateTime=19-JUL-2016 07:34:46
 OutputType=EXE
 Language=ENGLISH
 ComposerVersion=12.0.0.0
@@ -15,10 +15,10 @@ License=PRO
 ProjectName=rp8datastore
 ProjectDirectory=D:\GIT Workspace\FlexQuery Datastore\Install\Installer\RP8Datastore
 NonSFXDirectory=D:\GIT Workspace\FlexQuery Datastore\Install\Installer\RP8Datastore\NonSFX
-MediaFileName=FlexQuery Datastore for RP8 Setup v1.1.5.16.exe
+MediaFileName=FlexQuery Datastore for RP8 Setup v1.2.0.0.exe
 CopyMediaToFName=I:\Flexquery\Trunk\V3\Installer Creation\Flexquery_SetupRP9v3.95a LA.exe
 ProgramDescriptiveName=FlexQuery DataStore for Retail Pro 8
-ProgramVersion=1.1.5.16
+ProgramVersion=1.2.0.0
 CompanyName=Retail IQ Ltd
 ProgVerLiveUpdate=1
 RegisterAsApp=1
@@ -93,11 +93,11 @@ HideQSetupWaterMark=1
 
 [TargetExe]
 TargetDirectory=<RunTimeDir_1>\RIQ
-CommonDirectory=<ProgramFilesDir>Retail IQ Ltd
+CommonDirectory=<AllUsersAppDataDir>
 AuxDirectory=<WinSys32Dir>
 TargetExeName=<Application Folder>\RP8Datastore\R8DataStore.exe
 RunTimeDir_1=|0||0||0||1|0|0||1|0|1|C:\|0|0|0|0|0|0|0|0|
-RunTimeDir_2=|0|PostgreSQL|1|HKEY_LOCAL_MACHINE\SOFTWARE\PostgreSQL Global Development Group\PostgreSQL\Location|0||1|0|0||1|0|1|<ProgramFilesDir>\PostgreSQL\9.0|0|0|0|0|0|0|0|0|
+RunTimeDir_2=|1|PostgreSQL|1|HKEY_LOCAL_MACHINE\SOFTWARE\PostgreSQL Global Development Group\PostgreSQL\Location|1|Postgres.exe|1|0|0||1|0|1|<ProgramFilesDir>\PostgreSQL\9.5|0|0|0|0|0|0|3|0|
 
 [Dialogs]
 SelectedDialogs=Welcome,*License,Readme,User Information,Setup Type,*Custom,*Destination,Associate,*Shortcuts,*Confirm Setup,*Copy Files,*Complete
@@ -221,7 +221,7 @@ AutoInformW=360
 AutoInformH=360
 
 [Switches]
-OperatingSystems=2000,2003,XP,Vista,7,2008,XP.64,Vista.64,7.64,2008.64,2008R2.64
+OperatingSystems=2000,2003,XP,Vista,7,2008,8,8.1,10,XP.64,Vista.64,7.64,2008.64,2008R2.64,8.64,2012.64,8.1.64,2012R2.64,10.64
 Create64BitSetup=0
 OverwriteFlag=3
 CreateLogFile=0
@@ -309,39 +309,97 @@ Spin2=0
 [Execute]
 ExecuteDllCheckBox=0
 ExecutionDllFileName=
-Exec-000=*||Register Licensing DLL|Setup End|10|Conditional|0|0|File Found||0|0|0|File Found||0|0|0|File Found||1|Register OCX/COM Server||0|Display Message||0|Display Message||0|Display Message||0|Display Message||0|Display Message||1|
-Arg-000-1=<InstallAuxDir>SKCL.dll
+Exec-000=*||Select Postgres 32/64 to install|Setup Start|10|Conditional|0|0|Running on 64 Bit OS||0|0|0|Service is Installed||0|0|0|File Found||1|Set Group||1|Set Group||1|Set Group||1|Set Group||0|Display Message||0|Display Message||1|
 Arg-000-2==
+Arg-000-5=postgresql-x64-9.52
 Arg-000-6==
 Arg-000-10==
-Arg-000-13=<InstallAuxDir>SKCL.dll
-Exec-001=*||Install Postgres|After Copy|10|Conditional|0|0|Ask Yes/No||0|0|0|File Found||0|0|0|File Found||1|Run Executable and Wait||1|Copy File(s)||0|Display Message||0|Display Message||1|Stop Service||0|Display Message||1|
-Arg-001-1=Install the PostgreSQL Database?
+Arg-000-13=64bit Postgres Database
+Arg-000-14=True
+Arg-000-16=32bit Postgres Database
+Arg-000-17=False
+Arg-000-19=32bit
+Arg-000-20=True
+Arg-000-22=64bit
+Arg-000-23=False
+Exec-001=||Select Postgres 64 to install|Setup Start|10|Conditional|0|0|Running on 64 Bit OS||0|0|0|Service is Installed||0|0|0|File Found||1|Set Group||1|Set Group||0|Display Message||0|Display Message||0|Display Message||0|Display Message||1|
 Arg-001-2==
+Arg-001-5=postgresql-x64-9.52
 Arg-001-6==
 Arg-001-10==
-Arg-001-13=<Application Folder>\Common\postgresql-9.0.2-1-windows.exe
-Arg-001-16=<Application Folder>\Common\pg_hba.conf
-Arg-001-17=<RunTimeDir_2>\data\pg_hba.conf
-Arg-001-25=postgresql-9.0 - PostgreSQL Server 9.0
-Exec-002=*||Restart PostgreSQL if necessary|After Copy|10|Conditional|0|1|Service is Running||0|0|0|File Found||0|0|0|File Found||1|Start Service||0|Display Message||0|Display Message||0|Display Message||0|Display Message||0|Display Message||1|
-Arg-002-1=postgresql-9.0 - PostgreSQL Server 9.0
+Arg-001-13=Postgres 64bit
+Arg-001-14=True
+Arg-001-16=Postgres
+Arg-001-17=False
+Exec-002=*||Register Licensing DLL|Setup End|10|Conditional|0|0|File Found||0|0|0|File Found||0|0|0|File Found||1|Register OCX/COM Server||0|Display Message||0|Display Message||0|Display Message||0|Display Message||0|Display Message||1|
+Arg-002-1=<InstallAuxDir>SKCL.dll
 Arg-002-2==
 Arg-002-6==
 Arg-002-10==
-Arg-002-13=postgresql-9.0 - PostgreSQL Server 9.0
-Exec-003=*||Check/Register RDA2 C:\Retail|Setup End|10|Conditional|0|0|File Found||0|0|0|File Found||0|0|0|File Found||1|Register OCX/COM Server||0|Display Message||0|Display Message||0|Display Message||0|Display Message||0|Display Message||1|
-Arg-003-1=C:\Retail\Rpro\RDA2.dll
+Arg-002-13=<InstallAuxDir>SKCL.dll
+Exec-003=*||Install Postgres|After Copy|10|Conditional|0|0|Ask Yes/No||0|0|0|File Found||0|0|0|File Found||1|Set Variable Value||0|Display Message||1|Set Variable Value||0|Display Message||0|Display Message||0|Display Message||1|
+Arg-003-1=Install the  PostgreSQL Database?
 Arg-003-2==
 Arg-003-6==
 Arg-003-10==
-Arg-003-13=c:\Retail\Rpro\RDA2.dll
-Exec-004=*||Check/Register RDA2 D:\Retail|Setup End|10|Conditional|0|0|File Found||0|0|0|File Found||0|0|0|File Found||1|Register OCX/COM Server||0|Display Message||0|Display Message||0|Display Message||0|Display Message||0|Display Message||1|
-Arg-004-1=D:\Retail\Rpro\RDA2.dll
+Arg-003-13=PI
+Arg-003-14=1
+Arg-003-19=PI
+Arg-003-20=1
+Exec-004=*||Install Postgres 64bit|After Copy|10|Conditional|0|0|Running on 64 Bit OS||1|0|0|Compare 1 Variable||0|0|0|Ask Yes/No||1|Run Executable and Wait||1|Copy File(s)||0|Run Executable and Wait||0|Copy File(s)||1|Stop Service||0|Start Service||0|
 Arg-004-2==
+Arg-004-5=PI
 Arg-004-6==
+Arg-004-7=1
+Arg-004-9=Install the PostgreSQL Database?
 Arg-004-10==
-Arg-004-13=D:\Retail\Rpro\RDA2.dll
+Arg-004-13=<Application Folder>\Common\postgresql-9.5.2-1-windows-x64.exe
+Arg-004-16=<Application Folder>\Common\pg_hba.conf
+Arg-004-17=<RunTimeDir_2>\data\pg_hba.conf
+Arg-004-19=<Application Folder>\Common\Postgres Installer\postgresql-9.5.2-1-windows.exe
+Arg-004-22=<Application Folder>\Common\pg_hba.conf
+Arg-004-23=<RunTimeDir_2>\data\pg_hba.conf
+Arg-004-25=postgresql-x64-9.5
+Arg-004-28=postgresql-x64-9.5
+Exec-005=*||Install Postgres 32bit|After Copy|10|Conditional|0|1|Running on 64 Bit OS||1|0|0|Compare 1 Variable||0|0|0|Ask Yes/No||1|Run Executable and Wait||1|Copy File(s)||0|Run Executable and Wait||0|Copy File(s)||1|Stop Service||0|Start Service||0|
+Arg-005-2==
+Arg-005-5=PI
+Arg-005-6==
+Arg-005-7=1
+Arg-005-9=Install the PostgreSQL Database?
+Arg-005-10==
+Arg-005-13=<Application Folder>\Common\postgresql-9.5.2-1-windows.exe
+Arg-005-16=<Application Folder>\Common\pg_hba.conf
+Arg-005-17=<RunTimeDir_2>\data\pg_hba.conf
+Arg-005-19=<Application Folder>\Common\Postgres Installer\postgresql-9.5.2-1-windows.exe
+Arg-005-22=<Application Folder>\Common\pg_hba.conf
+Arg-005-23=<RunTimeDir_2>\data\pg_hba.conf
+Arg-005-25=postgresql-x64-9.5
+Arg-005-28=postgresql-x64-9.5
+Exec-006=*||Restart PostgreSQL if necessary|After Copy|10|Conditional|0|1|Service is Running||0|0|0|File Found||0|0|0|File Found||1|Start Service||0|Display Message||0|Display Message||0|Display Message||0|Display Message||0|Display Message||1|
+Arg-006-1=postgresql-9.0 - PostgreSQL Server 9.0
+Arg-006-2==
+Arg-006-6==
+Arg-006-10==
+Arg-006-13=postgresql-9.0 - PostgreSQL Server 9.0
+Exec-007=*||Check/Register RDA2 C:\Retail|Setup End|10|Conditional|0|0|File Found||0|0|0|File Found||0|0|0|File Found||1|Register OCX/COM Server||0|Display Message||0|Display Message||0|Display Message||0|Display Message||0|Display Message||1|
+Arg-007-1=C:\Retail\Rpro\RDA2.dll
+Arg-007-2==
+Arg-007-6==
+Arg-007-10==
+Arg-007-13=c:\Retail\Rpro\RDA2.dll
+Exec-008=*||Check/Register RDA2 D:\Retail|Setup End|10|Conditional|0|0|File Found||0|0|0|File Found||0|0|0|File Found||1|Register OCX/COM Server||0|Display Message||0|Display Message||0|Display Message||0|Display Message||0|Display Message||1|
+Arg-008-1=D:\Retail\Rpro\RDA2.dll
+Arg-008-2==
+Arg-008-6==
+Arg-008-10==
+Arg-008-13=D:\Retail\Rpro\RDA2.dll
+Exec-009=*||Check/Register RDA2 R:\Retail|Setup End|10|Conditional|0|0|File Found||0|0|0|File Found||0|0|0|File Found||1|Register OCX/COM Server||0|Display Message||0|Display Message||0|Display Message||0|Display Message||0|Display Message||1|
+Arg-009-1=R:\Retail\Rpro\RDA2.dll
+Arg-009-2==
+Arg-009-6==
+Arg-009-10==
+Arg-009-13=R:\Retail\Rpro\RDA2.dll
 
 [MSI]
 Version=1
@@ -350,6 +408,8 @@ Msm2MsiData=|MSM2MSI_Flexquery_SetupRP9v3_95c LA.msi|1|1|1|0|
 
 [GroupNames]
 Group-000=Datastore
+Group-001=64bit Postgres Database
+Group-002=32bit Postgres Database
 
 [Group-000]
 TypicalCompactData=5
@@ -360,12 +420,35 @@ Item-001=Dir*<Application Folder>\Common
 Item-002=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\Common\pg_hba.conf[50331648]
 Item-003=Fil*D:\RIQ\License Agreement\Licence RIQ.rtf
 Item-004=Dir*<Application Folder>\rp8datastore
-Item-005=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\Defaults.abs[50331648]
-Item-006=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\R8DataStore.exe[50331648]
-Item-007=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\R8Datastore.ini[67108864]
-Item-008=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\R8DataStore.ntv.lng[50331648]
-Item-009=Dir*<Application Folder>\rp8datastore\Licensing
-Item-010=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\Licensing\DataStore.vlf
+Item-005=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\32bit\KEYLIB32.dll[50331648]
+Item-006=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\32bit\SKCA32.dll[50331648]
+Item-007=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\Defaults.abs[50331648]
+Item-008=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\R8Datastore.exe[50331648]
+Item-009=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\R8Datastore.ini[67108864]
+Item-010=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\R8DataStore.ntv.lng[50331648]
 Item-011=Dir*<Application Folder>\rp8datastore\User Guide
-Item-012=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\User Guide\RP8Datastore User Guide.pdf
+Item-012=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\User Guide\RP8Datastore User Guide.pdf[50331648]
+Item-013=Fol*<Common Folder>[32]
+Item-014=Dir*<Common Folder>\RIQ
+Item-015=Dir*<Common Folder>\RIQ\Licensing
+Item-016=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\ProgramData\RIQ\Licensing\DataStore.vlf[67108864]
+Item-017=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\ProgramData\RIQ\Licensing\DBManager.exe[50331648]
+Item-018=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\ProgramData\RIQ\Licensing\LicenseLocal.viq[67108864]
+Item-019=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\ProgramData\RIQ\Licensing\Resources.viq[50331648]
+
+[Group-001]
+TypicalCompactData=0
+Description=
+SizeInKB=0
+Item-000=Fol*<Application Folder>[32]
+Item-001=Dir*<Application Folder>\Common
+Item-002=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\Resources\Postgres Installer\postgresql-9.5.2-1-windows-x64.exe[16777216]
+
+[Group-002]
+TypicalCompactData=7
+Description=
+SizeInKB=0
+Item-000=Fol*<Application Folder>[32]
+Item-001=Dir*<Application Folder>\Common
+Item-002=Fil*D:\GIT Workspace\FlexQuery Datastore\Install\Install Files\RIQ\RP8Datastore\Resources\Postgres Installer\postgresql-9.5.2-1-windows.exe[50331648]
 
