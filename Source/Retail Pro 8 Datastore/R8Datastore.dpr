@@ -54,10 +54,8 @@ begin
   Application.Title := 'FlexQuery Datastore for Retail Pro 8';
   Application.CreateForm(TfrmDatastore, frmDatastore);
   Application.CreateForm(TfrmSettings, frmSettings);
-  Application.CreateForm(TfrmPGDatastoreCopy, frmPGDatastoreCopy);
   Application.CreateForm(TfrmAdmin, frmAdmin);
   Application.CreateForm(TfrmPgConnectDialog, frmPgConnectDialog);
-
   if frmDatastore.Initialised = false then
   begin
     Application.Terminate;

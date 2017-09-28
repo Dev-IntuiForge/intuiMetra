@@ -55,7 +55,7 @@ uses
   ExtCtrls,  cxImage, cxDBEdit, ABSMain, shellapi, dxSkinOffice2013White, AppEvnts,
   dxSkinMetropolis, dxSkinMetropolisDark, dxSkinOffice2013DarkGray,
   dxSkinOffice2013LightGray, dxSkinVisualStudio2013Blue, dxSkinVisualStudio2013Dark, dxSkinVisualStudio2013Light,
-  dxSkinOffice2016Colorful, dxSkinOffice2016Dark;
+  dxSkinOffice2016Colorful, dxSkinOffice2016Dark, dxSkinscxPCPainter;
 
 type
   { Enumerations }
@@ -143,6 +143,14 @@ type
     ApplicationEvents1: TApplicationEvents;
     TimerDsRun: TTimer;
     btnUpdateDailyQtys: TcxButton;
+    labelIniFile: TcxLabel;
+    textIniFile: TcxLabel;
+    textServerAddress: TcxLabel;
+    labelServerAddress: TcxLabel;
+    labelServerPort: TcxLabel;
+    textServerPort: TcxLabel;
+    qCreateReportUser: TUniQuery;
+    UniSQLalterReport: TUniSQL;
 
     procedure FormClose(Sender: TObject; var Action: TCloseAction);
     procedure FormShow(Sender: TObject);
@@ -373,7 +381,10 @@ begin
     m_bInitialised := true;
   end;
   if isWin64 then
-    Self.Caption := self.Caption + ' (64bit)';
+    Self.Caption := self.Caption + ' (64bit)'
+  else
+    Self.Caption := self.Caption + ' (32bit)';
+  Self.Caption := Self.Caption + ' Ver: ' + GetVIQVersion(Paramstr(0));
 
 end;
 
@@ -565,6 +576,8 @@ begin
 end;
 
 procedure TfrmDatastore.RefreshDetails();
+var
+  strIniFileName : String;
 begin
   if g_DB = 'SL' then textDB.Caption := 'SQLite'
   else if g_DB = 'PG' then textDB.Caption := 'PostgreSQL';
@@ -608,6 +621,14 @@ begin
   clbAreas.Items[10].Checked      := m_Settings.IncludeMoveOrders;
   clbAreas.Items[11].Checked      := m_Settings.IncludeTOs;
   clbAreas.Items[12].Checked      := m_Settings.IncludeSubLocs;
+
+  // New Information - 31/01/2017
+  strIniFileName            := m_Settings.IniFile;
+  Delete(strIniFileName, 1, Length(ExtractFilePath(ParamStr(0))));
+
+  textIniFile.Caption       := strIniFileName;
+  textServerAddress.Caption := m_Settings.ServerAddress;
+  textServerPort.Caption    := IntToStr(m_Settings.ServerPort);
 end;
 
 procedure TfrmDatastore.SetProgressBar(iTotalRecords: integer);

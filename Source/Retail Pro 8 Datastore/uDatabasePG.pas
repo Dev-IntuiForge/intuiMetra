@@ -56,25 +56,22 @@ function TDatabasePG.EndWrite(): boolean;
 begin
   frmDatastore.UniTable.Active := false;
 
-  with frmDatastore.UniConnection do
+  // Check to see if the Database is in a transaction
+  if frmDatastore.UniConnection.InTransaction = false then result := false
+  else
   begin
-     // Check to see if the Database is in a transaction
-     if InTransaction = false then result := false
-     else
-     begin
-      try
-        Commit;
-      except on e: exception do
-        begin
-          Rollback;
-        end; // End except
-      end;// End Try
-     end; // End if
+  try
+    frmDatastore.UniConnection.Commit;
+  except on e: exception do
+    begin
+      Rollback;
+    end; // End except
+  end;// End Try
+  end; // End if
 
-     // Return result
-     if InTransaction = true then result := false
-     else result := true;
-  end; // End With
+  // Return result
+  if frmDatastore.UniConnection.InTransaction = true then result := false
+  else result := true;
 end;
 
 procedure TDatabasePG.Rollback();

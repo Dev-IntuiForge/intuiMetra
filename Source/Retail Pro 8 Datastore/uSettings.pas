@@ -98,6 +98,8 @@ type
     property InvnDailyQtyAutoPrune: Boolean read m_InvnDailyQtyAutoPrune write m_InvnDailyQtyAutoPrune;
     property InvnDailyQtyPruneDays: Integer read m_InvnDailyQtyPruneDays write m_InvnDailyQtyPruneDays;
 
+    property IniFile: String read strIniFile;
+
     { Methods }
     function LoadSettings(strNewIniFile: string): Boolean;
     function WriteSettings(): Boolean;

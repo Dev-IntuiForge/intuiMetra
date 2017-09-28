@@ -25,15 +25,10 @@ type
   public
     { Public declarations }
     procedure CopyIntoDatastore(OutputFile: TStringList; strDatabaseName: string; iYear: integer; iMonth: integer; bAutoClear: boolean = true);
-
-
   end;
 
   function PrepareOutputField(varValue: variant; iFieldType: integer): string; Overload;
   function PrepareOutputField(RdaField: IRdaField; iFieldType: integer): string; Overload;
-
-var
-  frmPGDatastoreCopy: TfrmPGDatastoreCopy;
 
 implementation
 

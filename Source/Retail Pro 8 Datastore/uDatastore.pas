@@ -1151,8 +1151,29 @@ begin
       EndWrite();
       StartWrite();
       if SetTable(frmDatastore.UniTable, GetTableName(iTableId), GetRproFilename(RdaTable, iTableId)) = false then Exit;
+    end
+    else if m_bRebuildMode and (iCurrentRecordCount >= m_iRecordCutoff) then
+    begin
+      RunDatastoreCopy(m_OutputFile, GetTableName(iTableId), m_iBuildMonthYear, i);
+
+      if m_bSubTable1Active then RunDatastoreCopy(m_OutputFileSub1, m_strSubTable1Name, m_iBuildMonthYear, m_iBuildMonth);
+      if m_bSubTable2Active then RunDatastoreCopy(m_OutputFileSub2, m_strSubTable2Name, m_iBuildMonthYear, m_iBuildMonth);
+      if m_bSubTable3Active then RunDatastoreCopy(m_OutputFileSub3, m_strSubTable3Name, m_iBuildMonthYear, m_iBuildMonth);
+
+      FreeAndNil(m_OutputFile);
+      FreeAndNil(m_OutputFileSub1);
+      FreeAndNil(m_OutputFileSub2);
+      FreeAndNil(m_OutputFileSub3);
+
+      m_OutputFile     := TStringList.Create();
+      m_OutputFileSub1 := TStringList.Create();
+      m_OutputFileSub2 := TStringList.Create();
+      m_OutputFileSub3 := TStringList.Create();
+
       iCurrentRecordCount := 0;
     end;
+
+
 
     RdaDocument := RdaTable.Document;
 
@@ -1325,8 +1346,6 @@ begin
         end;
       end;
       {~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~}
-
-      iCurrentRecordCount := iCurrentRecordCount + 1;
      end;
 
 
@@ -1368,6 +1387,8 @@ begin
         LogError(strErrorMessage, e.Message);
       end;
     end;
+
+    iCurrentRecordCount := iCurrentRecordCount + 1;
   end;
 
   //  Cleanup
@@ -3152,7 +3173,10 @@ var
 
   bErrorFound: boolean;
   bRetry: boolean;
+  frmPGDatastoreCopy : TfrmPGDatastoreCopy;
 begin
+  frmPGDatastoreCopy := TfrmPGDatastoreCopy.Create(nil);
+
   try
     frmPGDatastoreCopy.CopyIntoDatastore(OutputFile, strTablename, iYear, iMonth, true);
     bErrorFound := false;
@@ -3168,11 +3192,11 @@ begin
     end;
   end;
 
-  if bErrorFound then
-  begin
-    FreeAndNil(frmPGDatastoreCopy);
-    Application.CreateForm(TfrmPGDatastoreCopy, frmPGDatastoreCopy);
-  end;
+//  if bErrorFound then
+//  begin
+//    FreeAndNil(frmPGDatastoreCopy);
+//    Application.CreateForm(TfrmPGDatastoreCopy, frmPGDatastoreCopy);
+//  end;
 
   if bRetry then
   begin
@@ -3203,6 +3227,9 @@ begin
       OutputFile.Clear;
       Result := false;
   end;
+
+  // Finish
+  FreeAndNil(frmPGDatastoreCopy);
 end;
 
 procedure TDatastore.UpdateLog(strMessage: string);
