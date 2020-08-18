@@ -38,6 +38,7 @@ object dmDeltaQty: TdmDeltaQty
       '  "pl8p$t$" real,'
       '  "pl9p$t$" real,'
       '  "pl10p$t$" real,'
+      '  riqlastedit TIMESTAMP WITH TIME ZONE,'
       
         '  CONSTRAINT "pkdsInvnDailyQty" PRIMARY KEY (dailyqtydate, items' +
         'id, subid, storeno)'
@@ -64,10 +65,12 @@ object dmDeltaQty: TdmDeltaQty
       item
         DataType = ftDate
         Name = 'dailyqtydate'
+        Value = nil
       end
       item
         DataType = ftInteger
         Name = 'subid'
+        Value = nil
       end>
   end
   object sqlDeleteInvnDailyQty: TUniSQL
@@ -83,10 +86,12 @@ object dmDeltaQty: TdmDeltaQty
       item
         DataType = ftUnknown
         Name = 'PruneFromDate'
+        Value = nil
       end
       item
         DataType = ftUnknown
         Name = 'PruneToDate'
+        Value = nil
       end>
   end
   object qStores: TUniQuery
@@ -106,6 +111,7 @@ object dmDeltaQty: TdmDeltaQty
       item
         DataType = ftUnknown
         Name = 'subid'
+        Value = nil
       end>
   end
   object qInvnDailyQtyLastEdit: TUniQuery
@@ -128,6 +134,7 @@ object dmDeltaQty: TdmDeltaQty
       item
         DataType = ftUnknown
         Name = 'subid'
+        Value = nil
       end>
   end
 end

@@ -6,41 +6,42 @@ uses
   LocOnFly,
   Forms,
   uFrmDatastore in 'uFrmDatastore.pas' {frmDatastore},
-  uSettings in 'uSettings.pas',
-  uDatabaseHandler in 'uDatabaseHandler.pas',
-  uStoreManager in 'uStoreManager.pas',
-  uCommandLine in 'uCommandLine.pas',
-  uDatastore in 'uDatastore.pas',
-  uTable in 'uTable.pas',
-  uDatabaseSQL in 'uDatabaseSQL.pas',
-  uDatabasePG in 'uDatabasePG.pas',
-  uFrmSettings in 'uFrmSettings.pas' {frmSettings},
-  uCommon in 'uCommon.pas',
-  uIndices in 'uIndices.pas',
-  uDBMaintenance in 'uDBMaintenance.pas',
-  uFrmPGDatastoreCopy in 'uFrmPGDatastoreCopy.pas' {ufrmPGDatastoreCopy},
-  uRproHelper in 'uRproHelper.pas',
-  uRiqLogger in 'uRiqLogger.pas',
-  uFrmSelectRetailPath in 'uFrmSelectRetailPath.pas' {frmSelectRetailPath},
-  uRpro in 'uRpro.pas',
-  uFrmAdmin in 'uFrmAdmin.pas' {frmAdmin},
-  uTableFunctions in 'uTableFunctions.pas',
-  uFrmPassword in 'uFrmPassword.pas' {frmPassword},
-  uFrmDatastoreLogger in 'uFrmDatastoreLogger.pas' {frmDatastoreLogger},
-  uFrmRebuildMonth in 'uFrmRebuildMonth.pas' {frmRebuildMonth},
-  uCheckPrevious in 'uCheckPrevious.pas',
-  uTableBuilder in 'uTableBuilder.pas',
-  uDatastoreStatistics in 'uDatastoreStatistics.pas',
-  uDeltaQtyUpdater in 'uDeltaQtyUpdater.pas',
-  uFrmDeltaQtyUpdater in 'uFrmDeltaQtyUpdater.pas' {frmDeltaQtyUpdater},
-  uEdition in 'uEdition.pas',
-  PrjConst in 'PrjConst.pas',
-  uFrmPgConnectDialog in 'uFrmPgConnectDialog.pas' {frmPgConnectDialog},
   uDmDeltaQty in 'DeltaQty\uDmDeltaQty.pas' {dmDeltaQty: TDataModule},
   uDsDailyQuantityProcessor in 'DeltaQty\uDsDailyQuantityProcessor.pas',
-  uDatastoreMainFormUpdater in 'uDatastoreMainFormUpdater.pas',
-  uDsLicense in 'uDsLicense.pas',
-  uVIQBrowser in '..\..\..\viqUtils\Source\vIQing Utilities\uVIQBrowser.pas' {frmVIQBrowser};
+  uVIQBrowser in '..\..\..\viqUtils\Source\vIQing Utilities\uVIQBrowser.pas' {frmVIQBrowser},
+  uFrmDsAdmin in 'Dialogs\uFrmDsAdmin.pas' {frmDsAdmin},
+  uFrmDatastoreLogger in 'Dialogs\uFrmDatastoreLogger.pas' {frmDatastoreLogger},
+  uFrmDeltaQtyUpdater in 'Dialogs\uFrmDeltaQtyUpdater.pas' {frmDeltaQtyUpdater},
+  uFrmPassword in 'Dialogs\uFrmPassword.pas' {frmPassword},
+  uFrmPgConnectDialog in 'Dialogs\uFrmPgConnectDialog.pas' {frmPgConnectDialog},
+  uFrmPGDatastoreCopy in 'Dialogs\uFrmPGDatastoreCopy.pas' {frmPGDatastoreCopy},
+  uFrmRebuildMonth in 'Dialogs\uFrmRebuildMonth.pas' {frmRebuildMonth},
+  uFrmSelectRetailPath in 'Dialogs\uFrmSelectRetailPath.pas' {frmSelectRetailPath},
+  uFrmSettings in 'Dialogs\uFrmSettings.pas' {frmDsSettings},
+  uDatabaseHandler in 'Database\uDatabaseHandler.pas',
+  uDatabasePG in 'Database\uDatabasePG.pas',
+  uIndices in 'Database\uIndices.pas',
+  uCheckPrevious in 'Startup\uCheckPrevious.pas',
+  uCommandLine in 'Startup\uCommandLine.pas',
+  PrjConst in 'Common\PrjConst.pas',
+  uDatastoreCommon in 'Common\uDatastoreCommon.pas',
+  uDBMaintenance in 'Database\uDBMaintenance.pas',
+  uDatastore in 'Datastore\uDatastore.pas',
+  uDatastoreStatistics in 'Datastore\uDatastoreStatistics.pas',
+  uDsLicense in 'Licensing\uDsLicense.pas',
+  uEdition in 'Licensing\uEdition.pas',
+  uTable in 'Database\uTable.pas',
+  uTableBuilder in 'Database\uTableBuilder.pas',
+  uTableFunctions in 'Database\uTableFunctions.pas',
+  uRiqLogger in 'Log\uRiqLogger.pas',
+  uSettings in 'Settings\uSettings.pas',
+  uDeltaQtyUpdater in 'RetailPro\uDeltaQtyUpdater.pas',
+  uRpro in 'RetailPro\uRpro.pas',
+  uRproHelper in 'RetailPro\uRproHelper.pas',
+  uStoreManager in 'RetailPro\uStoreManager.pas',
+  uDatastoreMainFormUpdater in 'Datastore\uDatastoreMainFormUpdater.pas',
+  uDsEventLog in 'Log\uDsEventLog.pas',
+  uVersioning in 'Common\uVersioning.pas';
 
 {$R R8DataStore.KLR}
 
@@ -53,9 +54,11 @@ begin
   Application.MainFormOnTaskbar := True;
   Application.Title := 'FlexQuery Datastore for Retail Pro 8';
   Application.CreateForm(TfrmDatastore, frmDatastore);
-  Application.CreateForm(TfrmSettings, frmSettings);
-  Application.CreateForm(TfrmAdmin, frmAdmin);
-  Application.CreateForm(TfrmPgConnectDialog, frmPgConnectDialog);
+  if  frmDataStore.Initialise() then
+  begin
+    frmDataStore.TrayIconDatastore.Visible := true;
+  end;
+
   if frmDatastore.Initialised = false then
   begin
     Application.Terminate;
@@ -63,3 +66,5 @@ begin
 
   Application.Run;
 end.
+
+

@@ -11,8 +11,8 @@ unit RDA2_TLB;
 // manual modifications will be lost.                                         
 // ************************************************************************ //
 
-// PASTLWTR : 1.2
-// File generated on 12/01/2009 4:40:52 p.m. from Type Library described below.
+// $Rev: 52393 $
+// File generated on 16/08/2020 11:40:37 am from Type Library described below.
 
 // ************************************************************************  //
 // Type Lib: C:\Retail\Rpro\RDA2.dll (1)
@@ -21,18 +21,19 @@ unit RDA2_TLB;
 // Helpfile: 
 // HelpString: RDA2 Library
 // DepndLst: 
-//   (1) v2.0 stdole, (C:\WINDOWS\system32\stdole2.tlb)
-//   (2) v2.0 MSXML, (C:\WINDOWS\system32\msxml.dll)
-// Parent TypeLibrary:
-//   (0) v1.0 EftGift, (I:\Eftpos integration\V2-traNZit\source\V8\Gift Card\1.0\EftGift.tlb)
+//   (1) v2.0 stdole, (C:\Windows\SysWOW64\stdole2.tlb)
+//   (2) v2.0 MSXML, (C:\Retail\Rpro\msxml.dll)
+// SYS_KIND: SYS_WIN32
 // ************************************************************************ //
 {$TYPEDADDRESS OFF} // Unit must be compiled without type-checked pointers. 
 {$WARN SYMBOL_PLATFORM OFF}
 {$WRITEABLECONST ON}
 {$VARPROPSETTER ON}
+{$ALIGN 4}
+
 interface
 
-uses Windows, ActiveX, Classes, Graphics, MSXML_TLB, OleServer, StdVCL, Variants;
+uses Winapi.Windows, MSXML_TLB, System.Classes, System.Variants, System.Win.StdVCL, Vcl.Graphics, Vcl.OleServer, Winapi.ActiveX;
   
 
 
@@ -844,6 +845,8 @@ const
   fidCustCCExpMonth = $00000129;
   fidCustCCExpDate = $0000012A;
   fidCustCCNumUnmasked = $00001C3C;
+  fidCustPromoType = $00000115;
+  fidPkgKitItem = $00001C3D;
 
 // Constants for enum IndexIDs
 type
@@ -1125,8 +1128,8 @@ type
     property DescriptiveInfo: IXMLDOMDocument readonly dispid 28;
     property Count: Integer dispid 11;
     procedure SetPosition(Value: Integer); dispid 27;
-    function GetInt64(ID: Integer; out IsNull: WordBool): {??Int64}OleVariant; dispid 29;
-    procedure SetInt64(Value: {??Int64}OleVariant; ID: Integer); dispid 30;
+    function GetInt64(ID: Integer; out IsNull: WordBool): Int64; dispid 29;
+    procedure SetInt64(Value: Int64; ID: Integer); dispid 30;
     property LastPosition: Integer readonly dispid 31;
     property NoInventoryLookups: WordBool dispid 32;
     function DesyncDetected: WordBool; dispid 33;
@@ -1724,8 +1727,8 @@ type
 // *********************************************************************//
   IRdaChargeDisp = dispinterface
     ['{BC2DA74F-4D0F-47E7-8872-FCFF3B8EA50C}']
-    property NetDays: {??Shortint}OleVariant dispid 5;
-    property DiscountDays: {??Shortint}OleVariant dispid 6;
+    property NetDays: Shortint dispid 5;
+    property DiscountDays: Shortint dispid 6;
     property DiscountPercent: Double dispid 7;
     property Amount: Double dispid 1;
     property Desc: WideString dispid 2;
@@ -1824,7 +1827,7 @@ type
   IRdaSubLocsDisp = dispinterface
     ['{0A959019-0EB6-47CE-88AA-436C84191FB2}']
     property ItemNo: Integer dispid 1;
-    property ItemSID: {??Int64}OleVariant dispid 2;
+    property ItemSID: Int64 dispid 2;
     property LocZeroQty: Double dispid 3;
     property Store: Integer dispid 4;
   end;
@@ -1843,7 +1846,7 @@ type
 
 implementation
 
-uses ComObj;
+uses System.Win.ComObj;
 
 class function CoRda2Server.Create: IRdaDB;
 begin

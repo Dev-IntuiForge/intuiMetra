@@ -3,6 +3,9 @@ unit uFrmDatastore;
 interface
 
 uses
+  { Event Logging }
+  uDsEventLog,
+
   { Local }
   PrjConst,
 
@@ -10,9 +13,9 @@ uses
   DateUtils,
   uIndices,
   uFrmPGDatastoreCopy,
-  uCommon,
+  uDatastoreCommon,
   uFrmSelectRetailPath,
-  uFrmAdmin,
+  uFrmDsAdmin,
   uFrmPassword,
   uTableFunctions,
   uFrmDatastoreLogger,
@@ -55,7 +58,9 @@ uses
   ExtCtrls,  cxImage, cxDBEdit, ABSMain, shellapi, dxSkinOffice2013White, AppEvnts,
   dxSkinMetropolis, dxSkinMetropolisDark, dxSkinOffice2013DarkGray,
   dxSkinOffice2013LightGray, dxSkinVisualStudio2013Blue, dxSkinVisualStudio2013Dark, dxSkinVisualStudio2013Light,
-  dxSkinOffice2016Colorful, dxSkinOffice2016Dark, dxSkinscxPCPainter;
+  dxSkinOffice2016Colorful, dxSkinOffice2016Dark, dxSkinscxPCPainter, dxSkinBasic, dxSkinOffice2019Black,
+  dxSkinOffice2019Colorful, dxSkinOffice2019DarkGray, dxSkinOffice2019White, dxSkinTheBezier, cxCheckBox,
+  cxCustomListBox;
 
 type
   { Enumerations }
@@ -179,6 +184,9 @@ type
     procedure btnRestoreClick(Sender: TObject);
     procedure ApplicationEvents1Minimize(Sender: TObject);
     procedure btnUpdateDailyQtysClick(Sender: TObject);
+    procedure UniTableBeforePost(DataSet: TDataSet);
+    procedure UniTableAfterPost(DataSet: TDataSet);
+    procedure TableLastUpdateBeforePost(DataSet: TDataSet);
   private
     m_RP8Datastore        : TDatastore;
     m_Settings            : TSettings;
@@ -253,8 +261,15 @@ begin
 end;
 
 procedure TfrmDatastore.barButAdminClick(Sender: TObject);
+var
+  frmAdmin: TFrmDsAdmin;
 begin
-  frmAdmin.ShowModal;
+  try
+    frmAdmin := TFrmDsAdmin.Create(nil);
+    frmAdmin.ShowModal;
+  finally
+    FreeAndNil(frmAdmin);
+  end;
 end;
 
 procedure TfrmDatastore.barButDbMaintClick(Sender: TObject);
@@ -269,8 +284,15 @@ begin
 end;
 
 procedure TfrmDatastore.barButSettingsClick(Sender: TObject);
+var
+  frmSettings : TfrmDsSettings;
 begin
-  frmSettings.ShowModal;
+  try
+    frmSettings := TfrmDsSettings.Create(nil);
+    frmSettings.ShowModal;
+  finally
+    FreeAndNil(frmSettings);
+  end;
   RefreshDetails();
 end;
 
@@ -308,6 +330,11 @@ end;
 procedure TfrmDatastore.btnUpdateDailyQtysClick(Sender: TObject);
 begin
   UpdateDailyQtys();
+end;
+
+procedure TfrmDatastore.TableLastUpdateBeforePost(DataSet: TDataSet);
+begin
+  Self.TableLastUpdate.FieldByName('riqlastedit').AsDateTime := now;
 end;
 
 procedure TfrmDatastore.TrayIconDatastoreDblClick(Sender: TObject);
@@ -370,22 +397,9 @@ begin
   SetProgressBar(0);
   m_bExecuteRebuild := false;
 
-  if Initialise() = false then
-  begin
-    Application.Terminate;
-    m_bInitialised := false;
-  end
-  else
-  begin
-    TrayIconDatastore.Visible := true;
-    m_bInitialised := true;
-  end;
-  if isWin64 then
-    Self.Caption := self.Caption + ' (64bit)'
-  else
-    Self.Caption := self.Caption + ' (32bit)';
+  if isWin64 then Self.Caption := Self.Caption + ' (64bit)'
+             else Self.Caption := Self.Caption + ' (32bit)';
   Self.Caption := Self.Caption + ' Ver: ' + GetVIQVersion(Paramstr(0));
-
 end;
 
 procedure TfrmDatastore.FormDestroy(Sender: TObject);
@@ -395,12 +409,6 @@ end;
 
 procedure TfrmDatastore.FormShow(Sender: TObject);
 begin
-  if m_bInitialised = false then
-  begin
-    Application.Terminate;
-    Exit;
-  end;
-
   RunActionType();
   RefreshDetails();
 end;
@@ -415,6 +423,7 @@ var
   bSuppressMessages: boolean;
 begin
   Result := false;
+  m_bInitialised := False;
   bSuppressMessages := false;
   m_ActionType := atNormal;
 
@@ -460,7 +469,6 @@ begin
   if RunLicensing(bSuppressMessages) = false then
   begin
     Result := False;
-    Application.Terminate;
     Exit;
   end;
 
@@ -493,7 +501,6 @@ begin
   begin
     ShowMessage(SCouldNotConnectToDatabase);
     Result := false;
-    //Application.Terminate;
     Exit;
   end;
 
@@ -515,7 +522,6 @@ begin
   if ValidateRetailProPath(strRpro8Path) = false then
   begin
     ShowMessage(SCouldNotFindRetailPro8Shu);
-    Application.Terminate;
   end
   else
   begin
@@ -527,6 +533,7 @@ begin
   m_RP8Datastore.Initialise(m_Settings);
 
   Result := true;
+  m_bInitialised := true;
 end;
 
 procedure TfrmDatastore.RebuildDatastore();
@@ -569,10 +576,20 @@ begin
   end;
 end;
 
+procedure TfrmDatastore.UniTableAfterPost(DataSet: TDataSet);
+begin
+  if frmDataStore.UniTable.tablename = 'Rp8Invoices' then showmessage('Invoice Record Posted');
+end;
+
 procedure TfrmDatastore.UniTableAPostError(DataSet: TDataSet; E: EDatabaseError;
   var Action: TDataAction);
 begin
   ShowMessage('Error: ' + E.Message);
+end;
+
+procedure TfrmDatastore.UniTableBeforePost(DataSet: TDataSet);
+begin
+  if Self.UniTable.tablename = 'Rp8Invoices' then showmessage('About to post Invoice Record');
 end;
 
 procedure TfrmDatastore.RefreshDetails();
@@ -1307,6 +1324,14 @@ begin
 
   EndProcessing();
 end;
+
+initialization
+  StartupEventLogging('Retail Pro 8 Datastore');
+  LogEventAppStart(Now());
+
+finalization
+  LogEventAppClose(Now());
+  ShutdownEventLogging();
 
 
 end.

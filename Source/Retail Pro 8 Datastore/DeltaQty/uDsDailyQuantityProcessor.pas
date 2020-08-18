@@ -7,7 +7,7 @@ uses
   uDmDeltaQty,
   uFrmDatastoreLogger,
   PrjConst,
-  uCommon,
+  uDatastoreCommon,
   uRproHelper,
   uDatastoreMainFormUpdater,
 
@@ -385,6 +385,7 @@ begin
   qDailyQtys.FieldByName('pl8p$t$').AsFloat         := docItem.GetSubDouble(fidInvnPWT, 8, bIsNull);
   qDailyQtys.FieldByName('pl9p$t$').AsFloat         := docItem.GetSubDouble(fidInvnPWT, 9, bIsNull);
   qDailyQtys.FieldByName('pl10p$t$').AsFloat        := docItem.GetSubDouble(fidInvnPWT, 10, bIsNull);
+  qDailyQtys.FieldByName('riqlastedit').AsDateTime  := now;
   qDailyQtys.Post;
 
   Result := true;

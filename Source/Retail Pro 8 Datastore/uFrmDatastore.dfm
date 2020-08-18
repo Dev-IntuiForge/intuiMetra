@@ -4944,6 +4944,7 @@ object frmDatastore: TfrmDatastore
   end
   object TableLastUpdate: TUniTable
     Connection = UniConnection
+    BeforePost = TableLastUpdateBeforePost
     Left = 49
     Top = 511
   end
@@ -5305,25 +5306,23 @@ object frmDatastore: TfrmDatastore
   object UniTable: TUniTable
     TableName = 'rp8'
     Connection = UniConnection
-    CachedUpdates = True
+    BeforePost = UniTableBeforePost
+    AfterPost = UniTableAfterPost
     Left = 128
-    Top = 384
+    Top = 392
   end
   object SubTable1: TUniTable
     Connection = UniConnection
-    CachedUpdates = True
     Left = 216
     Top = 328
   end
   object SubTable2: TUniTable
     Connection = UniConnection
-    CachedUpdates = True
     Left = 216
     Top = 392
   end
   object SubTable3: TUniTable
-    Connection = UniConnection
-    CachedUpdates = True
+    Connection = frmDatastoreLogger.UniConnectionLog
     Left = 216
     Top = 440
   end
@@ -5415,7 +5414,7 @@ object frmDatastore: TfrmDatastore
     Top = 272
   end
   object qPvtLabel: TABSQuery
-    CurrentVersion = '7.90 '
+    CurrentVersion = '7.91 '
     DatabaseName = 'dbdecDefaults'
     InMemory = False
     ReadOnly = True
@@ -5431,7 +5430,7 @@ object frmDatastore: TfrmDatastore
     Top = 112
   end
   object dbDefaults: TABSDatabase
-    CurrentVersion = '7.90 '
+    CurrentVersion = '7.91 '
     DatabaseFileName = 'Defaults.abs'
     DatabaseName = 'dbdecDefaults'
     Exclusive = False
