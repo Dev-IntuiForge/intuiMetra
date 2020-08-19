@@ -2077,6 +2077,7 @@ begin
 
   // Log Update Time
   WriteLastUpdate(Table.TableName);
+  //Table.CommitUpdates;
 end;
 
 function TDatastore.CloseSubtables(): boolean;

@@ -4944,7 +4944,9 @@ object frmDatastore: TfrmDatastore
   end
   object TableLastUpdate: TUniTable
     Connection = UniConnection
+    LockMode = lmPessimistic
     BeforePost = TableLastUpdateBeforePost
+    CheckMode = cmRefresh
     Left = 49
     Top = 511
   end
@@ -5306,23 +5308,31 @@ object frmDatastore: TfrmDatastore
   object UniTable: TUniTable
     TableName = 'rp8'
     Connection = UniConnection
+    LockMode = lmPessimistic
     BeforePost = UniTableBeforePost
     AfterPost = UniTableAfterPost
+    CheckMode = cmRefresh
     Left = 128
     Top = 392
   end
   object SubTable1: TUniTable
     Connection = UniConnection
+    LockMode = lmPessimistic
+    CheckMode = cmRefresh
     Left = 216
     Top = 328
   end
   object SubTable2: TUniTable
     Connection = UniConnection
+    LockMode = lmPessimistic
+    CheckMode = cmRefresh
     Left = 216
     Top = 392
   end
   object SubTable3: TUniTable
     Connection = frmDatastoreLogger.UniConnectionLog
+    LockMode = lmPessimistic
+    CheckMode = cmRefresh
     Left = 216
     Top = 440
   end
@@ -5338,6 +5348,7 @@ object frmDatastore: TfrmDatastore
     SQL.Strings = (
       'SELECT usename FROM PG_USER'
       'WHERE usename = :user;')
+    LockMode = lmPessimistic
     Left = 720
     Top = 40
     ParamData = <
@@ -5352,6 +5363,7 @@ object frmDatastore: TfrmDatastore
     SQL.Strings = (
       'SELECT datname from PG_DATABASE'
       'WHERE datname = '#39'RIQ'#39';')
+    LockMode = lmPessimistic
     Left = 656
     Top = 40
   end
@@ -5360,6 +5372,7 @@ object frmDatastore: TfrmDatastore
     SQL.Strings = (
       'SELECT nspname from PG_NAMESPACE'
       'WHERE nspname = '#39'rp8datastore'#39';')
+    LockMode = lmPessimistic
     Left = 552
     Top = 40
   end
@@ -5392,6 +5405,7 @@ object frmDatastore: TfrmDatastore
     SQL.Strings = (
       'SELECT relname from PG_CLASS'
       'WHERE relname = :IndexName;')
+    LockMode = lmPessimistic
     Left = 448
     Top = 40
     ParamData = <
@@ -5405,6 +5419,7 @@ object frmDatastore: TfrmDatastore
     Connection = UniConnection
     SQL.Strings = (
       'SELECT * FROM datastorecommon;')
+    LockMode = lmPessimistic
     Left = 576
     Top = 88
   end
@@ -9772,6 +9787,7 @@ object frmDatastore: TfrmDatastore
     SQL.Strings = (
       'SELECT usename FROM PG_USER'
       'WHERE usename = :user;')
+    LockMode = lmPessimistic
     Left = 640
     Top = 136
     ParamData = <

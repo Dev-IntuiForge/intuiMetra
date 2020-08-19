@@ -4376,8 +4376,6 @@ object frmDatastoreLogger: TfrmDatastoreLogger
       Properties.ScrollBars = ssVertical
       Style.Color = clWindow
       TabOrder = 0
-      ExplicitLeft = 2
-      ExplicitTop = 2
       Height = 157
       Width = 711
     end
@@ -4427,6 +4425,7 @@ object frmDatastoreLogger: TfrmDatastoreLogger
   object TableLog: TUniTable
     TableName = 'datastorelog'
     Connection = UniConnectionLog
+    LockMode = lmPessimistic
     Left = 680
     Top = 24
   end
