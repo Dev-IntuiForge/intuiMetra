@@ -3,6 +3,9 @@ unit uDatabasePG;
 interface
 
 uses
+  { Event Logging }
+  uDsEventLog,
+
   uDatabaseHandler, uTable, SysUtils, Variants, dialogs;
 
 type
@@ -175,7 +178,16 @@ end;
 
 function TDatabasePG.EndEdit(): boolean;
 begin
-  frmDataStore.UniTable.Post();
+  try
+    frmDataStore.UniTable.Post();
+    Result := True;
+  except on e: exception do
+    begin
+      LogDsEvent(True, 'Database', 'Failed to post to UniTable: ' + e.Message);
+      frmDataStore.UniTable.Cancel();
+      Result := False;
+    end;
+  end;
 end;
 
 function TDatabasePG.SetFieldAsString(strFieldName: string; Input: variant): boolean;

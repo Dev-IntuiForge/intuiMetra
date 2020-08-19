@@ -308,7 +308,7 @@ var
   strFailedAreas: string;
 begin
   // Log Event
-  LogEvent(false, 'Datastore', 'Run - Rebuild = ''' + BoolToStr(bRebuild, true) + ''''
+  LogDsEvent(false, 'Datastore', 'Run - Rebuild = ''' + BoolToStr(bRebuild, true) + ''''
                              + ' Days = '''       + IntToStr(iDays) + ''''
                              + ' SubId = '''      + IntToStr(iSubId) + ''''
                              + ' SubName = '''    + strSubName + ''''
@@ -503,7 +503,7 @@ end;
 function TDatastore.Build(Settings: TSettings; bRebuild: boolean): boolean;
 begin
   // Log Event
-  LogEvent(False, 'Datastore', 'Build Started');
+  LogDsEvent(False, 'Datastore', 'Build Started');
 
   // Check if the database exists. if it does, empty it
   // Run through each table required, building a table if required
@@ -616,7 +616,7 @@ var
   bIncludeSubLocs: boolean;
 begin
   // Log Event
-  LogEvent(False, 'Datastore', 'Update Started. Days = ''' + IntToStr(iDays) + '''');
+  LogDsEvent(False, 'Datastore', 'Update Started. Days = ''' + IntToStr(iDays) + '''');
 
   //Run through each table and update it for the days required
   iStartTime := GetTickCount();
@@ -1244,6 +1244,7 @@ begin
     begin
       DatabasePG.SetFieldAsInteger('SubId', m_iCurrentSubId);
       DatabasePG.SetFieldAsString(SFilename, strFilename);
+      DatabasePG.SetFieldAsInteger('DocSeqNum', iDocSeqNum);
     end
     else
     begin
@@ -1706,7 +1707,10 @@ begin
       frmDatastore.TableLastUpdate.Post;
     end;
   except on e: exception do
-    LogError('Could not write last update for table: ' + strTableName, e.Message);
+    begin
+      LogError('Could not write last update for table: ' + strTableName, e.Message);
+      frmDatastore.TableLastUpdate.Cancel();
+    end;
   end;
 end;
 
@@ -2070,6 +2074,7 @@ begin
       except on e: exception do
         begin
           LogError('Could not update record for table: ' + Table.TableName, e.Message);
+          Table.Cancel;
         end;
       end;
     end;
@@ -2196,6 +2201,7 @@ begin
     except on e: exception do
       begin
         LogError('Could not add employee to employees table', e.Message);
+        frmDatastore.UniTable.Cancel;
       end;
     end;
   end;
@@ -2305,6 +2311,7 @@ begin
         except on e: exception do
           begin
             LogError('Could not add record to table: ' + SubTable2.TableName, e.Message);
+            SubTable2.Cancel;
           end;
         end;
 
@@ -2404,6 +2411,7 @@ begin
         except on e: exception do
           begin
             LogError('Could not update record for table: ' + SubTable1.TableName, e.Message);
+            SubTable1.Cancel;
           end;
         end;
 
@@ -2503,7 +2511,7 @@ begin
           SubTable2.FieldByName('Filename').AsString := strFilename;
           SubTable2.FieldByName('DocSeqNum').AsInteger :=  iDocSeqNum;
           SubTable2.FieldByName('DocRef').AsVariant :=  varDocSID;
-          SubTable2.FieldByName('DocSeqNum').AsInteger :=  i;
+          SubTable2.FieldByName('SubDocSeqNum').AsInteger :=  i;
           SubTable2.FieldByName('TenderType').AsVariant :=  TenderItem.TenderType;
           SubTable2.FieldByName('Amount').AsVariant :=  TenderItem.Amount;
           SubTable2.FieldByName('Description').AsVariant := TenderItem.Desc;
@@ -2516,6 +2524,7 @@ begin
         except on e: exception do
           begin
             LogError('Could not update record for table: ' + SubTable2.TableName, e.Message);
+            SubTable2.Cancel;
           end;
         end;
       end;
@@ -2544,7 +2553,7 @@ begin
           SubTable2.FieldByName('Filename').AsString := strFilename;
           SubTable2.FieldByName('DocSeqNum').AsInteger :=  i + 1;
           SubTable2.FieldByName('DocRef').AsVariant :=  varDocSID;
-          SubTable2.FieldByName('DocSeqNum').AsInteger :=  0;
+          SubTable2.FieldByName('SubDocSeqNum').AsInteger :=  0;
           SubTable2.FieldByName('TenderType').AsVariant :=  SUndefined1;
           SubTable2.FieldByName('Amount').AsVariant :=  RdaTender.Undefined;
           SubTable2.FieldByName('Description').AsVariant :=  '';
@@ -2557,6 +2566,7 @@ begin
         except on e: exception do
           begin
             LogError('Could not update record for table: ' + SubTable2.TableName, e.Message);
+            SubTable2.Cancel;
           end; // End Exception
         end; // End try
       end; //and if Rebuild Mode
@@ -3285,7 +3295,7 @@ begin
   m_dsStats.AddErrorCount();
 
   frmDatastoreLogger.LogError(strDetails, strError);
-  LogEvent(true, 'Datastore', strError + ': ' + strDetails);
+  LogDsEvent(true, 'Datastore', strError + ': ' + strDetails);
 
   if m_bSuppressErrors = false then ShowMessage(strDetails + '. Error: ' + strError);
 end;

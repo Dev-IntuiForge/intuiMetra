@@ -1327,10 +1327,10 @@ end;
 
 initialization
   StartupEventLogging('Retail Pro 8 Datastore');
-  LogEventAppStart(Now());
+  LogDsEventAppStart(Now());
 
 finalization
-  LogEventAppClose(Now());
+  LogDsEventAppClose(Now());
   ShutdownEventLogging();
 
 

@@ -16,9 +16,9 @@ uses
   function  StartupEventLogging(strAppName: String): Boolean;
   procedure ShutdownEventLogging();
 
-  procedure LogEvent(bIsError: Boolean; strArea: String; strDetails: String);
-  procedure LogEventAppStart(dtAppStart: TDateTime);
-  procedure LogEventAppClose(dtAppClose: TDateTime);
+  procedure LogDsEvent(bIsError: Boolean; strArea: String; strDetails: String);
+  procedure LogDsEventAppStart(dtAppStart: TDateTime);
+  procedure LogDsEventAppClose(dtAppClose: TDateTime);
 
 var
   DsEventLog: TViqEventLog = nil;
@@ -41,7 +41,7 @@ begin
   FreeAndNil(DsEventLog);
 end;
 
-procedure LogEvent(bIsError: Boolean; strArea: String; strDetails: String);
+procedure LogDsEvent(bIsError: Boolean; strArea: String; strDetails: String);
 begin
   if Assigned(DsEventLog) then
   begin
@@ -55,14 +55,14 @@ begin
   end;
 end;
 
-procedure LogEventAppStart(dtAppStart: TDateTime);
+procedure LogDsEventAppStart(dtAppStart: TDateTime);
 begin
-  LogEvent(False, 'Application Start', CmdLine);
+  LogDsEvent(False, 'Application Start', CmdLine);
 end;
 
-procedure LogEventAppClose(dtAppClose: TDateTime);
+procedure LogDsEventAppClose(dtAppClose: TDateTime);
 begin
-  LogEvent(False, 'Application Shutdown', '');
+  LogDsEvent(False, 'Application Shutdown', '');
 end;
 
 end.

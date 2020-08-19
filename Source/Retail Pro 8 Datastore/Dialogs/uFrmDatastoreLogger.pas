@@ -3,6 +3,9 @@ unit uFrmDatastoreLogger;
 interface
 
 uses
+  { Event Logging }
+  uDsEventLog,
+
   uTable,
   uDatabaseHandler,
   uDatabasePG,
@@ -292,7 +295,15 @@ begin
   if TableLog.State = dsEdit then
   begin
     TableLog.FieldByName('riqlastedit').AsDateTime := now;
-    TableLog.Post;
+
+    try
+      TableLog.Post;
+    except on e: exception do
+      begin
+        TableLog.Cancel;
+        LogDsEvent(true, 'Datastore Logger', 'Failed to post to log table: ' + e.Message);
+      end;
+    end;
   end;
 end;
 
@@ -317,6 +328,7 @@ begin
   except on e: exception do
     begin
       ShowMessage('Unable to log event: ''' + strEventType + ''' message: ''' + strLogMessage + ''' due to error: ''' + e.Message + '''');
+      TableLog.Cancel;
     end;
   end;
 end;

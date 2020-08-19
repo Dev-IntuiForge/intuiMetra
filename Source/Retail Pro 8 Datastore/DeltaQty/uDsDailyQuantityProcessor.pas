@@ -3,6 +3,9 @@ unit uDsDailyQuantityProcessor;
 interface
 
 uses
+  { Event Logging }
+  uDsEventLog,
+
   { Local }
   uDmDeltaQty,
   uFrmDatastoreLogger,
@@ -386,9 +389,16 @@ begin
   qDailyQtys.FieldByName('pl9p$t$').AsFloat         := docItem.GetSubDouble(fidInvnPWT, 9, bIsNull);
   qDailyQtys.FieldByName('pl10p$t$').AsFloat        := docItem.GetSubDouble(fidInvnPWT, 10, bIsNull);
   qDailyQtys.FieldByName('riqlastedit').AsDateTime  := now;
-  qDailyQtys.Post;
-
-  Result := true;
+  try
+    qDailyQtys.Post;
+    Result := true;
+  except on e: exception do
+    begin
+      Result := false;
+      LogDsEvent(True, 'Daily Quantities', 'Could not update daily quantities: ' +  e.Message);
+      qDailyQtys.Cancel;
+    end;
+  end;
 end;
 
 procedure TDsDailyQuantityProcessor.AutoPrune();

@@ -3,7 +3,11 @@ unit uIndices;
 interface
 
 uses
-  SysUtils, StrUtils, Character;
+  { Event Logging }
+  uDsEventLog,
+
+  { VCL }
+  System.SysUtils, System.StrUtils, System.Character;
 
 procedure CreateIndices();
 procedure CreateIndex(strIndexName: string; strTableName: string; strFields: string; bUnique: boolean = true);
@@ -44,7 +48,15 @@ begin
 //  frmDatastore.uniSQLCreateIndices.ParamByName('TableName').AsString := 'rp8datastore.' + strTableName;
 //  frmDatastore.uniSQLCreateIndices.SQL[3] := '  (' + strFields + ');';
 
-  frmDatastore.uniSQLCreateIndices.Execute;
+  // Create the Index
+  try
+    frmDatastore.uniSQLCreateIndices.Execute;
+    LogDsEvent(False, 'Indices', 'Created index ' + strIndexName);
+  except on e: exception do
+    begin
+      LogDsEvent(true, 'Indices', 'Failed to create index ' + strIndexName + ': ' + e.Message);
+    end;
+  end;
 end;
 
 procedure CreatePrimaryKey(strIndexName: String; strTableName: String; strFields: String);
@@ -64,7 +76,15 @@ begin
     SQL.Add('ALTER TABLE ' + strTableName + ' ADD CONSTRAINT ' + strIndexName + ' PRIMARY KEY (' + strFields + ');');
   end;
 
-  frmDatastore.uniSQLCreateIndices.Execute;
+  // Create the Primary Key
+  try
+    frmDatastore.uniSQLCreateIndices.Execute;
+    LogDsEvent(False, 'Indices', 'Created primary key ' + strIndexName);
+  except on e: exception do
+    begin
+      LogDsEvent(true, 'Indices', 'Failed to create primary key ' + strIndexName + ': ' + e.Message);
+    end;
+  end;
 end;
 
 procedure CreateIndices();
