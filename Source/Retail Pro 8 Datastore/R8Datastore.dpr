@@ -5,6 +5,7 @@ program R8DataStore;
 uses
   LocOnFly,
   Forms,
+  Windows,
   uFrmDatastore in 'uFrmDatastore.pas' {frmDatastore},
   uDmDeltaQty in 'DeltaQty\uDmDeltaQty.pas' {dmDeltaQty: TDataModule},
   uDsDailyQuantityProcessor in 'DeltaQty\uDsDailyQuantityProcessor.pas',
@@ -46,25 +47,32 @@ uses
 {$R R8DataStore.KLR}
 
 {$R *.res}
+var
+  DSMutex: THandle;
 
 begin
-  LocalizerOnFly.InitReg;
-
-  Application.Initialize;
-  Application.MainFormOnTaskbar := True;
-  Application.Title := 'FlexQuery Datastore for Retail Pro 8';
-  Application.CreateForm(TfrmDatastore, frmDatastore);
-  if  frmDataStore.Initialise() then
+   DSMutex := CreateMutex (nil, False, 'DSRunOnce');
+  if WaitForSingleObject (DSMutex, 0) <> wait_TimeOut then
   begin
-    frmDataStore.TrayIconDatastore.Visible := true;
+    LocalizerOnFly.InitReg;
+
+    Application.Initialize;
+    Application.MainFormOnTaskbar := True;
+    Application.Title := 'FlexQuery Datastore for Retail Pro 8';
+    Application.CreateForm(TfrmDatastore, frmDatastore);
+    if  frmDataStore.Initialise() then
+    begin
+      frmDataStore.TrayIconDatastore.Visible := true;
+    end;
+
+    if frmDatastore.Initialised = false then
+    begin
+      Application.Terminate;
+    end;
+
+    Application.Run;
   end;
 
-  if frmDatastore.Initialised = false then
-  begin
-    Application.Terminate;
-  end;
-
-  Application.Run;
 end.
 
 
