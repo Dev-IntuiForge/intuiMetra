@@ -4,8 +4,8 @@ FileType=QSetupIniFile
 OperatingSystem=Win10.64  10.0  18362 - x64 Workstation
 ProcessorNameString=Intel(R) Core(TM) i7-8700 CPU @ 3.20GHz
 ComputerRAM=16158 MB
-ProjectDrive=D:\  (937.67 GB Free)
-DateTime=08-SEP-2020 16:23:46
+ProjectDrive=D:\  (917.11 GB Free)
+DateTime=03-DEC-2020 06:17:12
 OutputType=EXE
 Language=ENGLISH
 ComposerVersion=12.0.0.5
@@ -15,7 +15,7 @@ License=PRO
 ProjectName=rp8datastore
 ProjectDirectory=D:\GIT Workspace\FlexQuery Datastore\Install\Installer\RP8Datastore
 NonSFXDirectory=D:\GIT Workspace\FlexQuery Datastore\Install\Installer\RP8Datastore\NonSFX
-MediaFileName=FlexQuery Datastore for RP8 Setup v1.6.7.8.exe
+MediaFileName=FlexQuery Datastore for RP8 Setup v1.6.7.8a.exe
 CopyMediaToFName=I:\Flexquery\Trunk\V3\Installer Creation\Flexquery_SetupRP9v3.95a LA.exe
 ProgramDescriptiveName=FlexQuery DataStore for Retail Pro 8
 ProgramVersion=1.6.7.8
@@ -331,7 +331,7 @@ Arg-001-13=64bit Postgres Database
 Arg-001-14=FALSE
 Arg-001-16=32bit Postgres Database
 Arg-001-17=FALSE
-Exec-002=*||Install Postgres 64bit|After Copy|10|Conditional|0|0|Group Selected||1|1|0|Running on 64 Bit OS||1|1|0|Ask Yes/No||1|Display Message||1|Run Executable and Wait||0|Run Executable and Wait||0|Copy File(s)||0|Display Message||0|Start Service||0|
+Exec-002=*||Install Postgres 64bit|After Copy|10|Conditional|0|0|Group Selected||1|0|0|Running on 64 Bit OS||1|1|0|Ask Yes/No||1|Display Message||1|Run Executable and Wait||0|Run Executable and Wait||0|Copy File(s)||0|Display Message||0|Start Service||0|
 Arg-002-1=64bit Postgres Database
 Arg-002-2==
 Arg-002-5=PI
@@ -359,7 +359,7 @@ Arg-003-14=<AbsoluteDir>C:\Program Files\paint.net\License.txt
 Arg-003-16=<Common Folder>\RIQ\Common\PostgreSQL install\64bit\pg_hba.conf
 Arg-003-17=<ProgramFilesDir>\PostgreSQl\12\data\pg_hba.conf
 Arg-003-25=postgresql-x64-12
-Exec-004=*||Install Postgres 32bit|After Copy|10|Conditional|0|0|Group Selected||1|1|1|Running on 64 Bit OS||1|1|0|Ask Yes/No||1|Display Message||1|Run Executable and Wait||0|Run Executable and Wait||0|Copy File(s)||0|Stop Service||0|Start Service||0|
+Exec-004=*||Install Postgres 32bit|After Copy|10|Conditional|0|0|Group Selected||1|0|1|Running on 64 Bit OS||1|1|0|Ask Yes/No||1|Display Message||1|Run Executable and Wait||0|Run Executable and Wait||0|Copy File(s)||0|Stop Service||0|Start Service||0|
 Arg-004-1=32bit Postgres Database
 Arg-004-2==
 Arg-004-6==

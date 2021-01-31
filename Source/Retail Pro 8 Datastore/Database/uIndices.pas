@@ -118,18 +118,18 @@ begin
   CreateIndex('InvnPriceLevels',             'rp8inventorypricelevels',  'subid, itemsid, pricelevel', false);
 
   // Invoices
-  CreatePrimaryKey('pkInvoices',             'rp8invoices',              'subid, filename, DocSeqNum');
-  CreateIndex('defaultinvoicelookup',        'rp8invoices',              'subid, filename, DocSeqNum, docsid, docdate');
+  CreatePrimaryKey('pkInvoices',             'rp8invoices',              'subid, filename, docsid');
+  CreateIndex('defaultinvoicelookup',        'rp8invoices',              'subid, filename, docsid, docdate');
   CreateIndex('InvoiceSubStoreSid',          'rp8invoices',              'subid, store, docsid', false);
   CreateIndex('InvoiceSubStoreSidAlpha',     'rp8invoices',              'subid, store, docsid_alpha', false);
   CreateIndex('idxDocDateDocSID',            'rp8invoices',              'docdate, docsid', false);
 
-  CreatePrimaryKey('pkInvoiceItems',         'rp8invoiceitem',           'subid, filename, DocSeqNum, SubDocSeqNum');
+  CreatePrimaryKey('pkInvoiceItems',         'rp8invoiceitem',           'subid, filename, docref, SubDocSeqNum');
   CreateIndex('InvoiceItemsDocRef',          'rp8invoiceitem',           'subid, docref', false);
   CreateIndex('idxDocrefItemSID',            'rp8invoiceitem',           'docref, itemsid', False);
   CreateIndex('idxItemSIDDocRef',            'rp8invoiceitem',           'itemsid, docref', False);
 
-  CreatePrimaryKey('pkInvoiceTenders',       'rp8invoicetenders',        'subid, filename, DocSeqNum, SubDocSeqNum');
+  CreatePrimaryKey('pkInvoiceTenders',       'rp8invoicetenders',        'subid, filename, docref, SubDocSeqNum');
   CreateIndex('InvoiceTendersRefType',       'rp8invoicetenders',        'subid, docref, tendertype', false);
   CreateIndex('InvoiceTendersRefSeq',        'rp8invoicetenders',        'subid, docref, docseqnum', false);
 
@@ -146,7 +146,7 @@ begin
   CreatePrimaryKey('pkSOHistory',            'rp8sohistory',             'subid, filename, DocSeqNum, SubDocSeqNum');
 
   // Vouchers
-  CreatePrimaryKey('pkFormerVouchers',       'rp8vouchersformer',        'subid, filename, DocSeqNum');
+  CreatePrimaryKey('pkFormerVouchers',       'rp8vouchersformer',        'subid, filename, DocSeqNum, docsid');
 
   CreatePrimaryKey('pkPendingVouchers',      'rp8voucherspending',       'subid, filename, DocSeqNum');
   CreatePrimaryKey('pkASNs',                 'rp8vouchersasn',           'subid, filename, DocSeqNum');
