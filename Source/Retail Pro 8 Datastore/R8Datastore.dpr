@@ -3,6 +3,8 @@ program R8DataStore;
 
 
 uses
+  BigBrainUltra,
+  BrainWashUltra,
   LocOnFly,
   Forms,
   Windows,

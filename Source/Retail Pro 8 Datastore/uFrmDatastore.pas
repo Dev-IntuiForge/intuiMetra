@@ -187,6 +187,10 @@ type
     procedure UniTableBeforePost(DataSet: TDataSet);
     procedure UniTableAfterPost(DataSet: TDataSet);
     procedure TableLastUpdateBeforePost(DataSet: TDataSet);
+    procedure TableLastUpdatePostError(DataSet: TDataSet; E: EDatabaseError;
+      var Action: TDataAction);
+    procedure TableLastUpdateUpdateError(DataSet: TDataSet; E: EDatabaseError;
+      UpdateKind: TUpdateKind; var UpdateAction: TUpdateAction);
   private
     m_RP8Datastore        : TDatastore;
     m_Settings            : TSettings;
@@ -335,6 +339,20 @@ end;
 procedure TfrmDatastore.TableLastUpdateBeforePost(DataSet: TDataSet);
 begin
   Self.TableLastUpdate.FieldByName('riqlastedit').AsDateTime := now;
+end;
+
+procedure TfrmDatastore.TableLastUpdatePostError(DataSet: TDataSet;
+  E: EDatabaseError; var Action: TDataAction);
+begin
+
+ // LogDsEvent(True, 'DBAccess','Post Error: '+ E.Message);
+ // Action := daRetry;
+end;
+
+procedure TfrmDatastore.TableLastUpdateUpdateError(DataSet: TDataSet;
+  E: EDatabaseError; UpdateKind: TUpdateKind; var UpdateAction: TUpdateAction);
+begin
+   showmessage('Update Error: '+ E.Message);
 end;
 
 procedure TfrmDatastore.TrayIconDatastoreDblClick(Sender: TObject);

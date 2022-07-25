@@ -4925,6 +4925,7 @@ object frmDatastore: TfrmDatastore
       'PostgreSQL.UseUnicode=True')
     Username = 'postgres'
     Server = 'localhost'
+    OnError = UniConnectionError
     Left = 42
     Top = 335
     EncryptedPassword = 
@@ -4945,7 +4946,9 @@ object frmDatastore: TfrmDatastore
   object TableLastUpdate: TUniTable
     Connection = UniConnection
     LockMode = lmPessimistic
+    OnUpdateError = TableLastUpdateUpdateError
     BeforePost = TableLastUpdateBeforePost
+    OnPostError = TableLastUpdatePostError
     CheckMode = cmRefresh
     Left = 49
     Top = 511
@@ -5309,9 +5312,13 @@ object frmDatastore: TfrmDatastore
     TableName = 'rp8'
     Connection = UniConnection
     LockMode = lmPessimistic
+    OnUpdateError = TableLastUpdateUpdateError
     BeforePost = UniTableBeforePost
     AfterPost = UniTableAfterPost
+    OnPostError = TableLastUpdatePostError
     CheckMode = cmRefresh
+    Options.FlatBuffers = True
+    Options.EnableBCD = True
     Left = 128
     Top = 392
   end
@@ -5319,6 +5326,7 @@ object frmDatastore: TfrmDatastore
     Connection = UniConnection
     LockMode = lmPessimistic
     CheckMode = cmRefresh
+    Options.FlatBuffers = True
     Left = 216
     Top = 328
   end
@@ -5326,6 +5334,7 @@ object frmDatastore: TfrmDatastore
     Connection = UniConnection
     LockMode = lmPessimistic
     CheckMode = cmRefresh
+    Options.FlatBuffers = True
     Left = 216
     Top = 392
   end
@@ -5333,6 +5342,7 @@ object frmDatastore: TfrmDatastore
     Connection = frmDatastoreLogger.UniConnectionLog
     LockMode = lmPessimistic
     CheckMode = cmRefresh
+    Options.FlatBuffers = True
     Left = 216
     Top = 440
   end
@@ -5429,7 +5439,7 @@ object frmDatastore: TfrmDatastore
     Top = 272
   end
   object qPvtLabel: TABSQuery
-    CurrentVersion = '7.91 '
+    CurrentVersion = '7.92 '
     DatabaseName = 'dbdecDefaults'
     InMemory = False
     ReadOnly = True
@@ -5445,7 +5455,7 @@ object frmDatastore: TfrmDatastore
     Top = 112
   end
   object dbDefaults: TABSDatabase
-    CurrentVersion = '7.91 '
+    CurrentVersion = '7.92 '
     DatabaseFileName = 'Defaults.abs'
     DatabaseName = 'dbdecDefaults'
     Exclusive = False
