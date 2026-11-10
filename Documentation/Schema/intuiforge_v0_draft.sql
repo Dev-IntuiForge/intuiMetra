@@ -1,7 +1,7 @@
 -- =============================================================================
 -- IntuiForge database `intuiforge` — DRAFT v0 (for review, not yet migrated)
 -- Products: IntuiMetra (analytics), IntuiPOS (future PoS), IntuiPay (payments)
--- Design: FlexQuery Datastore\Documentation\RP8Datastore-NET8-Conversion-Analysis.md (D1–D52)
+-- Design: FlexQuery Datastore\Documentation\RP8Datastore-NET8-Conversion-Analysis.md (D1–D56)
 --
 -- Target: PostgreSQL 15+ (UNIQUE NULLS NOT DISTINCT, declarative partitioning,
 --         FKs from partitioned tables, gen_random_uuid() built in, INCLUDE indexes).
@@ -11,7 +11,7 @@
 -- Schemas (D35, D37)
 --   core      shared model: lookups, organisation hierarchy, dimensions, documents,
 --             stock audit, stock position. Refers to nothing outside itself.
---   metra     IntuiMetra: definitions (dashboards, data sources, roles; replicated down)
+--   metra     IntuiMetra: definitions (users, groups, owned dashboards and data sources; replicated down)
 --             and data (snapshots; local to each tier, never replicated, D42–D44)
 --   pos       IntuiPOS-only tables (till sessions, promotions, loyalty...) — added later
 --   sync      agent runs, watermarks, errors, snapshot runs
@@ -509,7 +509,7 @@ CREATE TABLE core.workstation (
     UNIQUE (source_system_id, source_company, source_key)
 );
 
--- Employee — Global category (who assigns roles is O27).
+-- Employee — Global category. IntuiMetra users are separate (metra.app_user, D54).
 CREATE TABLE core.employee (
     id                  core.id_t PRIMARY KEY,
     employee_code       core.code_t,
@@ -1376,16 +1376,17 @@ END $$;
 --    replicated down (D44). Data: local to each tier, never replicated (D42).
 -- -----------------------------------------------------------------------------
 
--- 7.1 Definitions ---------------------------------------------------------------
+-- 7.1 Users and user groups (D54) ------------------------------------------------
+-- IntuiMetra keeps its own users; they are not core.employee. A user may be a person
+-- or a location login (e.g. 'Albany', 'Albany_Manager'), usually used from the Viewer
+-- web app. Users and groups are definitions: edited by an ADMIN at the POA, or at the
+-- Location Server when there is no POA; once a POA exists it always has control.
 
-CREATE TABLE metra.data_source (
+CREATE TABLE metra.user_group (
     id              core.id_t PRIMARY KEY,
-    code            core.code_t NOT NULL UNIQUE,
+    code            core.code_t NOT NULL UNIQUE,   -- e.g. STORE, STORE_MANAGER, BUYERS
     name            varchar(100) NOT NULL,
     description     text,
-    scope           varchar(10) NOT NULL DEFAULT 'BOTH' CHECK (scope IN ('ENTERPRISE','LOCATION','BOTH')),  -- O26
-    sql_text        text NOT NULL,          -- written against core/metra; hierarchy filters by code (D47)
-    parameters      jsonb,
     is_active       boolean NOT NULL DEFAULT true,
     row_version     int NOT NULL DEFAULT 1,
     created_by      core.id_t,
@@ -1394,19 +1395,87 @@ CREATE TABLE metra.data_source (
     change_seq      bigint
 );
 
-CREATE TABLE metra.dashboard (
+CREATE TABLE metra.app_user (
     id              core.id_t PRIMARY KEY,
-    code            core.code_t NOT NULL UNIQUE,
-    name            varchar(100) NOT NULL,
-    description     text,
-    scope           varchar(10) NOT NULL DEFAULT 'BOTH' CHECK (scope IN ('ENTERPRISE','LOCATION','BOTH')),  -- O26
-    layout_xml      text,                   -- DevExpress dashboard definition
+    login_name      core.code_t NOT NULL UNIQUE,   -- person or location login
+    display_name    varchar(100) NOT NULL,
+    access_level    varchar(10) NOT NULL DEFAULT 'VIEWER'
+                    CHECK (access_level IN ('ADMIN','DESIGNER','VIEWER')),   -- O33
+    location_id     core.id_t REFERENCES core.location,   -- home location; NULL = not tied to one
+    brand_id        int REFERENCES core.brand,             -- home brand; NULL = from home location
+    credential      text,                                  -- authentication method is O34
     is_active       boolean NOT NULL DEFAULT true,
     row_version     int NOT NULL DEFAULT 1,
     created_by      core.id_t,
     modified_by     core.id_t,
     modified_local  core.local_ts NOT NULL DEFAULT localtimestamp(0),
     change_seq      bigint
+);
+
+CREATE TABLE metra.user_group_member (
+    user_group_id   core.id_t NOT NULL REFERENCES metra.user_group ON DELETE CASCADE,
+    app_user_id     core.id_t NOT NULL REFERENCES metra.app_user ON DELETE CASCADE,
+    change_seq      bigint,
+    PRIMARY KEY (user_group_id, app_user_id)
+);
+CREATE INDEX ix_ugm_user ON metra.user_group_member (app_user_id);
+
+-- 7.2 Dashboards and data sources (D53) ------------------------------------------
+-- Owner model from FlexQuery360: no owner = public. Otherwise exactly one owner:
+-- a location, a brand, a user or a user group. Who can see a definition is
+-- metra.can_see() below. ADMIN users see everything.
+
+CREATE TABLE metra.data_source (
+    id              core.id_t PRIMARY KEY,
+    code            core.code_t NOT NULL UNIQUE,
+    name            varchar(100) NOT NULL,
+    description     text,
+    owner_type      varchar(10) CHECK (owner_type IN ('LOCATION','BRAND','USER','GROUP')),  -- NULL = public
+    owner_location_id core.id_t REFERENCES core.location,
+    owner_brand_id  int REFERENCES core.brand,
+    owner_user_id   core.id_t REFERENCES metra.app_user,
+    owner_group_id  core.id_t REFERENCES metra.user_group,
+    sql_text        text NOT NULL,          -- written against core/metra; hierarchy filters by code (D47)
+    parameters      jsonb,                  -- standard parameter contract is O33
+    is_active       boolean NOT NULL DEFAULT true,
+    row_version     int NOT NULL DEFAULT 1,
+    created_by      core.id_t,
+    modified_by     core.id_t,
+    modified_local  core.local_ts NOT NULL DEFAULT localtimestamp(0),
+    change_seq      bigint,
+    CONSTRAINT ck_ds_owner CHECK (
+        num_nonnulls(owner_location_id, owner_brand_id, owner_user_id, owner_group_id)
+            = CASE WHEN owner_type IS NULL THEN 0 ELSE 1 END
+        AND (owner_type IS DISTINCT FROM 'LOCATION' OR owner_location_id IS NOT NULL)
+        AND (owner_type IS DISTINCT FROM 'BRAND'    OR owner_brand_id    IS NOT NULL)
+        AND (owner_type IS DISTINCT FROM 'USER'     OR owner_user_id     IS NOT NULL)
+        AND (owner_type IS DISTINCT FROM 'GROUP'    OR owner_group_id    IS NOT NULL))
+);
+
+CREATE TABLE metra.dashboard (
+    id              core.id_t PRIMARY KEY,
+    code            core.code_t NOT NULL UNIQUE,
+    name            varchar(100) NOT NULL,
+    description     text,
+    owner_type      varchar(10) CHECK (owner_type IN ('LOCATION','BRAND','USER','GROUP')),  -- NULL = public
+    owner_location_id core.id_t REFERENCES core.location,
+    owner_brand_id  int REFERENCES core.brand,
+    owner_user_id   core.id_t REFERENCES metra.app_user,
+    owner_group_id  core.id_t REFERENCES metra.user_group,
+    layout_xml      text,                   -- DevExpress dashboard definition
+    is_active       boolean NOT NULL DEFAULT true,
+    row_version     int NOT NULL DEFAULT 1,
+    created_by      core.id_t,
+    modified_by     core.id_t,
+    modified_local  core.local_ts NOT NULL DEFAULT localtimestamp(0),
+    change_seq      bigint,
+    CONSTRAINT ck_db_owner CHECK (
+        num_nonnulls(owner_location_id, owner_brand_id, owner_user_id, owner_group_id)
+            = CASE WHEN owner_type IS NULL THEN 0 ELSE 1 END
+        AND (owner_type IS DISTINCT FROM 'LOCATION' OR owner_location_id IS NOT NULL)
+        AND (owner_type IS DISTINCT FROM 'BRAND'    OR owner_brand_id    IS NOT NULL)
+        AND (owner_type IS DISTINCT FROM 'USER'     OR owner_user_id     IS NOT NULL)
+        AND (owner_type IS DISTINCT FROM 'GROUP'    OR owner_group_id    IS NOT NULL))
 );
 
 CREATE TABLE metra.dashboard_data_source (
@@ -1417,24 +1486,30 @@ CREATE TABLE metra.dashboard_data_source (
     PRIMARY KEY (dashboard_id, alias)
 );
 
-CREATE TABLE metra.role (
-    id              core.id_t PRIMARY KEY,
-    code            core.code_t NOT NULL UNIQUE,
-    name            varchar(100) NOT NULL,
-    is_active       boolean NOT NULL DEFAULT true,
-    row_version     int NOT NULL DEFAULT 1,
-    change_seq      bigint
-);
+-- Visibility (D53, D54). Public, or owned by the user, by one of the user's groups,
+-- by the user's home location, or by the user's brand (explicit, else the home
+-- location's brand). ADMIN sees everything. Inactive users see nothing.
+CREATE FUNCTION metra.can_see(p_user_id core.id_t, p_owner_type varchar,
+                              p_location_id core.id_t, p_brand_id int,
+                              p_owner_user_id core.id_t, p_group_id core.id_t)
+RETURNS boolean
+LANGUAGE sql STABLE AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM metra.app_user u
+        LEFT JOIN core.location l ON l.id = u.location_id
+        WHERE u.id = p_user_id AND u.is_active
+          AND (   u.access_level = 'ADMIN'
+               OR p_owner_type IS NULL
+               OR (p_owner_type = 'USER'     AND p_owner_user_id = u.id)
+               OR (p_owner_type = 'LOCATION' AND p_location_id = u.location_id)
+               OR (p_owner_type = 'BRAND'    AND p_brand_id = COALESCE(u.brand_id, l.brand_id))
+               OR (p_owner_type = 'GROUP'    AND EXISTS (
+                       SELECT 1 FROM metra.user_group_member m
+                       WHERE m.app_user_id = u.id AND m.user_group_id = p_group_id))))
+$$;
 
-CREATE TABLE metra.role_dashboard (
-    role_id         core.id_t NOT NULL REFERENCES metra.role ON DELETE CASCADE,
-    dashboard_id    core.id_t NOT NULL REFERENCES metra.dashboard ON DELETE CASCADE,
-    change_seq      bigint,
-    PRIMARY KEY (role_id, dashboard_id)
-);
--- User ↔ role assignment is deferred until O27 is decided.
-
--- 7.2 Data: snapshots (D7, D9, D21, D34) -----------------------------------------
+-- 7.3 Data: snapshots (D7, D9, D21, D34) -----------------------------------------
 -- Written at each location's end-of-day cutoff for every location x variant with
 -- on hand <> 0, on order <> 0 or any movement that day. Missing row = zero.
 -- Activity sums movements with stock_date = snapshot_date. Never rewritten.
@@ -1600,6 +1675,20 @@ CREATE TABLE sync.snapshot_run (
     rows_written        bigint NOT NULL DEFAULT 0,
     UNIQUE (location_id, snapshot_date)
 );
+
+-- "As at" time for the app and Viewer UI (D56), e.g. the window title
+-- "IntuiMetra V1.0.1.23 (Last Update: 2026-11-10 13:25)". One row per active agent at
+-- this tier; with more than one source, the UI shows the oldest last_update_local.
+CREATE VIEW sync.last_update AS
+SELECT a.id               AS agent_id,
+       a.source_system_id,
+       a.name             AS agent_name,
+       a.tier,
+       max(r.finished_local) FILTER (WHERE r.status = 'SUCCEEDED') AS last_update_local
+FROM sync.agent a
+LEFT JOIN sync.sync_run r ON r.agent_id = a.id
+WHERE a.is_active
+GROUP BY a.id, a.source_system_id, a.name, a.tier;
 
 -- -----------------------------------------------------------------------------
 -- 9. Source-product schemas (D35, D37, D51, D52) and change_seq triggers
