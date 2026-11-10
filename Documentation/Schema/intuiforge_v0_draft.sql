@@ -1,7 +1,7 @@
 -- =============================================================================
 -- IntuiForge database `intuiforge` — DRAFT v0 (for review, not yet migrated)
 -- Products: IntuiMetra (analytics), IntuiPOS (future PoS), IntuiPay (payments)
--- Design: FlexQuery Datastore\Documentation\RP8Datastore-NET8-Conversion-Analysis.md (D1–D60)
+-- Design: FlexQuery Datastore\Documentation\RP8Datastore-NET8-Conversion-Analysis.md (D1–D61)
 --
 -- Target: PostgreSQL 15+ (UNIQUE NULLS NOT DISTINCT, declarative partitioning,
 --         FKs from partitioned tables, gen_random_uuid() built in, INCLUDE indexes).
@@ -1684,6 +1684,24 @@ CREATE TABLE metra.stock_snapshot_monthly (
 CREATE INDEX ix_ssm_variant ON metra.stock_snapshot_monthly (variant_id, month_start);
 CREATE INDEX ix_ssm_brand   ON metra.stock_snapshot_monthly (brand_id, month_start);
 
+-- 7.5 Custom field captions (D61) --------------------------------------------------
+-- Optional: only fields that need a caption get a row. Dashboard pre-processing sets a
+-- field's caption from here ONLY when the dashboard has none, so a caption the user chose
+-- is kept. source_system_id NULL = applies to every source. description is for the AI agent.
+CREATE TABLE metra.custom_field_label (
+    id                core.id_t PRIMARY KEY,
+    table_schema      varchar(63) NOT NULL,
+    table_name        varchar(63) NOT NULL,
+    column_name       varchar(63) NOT NULL CHECK (column_name ~ '^custom_(text|num|date)[0-9]+$'),
+    source_system_id  int REFERENCES core.source_system,
+    caption           varchar(100) NOT NULL,
+    description       text,
+    row_version       int NOT NULL DEFAULT 1,
+    modified_local    core.local_ts NOT NULL DEFAULT localtimestamp(0),
+    change_seq        bigint,
+    UNIQUE NULLS NOT DISTINCT (table_schema, table_name, column_name, source_system_id)
+);
+
 -- 7.4 Dynamic date ranges (FlexQuery360 :AUTODATE_RANGE_DASHBOARD) ---------------
 -- Accepts the FlexQuery360 DateRange values unchanged (case-insensitive), so imported
 -- dashboards keep their parameter values. Full calendar days, no end-of-day cutoff.
@@ -1930,6 +1948,30 @@ END $$;
 SELECT core.create_source_schema('src_rp8');
 SELECT core.create_source_schema('src_rp9');
 SELECT core.create_source_schema('src_prism');
+
+-- D61 Custom fields: spare typed columns for non-Retail Pro sources and custom SQL.
+-- custom_text1..5, custom_num1..5, custom_date1..3 on every main table. NULL costs almost
+-- nothing in Postgres. Agents copy line values into stock_movement so summaries need no join.
+-- Captions: metra.custom_field_label. Added to partitioned parents, so partitions inherit them.
+DO $$
+DECLARE t text; i int;
+BEGIN
+    FOREACH t IN ARRAY ARRAY[
+        'core.location','core.employee','core.vendor','core.customer','core.product','core.product_variant',
+        'core.sales_document','core.sales_document_line','core.receipt_document','core.receipt_document_line',
+        'core.transfer_document','core.transfer_document_line','core.adjustment_document','core.adjustment_document_line',
+        'core.order_document','core.order_document_line','core.price_change_document','core.price_change_document_line',
+        'core.stock_movement','metra.stock_snapshot_daily','metra.stock_snapshot_monthly']
+    LOOP
+        FOR i IN 1..5 LOOP
+            EXECUTE format('ALTER TABLE %s ADD COLUMN IF NOT EXISTS custom_text%s varchar(100)', t, i);
+            EXECUTE format('ALTER TABLE %s ADD COLUMN IF NOT EXISTS custom_num%s numeric(19,4)', t, i);
+        END LOOP;
+        FOR i IN 1..3 LOOP
+            EXECUTE format('ALTER TABLE %s ADD COLUMN IF NOT EXISTS custom_date%s date', t, i);
+        END LOOP;
+    END LOOP;
+END $$;
 
 -- [Repl v0] Attach the change_seq trigger (and an index) to every table in core, metra and
 -- src_* that has a change_seq column. Idempotent; later migrations re-run the same block.
