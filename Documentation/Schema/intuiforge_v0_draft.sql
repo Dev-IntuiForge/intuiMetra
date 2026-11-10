@@ -1,7 +1,7 @@
 -- =============================================================================
 -- IntuiForge database `intuiforge` — DRAFT v0 (for review, not yet migrated)
 -- Products: IntuiMetra (analytics), IntuiPOS (future PoS), IntuiPay (payments)
--- Design: FlexQuery Datastore\Documentation\RP8Datastore-NET8-Conversion-Analysis.md (D1–D59)
+-- Design: FlexQuery Datastore\Documentation\RP8Datastore-NET8-Conversion-Analysis.md (D1–D60)
 --
 -- Target: PostgreSQL 15+ (UNIQUE NULLS NOT DISTINCT, declarative partitioning,
 --         FKs from partitioned tables, gen_random_uuid() built in, INCLUDE indexes).
@@ -62,6 +62,11 @@ CREATE DOMAIN core.id_t     AS varchar(26)  COLLATE "C";   -- ULID
 CREATE DOMAIN core.key_t    AS varchar(100) COLLATE "C";   -- source keys / SIDs / GUIDs as text (Prism SIDs may be negative)
 CREATE DOMAIN core.code_t   AS varchar(40)  COLLATE "C";   -- codes: UPC, ALU, location/vendor codes, document numbers
 CREATE DOMAIN core.money_t  AS numeric(19,4);
+-- D60 2 dp rule: line_* and header totals are money2_t (2 dp; Postgres rounds half away
+-- from zero on store, the same as the agents' MidpointRounding.AwayFromZero).
+-- doc_line_* hold the unrounded source value as money_raw_t.
+CREATE DOMAIN core.money2_t    AS numeric(19,2);
+CREATE DOMAIN core.money_raw_t AS numeric(24,8);
 CREATE DOMAIN core.qty_t    AS numeric(18,4);
 CREATE DOMAIN core.rate_t   AS numeric(12,6);              -- percentages, exchange rates
 CREATE DOMAIN core.local_ts AS timestamp(0) without time zone;
@@ -804,15 +809,31 @@ CREATE TABLE core.sales_document (
     order_document_id   core.id_t,                     -- FK in §5.5
     price_level_id      int REFERENCES core.price_level,
     currency_id         int REFERENCES core.currency,
-    gross_amount        core.money_t,
-    discount_amount     core.money_t,
-    tax_amount          core.money_t,
-    net_excl_tax        core.money_t,
-    net_incl_tax        core.money_t,
-    rounding_amount     core.money_t,
-    fee_amount          core.money_t,
+    -- Totals (D60). subtotal* = the source's sum of the lines; when the source has none the
+    -- agent copies line_subtotal*. line_subtotal* = agent's sum of the 2 dp line values.
+    -- *_diff shows any disagreement (zero when they match), e.g. before an ERP export.
+    subtotal            core.money2_t NOT NULL,
+    subtotal_wt         core.money2_t NOT NULL,
+    line_subtotal       core.money2_t NOT NULL,
+    line_subtotal_wt    core.money2_t NOT NULL,
+    subtotal_diff       core.money2_t GENERATED ALWAYS AS (subtotal - line_subtotal) STORED,
+    subtotal_wt_diff    core.money2_t GENERATED ALWAYS AS (subtotal_wt - line_subtotal_wt) STORED,
+    -- Header-level amounts, outside the lines. _wt = tax inclusive; the agent resolves
+    -- shipping/fee tax treatment from the product's settings.
+    header_discount     core.money2_t,      -- not spread to lines, or left over after spreading
+    header_discount_wt  core.money2_t,
+    total_discount      core.money2_t,      -- line discounts + header discount (Prism supplies it; else agent)
+    total_discount_wt   core.money2_t,
+    fee                 core.money2_t,
+    fee_wt              core.money2_t,
+    shipping            core.money2_t,
+    shipping_wt         core.money2_t,
+    total_tax           core.money2_t,
+    rounding            core.money2_t,      -- cash rounding
+    total               core.money2_t,      -- as the source stored it
+    total_wt            core.money2_t,
     item_count          core.qty_t,
-    tender_total        core.money_t,
+    tender_total        core.money2_t,
     reason_id           int REFERENCES core.reason_code,
     notes               text,
     source_system_id int NOT NULL REFERENCES core.source_system,
@@ -843,16 +864,25 @@ CREATE TABLE core.sales_document_line (
                         CHECK (line_kind IN ('ITEM','FEE','GIFT_CARD','SERVICE','DEPOSIT','OTHER')),
     variant_id          core.id_t REFERENCES core.product_variant,    -- NULL for non-item lines
     description         varchar(200),
-    qty                 core.qty_t NOT NULL,           -- sold +, returned − (document view)
-    unit_price_orig     core.money_t,
-    unit_price          core.money_t,
-    ext_price_orig      core.money_t,
-    ext_discount        core.money_t,
-    ext_net_excl_tax    core.money_t,
-    ext_tax             core.money_t,
-    ext_net_incl_tax    core.money_t,
-    unit_cost           core.money_t,
-    ext_cost            core.money_t,
+    line_qty            core.qty_t NOT NULL,           -- D60: signed, sold +, returned − (summable)
+    doc_line_qty        core.qty_t,                    -- D60: as on the document (a return is usually +)
+    -- Money (D60): line_* = 2 dp, half away from zero, signed like qty; doc_line_* = unrounded.
+    -- price = nett (excl. tax), price_wt = tax inclusive; tax derived by rounded subtraction,
+    -- so line_ext_price + line_ext_tax = line_ext_price_wt always.
+    line_orig_price         core.money2_t,   doc_line_orig_price         core.money_raw_t,
+    line_orig_price_wt      core.money2_t,   doc_line_orig_price_wt      core.money_raw_t,
+    line_price              core.money2_t,   doc_line_price              core.money_raw_t,
+    line_price_wt           core.money2_t,   doc_line_price_wt           core.money_raw_t,
+    line_ext_orig_price     core.money2_t,   doc_line_ext_orig_price     core.money_raw_t,
+    line_ext_orig_price_wt  core.money2_t,   doc_line_ext_orig_price_wt  core.money_raw_t,
+    line_ext_discount       core.money2_t,   doc_line_ext_discount       core.money_raw_t,
+    line_ext_discount_wt    core.money2_t,   doc_line_ext_discount_wt    core.money_raw_t,
+    line_ext_price          core.money2_t,   doc_line_ext_price          core.money_raw_t,
+    line_ext_price_wt       core.money2_t,   doc_line_ext_price_wt       core.money_raw_t,
+    line_ext_tax            core.money2_t,   doc_line_ext_tax            core.money_raw_t,
+    line_cost               core.money2_t,   doc_line_cost               core.money_raw_t,
+    line_ext_cost           core.money2_t,   doc_line_ext_cost           core.money_raw_t,
+    line_ext_margin         core.money2_t,   doc_line_ext_margin         core.money_raw_t,   -- ext_price − ext_cost
     price_level_id      int REFERENCES core.price_level,
     tax_code_id         int REFERENCES core.tax_code,
     discount_reason_id  int REFERENCES core.reason_code,
@@ -864,7 +894,8 @@ CREATE TABLE core.sales_document_line (
     employee_id         core.id_t REFERENCES core.employee,
     returns_line_id     core.id_t REFERENCES core.sales_document_line,
     extra               jsonb,
-    UNIQUE (document_id, line_no)
+    UNIQUE (document_id, line_no),
+    CONSTRAINT ck_sdl_price_tax CHECK (line_ext_price + line_ext_tax = line_ext_price_wt)   -- D60
 );
 CREATE INDEX ix_sales_document_line_variant ON core.sales_document_line (variant_id);
 
@@ -874,8 +905,8 @@ CREATE TABLE core.sales_line_tax (       -- [PoS v0] more than one tax per line
     source_system_id int NOT NULL REFERENCES core.source_system,
     tax_code_id      int REFERENCES core.tax_code,
     tax_rate         core.rate_t,
-    taxable_amount   core.money_t,
-    tax_amount       core.money_t NOT NULL,
+    line_taxable     core.money2_t,      doc_line_taxable core.money_raw_t,     -- D60
+    line_tax         core.money2_t NOT NULL, doc_line_tax core.money_raw_t,
     PRIMARY KEY (line_id, seq)
 );
 
@@ -887,7 +918,8 @@ CREATE TABLE core.sales_line_discount (  -- [PoS v0] discount / promotion breakd
     reason_id        int REFERENCES core.reason_code,
     promotion_ref    core.code_t,
     discount_pct     core.rate_t,
-    discount_amount  core.money_t NOT NULL,
+    line_discount    core.money2_t NOT NULL, doc_line_discount    core.money_raw_t,   -- D60
+    line_discount_wt core.money2_t,          doc_line_discount_wt core.money_raw_t,
     PRIMARY KEY (line_id, seq)
 );
 
@@ -942,11 +974,24 @@ CREATE TABLE core.receipt_document (
     transfer_order_no   core.code_t,
     arrived_date        date,
     currency_id         int REFERENCES core.currency,
-    freight_amount      core.money_t,
-    fee_amount          core.money_t,
-    discount_amount     core.money_t,
-    tax_amount          core.money_t,
-    total_cost          core.money_t,
+    -- Totals at cost (D60), same pattern as sales_document.
+    subtotal            core.money2_t NOT NULL,
+    subtotal_wt         core.money2_t NOT NULL,
+    line_subtotal       core.money2_t NOT NULL,
+    line_subtotal_wt    core.money2_t NOT NULL,
+    subtotal_diff       core.money2_t GENERATED ALWAYS AS (subtotal - line_subtotal) STORED,
+    subtotal_wt_diff    core.money2_t GENERATED ALWAYS AS (subtotal_wt - line_subtotal_wt) STORED,
+    header_discount     core.money2_t,
+    header_discount_wt  core.money2_t,
+    total_discount      core.money2_t,
+    total_discount_wt   core.money2_t,
+    freight             core.money2_t,
+    freight_wt          core.money2_t,
+    fee                 core.money2_t,
+    fee_wt              core.money2_t,
+    total_tax           core.money2_t,
+    total               core.money2_t,
+    total_wt            core.money2_t,
     total_qty           core.qty_t,
     cost_handling_code  varchar(20),                   -- per-document cost method (Prism)
     reason_id           int REFERENCES core.reason_code,
@@ -974,23 +1019,28 @@ CREATE TABLE core.receipt_document_line (
     source_system_id    int NOT NULL REFERENCES core.source_system,
     line_no             int NOT NULL,
     variant_id          core.id_t REFERENCES core.product_variant,
-    qty                 core.qty_t NOT NULL,
+    line_qty            core.qty_t NOT NULL,           -- D60: signed, received +, returned to vendor −
+    doc_line_qty        core.qty_t,                    -- D60: as on the document
     ordered_qty         core.qty_t,
-    unit_cost           core.money_t,
-    ext_cost            core.money_t,
-    orig_unit_cost      core.money_t,
-    unit_price          core.money_t,
-    fc_unit_cost        core.money_t,
+    -- Money (D60): line_* = 2 dp, doc_line_* = unrounded; cost nett + tax = cost _wt.
+    line_cost             core.money2_t,   doc_line_cost             core.money_raw_t,
+    line_orig_cost        core.money2_t,   doc_line_orig_cost        core.money_raw_t,
+    line_ext_cost         core.money2_t,   doc_line_ext_cost         core.money_raw_t,
+    line_ext_cost_wt      core.money2_t,   doc_line_ext_cost_wt      core.money_raw_t,
+    line_ext_tax          core.money2_t,   doc_line_ext_tax          core.money_raw_t,
+    line_ext_discount     core.money2_t,   doc_line_ext_discount     core.money_raw_t,
+    line_ext_shipping     core.money2_t,   doc_line_ext_shipping     core.money_raw_t,
+    line_price            core.money2_t,   doc_line_price            core.money_raw_t,   -- retail price at receipt
+    line_price_wt         core.money2_t,   doc_line_price_wt         core.money_raw_t,
+    line_fc_cost          core.money2_t,   doc_line_fc_cost          core.money_raw_t,
     fc_currency_id      int REFERENCES core.currency,
     tax_code_id         int REFERENCES core.tax_code,
-    tax_amount          core.money_t,
-    discount_amount     core.money_t,
-    shipping_amount     core.money_t,
     carton_no           core.code_t,
     serial_no           core.code_t,                   -- [PoS v0]
     lot_no              core.code_t,                   -- [PoS v0]
     extra               jsonb,
-    UNIQUE (document_id, line_no)
+    UNIQUE (document_id, line_no),
+    CONSTRAINT ck_rdl_cost_tax CHECK (line_ext_cost + line_ext_tax = line_ext_cost_wt)   -- D60
 );
 
 -- 5.3 Transfers (slips) -------------------------------------------------------
@@ -1021,7 +1071,9 @@ CREATE TABLE core.transfer_document (
     is_verified         boolean,                       -- information only (D31)
     verified_local      core.local_ts,
     resolved_local      core.local_ts,
-    total_cost          core.money_t,
+    subtotal            core.money2_t NOT NULL,                -- D60: at cost
+    line_subtotal       core.money2_t NOT NULL,
+    subtotal_diff       core.money2_t GENERATED ALWAYS AS (subtotal - line_subtotal) STORED,
     total_qty           core.qty_t,
     notes               text,
     source_system_id int NOT NULL REFERENCES core.source_system,
@@ -1047,10 +1099,12 @@ CREATE TABLE core.transfer_document_line (
     source_system_id    int NOT NULL REFERENCES core.source_system,
     line_no             int NOT NULL,
     variant_id          core.id_t REFERENCES core.product_variant,
-    qty                 core.qty_t NOT NULL,
-    unit_cost           core.money_t,
-    ext_cost            core.money_t,
-    unit_price          core.money_t,
+    line_qty            core.qty_t NOT NULL,           -- D60: as transferred (stock sides are in stock_movement)
+    doc_line_qty        core.qty_t,                    -- D60: as on the document
+    line_cost           core.money2_t,   doc_line_cost           core.money_raw_t,   -- D60
+    line_ext_cost       core.money2_t,   doc_line_ext_cost       core.money_raw_t,
+    line_price          core.money2_t,   doc_line_price          core.money_raw_t,
+    line_price_wt       core.money2_t,   doc_line_price_wt       core.money_raw_t,
     serial_no           core.code_t,                   -- [PoS v0]
     lot_no              core.code_t,                   -- [PoS v0]
     extra               jsonb,
@@ -1079,8 +1133,8 @@ CREATE TABLE core.adjustment_document (
     employee_id         core.id_t REFERENCES core.employee,
     reason_id           int REFERENCES core.reason_code,
     creating_document_ref core.code_t,                 -- e.g. the physical inventory it came from
-    total_orig_ext_cost core.money_t,
-    total_adj_ext_cost  core.money_t,
+    total_orig_ext_cost core.money2_t,
+    total_adj_ext_cost  core.money2_t,   -- D60
     notes               text,
     source_system_id int NOT NULL REFERENCES core.source_system,
     source_company   core.key_t NOT NULL,
@@ -1107,9 +1161,11 @@ CREATE TABLE core.adjustment_document_line (
     variant_id          core.id_t REFERENCES core.product_variant,
     orig_value          numeric(19,4),                 -- qty, cost or price before (per document type)
     adj_value           numeric(19,4),                 -- after
-    qty_change          core.qty_t,                    -- qty/count adjustments only
-    unit_cost           core.money_t,
-    unit_price          core.money_t,
+    line_qty            core.qty_t,                    -- D60: signed change; qty/count adjustments only
+    doc_line_qty        core.qty_t,                    -- D60: as on the document
+    line_cost           core.money2_t,   doc_line_cost           core.money_raw_t,   -- D60
+    line_price          core.money2_t,   doc_line_price          core.money_raw_t,
+    line_price_wt       core.money2_t,   doc_line_price_wt       core.money_raw_t,
     reason_id           int REFERENCES core.reason_code,
     serial_no           core.code_t,                   -- [PoS v0]
     lot_no              core.code_t,                   -- [PoS v0]
@@ -1142,9 +1198,14 @@ CREATE TABLE core.order_document (
     cancel_date         date,
     currency_id         int REFERENCES core.currency,
     total_qty           core.qty_t,
-    total_cost          core.money_t,
-    total_price         core.money_t,
-    deposit_total       core.money_t,
+    subtotal            core.money2_t NOT NULL,                -- D60: at price
+    subtotal_wt         core.money2_t NOT NULL,
+    line_subtotal       core.money2_t NOT NULL,
+    line_subtotal_wt    core.money2_t NOT NULL,
+    subtotal_diff       core.money2_t GENERATED ALWAYS AS (subtotal - line_subtotal) STORED,
+    subtotal_wt_diff    core.money2_t GENERATED ALWAYS AS (subtotal_wt - line_subtotal_wt) STORED,
+    total_cost          core.money2_t,
+    deposit_total       core.money2_t,
     notes               text,
     source_system_id int NOT NULL REFERENCES core.source_system,
     source_company   core.key_t NOT NULL,
@@ -1173,8 +1234,9 @@ CREATE TABLE core.order_document_line (
     fulfilled_qty       core.qty_t NOT NULL DEFAULT 0,
     cancelled_qty       core.qty_t NOT NULL DEFAULT 0,
     outstanding_qty     core.qty_t GENERATED ALWAYS AS (ordered_qty - fulfilled_qty - cancelled_qty) STORED,
-    unit_cost           core.money_t,
-    unit_price          core.money_t,
+    line_cost           core.money2_t,   doc_line_cost           core.money_raw_t,   -- D60
+    line_price          core.money2_t,   doc_line_price          core.money_raw_t,
+    line_price_wt       core.money2_t,   doc_line_price_wt       core.money_raw_t,
     expected_date       date,
     extra               jsonb,
     UNIQUE (document_id, line_no)
@@ -1224,8 +1286,10 @@ CREATE TABLE core.price_change_document_line (
     line_no             int NOT NULL,
     variant_id          core.id_t REFERENCES core.product_variant,
     price_level_id      int REFERENCES core.price_level,
-    old_price           core.money_t,
-    new_price           core.money_t,
+    line_old_price      core.money2_t,   doc_line_old_price      core.money_raw_t,   -- D60
+    line_old_price_wt   core.money2_t,   doc_line_old_price_wt   core.money_raw_t,
+    line_new_price      core.money2_t,   doc_line_new_price      core.money_raw_t,
+    line_new_price_wt   core.money2_t,   doc_line_new_price_wt   core.money_raw_t,
     on_hand_qty         core.qty_t,
     extra               jsonb,
     UNIQUE (document_id, line_no)
@@ -1293,22 +1357,27 @@ CREATE TABLE core.stock_movement (
     cashier_id          core.id_t REFERENCES core.employee,
     -- Quantity (signed: + adds stock to location_id)
     qty                 core.qty_t NOT NULL,
+    doc_line_qty        core.qty_t,                    -- D60: as on the source document line (qty above is the stock delta)
     qty_abs             core.qty_t GENERATED ALWAYS AS (abs(qty)) STORED,
-    -- Cost (D20; signed like qty)
-    unit_cost           core.money_t,
-    ext_cost            core.money_t,
-    ext_last_cost       core.money_t,
-    ext_supplier_cost   core.money_t,
-    ext_fc_cost         core.money_t,
+    -- Money (D60): line_* = 2 dp, half away from zero; doc_line_* = unrounded. Signed like qty.
+    -- Cost (D20)
+    line_cost               core.money2_t,   doc_line_cost               core.money_raw_t,
+    line_ext_cost           core.money2_t,   doc_line_ext_cost           core.money_raw_t,
+    line_ext_last_cost      core.money2_t,   doc_line_ext_last_cost      core.money_raw_t,
+    line_ext_supplier_cost  core.money2_t,   doc_line_ext_supplier_cost  core.money_raw_t,
+    line_ext_fc_cost        core.money2_t,   doc_line_ext_fc_cost        core.money_raw_t,
     fc_currency_id      int REFERENCES core.currency,
-    -- Retail and sales values
-    unit_price_orig     core.money_t,
-    ext_price_orig      core.money_t,
-    ext_discount        core.money_t,
-    ext_net_excl_tax    core.money_t,
-    ext_tax             core.money_t,
-    ext_net_incl_tax    core.money_t,
-    ext_margin          core.money_t,
+    -- Retail and sales values: price = nett, price_wt = tax inclusive
+    line_orig_price         core.money2_t,   doc_line_orig_price         core.money_raw_t,
+    line_orig_price_wt      core.money2_t,   doc_line_orig_price_wt      core.money_raw_t,
+    line_ext_orig_price     core.money2_t,   doc_line_ext_orig_price     core.money_raw_t,
+    line_ext_orig_price_wt  core.money2_t,   doc_line_ext_orig_price_wt  core.money_raw_t,
+    line_ext_discount       core.money2_t,   doc_line_ext_discount       core.money_raw_t,
+    line_ext_discount_wt    core.money2_t,   doc_line_ext_discount_wt    core.money_raw_t,
+    line_ext_price          core.money2_t,   doc_line_ext_price          core.money_raw_t,
+    line_ext_price_wt       core.money2_t,   doc_line_ext_price_wt       core.money_raw_t,
+    line_ext_tax            core.money2_t,   doc_line_ext_tax            core.money_raw_t,
+    line_ext_margin         core.money2_t,   doc_line_ext_margin         core.money_raw_t,
     price_level_id      int REFERENCES core.price_level,
     tax_code_id         int REFERENCES core.tax_code,
     markdown_flag       boolean,
@@ -1316,19 +1385,20 @@ CREATE TABLE core.stock_movement (
     loaded_local        core.local_ts NOT NULL DEFAULT localtimestamp(0),
     last_run_id         core.id_t,
     PRIMARY KEY (id, stock_date),
-    UNIQUE (document_line_id, side, stock_date)
+    UNIQUE (document_line_id, side, stock_date),
+    CONSTRAINT ck_sm_price_tax CHECK (line_ext_price + line_ext_tax = line_ext_price_wt)   -- D60
 ) PARTITION BY RANGE (stock_date);
 
 CREATE TABLE core.stock_movement_default PARTITION OF core.stock_movement DEFAULT;
 
 CREATE INDEX brin_stock_movement_stock_date    ON core.stock_movement USING brin (stock_date);
 CREATE INDEX brin_stock_movement_business_date ON core.stock_movement USING brin (business_date);
-CREATE INDEX ix_sm_location_date   ON core.stock_movement (location_id, stock_date) INCLUDE (qty, ext_cost, ext_net_excl_tax);
-CREATE INDEX ix_sm_brand_date      ON core.stock_movement (brand_id, stock_date) INCLUDE (qty, ext_cost, ext_net_excl_tax);
-CREATE INDEX ix_sm_region_date     ON core.stock_movement (region_id, stock_date) INCLUDE (qty, ext_cost, ext_net_excl_tax);
-CREATE INDEX ix_sm_variant_loc     ON core.stock_movement (variant_id, location_id, stock_date) INCLUDE (qty, ext_cost);
-CREATE INDEX ix_sm_category_loc    ON core.stock_movement (category_l1_id, location_id, stock_date) INCLUDE (qty, ext_cost, ext_net_excl_tax);
-CREATE INDEX ix_sm_vendor_date     ON core.stock_movement (vendor_id, stock_date) INCLUDE (qty, ext_cost);
+CREATE INDEX ix_sm_location_date   ON core.stock_movement (location_id, stock_date) INCLUDE (qty, line_ext_cost, line_ext_price);
+CREATE INDEX ix_sm_brand_date      ON core.stock_movement (brand_id, stock_date) INCLUDE (qty, line_ext_cost, line_ext_price);
+CREATE INDEX ix_sm_region_date     ON core.stock_movement (region_id, stock_date) INCLUDE (qty, line_ext_cost, line_ext_price);
+CREATE INDEX ix_sm_variant_loc     ON core.stock_movement (variant_id, location_id, stock_date) INCLUDE (qty, line_ext_cost);
+CREATE INDEX ix_sm_category_loc    ON core.stock_movement (category_l1_id, location_id, stock_date) INCLUDE (qty, line_ext_cost, line_ext_price);
+CREATE INDEX ix_sm_vendor_date     ON core.stock_movement (vendor_id, stock_date) INCLUDE (qty, line_ext_cost);
 CREATE INDEX ix_sm_type_date       ON core.stock_movement (movement_type_id, stock_date);
 CREATE INDEX ix_sm_product_date    ON core.stock_movement (source_system_id, stock_date);   -- D45 product filter
 CREATE INDEX ix_sm_document        ON core.stock_movement (document_type_id, document_id);
