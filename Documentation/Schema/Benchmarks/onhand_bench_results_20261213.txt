@@ -1,0 +1,261 @@
+Timing is on.
+=== Daily job: build 2026-12-12 snapshot from 2026-12-11 snapshot + that day's movements
+INSERT 0 899999
+Time: 7910.244 ms (00:07.910)
+ANALYZE
+Time: 587.034 ms
+ movements | pg_size_pretty 
+-----------+----------------
+  19728000 | 0 bytes
+(1 row)
+
+Time: 2542.106 ms (00:02.542)
+ snapshot_rows_per_day 
+-----------------------
+                899999
+(1 row)
+
+Time: 86.323 ms
+ hot_item_rows_one_store 
+-------------------------
+                    3864
+(1 row)
+
+Time: 93.983 ms
+ mid_item_rows_one_store 
+-------------------------
+                      17
+(1 row)
+
+Time: 10.054 ms
+=== Correctness: full history vs snapshot + today, every location x variant (expect 0 mismatches)
+ mismatches 
+------------
+          0
+(1 row)
+
+Time: 11924.782 ms (00:11.925)
+########## FULL HISTORY (sum of all movements) — each run 3x
+--- F1a hot item, one store
+   sum   
+---------
+ 47.0000
+(1 row)
+
+Time: 5.551 ms
+   sum   
+---------
+ 47.0000
+(1 row)
+
+Time: 5.372 ms
+   sum   
+---------
+ 47.0000
+(1 row)
+
+Time: 4.359 ms
+--- F1b mid item, one store
+  sum   
+--------
+ 9.0000
+(1 row)
+
+Time: 2.383 ms
+  sum   
+--------
+ 9.0000
+(1 row)
+
+Time: 1.928 ms
+  sum   
+--------
+ 9.0000
+(1 row)
+
+Time: 1.431 ms
+--- F2 hot item, all stores
+ count |    sum    
+-------+-----------
+    30 | 3378.0000
+(1 row)
+
+Time: 610.272 ms
+ count |    sum    
+-------+-----------
+    30 | 3378.0000
+(1 row)
+
+Time: 785.211 ms
+ count |    sum    
+-------+-----------
+    30 | 3378.0000
+(1 row)
+
+Time: 804.618 ms
+--- F3 50-item grid, one store (items 1..50 = the busiest)
+ count |    sum    
+-------+-----------
+    50 | 1434.0000
+(1 row)
+
+Time: 405.544 ms
+ count |    sum    
+-------+-----------
+    50 | 1434.0000
+(1 row)
+
+Time: 533.819 ms
+ count |    sum    
+-------+-----------
+    50 | 1434.0000
+(1 row)
+
+Time: 461.120 ms
+--- F4 whole store (all variants)
+ count |    sum     
+-------+------------
+ 30000 | 24352.0000
+(1 row)
+
+Time: 4176.504 ms (00:04.177)
+ count |    sum     
+-------+------------
+ 30000 | 24352.0000
+(1 row)
+
+Time: 2885.368 ms (00:02.885)
+ count |    sum     
+-------+------------
+ 30000 | 24352.0000
+(1 row)
+
+Time: 2517.114 ms (00:02.517)
+--- F5 whole chain (every store x variant)
+ count  |     sum     
+--------+-------------
+ 899999 | 654796.0000
+(1 row)
+
+Time: 9166.393 ms (00:09.166)
+ count  |     sum     
+--------+-------------
+ 899999 | 654796.0000
+(1 row)
+
+Time: 10111.916 ms (00:10.112)
+########## SNAPSHOT (2026-12-12) + TODAY'S MOVEMENTS — each run 3x
+--- S1a hot item, one store
+   sum   
+---------
+ 47.0000
+(1 row)
+
+Time: 1.011 ms
+   sum   
+---------
+ 47.0000
+(1 row)
+
+Time: 0.527 ms
+   sum   
+---------
+ 47.0000
+(1 row)
+
+Time: 0.522 ms
+--- S1b mid item, one store
+  sum   
+--------
+ 9.0000
+(1 row)
+
+Time: 0.569 ms
+  sum   
+--------
+ 9.0000
+(1 row)
+
+Time: 0.400 ms
+  sum   
+--------
+ 9.0000
+(1 row)
+
+Time: 0.497 ms
+--- S2 hot item, all stores
+ count |    sum    
+-------+-----------
+    30 | 3378.0000
+(1 row)
+
+Time: 3.726 ms
+ count |    sum    
+-------+-----------
+    30 | 3378.0000
+(1 row)
+
+Time: 1.229 ms
+ count |    sum    
+-------+-----------
+    30 | 3378.0000
+(1 row)
+
+Time: 1.164 ms
+--- S3 50-item grid, one store
+ count |    sum    
+-------+-----------
+    50 | 1434.0000
+(1 row)
+
+Time: 3.095 ms
+ count |    sum    
+-------+-----------
+    50 | 1434.0000
+(1 row)
+
+Time: 1.093 ms
+ count |    sum    
+-------+-----------
+    50 | 1434.0000
+(1 row)
+
+Time: 0.988 ms
+--- S4 whole store
+ count |    sum     
+-------+------------
+ 30000 | 24352.0000
+(1 row)
+
+Time: 65.043 ms
+ count |    sum     
+-------+------------
+ 30000 | 24352.0000
+(1 row)
+
+Time: 41.228 ms
+ count |    sum     
+-------+------------
+ 30000 | 24352.0000
+(1 row)
+
+Time: 42.137 ms
+--- S5 whole chain
+ count  |     sum     
+--------+-------------
+ 899999 | 654796.0000
+(1 row)
+
+Time: 1168.177 ms (00:01.168)
+ count  |     sum     
+--------+-------------
+ 899999 | 654796.0000
+(1 row)
+
+Time: 1126.579 ms (00:01.127)
+ count  |     sum     
+--------+-------------
+ 899999 | 654796.0000
+(1 row)
+
+Time: 1185.469 ms (00:01.185)

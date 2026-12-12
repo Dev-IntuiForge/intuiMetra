@@ -1,0 +1,440 @@
+Timing is on.
+########## snapshot '2026-12-12'
+ movements_after_snapshot 
+--------------------------
+                    18000
+(1 row)
+
+Time: 30.131 ms
+--- correctness vs full history (expect 0)
+ mismatches 
+------------
+          0
+(1 row)
+
+Time: 11771.049 ms (00:11.771)
+--- A1 hot item, one store
+   sum    
+----------
+ 365.0000
+(1 row)
+
+Time: 1.696 ms
+   sum    
+----------
+ 365.0000
+(1 row)
+
+Time: 0.592 ms
+   sum    
+----------
+ 365.0000
+(1 row)
+
+Time: 0.497 ms
+--- A2 hot item, all stores
+ count |    sum    
+-------+-----------
+    30 | 9980.0000
+(1 row)
+
+Time: 6.546 ms
+ count |    sum    
+-------+-----------
+    30 | 9980.0000
+(1 row)
+
+Time: 0.758 ms
+ count |    sum    
+-------+-----------
+    30 | 9980.0000
+(1 row)
+
+Time: 0.657 ms
+--- A3 50-item grid, one store
+ count |    sum    
+-------+-----------
+    50 | 2305.0000
+(1 row)
+
+Time: 10.308 ms
+ count |    sum    
+-------+-----------
+    50 | 2305.0000
+(1 row)
+
+Time: 0.800 ms
+ count |    sum    
+-------+-----------
+    50 | 2305.0000
+(1 row)
+
+Time: 0.904 ms
+--- A4 whole store
+ count |    sum     
+-------+------------
+ 30000 | 56145.0000
+(1 row)
+
+Time: 152.728 ms
+ count |    sum     
+-------+------------
+ 30000 | 56145.0000
+(1 row)
+
+Time: 137.461 ms
+ count |    sum     
+-------+------------
+ 30000 | 56145.0000
+(1 row)
+
+Time: 198.431 ms
+--- A5 whole chain
+ count  |     sum      
+--------+--------------
+ 899997 | 1583490.0000
+(1 row)
+
+Time: 1093.819 ms (00:01.094)
+ count  |     sum      
+--------+--------------
+ 899997 | 1583490.0000
+(1 row)
+
+Time: 1139.072 ms (00:01.139)
+ count  |     sum      
+--------+--------------
+ 899997 | 1583490.0000
+(1 row)
+
+Time: 1104.429 ms (00:01.104)
+Timing is on.
+########## snapshot '2026-12-06'
+ movements_after_snapshot 
+--------------------------
+                   126000
+(1 row)
+
+Time: 65.478 ms
+--- correctness vs full history (expect 0)
+ mismatches 
+------------
+          0
+(1 row)
+
+Time: 10986.834 ms (00:10.987)
+--- A1 hot item, one store
+   sum    
+----------
+ 365.0000
+(1 row)
+
+Time: 1.353 ms
+   sum    
+----------
+ 365.0000
+(1 row)
+
+Time: 0.320 ms
+   sum    
+----------
+ 365.0000
+(1 row)
+
+Time: 0.234 ms
+--- A2 hot item, all stores
+ count |    sum    
+-------+-----------
+    30 | 9980.0000
+(1 row)
+
+Time: 5.853 ms
+ count |    sum    
+-------+-----------
+    30 | 9980.0000
+(1 row)
+
+Time: 0.972 ms
+ count |    sum    
+-------+-----------
+    30 | 9980.0000
+(1 row)
+
+Time: 0.947 ms
+--- A3 50-item grid, one store
+ count |    sum    
+-------+-----------
+    50 | 2305.0000
+(1 row)
+
+Time: 4.507 ms
+ count |    sum    
+-------+-----------
+    50 | 2305.0000
+(1 row)
+
+Time: 0.850 ms
+ count |    sum    
+-------+-----------
+    50 | 2305.0000
+(1 row)
+
+Time: 0.798 ms
+--- A4 whole store
+ count |    sum     
+-------+------------
+ 30000 | 56145.0000
+(1 row)
+
+Time: 276.248 ms
+ count |    sum     
+-------+------------
+ 30000 | 56145.0000
+(1 row)
+
+Time: 130.920 ms
+ count |    sum     
+-------+------------
+ 30000 | 56145.0000
+(1 row)
+
+Time: 190.837 ms
+--- A5 whole chain
+ count  |     sum      
+--------+--------------
+ 899997 | 1583490.0000
+(1 row)
+
+Time: 1248.104 ms (00:01.248)
+ count  |     sum      
+--------+--------------
+ 899997 | 1583490.0000
+(1 row)
+
+Time: 1231.340 ms (00:01.231)
+ count  |     sum      
+--------+--------------
+ 899997 | 1583490.0000
+(1 row)
+
+Time: 1262.188 ms (00:01.262)
+Timing is on.
+########## snapshot '2026-11-13'
+ movements_after_snapshot 
+--------------------------
+                   540000
+(1 row)
+
+Time: 139.902 ms
+--- correctness vs full history (expect 0)
+ mismatches 
+------------
+          0
+(1 row)
+
+Time: 21845.906 ms (00:21.846)
+--- A1 hot item, one store
+   sum    
+----------
+ 365.0000
+(1 row)
+
+Time: 2.820 ms
+   sum    
+----------
+ 365.0000
+(1 row)
+
+Time: 0.491 ms
+   sum    
+----------
+ 365.0000
+(1 row)
+
+Time: 0.524 ms
+--- A2 hot item, all stores
+ count |    sum    
+-------+-----------
+    30 | 9980.0000
+(1 row)
+
+Time: 19.079 ms
+ count |    sum    
+-------+-----------
+    30 | 9980.0000
+(1 row)
+
+Time: 2.856 ms
+ count |    sum    
+-------+-----------
+    30 | 9980.0000
+(1 row)
+
+Time: 2.860 ms
+--- A3 50-item grid, one store
+ count |    sum    
+-------+-----------
+    50 | 2305.0000
+(1 row)
+
+Time: 16.046 ms
+ count |    sum    
+-------+-----------
+    50 | 2305.0000
+(1 row)
+
+Time: 2.441 ms
+ count |    sum    
+-------+-----------
+    50 | 2305.0000
+(1 row)
+
+Time: 2.011 ms
+--- A4 whole store
+ count |    sum     
+-------+------------
+ 30000 | 56145.0000
+(1 row)
+
+Time: 347.503 ms
+ count |    sum     
+-------+------------
+ 30000 | 56145.0000
+(1 row)
+
+Time: 153.790 ms
+ count |    sum     
+-------+------------
+ 30000 | 56145.0000
+(1 row)
+
+Time: 143.921 ms
+--- A5 whole chain
+ count  |     sum      
+--------+--------------
+ 899997 | 1583490.0000
+(1 row)
+
+Time: 1619.958 ms (00:01.620)
+ count  |     sum      
+--------+--------------
+ 899997 | 1583490.0000
+(1 row)
+
+Time: 1626.771 ms (00:01.627)
+ count  |     sum      
+--------+--------------
+ 899997 | 1583490.0000
+(1 row)
+
+Time: 1655.185 ms (00:01.655)
+Timing is on.
+########## snapshot '2026-09-14'
+ movements_after_snapshot 
+--------------------------
+                  1620000
+(1 row)
+
+Time: 262.614 ms
+--- correctness vs full history (expect 0)
+ mismatches 
+------------
+          0
+(1 row)
+
+Time: 13750.465 ms (00:13.750)
+--- A1 hot item, one store
+   sum    
+----------
+ 365.0000
+(1 row)
+
+Time: 6.294 ms
+   sum    
+----------
+ 365.0000
+(1 row)
+
+Time: 1.152 ms
+   sum    
+----------
+ 365.0000
+(1 row)
+
+Time: 0.566 ms
+--- A2 hot item, all stores
+ count |    sum    
+-------+-----------
+    30 | 9980.0000
+(1 row)
+
+Time: 57.714 ms
+ count |    sum    
+-------+-----------
+    30 | 9980.0000
+(1 row)
+
+Time: 10.973 ms
+ count |    sum    
+-------+-----------
+    30 | 9980.0000
+(1 row)
+
+Time: 10.382 ms
+--- A3 50-item grid, one store
+ count |    sum    
+-------+-----------
+    50 | 2305.0000
+(1 row)
+
+Time: 42.614 ms
+ count |    sum    
+-------+-----------
+    50 | 2305.0000
+(1 row)
+
+Time: 3.038 ms
+ count |    sum    
+-------+-----------
+    50 | 2305.0000
+(1 row)
+
+Time: 3.729 ms
+--- A4 whole store
+ count |    sum     
+-------+------------
+ 30000 | 56145.0000
+(1 row)
+
+Time: 330.566 ms
+ count |    sum     
+-------+------------
+ 30000 | 56145.0000
+(1 row)
+
+Time: 299.607 ms
+ count |    sum     
+-------+------------
+ 30000 | 56145.0000
+(1 row)
+
+Time: 777.609 ms
+--- A5 whole chain
+ count  |     sum      
+--------+--------------
+ 899997 | 1583490.0000
+(1 row)
+
+Time: 3674.845 ms (00:03.675)
+ count  |     sum      
+--------+--------------
+ 899997 | 1583490.0000
+(1 row)
+
+Time: 3284.862 ms (00:03.285)
+ count  |     sum      
+--------+--------------
+ 899997 | 1583490.0000
+(1 row)
+
+Time: 3087.029 ms (00:03.087)
