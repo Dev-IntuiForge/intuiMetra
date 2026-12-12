@@ -1,7 +1,7 @@
 -- =============================================================================
 -- IntuiForge database — cluster-level roles (DRAFT v0, for review)
 -- Run once per PostgreSQL cluster by the installer, as a superuser, at every
--- Postgres tier (Location Server and POA). Assumes PostgreSQL 15+.
+-- Postgres tier (store server and POA). Assumes PostgreSQL 15+.
 --
 -- Default authentication is Windows SSPI (D23): pg_hba.conf uses `sspi` for the
 -- service account and a pg_ident map ties it to intui_loader. No passwords are

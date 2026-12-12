@@ -1,20 +1,22 @@
 -- =============================================================================
 -- IntuiForge database `intuiforge` — DRAFT v0 (for review, not yet migrated)
 -- Products: IntuiMetra (analytics), IntuiPOS (future PoS), IntuiPay (payments)
--- Design: FlexQuery Datastore\Documentation\RP8Datastore-NET8-Conversion-Analysis.md (D1–D61)
+-- Design: FlexQuery Datastore\Documentation\RP8Datastore-NET8-Conversion-Analysis.md (D1–D73; Round 8 = D63–D73)
 --
 -- Target: PostgreSQL 15+ (UNIQUE NULLS NOT DISTINCT, declarative partitioning,
 --         FKs from partitioned tables, gen_random_uuid() built in, INCLUDE indexes).
 -- Run as intui_owner inside database `intuiforge` (see intuiforge_v0_roles.sql).
--- The same schema is installed at every Postgres tier: Location Server and POA (D38, D49).
+-- The same schema is installed at every Postgres tier: store server and POA (D38, D49).
 --
 -- Schemas (D35, D37)
---   core      shared model: lookups, organisation hierarchy, dimensions, documents,
---             stock audit, stock position. Refers to nothing outside itself.
+--   core      shared model: lookups, organisation hierarchy (D68), sites (D69), dimensions,
+--             documents, stock audit, stock position, daily/monthly snapshots and on-hand
+--             functions (R8.1 items 6-7). Refers to nothing outside itself.
 --   metra     IntuiMetra: definitions (users, groups, owned dashboards and data sources; replicated down)
---             and data (snapshots; local to each tier, never replicated, D42–D44)
+--             and data (local to each tier, never replicated, D42–D44). Snapshots moved to core.
 --   pos       IntuiPOS-only tables (till sessions, promotions, loyalty...) — added later
---   sync      agent runs, watermarks, errors, snapshot runs
+--   sync      agent runs, watermarks, errors, snapshot and reconciliation runs, IntuiPOS
+--             replication state (D63: document receipts, workstation chains, cursors)
 --   stage     loader staging (tables created/dropped per batch by the loader)
 --   src_rp8, src_rp9, src_prism (src_shopify ...)   external source products:
 --             code maps, hierarchy-level maps, extras. Created by core.create_source_schema().
@@ -30,7 +32,7 @@
 --     every lookup and hierarchy level, so FKs can default to 0 and dashboards never meet
 --     a gap. Agents, contracts and dashboard definitions refer to lookups by `code`.
 --   * Identifiers that could need bigint or more, or have leading zeros (SIDs, UPCs,
---     GUIDs), are text (D17, D25). Small numbers (location_no) stay smallint.
+--     GUIDs), are text (D17, D25). Small numbers (site_no) stay smallint.
 --   * Money numeric(19,4), quantities numeric(18,4). Never real/double.
 --   * Local time everywhere (D3): *_local timestamp; nullable *_tz timestamptz where the
 --     source gives a real offset.
@@ -39,10 +41,10 @@
 --     The loader only touches rows of its batch's source system; IntuiPOS only touches
 --     INTUIPOS rows.
 --   * Tags:  [PoS v0]  O16 items, so IntuiPOS needs no breaking change later.
---            [Repl v0] O22 items for IntuiForge replication (change_seq, location_uid).
---   * Replication categories (D40): Global (no location_uid; owned by the POA),
---     Location (location_uid; Location Server until a POA attaches, then the POA),
---     Client (location_uid; created on the lane), Source (agent-loaded; never replicated).
+--            [Repl v0] O22 items for IntuiForge replication (change_seq, site_uid).
+--   * Replication categories (D40): Global (no site_uid; owned by the POA),
+--     Site (site_uid; the store server until a POA attaches, then the POA),
+--     Client (site_uid; created on the lane), Source (agent-loaded; never replicated).
 --     Each table's category is stated in its comment.
 -- =============================================================================
 
@@ -60,7 +62,7 @@ COMMENT ON SCHEMA pos IS 'IntuiPOS-only tables. Empty in v0 (till sessions, prom
 
 CREATE DOMAIN core.id_t     AS varchar(26)  COLLATE "C";   -- ULID
 CREATE DOMAIN core.key_t    AS varchar(100) COLLATE "C";   -- source keys / SIDs / GUIDs as text (Prism SIDs may be negative)
-CREATE DOMAIN core.code_t   AS varchar(40)  COLLATE "C";   -- codes: UPC, ALU, location/vendor codes, document numbers
+CREATE DOMAIN core.code_t   AS varchar(40)  COLLATE "C";   -- codes: UPC, ALU, site/vendor codes, document numbers
 CREATE DOMAIN core.money_t  AS numeric(19,4);
 -- D60 2 dp rule: line_* and header totals are money2_t (2 dp; Postgres rounds half away
 -- from zero on store, the same as the agents' MidpointRounding.AwayFromZero).
@@ -133,7 +135,7 @@ CREATE TABLE core.document_type (        -- every document type, stock-affecting
     code          core.code_t  NOT NULL UNIQUE,
     name          varchar(100) NOT NULL,
     doc_class     varchar(20)  NOT NULL
-                  CHECK (doc_class IN ('SALES','RECEIPT','TRANSFER','ADJUSTMENT','ORDER','PRICE_CHANGE')),
+                  CHECK (doc_class IN ('SALES','RECEIPT','TRANSFER','ADJUSTMENT','ORDER','PRICE_CHANGE','STOCK_BALANCE')),
     affects_stock boolean NOT NULL,      -- false for ORDER, PRICE_CHANGE and cost/price adjustments (D34)
     sort_order    int     NOT NULL DEFAULT 0,
     is_active     boolean NOT NULL DEFAULT true,
@@ -159,7 +161,7 @@ CREATE TABLE core.movement_type (
     id          int GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     code        core.code_t  NOT NULL UNIQUE,
     name        varchar(100) NOT NULL,
-    normal_sign smallint NOT NULL CHECK (normal_sign IN (-1, 1)),   -- usual sign of qty, location's view
+    normal_sign smallint NOT NULL CHECK (normal_sign IN (-1, 1)),   -- usual sign of qty, site's view
     sort_order  int     NOT NULL DEFAULT 0,
     is_active   boolean NOT NULL DEFAULT true,
     is_system   boolean NOT NULL DEFAULT false,
@@ -342,9 +344,14 @@ CREATE TABLE core.fiscal_calendar_day (
 );
 
 -- -----------------------------------------------------------------------------
--- 3. Organisation hierarchy (D47, D51, D52) — Global category.
---    Each level is its own key on core.location, not one strict tree, so dashboards can
---    drill in any order. Ownership levels nest (corporation > organization > brand).
+-- 3. Organisation hierarchy (D47, D51, D52, D67, D68, D70) — Global category.
+--    Fixed levels (D68), each its own key on core.site and copied as-at onto the stock
+--    audit and snapshots: Corporation, Subsidiary, Country, Brand, Region, Sector, Site,
+--    Client (workstation). Not one strict tree, so dashboards can drill in any order.
+--    Brand is a franchise or a store chain (D67).
+--    Optional site classifications (D70), joined in analytics and NOT copied onto the
+--    audit: state/province, district, site type/subtype, channel, selling area, dates,
+--    plus retailer-defined classification sets.
 --    Values come from the product first, then from the agent setup (src_*.level_map),
 --    otherwise id 0 = UNASSIGNED. The same value may appear at more than one level (D52).
 -- -----------------------------------------------------------------------------
@@ -359,7 +366,7 @@ CREATE TABLE core.corporation (
     change_seq  bigint
 );
 
-CREATE TABLE core.organization (         -- the licence holder
+CREATE TABLE core.subsidiary (           -- D68: Retail Pro subsidiary / legal or country entity (was organization)
     id             int GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     code           core.code_t  NOT NULL UNIQUE,
     name           varchar(100) NOT NULL,
@@ -370,15 +377,15 @@ CREATE TABLE core.organization (         -- the licence holder
     change_seq     bigint
 );
 
-CREATE TABLE core.brand (
-    id              int GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-    code            core.code_t  NOT NULL UNIQUE,
-    name            varchar(100) NOT NULL,
-    organization_id int NOT NULL DEFAULT 0 REFERENCES core.organization,
-    is_active       boolean NOT NULL DEFAULT true,
-    is_system       boolean NOT NULL DEFAULT false,
-    row_version     int     NOT NULL DEFAULT 1,
-    change_seq      bigint
+CREATE TABLE core.brand (                -- D67: a franchise or a store chain
+    id             int GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    code           core.code_t  NOT NULL UNIQUE,
+    name           varchar(100) NOT NULL,
+    corporation_id int NOT NULL DEFAULT 0 REFERENCES core.corporation,   -- owner; a brand may span subsidiaries
+    is_active      boolean NOT NULL DEFAULT true,
+    is_system      boolean NOT NULL DEFAULT false,
+    row_version    int     NOT NULL DEFAULT 1,
+    change_seq     bigint
 );
 
 CREATE TABLE core.country (
@@ -391,6 +398,21 @@ CREATE TABLE core.country (
     change_seq  bigint
 );
 
+-- Management areas (D68): level 1 = Region, 2 = Sector (RP9 REGION / RGN_SECTOR),
+-- 3 = District (optional classification, D70). May cross state lines.
+CREATE TABLE core.region (
+    id          int GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    code        core.code_t  NOT NULL UNIQUE,
+    name        varchar(100) NOT NULL,
+    level       smallint NOT NULL CHECK (level IN (1, 2, 3)),
+    parent_id   int REFERENCES core.region,     -- a Sector's Region, a District's Sector
+    is_active   boolean NOT NULL DEFAULT true,
+    is_system   boolean NOT NULL DEFAULT false,
+    row_version int     NOT NULL DEFAULT 1,
+    change_seq  bigint
+);
+
+-- Optional site classifications (D70) --------------------------------------------
 CREATE TABLE core.state_province (
     id          int GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     code        core.code_t  NOT NULL UNIQUE,   -- e.g. 'NZ-AUK'
@@ -402,23 +424,77 @@ CREATE TABLE core.state_province (
     change_seq  bigint
 );
 
-CREATE TABLE core.region (               -- management areas; level 1 = Region, 2 = SubRegion. May cross states.
+CREATE TABLE core.site_type (            -- level 1 = type (FLAGSHIP, OUTLET...), 2 = subtype
     id          int GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     code        core.code_t  NOT NULL UNIQUE,
     name        varchar(100) NOT NULL,
-    level       smallint NOT NULL CHECK (level IN (1, 2)),
-    parent_id   int REFERENCES core.region,     -- a SubRegion's Region
+    level       smallint NOT NULL DEFAULT 1 CHECK (level IN (1, 2)),
+    parent_id   int REFERENCES core.site_type,  -- a subtype's type
+    sort_order  int     NOT NULL DEFAULT 0,
     is_active   boolean NOT NULL DEFAULT true,
     is_system   boolean NOT NULL DEFAULT false,
     row_version int     NOT NULL DEFAULT 1,
     change_seq  bigint
 );
 
-CREATE TABLE core.site_type (            -- e.g. FLAGSHIP, OUTLET, CONCESSION, WAREHOUSE, ONLINE
+CREATE TABLE core.channel (              -- STORE, ONLINE, MARKETPLACE, WHOLESALE, POPUP
     id          int GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     code        core.code_t  NOT NULL UNIQUE,
     name        varchar(100) NOT NULL,
     sort_order  int     NOT NULL DEFAULT 0,
+    is_active   boolean NOT NULL DEFAULT true,
+    is_system   boolean NOT NULL DEFAULT false,
+    row_version int     NOT NULL DEFAULT 1,
+    change_seq  bigint
+);
+
+-- Retailer- or source-defined classifications (R8.4, D70): any number of sets, each
+-- with optional levels. Joined in analytics; valid_from/valid_to give the as-at member.
+CREATE TABLE core.classification_set (
+    id               int GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    code             core.code_t  NOT NULL UNIQUE,      -- e.g. 'CLUSTER', 'MALL_GROUP', 'CLIMATE'
+    name             varchar(100) NOT NULL,
+    applies_to       varchar(10)  NOT NULL CHECK (applies_to IN ('SITE','PRODUCT','CUSTOMER','VENDOR','EMPLOYEE')),
+    max_level        smallint     NOT NULL DEFAULT 1 CHECK (max_level BETWEEN 1 AND 5),
+    source_system_id int,                                -- NULL = retailer-defined; FK added in §4
+    description      text,                               -- for the AI agent
+    is_active        boolean NOT NULL DEFAULT true,
+    row_version      int     NOT NULL DEFAULT 1,
+    change_seq       bigint
+);
+
+CREATE TABLE core.classification_member (
+    id          int GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    set_id      int NOT NULL REFERENCES core.classification_set,
+    code        core.code_t  NOT NULL,
+    name        varchar(100) NOT NULL,
+    level       smallint NOT NULL DEFAULT 1,
+    parent_id   int REFERENCES core.classification_member,
+    sort_order  int     NOT NULL DEFAULT 0,
+    is_active   boolean NOT NULL DEFAULT true,
+    row_version int     NOT NULL DEFAULT 1,
+    change_seq  bigint,
+    UNIQUE (set_id, code)
+);
+
+CREATE TABLE core.entity_classification (
+    set_id      int NOT NULL REFERENCES core.classification_set,
+    entity_id   core.id_t NOT NULL,                  -- site / product / customer... id (polymorphic, no FK)
+    member_id   int NOT NULL REFERENCES core.classification_member,
+    valid_from  date NOT NULL DEFAULT DATE '1900-01-01',
+    valid_to    date,                                -- NULL = current
+    row_version int NOT NULL DEFAULT 1,
+    change_seq  bigint,
+    PRIMARY KEY (set_id, entity_id, valid_from),
+    CHECK (valid_to IS NULL OR valid_to >= valid_from)
+);
+CREATE INDEX ix_entity_classification_member ON core.entity_classification (member_id);
+
+-- Site identifier types (D69): how a source or external system names a site.
+CREATE TABLE core.site_identifier_type (
+    id          int GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    code        core.code_t  NOT NULL UNIQUE,
+    name        varchar(100) NOT NULL,
     is_active   boolean NOT NULL DEFAULT true,
     is_system   boolean NOT NULL DEFAULT false,
     row_version int     NOT NULL DEFAULT 1,
@@ -439,23 +515,34 @@ CREATE TABLE core.site_type (            -- e.g. FLAGSHIP, OUTLET, CONCESSION, W
 --   change_seq                                      [Repl v0]
 --   extra                                           product-specific fields that don't fit core
 
--- Location (Site) — Location category [Repl v0]. Replaces "store" and "company": every
--- hierarchy level is a key here (D47), and per-subsidiary settings resolve onto it (D47, D51).
-CREATE TABLE core.location (
+-- Site — Site category [Repl v0]. D69: the physical address of a store within a brand,
+-- one row per physical site, owned by IntuiForge (not by any one source). Replaces
+-- "store" and "company". Source stores map onto it through core.site_identifier, so the
+-- source natural key is NOT unique here: the loader resolves a source store through
+-- site_identifier and creates a placeholder site (plus identifier) when there is no match.
+CREATE TABLE core.site (
     id                  core.id_t PRIMARY KEY,
-    location_uid        core.key_t UNIQUE,              -- [Repl v0] IntuiPay/IntuiPOS LocationUID (O25)
-    location_no         smallint,                       -- Retail Pro store number (unique within a subsidiary)
-    location_code       core.code_t,
+    site_uid            core.key_t NOT NULL UNIQUE DEFAULT core.new_id(),   -- [Repl v0] = IntuiPay/IntuiPOS LocationUID
+    site_no             smallint,                       -- display number (Retail Pro store number)
+    site_code           core.code_t,                    -- display code
     name                varchar(100) NOT NULL,
-    -- Hierarchy (D47): each level independent; 0 = UNASSIGNED
+    -- Fixed hierarchy (D68): copied as-at onto the stock audit and snapshots; 0 = UNASSIGNED
     corporation_id      int NOT NULL DEFAULT 0 REFERENCES core.corporation,
-    organization_id     int NOT NULL DEFAULT 0 REFERENCES core.organization,
-    brand_id            int NOT NULL DEFAULT 0 REFERENCES core.brand,
+    subsidiary_id       int NOT NULL DEFAULT 0 REFERENCES core.subsidiary,
     country_id          int NOT NULL DEFAULT 0 REFERENCES core.country,
+    brand_id            int NOT NULL DEFAULT 0 REFERENCES core.brand,
     region_id           int NOT NULL DEFAULT 0 REFERENCES core.region,
-    subregion_id        int NOT NULL DEFAULT 0 REFERENCES core.region,
+    sector_id           int NOT NULL DEFAULT 0 REFERENCES core.region,
+    -- Optional classifications (D70): joined in analytics, not copied onto the audit
     state_province_id   int NOT NULL DEFAULT 0 REFERENCES core.state_province,
+    district_id         int NOT NULL DEFAULT 0 REFERENCES core.region,
     site_type_id        int NOT NULL DEFAULT 0 REFERENCES core.site_type,
+    site_subtype_id     int NOT NULL DEFAULT 0 REFERENCES core.site_type,
+    channel_id          int NOT NULL DEFAULT 0 REFERENCES core.channel,
+    selling_area_m2     numeric(10,2),
+    open_date           date,
+    close_date          date,
+    comp_from_date      date,                           -- like-for-like from (override, e.g. after a refit)
     -- Address
     address1            varchar(100), address2 varchar(100), address3 varchar(100),
     city                varchar(60),  postcode core.code_t, phone core.code_t,
@@ -470,7 +557,7 @@ CREATE TABLE core.location (
     snapshot_retention_months smallint NOT NULL DEFAULT 13,   -- D21
     fiscal_calendar_id  int REFERENCES core.fiscal_calendar, -- D27
     is_active           boolean NOT NULL DEFAULT true,
-    source_system_id int NOT NULL REFERENCES core.source_system,
+    source_system_id int NOT NULL REFERENCES core.source_system,   -- who created the row (D45)
     source_company   core.key_t NOT NULL,
     source_key       core.key_t NOT NULL,
     source_modified_local core.local_ts,
@@ -479,20 +566,41 @@ CREATE TABLE core.location (
     last_run_id      core.id_t,
     is_deleted       boolean NOT NULL DEFAULT false,
     is_placeholder   boolean NOT NULL DEFAULT false,
+    merged_into_id   core.id_t REFERENCES core.site,    -- set when an admin merges a placeholder into a real site
     row_hash         bytea,
     row_version      int NOT NULL DEFAULT 1,
     created_by       core.id_t,
     modified_by      core.id_t,
     change_seq       bigint,
-    extra            jsonb,
-    UNIQUE (source_system_id, source_company, source_key)
+    extra            jsonb
 );
+CREATE INDEX ix_site_source ON core.site (source_system_id, source_company, source_key);
 
--- Workstation (Client) — Location category [PoS v0][Repl v0]. workstation_code = IntuiPay ClientID.
+-- Site identifiers (D69, closes O25): every way a source or external system names a site.
+-- The loader resolves source stores here: (type SOURCE_STORE_*, source system, subsidiary, value).
+CREATE TABLE core.site_identifier (
+    id                  core.id_t PRIMARY KEY,
+    site_id             core.id_t NOT NULL REFERENCES core.site,
+    identifier_type_id  int NOT NULL REFERENCES core.site_identifier_type,
+    source_system_id    int REFERENCES core.source_system,   -- NULL = not product-specific (GLN, landlord unit...)
+    source_company      core.key_t NOT NULL DEFAULT '',
+    value               core.key_t NOT NULL,
+    valid_from          date NOT NULL DEFAULT DATE '1900-01-01',
+    valid_to            date,
+    is_primary          boolean NOT NULL DEFAULT false,
+    row_version         int NOT NULL DEFAULT 1,
+    change_seq          bigint,
+    UNIQUE NULLS NOT DISTINCT (identifier_type_id, source_system_id, source_company, value, valid_from)
+);
+CREATE INDEX ix_site_identifier_site ON core.site_identifier (site_id);
+ALTER TABLE core.classification_set
+    ADD CONSTRAINT fk_classification_set_source FOREIGN KEY (source_system_id) REFERENCES core.source_system;
+
+-- Workstation (Client) — Site category [PoS v0][Repl v0]. workstation_code = IntuiPay ClientID.
 CREATE TABLE core.workstation (
     id                  core.id_t PRIMARY KEY,
-    location_id         core.id_t NOT NULL REFERENCES core.location,
-    location_uid        core.key_t,
+    site_id         core.id_t NOT NULL REFERENCES core.site,
+    site_uid        core.key_t,
     workstation_code    core.code_t NOT NULL,
     name                varchar(100),
     is_active           boolean NOT NULL DEFAULT true,
@@ -522,7 +630,7 @@ CREATE TABLE core.employee (
     first_name          varchar(60),
     last_name           varchar(60),
     employee_role_id    int NOT NULL DEFAULT 0 REFERENCES core.employee_role,
-    home_location_id    core.id_t REFERENCES core.location,
+    home_site_id        core.id_t REFERENCES core.site,
     is_active           boolean NOT NULL DEFAULT true,
     source_system_id int NOT NULL REFERENCES core.source_system,
     source_company   core.key_t NOT NULL,
@@ -585,9 +693,12 @@ CREATE TABLE core.customer (
     country_id          int NOT NULL DEFAULT 0 REFERENCES core.country,
     state_province_id   int NOT NULL DEFAULT 0 REFERENCES core.state_province,
     customer_type_id    int NOT NULL DEFAULT 0 REFERENCES core.customer_type,
-    home_location_id    core.id_t REFERENCES core.location,
+    home_site_id        core.id_t REFERENCES core.site,
     price_level_id      int REFERENCES core.price_level,
     marketing_opt_in    boolean,
+    tax_exempt          boolean NOT NULL DEFAULT false,
+    store_credit_balance core.money_t,                -- D66: as at store_credit_as_at_local; spent via IntuiPay (D73)
+    store_credit_as_at_local core.local_ts,
     created_source_local core.local_ts,
     is_active           boolean NOT NULL DEFAULT true,
     source_system_id int NOT NULL REFERENCES core.source_system,
@@ -607,6 +718,33 @@ CREATE TABLE core.customer (
     extra            jsonb,
     UNIQUE (source_system_id, source_company, source_key)
 );
+
+-- Customer cards (D66): club / loyalty card numbers; a customer may hold several.
+CREATE TABLE core.customer_card (
+    id              core.id_t PRIMARY KEY,
+    customer_id     core.id_t NOT NULL REFERENCES core.customer,
+    card_no         core.code_t NOT NULL,           -- text: leading zeros, long numbers (D17)
+    card_type       varchar(20) NOT NULL DEFAULT 'CLUB',
+    is_active       boolean NOT NULL DEFAULT true,
+    valid_to        date,
+    row_version     int NOT NULL DEFAULT 1,
+    change_seq      bigint,
+    UNIQUE (card_type, card_no)
+);
+CREATE INDEX ix_customer_card_customer ON core.customer_card (customer_id);
+
+-- Lane customer lookup (D66): the offline subset a lane needs to transact with a customer.
+-- The lane catalogue holds these columns (VistaDB 6, same names, D64); the full record stays
+-- on the store server. Balances are as at the last refresh; spending them goes through
+-- IntuiPay (D73).
+CREATE VIEW core.v_lane_customer_lookup AS
+SELECT c.id AS customer_id, c.customer_code, c.first_name, c.last_name, c.company_name,
+       c.phone, c.email, c.postcode, c.customer_type_id, c.price_level_id, c.tax_exempt,
+       c.store_credit_balance, c.store_credit_as_at_local, c.home_site_id,
+       cc.card_type, cc.card_no
+FROM core.customer c
+LEFT JOIN core.customer_card cc ON cc.customer_id = c.id AND cc.is_active
+WHERE c.is_active AND NOT c.is_deleted;
 
 -- Product category hierarchy (RP8/RP9 DCS = levels 1..3) — Global category.
 CREATE TABLE core.product_category (
@@ -694,7 +832,7 @@ CREATE TABLE core.product_variant (
     vendor_id           core.id_t REFERENCES core.vendor,
     tax_code_id         int REFERENCES core.tax_code,
     unit_of_measure_id  int REFERENCES core.unit_of_measure,
-    cost                core.money_t,    -- per the location's cost method (D20)
+    cost                core.money_t,    -- per the site's cost method (D20)
     last_cost           core.money_t,
     supplier_cost       core.money_t,
     fc_cost             core.money_t,
@@ -741,7 +879,7 @@ CREATE TABLE core.product_price (         -- Global category
     id               core.id_t PRIMARY KEY,
     variant_id       core.id_t NOT NULL REFERENCES core.product_variant ON DELETE CASCADE,
     price_level_id   int NOT NULL REFERENCES core.price_level,
-    location_id      core.id_t REFERENCES core.location,   -- NULL = all locations
+    site_id      core.id_t REFERENCES core.site,   -- NULL = all sites
     season_id        int REFERENCES core.season,           -- RP9 prices by season
     min_qty          core.qty_t NOT NULL DEFAULT 1,        -- quantity break
     price            core.money_t,
@@ -750,7 +888,7 @@ CREATE TABLE core.product_price (         -- Global category
     loaded_local     core.local_ts NOT NULL DEFAULT localtimestamp(0),
     row_version      int NOT NULL DEFAULT 1,
     change_seq       bigint,
-    UNIQUE NULLS NOT DISTINCT (variant_id, price_level_id, location_id, season_id, min_qty)
+    UNIQUE NULLS NOT DISTINCT (variant_id, price_level_id, site_id, season_id, min_qty)
 );
 
 -- -----------------------------------------------------------------------------
@@ -759,7 +897,7 @@ CREATE TABLE core.product_price (         -- Global category
 -- -----------------------------------------------------------------------------
 -- Header columns shared by every document type:
 --   document_type_id, document_no, status_id                         [PoS v0] lifecycle
---   location_id, location_uid [Repl v0], workstation_id, cash_session_id [PoS v0]
+--   site_id, site_uid [Repl v0], workstation_id, cash_session_id [PoS v0]
 --   business_date, business_time (from occurred_local, D59), occurred_local, occurred_tz, posted_local
 --   source_received_local  arrival at this tier's product master (RP9 CMS_POST_DATE; else first seen)
 --   stock_date             set by the loader on FIRST load at this tier, NEVER overwritten
@@ -767,18 +905,22 @@ CREATE TABLE core.product_price (         -- Global category
 --   reverses_document_id / reversed_by_document_id                   [PoS v0]
 --   + sourced-row columns. Lines carry source_system_id (D45) and no change_seq: they
 --   travel with their header.
+--   IntuiPOS rows also carry workstation_seq, chain_hash, chain_signature (R8.1 item 10;
+--   added in §9): the lane's contiguous number and signed hash chain, verified by the
+--   receiving IntuiPOS server. Replication (D63): one document per request, the receiver
+--   does the work and confirms that document id; the store server is a client of the POA.
 
-CREATE TABLE core.document_sequence (    -- [PoS v0] numbering — Location category
+CREATE TABLE core.document_sequence (    -- [PoS v0] numbering — Site category
     id               core.id_t PRIMARY KEY,
     document_type_id int       NOT NULL REFERENCES core.document_type,
-    location_id      core.id_t NOT NULL REFERENCES core.location,
-    location_uid     core.key_t,
+    site_id      core.id_t NOT NULL REFERENCES core.site,
+    site_uid     core.key_t,
     workstation_id   core.id_t REFERENCES core.workstation,
     prefix           varchar(10) NOT NULL DEFAULT '',
     next_no          bigint NOT NULL DEFAULT 1,
     row_version      int NOT NULL DEFAULT 1,
     change_seq       bigint,
-    UNIQUE NULLS NOT DISTINCT (document_type_id, location_id, workstation_id)
+    UNIQUE NULLS NOT DISTINCT (document_type_id, site_id, workstation_id)
 );
 
 -- 5.1 Sales -------------------------------------------------------------------
@@ -788,8 +930,8 @@ CREATE TABLE core.sales_document (
     document_type_id    int       NOT NULL REFERENCES core.document_type,
     document_no         core.code_t,
     status_id           int       NOT NULL REFERENCES core.document_status,
-    location_id         core.id_t NOT NULL REFERENCES core.location,
-    location_uid        core.key_t,
+    site_id         core.id_t NOT NULL REFERENCES core.site,
+    site_uid        core.key_t,
     workstation_id      core.id_t REFERENCES core.workstation,
     till_code           core.code_t,                   -- [PoS v0]
     drawer_no           smallint,                      -- [PoS v0]
@@ -852,7 +994,7 @@ CREATE TABLE core.sales_document (
     extra            jsonb,
     UNIQUE (source_system_id, source_company, source_key)
 );
-CREATE INDEX ix_sales_document_location_date ON core.sales_document (location_id, business_date);
+CREATE INDEX ix_sales_document_site_date ON core.sales_document (site_id, business_date);
 CREATE INDEX ix_sales_document_customer      ON core.sales_document (customer_id, business_date) WHERE customer_id IS NOT NULL;
 
 CREATE TABLE core.sales_document_line (
@@ -954,8 +1096,8 @@ CREATE TABLE core.receipt_document (
     document_type_id    int       NOT NULL REFERENCES core.document_type,   -- RECEIPT / VENDOR_RETURN
     document_no         core.code_t,
     status_id           int       NOT NULL REFERENCES core.document_status,
-    location_id         core.id_t NOT NULL REFERENCES core.location,
-    location_uid        core.key_t,
+    site_id         core.id_t NOT NULL REFERENCES core.site,
+    site_uid        core.key_t,
     workstation_id      core.id_t REFERENCES core.workstation,
     business_date       date NOT NULL,
     occurred_local      core.local_ts NOT NULL,
@@ -1050,9 +1192,9 @@ CREATE TABLE core.transfer_document (
     document_type_id    int       NOT NULL REFERENCES core.document_type,
     document_no         core.code_t,
     status_id           int       NOT NULL REFERENCES core.document_status,
-    location_id         core.id_t NOT NULL REFERENCES core.location,   -- sending (out)
-    location_uid        core.key_t,
-    in_location_id      core.id_t NOT NULL REFERENCES core.location,   -- receiving; may be in another subsidiary
+    site_id         core.id_t NOT NULL REFERENCES core.site,   -- sending (out)
+    site_uid        core.key_t,
+    in_site_id      core.id_t NOT NULL REFERENCES core.site,   -- receiving; may be in another subsidiary
     workstation_id      core.id_t REFERENCES core.workstation,
     business_date       date NOT NULL,
     occurred_local      core.local_ts NOT NULL,
@@ -1118,8 +1260,8 @@ CREATE TABLE core.adjustment_document (
     document_type_id    int       NOT NULL REFERENCES core.document_type,   -- ADJ_QTY / ADJ_COUNT / ADJ_COST / ADJ_PRICE
     document_no         core.code_t,
     status_id           int       NOT NULL REFERENCES core.document_status,
-    location_id         core.id_t NOT NULL REFERENCES core.location,
-    location_uid        core.key_t,
+    site_id         core.id_t NOT NULL REFERENCES core.site,
+    site_uid        core.key_t,
     workstation_id      core.id_t REFERENCES core.workstation,
     business_date       date NOT NULL,
     occurred_local      core.local_ts NOT NULL,
@@ -1182,12 +1324,12 @@ CREATE TABLE core.order_document (
     document_no         core.code_t,
     status_id           int       NOT NULL REFERENCES core.document_status,
     order_status        varchar(20),                   -- OPEN / PARTIAL / FULFILLED / CANCELLED / CLOSED
-    location_id         core.id_t NOT NULL REFERENCES core.location,
-    location_uid        core.key_t,
+    site_id         core.id_t NOT NULL REFERENCES core.site,
+    site_uid        core.key_t,
     workstation_id      core.id_t REFERENCES core.workstation,
     vendor_id           core.id_t REFERENCES core.vendor,          -- PO / pending receipt / ASN
     customer_id         core.id_t REFERENCES core.customer,        -- sales order
-    counterpart_location_id core.id_t REFERENCES core.location,    -- transfer order
+    counterpart_site_id core.id_t REFERENCES core.site,    -- transfer order
     employee_id         core.id_t REFERENCES core.employee,
     business_date       date NOT NULL,
     occurred_local      core.local_ts NOT NULL,
@@ -1254,7 +1396,7 @@ CREATE TABLE core.price_change_document (
     document_type_id    int       NOT NULL REFERENCES core.document_type,
     document_no         core.code_t,
     status_id           int       NOT NULL REFERENCES core.document_status,
-    location_id         core.id_t REFERENCES core.location,       -- NULL = all locations
+    site_id         core.id_t REFERENCES core.site,       -- NULL = all sites
     business_date       date NOT NULL,
     effective_date      date,
     occurred_local      core.local_ts NOT NULL,
@@ -1295,12 +1437,76 @@ CREATE TABLE core.price_change_document_line (
     UNIQUE (document_id, line_no)
 );
 
+-- 5.7 Stock balance documents (R8.1 item 6) ---------------------------------------
+-- Every on-hand change is a posted movement with a document. Modes:
+--   OPENING     agent's first load of a site x variant: OPENING_BALANCE = product on hand
+--   REBASELINE  manual: BALANCE_ADJUSTMENT = source_on_hand_qty - audit on hand (agent sources)
+--   COUNT       manual: COUNT_ADJUSTMENT = entered/counted qty - audit on hand (any source, IntuiPOS)
+-- Previewed before posting, posted in one transaction; original movements are never edited.
+CREATE TABLE core.stock_balance_document (
+    id                  core.id_t PRIMARY KEY,
+    document_type_id    int       NOT NULL REFERENCES core.document_type,   -- STOCK_BALANCE
+    document_no         core.code_t,
+    status_id           int       NOT NULL REFERENCES core.document_status,
+    mode                varchar(12) NOT NULL CHECK (mode IN ('OPENING','REBASELINE','COUNT')),
+    site_id             core.id_t NOT NULL REFERENCES core.site,
+    site_uid            core.key_t,
+    workstation_id      core.id_t REFERENCES core.workstation,
+    business_date       date NOT NULL,
+    occurred_local      core.local_ts NOT NULL,
+    business_time       time(0) GENERATED ALWAYS AS (occurred_local::time) STORED,   -- D59
+    occurred_tz         timestamptz,
+    posted_local        core.local_ts,
+    source_received_local core.local_ts,
+    stock_date          date,                          -- the as-at stock date of the build
+    scope               jsonb,                         -- filters used: categories, vendors, variants
+    reason_id           int REFERENCES core.reason_code,
+    notes               text,
+    employee_id         core.id_t REFERENCES core.employee,
+    line_count          int,
+    net_qty_change      core.qty_t,
+    reverses_document_id     core.id_t REFERENCES core.stock_balance_document,
+    reversed_by_document_id  core.id_t REFERENCES core.stock_balance_document,
+    source_system_id int NOT NULL REFERENCES core.source_system,
+    source_company   core.key_t NOT NULL,
+    source_key       core.key_t NOT NULL,
+    source_modified_local core.local_ts,
+    first_loaded_local core.local_ts NOT NULL DEFAULT localtimestamp(0),
+    loaded_local     core.local_ts NOT NULL DEFAULT localtimestamp(0),
+    last_run_id      core.id_t,
+    is_deleted       boolean NOT NULL DEFAULT false,
+    row_hash         bytea,
+    row_version      int NOT NULL DEFAULT 1,
+    created_by       core.id_t,
+    modified_by      core.id_t,
+    change_seq       bigint,
+    extra            jsonb,
+    UNIQUE (source_system_id, source_company, source_key)
+);
+
+CREATE TABLE core.stock_balance_document_line (
+    id                  core.id_t PRIMARY KEY,
+    document_id         core.id_t NOT NULL REFERENCES core.stock_balance_document ON DELETE CASCADE,
+    source_system_id    int NOT NULL REFERENCES core.source_system,
+    line_no             int NOT NULL,
+    variant_id          core.id_t NOT NULL REFERENCES core.product_variant,
+    before_qty          core.qty_t NOT NULL,           -- audit on hand before
+    target_qty          core.qty_t NOT NULL,           -- product figure (REBASELINE/OPENING) or count (COUNT)
+    line_qty            core.qty_t GENERATED ALWAYS AS (target_qty - before_qty) STORED,   -- the movement qty
+    line_cost           core.money2_t,   doc_line_cost core.money_raw_t,   -- D60: unit cost used to value it
+    extra               jsonb,
+    UNIQUE (document_id, line_no)
+);
+
 -- -----------------------------------------------------------------------------
 -- 6. Stock audit and position (core: IntuiPOS's ledger as well as IntuiMetra's source)
 -- -----------------------------------------------------------------------------
 
--- Stock audit (D10, D24). Built at EACH tier from that tier's documents (stock_date is
--- per tier, D41), so it is never replicated and has no change_seq.
+-- Stock audit (D10, D24). stock_date = the date the transaction arrived in, and so affected
+-- stock in, THIS tier's stock database, never the created date (D13, D41). Source-product
+-- movements are built at each tier by its agent and never replicated. IntuiPOS movements
+-- travel with their document (D63); the receiving server stamps its own stock_date and
+-- keeps the store's in site_stock_date. No change_seq.
 -- Wide on purpose: hierarchy keys, codes and measures are copied in AS AT THE TIME, so
 -- summaries need no joins (D24, D47). Style attributes are not copied (D26); fiscal periods
 -- are joined from core.fiscal_calendar_day (D27).
@@ -1308,6 +1514,7 @@ CREATE TABLE core.price_change_document_line (
 CREATE TABLE core.stock_movement (
     id                  core.id_t     NOT NULL,
     stock_date          date          NOT NULL,
+    site_stock_date     date,                          -- R8.1 item 11: the store server's stock_date (IntuiPOS rows at higher tiers), for store-server rebuilds
     side                char(3)       NOT NULL DEFAULT 'ONE' CHECK (side IN ('ONE','OUT','IN')),
     source_system_id    int           NOT NULL REFERENCES core.source_system,   -- D45
     movement_type_id    int           NOT NULL REFERENCES core.movement_type,
@@ -1325,17 +1532,15 @@ CREATE TABLE core.stock_movement (
     occurred_tz         timestamptz,
     -- Where: hierarchy as at the time (D47)
     corporation_id      int NOT NULL REFERENCES core.corporation,
-    organization_id     int NOT NULL REFERENCES core.organization,
+    subsidiary_id     int NOT NULL REFERENCES core.subsidiary,
     brand_id            int NOT NULL REFERENCES core.brand,
     country_id          int NOT NULL REFERENCES core.country,
     region_id           int NOT NULL REFERENCES core.region,
-    subregion_id        int NOT NULL REFERENCES core.region,
-    state_province_id   int NOT NULL REFERENCES core.state_province,
-    site_type_id        int NOT NULL REFERENCES core.site_type,
-    location_id         core.id_t NOT NULL REFERENCES core.location,
-    location_code       core.code_t,
+    sector_id        int NOT NULL REFERENCES core.region,
+    site_id         core.id_t NOT NULL REFERENCES core.site,
+    site_code       core.code_t,
     workstation_id      core.id_t REFERENCES core.workstation,
-    counterpart_location_id core.id_t REFERENCES core.location,
+    counterpart_site_id core.id_t REFERENCES core.site,
     -- Product (as at the time)
     variant_id          core.id_t NOT NULL REFERENCES core.product_variant,
     product_id          core.id_t REFERENCES core.product,   -- style key only
@@ -1355,7 +1560,7 @@ CREATE TABLE core.stock_movement (
     customer_id         core.id_t REFERENCES core.customer,
     employee_id         core.id_t REFERENCES core.employee,
     cashier_id          core.id_t REFERENCES core.employee,
-    -- Quantity (signed: + adds stock to location_id)
+    -- Quantity (signed: + adds stock to site_id)
     qty                 core.qty_t NOT NULL,
     doc_line_qty        core.qty_t,                    -- D60: as on the source document line (qty above is the stock delta)
     qty_abs             core.qty_t GENERATED ALWAYS AS (abs(qty)) STORED,
@@ -1393,23 +1598,26 @@ CREATE TABLE core.stock_movement_default PARTITION OF core.stock_movement DEFAUL
 
 CREATE INDEX brin_stock_movement_stock_date    ON core.stock_movement USING brin (stock_date);
 CREATE INDEX brin_stock_movement_business_date ON core.stock_movement USING brin (business_date);
-CREATE INDEX ix_sm_location_date   ON core.stock_movement (location_id, stock_date) INCLUDE (qty, line_ext_cost, line_ext_price);
+CREATE INDEX ix_sm_site_date   ON core.stock_movement (site_id, stock_date) INCLUDE (qty, line_ext_cost, line_ext_price);
 CREATE INDEX ix_sm_brand_date      ON core.stock_movement (brand_id, stock_date) INCLUDE (qty, line_ext_cost, line_ext_price);
 CREATE INDEX ix_sm_region_date     ON core.stock_movement (region_id, stock_date) INCLUDE (qty, line_ext_cost, line_ext_price);
-CREATE INDEX ix_sm_variant_loc     ON core.stock_movement (variant_id, location_id, stock_date) INCLUDE (qty, line_ext_cost);
-CREATE INDEX ix_sm_category_loc    ON core.stock_movement (category_l1_id, location_id, stock_date) INCLUDE (qty, line_ext_cost, line_ext_price);
+CREATE INDEX ix_sm_variant_site     ON core.stock_movement (variant_id, site_id, stock_date) INCLUDE (qty, line_ext_cost);
+CREATE INDEX ix_sm_category_site    ON core.stock_movement (category_l1_id, site_id, stock_date) INCLUDE (qty, line_ext_cost, line_ext_price);
 CREATE INDEX ix_sm_vendor_date     ON core.stock_movement (vendor_id, stock_date) INCLUDE (qty, line_ext_cost);
 CREATE INDEX ix_sm_type_date       ON core.stock_movement (movement_type_id, stock_date);
 CREATE INDEX ix_sm_product_date    ON core.stock_movement (source_system_id, stock_date);   -- D45 product filter
 CREATE INDEX ix_sm_document        ON core.stock_movement (document_type_id, document_id);
 CREATE INDEX ix_sm_customer_date   ON core.stock_movement (customer_id, business_date) WHERE customer_id IS NOT NULL;
 
--- Current stock position, as the product reports it (or IntuiPOS maintains it).
+-- Current stock position. On hand (R8.1 item 6): source_on_hand_qty = the product's own
+-- figure (RP8/RP9/Prism), NULL for IntuiPOS. The audit figure is never stored here: it is
+-- calculated by core.audit_on_hand() (last daily snapshot + later movements). No process
+-- sets on hand directly; every stock change is a movement.
 CREATE TABLE core.stock_position (
-    location_id         core.id_t NOT NULL REFERENCES core.location,
+    site_id         core.id_t NOT NULL REFERENCES core.site,
     variant_id          core.id_t NOT NULL REFERENCES core.product_variant,
     source_system_id    int NOT NULL REFERENCES core.source_system,
-    on_hand_qty         core.qty_t NOT NULL DEFAULT 0,
+    source_on_hand_qty  core.qty_t,                    -- product-reported; NULL for IntuiPOS
     on_order_qty        core.qty_t,
     in_transit_qty      core.qty_t,
     pending_receipt_qty core.qty_t,
@@ -1427,7 +1635,7 @@ CREATE TABLE core.stock_position (
     loaded_local        core.local_ts NOT NULL DEFAULT localtimestamp(0),
     last_run_id         core.id_t,
     row_hash            bytea,
-    PRIMARY KEY (location_id, variant_id)
+    PRIMARY KEY (site_id, variant_id)
 );
 
 CREATE FUNCTION core.ensure_month_partition(parent regclass, month_start date) RETURNS void
@@ -1449,15 +1657,15 @@ END $$;
 
 -- -----------------------------------------------------------------------------
 -- 7. IntuiMetra (metra)
---    Definitions: Global category, owned by the POA (or the Location Server if no POA),
+--    Definitions: Global category, owned by the POA (or the store server if no POA),
 --    replicated down (D44). Data: local to each tier, never replicated (D42).
 -- -----------------------------------------------------------------------------
 
 -- 7.1 Users and user groups (D54) ------------------------------------------------
 -- IntuiMetra keeps its own users; they are not core.employee. A user may be a person
--- or a location login (e.g. 'Albany', 'Albany_Manager'), usually used from the Viewer
+-- or a site login (e.g. 'Albany', 'Albany_Manager'), usually used from the Viewer
 -- web app. Users and groups are definitions: edited by an ADMIN at the POA, or at the
--- Location Server when there is no POA; once a POA exists it always has control.
+-- store server when there is no POA; once a POA exists it always has control.
 
 CREATE TABLE metra.user_group (
     id              core.id_t PRIMARY KEY,
@@ -1474,12 +1682,12 @@ CREATE TABLE metra.user_group (
 
 CREATE TABLE metra.app_user (
     id              core.id_t PRIMARY KEY,
-    login_name      core.code_t NOT NULL UNIQUE,   -- person or location login
+    login_name      core.code_t NOT NULL UNIQUE,   -- person or site login
     display_name    varchar(100) NOT NULL,
     access_level    varchar(10) NOT NULL DEFAULT 'VIEWER'
                     CHECK (access_level IN ('ADMIN','DESIGNER','VIEWER')),   -- O33
-    location_id     core.id_t REFERENCES core.location,   -- home location; NULL = not tied to one
-    brand_id        int REFERENCES core.brand,             -- home brand; NULL = from home location
+    site_id     core.id_t REFERENCES core.site,   -- home site; NULL = not tied to one
+    brand_id        int REFERENCES core.brand,             -- home brand; NULL = from home site
     credential      text,                                  -- authentication method is O34
     is_active       boolean NOT NULL DEFAULT true,
     row_version     int NOT NULL DEFAULT 1,
@@ -1499,7 +1707,7 @@ CREATE INDEX ix_ugm_user ON metra.user_group_member (app_user_id);
 
 -- 7.2 Dashboards and data sources (D53) ------------------------------------------
 -- Owner model from FlexQuery360: no owner = public. Otherwise exactly one owner:
--- a location, a brand, a user or a user group. Who can see a definition is
+-- a site, a brand, a user or a user group. Who can see a definition is
 -- metra.can_see() below. ADMIN users see everything.
 
 CREATE TABLE metra.data_source (
@@ -1507,8 +1715,8 @@ CREATE TABLE metra.data_source (
     code            core.code_t NOT NULL UNIQUE,
     name            varchar(100) NOT NULL,
     description     text,
-    owner_type      varchar(10) CHECK (owner_type IN ('LOCATION','BRAND','USER','GROUP')),  -- NULL = public
-    owner_location_id core.id_t REFERENCES core.location,
+    owner_type      varchar(10) CHECK (owner_type IN ('SITE','BRAND','USER','GROUP')),  -- NULL = public
+    owner_site_id core.id_t REFERENCES core.site,
     owner_brand_id  int REFERENCES core.brand,
     owner_user_id   core.id_t REFERENCES metra.app_user,
     owner_group_id  core.id_t REFERENCES metra.user_group,
@@ -1521,9 +1729,9 @@ CREATE TABLE metra.data_source (
     modified_local  core.local_ts NOT NULL DEFAULT localtimestamp(0),
     change_seq      bigint,
     CONSTRAINT ck_ds_owner CHECK (
-        num_nonnulls(owner_location_id, owner_brand_id, owner_user_id, owner_group_id)
+        num_nonnulls(owner_site_id, owner_brand_id, owner_user_id, owner_group_id)
             = CASE WHEN owner_type IS NULL THEN 0 ELSE 1 END
-        AND (owner_type IS DISTINCT FROM 'LOCATION' OR owner_location_id IS NOT NULL)
+        AND (owner_type IS DISTINCT FROM 'SITE' OR owner_site_id IS NOT NULL)
         AND (owner_type IS DISTINCT FROM 'BRAND'    OR owner_brand_id    IS NOT NULL)
         AND (owner_type IS DISTINCT FROM 'USER'     OR owner_user_id     IS NOT NULL)
         AND (owner_type IS DISTINCT FROM 'GROUP'    OR owner_group_id    IS NOT NULL))
@@ -1534,8 +1742,8 @@ CREATE TABLE metra.dashboard (
     code            core.code_t NOT NULL UNIQUE,
     name            varchar(100) NOT NULL,
     description     text,
-    owner_type      varchar(10) CHECK (owner_type IN ('LOCATION','BRAND','USER','GROUP')),  -- NULL = public
-    owner_location_id core.id_t REFERENCES core.location,
+    owner_type      varchar(10) CHECK (owner_type IN ('SITE','BRAND','USER','GROUP')),  -- NULL = public
+    owner_site_id core.id_t REFERENCES core.site,
     owner_brand_id  int REFERENCES core.brand,
     owner_user_id   core.id_t REFERENCES metra.app_user,
     owner_group_id  core.id_t REFERENCES metra.user_group,
@@ -1547,9 +1755,9 @@ CREATE TABLE metra.dashboard (
     modified_local  core.local_ts NOT NULL DEFAULT localtimestamp(0),
     change_seq      bigint,
     CONSTRAINT ck_db_owner CHECK (
-        num_nonnulls(owner_location_id, owner_brand_id, owner_user_id, owner_group_id)
+        num_nonnulls(owner_site_id, owner_brand_id, owner_user_id, owner_group_id)
             = CASE WHEN owner_type IS NULL THEN 0 ELSE 1 END
-        AND (owner_type IS DISTINCT FROM 'LOCATION' OR owner_location_id IS NOT NULL)
+        AND (owner_type IS DISTINCT FROM 'SITE' OR owner_site_id IS NOT NULL)
         AND (owner_type IS DISTINCT FROM 'BRAND'    OR owner_brand_id    IS NOT NULL)
         AND (owner_type IS DISTINCT FROM 'USER'     OR owner_user_id     IS NOT NULL)
         AND (owner_type IS DISTINCT FROM 'GROUP'    OR owner_group_id    IS NOT NULL))
@@ -1564,52 +1772,60 @@ CREATE TABLE metra.dashboard_data_source (
 );
 
 -- Visibility (D53, D54). Public, or owned by the user, by one of the user's groups,
--- by the user's home location, or by the user's brand (explicit, else the home
--- location's brand). ADMIN sees everything. Inactive users see nothing.
+-- by the user's home site, or by the user's brand (explicit, else the home
+-- site's brand). ADMIN sees everything. Inactive users see nothing.
 CREATE FUNCTION metra.can_see(p_user_id core.id_t, p_owner_type varchar,
-                              p_location_id core.id_t, p_brand_id int,
+                              p_site_id core.id_t, p_brand_id int,
                               p_owner_user_id core.id_t, p_group_id core.id_t)
 RETURNS boolean
 LANGUAGE sql STABLE AS $$
     SELECT EXISTS (
         SELECT 1
         FROM metra.app_user u
-        LEFT JOIN core.location l ON l.id = u.location_id
+        LEFT JOIN core.site l ON l.id = u.site_id
         WHERE u.id = p_user_id AND u.is_active
           AND (   u.access_level = 'ADMIN'
                OR p_owner_type IS NULL
                OR (p_owner_type = 'USER'     AND p_owner_user_id = u.id)
-               OR (p_owner_type = 'LOCATION' AND p_location_id = u.location_id)
+               OR (p_owner_type = 'SITE' AND p_site_id = u.site_id)
                OR (p_owner_type = 'BRAND'    AND p_brand_id = COALESCE(u.brand_id, l.brand_id))
                OR (p_owner_type = 'GROUP'    AND EXISTS (
                        SELECT 1 FROM metra.user_group_member m
                        WHERE m.app_user_id = u.id AND m.user_group_id = p_group_id))))
 $$;
 
--- 7.3 Data: snapshots (D7, D9, D21, D34) -----------------------------------------
--- Written at each location's end-of-day cutoff for every location x variant with
+-- 7.3 Snapshots (D7, D9, D21, D34; R8.1 items 6-7) ---------------------------------
+-- In core, not metra: IntuiPOS calculates live on hand from the last daily snapshot
+-- (core.audit_on_hand), and core refers to nothing outside itself.
+-- Written at each site's end-of-day cutoff for every site x variant with
 -- on hand <> 0, on order <> 0 or any movement that day. Missing row = zero.
--- Activity sums movements with stock_date = snapshot_date. Never rewritten.
+-- Activity sums movements with stock_date = snapshot_date.
+-- Two on-hand figures: source_on_hand_qty = the product's figure at the cutoff, written
+-- by the agent and NEVER rewritten (NULL for IntuiPOS); audit_on_hand_qty = previous
+-- day + that day's movements, written by the daily routine and recalculated only by
+-- reconciliation (weekly, on demand, dirty days; R8.1 item 7). on_hand_qty =
+-- COALESCE(source, audit) is the figure dashboards use; on_hand_diff is the drift check.
 -- Daily partitions older than the retention window are dropped after the month's
 -- consolidation is built; monthly rows are kept permanently.
 
-CREATE TABLE metra.stock_snapshot_daily (
+CREATE TABLE core.stock_snapshot_daily (
     snapshot_date       date      NOT NULL,
-    location_id         core.id_t NOT NULL REFERENCES core.location,
+    site_id         core.id_t NOT NULL REFERENCES core.site,
     variant_id          core.id_t NOT NULL REFERENCES core.product_variant,
     source_system_id    int       NOT NULL REFERENCES core.source_system,
     corporation_id      int NOT NULL REFERENCES core.corporation,
-    organization_id     int NOT NULL REFERENCES core.organization,
+    subsidiary_id     int NOT NULL REFERENCES core.subsidiary,
     brand_id            int NOT NULL REFERENCES core.brand,
     country_id          int NOT NULL REFERENCES core.country,
     region_id           int NOT NULL REFERENCES core.region,
-    subregion_id        int NOT NULL REFERENCES core.region,
-    state_province_id   int NOT NULL REFERENCES core.state_province,
-    site_type_id        int NOT NULL REFERENCES core.site_type,
+    sector_id        int NOT NULL REFERENCES core.region,
     product_id          core.id_t REFERENCES core.product,
     category_l1_id      core.id_t REFERENCES core.product_category,
     vendor_id           core.id_t REFERENCES core.vendor,
-    on_hand_qty         core.qty_t NOT NULL,
+    source_on_hand_qty  core.qty_t,                    -- product figure at the cutoff; NULL for IntuiPOS
+    audit_on_hand_qty   core.qty_t NOT NULL DEFAULT 0, -- previous day + this day's movements
+    on_hand_qty         core.qty_t GENERATED ALWAYS AS (COALESCE(source_on_hand_qty, audit_on_hand_qty)) STORED,
+    on_hand_diff        core.qty_t GENERATED ALWAYS AS (source_on_hand_qty - audit_on_hand_qty) STORED,
     on_order_qty        core.qty_t,
     in_transit_qty      core.qty_t,
     unit_cost           core.money_t,                  -- values stock (D34)
@@ -1632,31 +1848,32 @@ CREATE TABLE metra.stock_snapshot_daily (
     transfer_out_qty    core.qty_t   NOT NULL DEFAULT 0,
     adjusted_qty        core.qty_t   NOT NULL DEFAULT 0,
     snapshot_run_id     core.id_t,
-    PRIMARY KEY (snapshot_date, location_id, variant_id)
+    reconciled_local    core.local_ts,                 -- last reconciliation that verified or corrected this row
+    PRIMARY KEY (snapshot_date, site_id, variant_id)
 ) PARTITION BY RANGE (snapshot_date);
 
-CREATE TABLE metra.stock_snapshot_daily_default PARTITION OF metra.stock_snapshot_daily DEFAULT;
-CREATE INDEX ix_ssd_variant ON metra.stock_snapshot_daily (variant_id, snapshot_date);
-CREATE INDEX ix_ssd_brand   ON metra.stock_snapshot_daily (brand_id, snapshot_date);
+CREATE TABLE core.stock_snapshot_daily_default PARTITION OF core.stock_snapshot_daily DEFAULT;
+CREATE INDEX ix_ssd_variant ON core.stock_snapshot_daily (variant_id, snapshot_date);
+CREATE INDEX ix_ssd_brand   ON core.stock_snapshot_daily (brand_id, snapshot_date);
 
-CREATE TABLE metra.stock_snapshot_monthly (
+CREATE TABLE core.stock_snapshot_monthly (
     month_start         date      NOT NULL CHECK (extract(day FROM month_start) = 1),
-    location_id         core.id_t NOT NULL REFERENCES core.location,
+    site_id         core.id_t NOT NULL REFERENCES core.site,
     variant_id          core.id_t NOT NULL REFERENCES core.product_variant,
     source_system_id    int       NOT NULL REFERENCES core.source_system,
     corporation_id      int NOT NULL REFERENCES core.corporation,
-    organization_id     int NOT NULL REFERENCES core.organization,
+    subsidiary_id     int NOT NULL REFERENCES core.subsidiary,
     brand_id            int NOT NULL REFERENCES core.brand,
     country_id          int NOT NULL REFERENCES core.country,
     region_id           int NOT NULL REFERENCES core.region,
-    subregion_id        int NOT NULL REFERENCES core.region,
-    state_province_id   int NOT NULL REFERENCES core.state_province,
-    site_type_id        int NOT NULL REFERENCES core.site_type,
+    sector_id        int NOT NULL REFERENCES core.region,
     product_id          core.id_t REFERENCES core.product,
     category_l1_id      core.id_t REFERENCES core.product_category,
     vendor_id           core.id_t REFERENCES core.vendor,
     opening_qty         core.qty_t,
     closing_qty         core.qty_t,
+    closing_audit_on_hand_qty  core.qty_t,
+    closing_source_on_hand_qty core.qty_t,
     opening_ext_cost    core.money_t,
     closing_ext_cost    core.money_t,
     opening_ext_retail  core.money_t,
@@ -1679,10 +1896,165 @@ CREATE TABLE metra.stock_snapshot_monthly (
     wavg_selling_price  core.money_t,
     is_estimate         boolean NOT NULL DEFAULT false,   -- backfilled from movements
     built_local         core.local_ts NOT NULL DEFAULT localtimestamp(0),
-    PRIMARY KEY (month_start, location_id, variant_id)
+    PRIMARY KEY (month_start, site_id, variant_id)
 );
-CREATE INDEX ix_ssm_variant ON metra.stock_snapshot_monthly (variant_id, month_start);
-CREATE INDEX ix_ssm_brand   ON metra.stock_snapshot_monthly (brand_id, month_start);
+CREATE INDEX ix_ssm_variant ON core.stock_snapshot_monthly (variant_id, month_start);
+CREATE INDEX ix_ssm_brand   ON core.stock_snapshot_monthly (brand_id, month_start);
+
+CREATE INDEX ix_ssd_site_date ON core.stock_snapshot_daily (site_id, snapshot_date);
+
+-- Per-site snapshot state, kept by the daily routine and reconciliation (R8.1 items 6-7).
+CREATE TABLE core.site_snapshot_state (
+    site_id               core.id_t PRIMARY KEY REFERENCES core.site,
+    last_snapshot_date    date NOT NULL,             -- base for live on hand
+    last_verified_date    date,                      -- reconciliation verified up to here
+    updated_local         core.local_ts NOT NULL DEFAULT localtimestamp(0)
+);
+
+-- Dirty days (R8.1 item 7): marked when movements are written or rebuilt with a
+-- stock_date on or before the site's last snapshot (agent polled after the cutoff,
+-- re-sent edited document, manual correction). Reconciled straight after the load.
+CREATE TABLE core.stock_snapshot_dirty (
+    site_id               core.id_t NOT NULL REFERENCES core.site,
+    stock_date            date NOT NULL,
+    marked_local          core.local_ts NOT NULL DEFAULT localtimestamp(0),
+    reason                varchar(30),               -- LATE_POLL, RESENT_DOCUMENT, MANUAL, ...
+    PRIMARY KEY (site_id, stock_date)
+);
+
+-- Audit on hand (R8.1 item 6; benchmarked 2026-12-13): last daily snapshot + every movement
+-- with a later stock_date. p_site_id NULL = all sites; p_variant_ids NULL = all variants.
+-- Call it with a site (and variants for grids): the view below computes every site.
+CREATE FUNCTION core.audit_on_hand_set(p_site_id core.id_t DEFAULT NULL, p_variant_ids text[] DEFAULT NULL)
+RETURNS TABLE (site_id core.id_t, variant_id core.id_t, audit_on_hand_qty core.qty_t, from_snapshot_date date)
+LANGUAGE plpgsql STABLE AS $$
+#variable_conflict use_column
+DECLARE
+    v_min date;
+BEGIN
+    -- earliest base date in scope: a constant guard so old movement partitions are pruned
+    SELECT COALESCE(min(COALESCE(st.last_snapshot_date, DATE '1900-01-01')), DATE '1900-01-01') INTO v_min
+    FROM core.site si LEFT JOIN core.site_snapshot_state st ON st.site_id = si.id
+    WHERE p_site_id IS NULL OR si.id = p_site_id;
+
+    RETURN QUERY
+    WITH s AS (
+        SELECT si.id AS sid, COALESCE(st.last_snapshot_date, DATE '1900-01-01') AS base_date
+        FROM core.site si LEFT JOIN core.site_snapshot_state st ON st.site_id = si.id
+        WHERE p_site_id IS NULL OR si.id = p_site_id)
+    SELECT x.sid::core.id_t, x.vid::core.id_t, sum(x.q)::core.qty_t, max(x.base_date)
+    FROM (
+        SELECT sd.site_id AS sid, sd.variant_id AS vid, sd.audit_on_hand_qty AS q, s.base_date
+        FROM s JOIN core.stock_snapshot_daily sd ON sd.site_id = s.sid AND sd.snapshot_date = s.base_date
+        WHERE p_variant_ids IS NULL OR sd.variant_id = ANY (p_variant_ids)
+        UNION ALL
+        SELECT m.site_id, m.variant_id, m.qty, s.base_date
+        FROM s JOIN core.stock_movement m ON m.site_id = s.sid AND m.stock_date > s.base_date
+        WHERE m.stock_date > v_min
+          AND (p_variant_ids IS NULL OR m.variant_id = ANY (p_variant_ids))
+    ) x
+    GROUP BY x.sid, x.vid;
+END $$;
+
+CREATE FUNCTION core.audit_on_hand(p_site_id core.id_t, p_variant_id core.id_t) RETURNS core.qty_t
+LANGUAGE sql STABLE AS $$
+    SELECT COALESCE((SELECT a.audit_on_hand_qty
+                     FROM core.audit_on_hand_set(p_site_id, ARRAY[p_variant_id::text]) a), 0)::core.qty_t;
+$$;
+
+-- Both figures side by side (R8.1 item 6). on_hand_qty = the product's figure where the
+-- product has one, otherwise the audit's; on_hand_diff is the drift check.
+CREATE VIEW core.v_on_hand AS
+SELECT COALESCE(p.site_id, a.site_id)       AS site_id,
+       COALESCE(p.variant_id, a.variant_id) AS variant_id,
+       p.source_system_id,
+       p.source_on_hand_qty,
+       COALESCE(a.audit_on_hand_qty, 0)::core.qty_t AS audit_on_hand_qty,
+       COALESCE(p.source_on_hand_qty, a.audit_on_hand_qty, 0)::core.qty_t AS on_hand_qty,
+       (p.source_on_hand_qty - COALESCE(a.audit_on_hand_qty, 0))::core.qty_t AS on_hand_diff,
+       a.from_snapshot_date
+FROM core.stock_position p
+FULL JOIN core.audit_on_hand_set() a ON a.site_id = p.site_id AND a.variant_id = p.variant_id;
+
+-- Reconciliation (R8.1 item 7): recalculates audit_on_hand_qty for each day from p_from to
+-- the site's last snapshot as (previous day + that day's movements), rebuilding forward.
+-- source_on_hand_qty is never touched. Used by the weekly run, on demand, and for dirty
+-- days; the caller logs the result in sync.snapshot_run. Day-activity columns (sold_qty...)
+-- are recalculated by the daily routine's own code, not here.
+CREATE FUNCTION core.rebuild_stock_audit_snapshots(p_from date, p_site_id core.id_t DEFAULT NULL)
+RETURNS TABLE (site_id core.id_t, days_checked int, rows_changed bigint, net_difference numeric)
+LANGUAGE plpgsql AS $$
+#variable_conflict use_column
+DECLARE
+    r record;
+    d date;
+    v_days int; v_rows bigint; v_net numeric; v_n bigint; v_x numeric;
+BEGIN
+    FOR r IN SELECT st.site_id AS sid, st.last_snapshot_date AS last_d
+             FROM core.site_snapshot_state st
+             WHERE (p_site_id IS NULL OR st.site_id = p_site_id) AND st.last_snapshot_date >= p_from
+    LOOP
+        v_days := 0; v_rows := 0; v_net := 0;
+        d := p_from;
+        WHILE d <= r.last_d LOOP
+            WITH prev AS (
+                SELECT sd.variant_id, sd.audit_on_hand_qty AS q FROM core.stock_snapshot_daily sd
+                WHERE sd.snapshot_date = d - 1 AND sd.site_id = r.sid),
+            mov AS (
+                SELECT m.variant_id, sum(m.qty) AS q FROM core.stock_movement m
+                WHERE m.stock_date = d AND m.site_id = r.sid GROUP BY m.variant_id),
+            expected AS (
+                SELECT e.variant_id, sum(e.q) AS q FROM (SELECT * FROM prev UNION ALL SELECT * FROM mov) e
+                GROUP BY e.variant_id),
+            cur AS (
+                SELECT sd.variant_id, sd.audit_on_hand_qty AS q FROM core.stock_snapshot_daily sd
+                WHERE sd.snapshot_date = d AND sd.site_id = r.sid),
+            diff AS (
+                SELECT COALESCE(e.variant_id, c.variant_id) AS variant_id,
+                       COALESCE(e.q, 0) AS new_q, c.q AS old_q, (c.variant_id IS NULL) AS missing
+                FROM expected e FULL JOIN cur c ON c.variant_id = e.variant_id
+                WHERE COALESCE(e.q, 0) IS DISTINCT FROM c.q),
+            upd AS (
+                UPDATE core.stock_snapshot_daily t
+                SET audit_on_hand_qty = df.new_q, reconciled_local = localtimestamp(0)
+                FROM diff df
+                WHERE NOT df.missing AND t.snapshot_date = d AND t.site_id = r.sid AND t.variant_id = df.variant_id
+                RETURNING 1),
+            ins AS (
+                INSERT INTO core.stock_snapshot_daily
+                    (snapshot_date, site_id, variant_id, source_system_id, corporation_id, subsidiary_id,
+                     brand_id, country_id, region_id, sector_id, product_id, category_l1_id, vendor_id,
+                     audit_on_hand_qty, reconciled_local)
+                SELECT d, r.sid, df.variant_id,
+                       COALESCE((SELECT m.source_system_id FROM core.stock_movement m
+                                 WHERE m.site_id = r.sid AND m.variant_id = df.variant_id AND m.stock_date <= d
+                                 ORDER BY m.stock_date DESC LIMIT 1), s.source_system_id),
+                       s.corporation_id, s.subsidiary_id, s.brand_id, s.country_id, s.region_id, s.sector_id,
+                       v.product_id, v.category_id, v.vendor_id,     -- category_id: the variant's category as the l1 key (approximation)
+                       df.new_q, localtimestamp(0)
+                FROM diff df
+                JOIN core.site s ON s.id = r.sid
+                JOIN core.product_variant v ON v.id = df.variant_id
+                WHERE df.missing AND df.new_q <> 0
+                RETURNING 1)
+            SELECT (SELECT count(*) FROM upd) + (SELECT count(*) FROM ins),
+                   COALESCE((SELECT sum(df.new_q - COALESCE(df.old_q, 0)) FROM diff df
+                             WHERE NOT df.missing OR df.new_q <> 0), 0)
+            INTO v_n, v_x;
+
+            v_rows := v_rows + v_n; v_net := v_net + v_x; v_days := v_days + 1;
+            DELETE FROM core.stock_snapshot_dirty sdd WHERE sdd.site_id = r.sid AND sdd.stock_date = d;
+            d := d + 1;
+        END LOOP;
+
+        UPDATE core.site_snapshot_state st
+        SET last_verified_date = r.last_d, updated_local = localtimestamp(0)
+        WHERE st.site_id = r.sid;
+
+        site_id := r.sid; days_checked := v_days; rows_changed := v_rows; net_difference := v_net;
+        RETURN NEXT;
+    END LOOP;
+END $$;
 
 -- 7.5 Custom field captions (D61) --------------------------------------------------
 -- Optional: only fields that need a caption get a row. Dashboard pre-processing sets a
@@ -1803,7 +2175,7 @@ CREATE TABLE sync.agent (
     source_system_id    int NOT NULL REFERENCES core.source_system,
     name                varchar(100) NOT NULL,
     host_name           varchar(100),
-    tier                varchar(10) NOT NULL CHECK (tier IN ('LOCATION','POA')),
+    tier                varchar(10) NOT NULL CHECK (tier IN ('STORE','POA')),
     agent_version       varchar(40),
     contract_version    varchar(20),
     config              jsonb,
@@ -1851,16 +2223,56 @@ CREATE TABLE sync.sync_error (
 );
 CREATE INDEX ix_sync_error_open ON sync.sync_error (error_kind, entity) WHERE NOT is_resolved;
 
+-- Daily snapshot runs and reconciliation log (R8.1 item 7). Every tier runs both itself.
 CREATE TABLE sync.snapshot_run (
     id                  core.id_t PRIMARY KEY,
-    location_id         core.id_t NOT NULL REFERENCES core.location,
-    snapshot_date       date NOT NULL,
-    cutoff_local        core.local_ts NOT NULL,
+    site_id             core.id_t NOT NULL REFERENCES core.site,
+    run_kind            varchar(20) NOT NULL DEFAULT 'DAILY'
+                        CHECK (run_kind IN ('DAILY','RECONCILE_WEEKLY','RECONCILE_ON_DEMAND','RECONCILE_DIRTY','RECONCILE_MONTH')),
+    snapshot_date       date NOT NULL,                 -- DAILY: the day written; RECONCILE_*: the last day checked
+    from_date           date,                          -- RECONCILE_*: first day checked
+    cutoff_local        core.local_ts,
     started_local       core.local_ts NOT NULL,
     finished_local      core.local_ts,
     status              varchar(20) NOT NULL CHECK (status IN ('RUNNING','SUCCEEDED','FAILED')),
     rows_written        bigint NOT NULL DEFAULT 0,
-    UNIQUE (location_id, snapshot_date)
+    rows_changed        bigint NOT NULL DEFAULT 0,     -- RECONCILE_*: audit figures corrected
+    net_difference      core.qty_t NOT NULL DEFAULT 0,
+    requested_by        core.id_t,                     -- RECONCILE_ON_DEMAND: who asked
+    message             text
+);
+CREATE UNIQUE INDEX ux_snapshot_run_daily ON sync.snapshot_run (site_id, snapshot_date) WHERE run_kind = 'DAILY';
+
+-- IntuiPOS replication (D63): one document per request; the receiving IntuiPOS server does
+-- the work and confirms that document id. These tables live on every receiving server
+-- (store server for its lanes, POA for its store servers).
+CREATE TABLE sync.workstation_chain (    -- last verified link of each sending workstation's hash chain (R8.1 item 10)
+    workstation_id      core.id_t PRIMARY KEY REFERENCES core.workstation,
+    last_seq            bigint NOT NULL,
+    last_chain_hash     bytea  NOT NULL,
+    public_key          bytea,                         -- enrolment key that verifies chain_signature
+    last_received_local core.local_ts NOT NULL DEFAULT localtimestamp(0)
+);
+
+CREATE TABLE sync.document_receipt (     -- one row per committed incoming document: idempotent re-sends
+    document_id         core.id_t PRIMARY KEY,         -- the document's ULID (any *_document table)
+    document_type_id    int NOT NULL REFERENCES core.document_type,
+    workstation_id      core.id_t REFERENCES core.workstation,
+    workstation_seq     bigint,
+    chain_hash          bytea,
+    from_site_id        core.id_t REFERENCES core.site,   -- sending store (at the POA)
+    received_local      core.local_ts NOT NULL DEFAULT localtimestamp(0),
+    committed_local     core.local_ts,
+    stock_date          date                           -- the date this tier stamped (D13)
+);
+CREATE INDEX ix_document_receipt_ws ON sync.document_receipt (workstation_id, workstation_seq);
+
+CREATE TABLE sync.replication_cursor (   -- client side: what this server has confirmed from its upstream
+    upstream            varchar(100) NOT NULL,         -- upstream IntuiPOS server (store server or POA)
+    stream              varchar(63)  NOT NULL,         -- table or group pulled down (catalogue, prices, definitions...)
+    last_change_seq     bigint NOT NULL DEFAULT 0,
+    updated_local       core.local_ts NOT NULL DEFAULT localtimestamp(0),
+    PRIMARY KEY (upstream, stream)
 );
 
 -- "As at" time for the app and Viewer UI (D56), e.g. the window title
@@ -1910,15 +2322,15 @@ BEGIN
             source_company  core.key_t  NOT NULL DEFAULT '',
             source_code     core.key_t  NOT NULL DEFAULT '',   -- '' = default for every value at that level
             target_level    varchar(20) NOT NULL CHECK (target_level IN
-                            ('CORPORATION','ORGANIZATION','BRAND','COUNTRY','REGION','SUBREGION',
-                             'STATE_PROVINCE','SITE_TYPE')),
+                            ('CORPORATION','SUBSIDIARY','COUNTRY','BRAND','REGION','SECTOR',      -- fixed (D68)
+                             'STATE_PROVINCE','DISTRICT','SITE_TYPE','SITE_SUBTYPE','CHANNEL')), -- optional (D70)
             target_code     core.code_t NOT NULL,      -- code of the hierarchy member to assign
             modified_local  core.local_ts NOT NULL DEFAULT localtimestamp(0),
             change_seq      bigint,
             PRIMARY KEY (source_level, source_company, source_code, target_level)
         )$f$, schema_name);
 
-    -- Per-subsidiary settings resolved onto locations (cost method etc., D29, D47).
+    -- Per-subsidiary settings resolved onto sites (cost method etc., D29, D47).
     EXECUTE format($f$
         CREATE TABLE IF NOT EXISTS %I.subsidiary_setting (
             source_company  core.key_t  NOT NULL,
@@ -1949,6 +2361,26 @@ SELECT core.create_source_schema('src_rp8');
 SELECT core.create_source_schema('src_rp9');
 SELECT core.create_source_schema('src_prism');
 
+-- R8.1 item 10 / D63: lane hash chain on every document header (IntuiPOS rows; NULL for
+-- agent-loaded rows). workstation_seq is contiguous per workstation; chain_hash =
+-- hash(previous chain_hash + canonical document content); chain_signature signs it with
+-- the lane's enrolment key. The receiving server checks it against sync.workstation_chain.
+DO $$
+DECLARE t text;
+BEGIN
+    FOREACH t IN ARRAY ARRAY[
+        'sales_document','receipt_document','transfer_document','adjustment_document',
+        'order_document','price_change_document','stock_balance_document']
+    LOOP
+        EXECUTE format('ALTER TABLE core.%I ADD COLUMN IF NOT EXISTS workstation_id core.id_t REFERENCES core.workstation', t);
+        EXECUTE format('ALTER TABLE core.%I ADD COLUMN IF NOT EXISTS workstation_seq bigint', t);
+        EXECUTE format('ALTER TABLE core.%I ADD COLUMN IF NOT EXISTS chain_hash bytea', t);
+        EXECUTE format('ALTER TABLE core.%I ADD COLUMN IF NOT EXISTS chain_signature bytea', t);
+        EXECUTE format('CREATE UNIQUE INDEX IF NOT EXISTS %I ON core.%I (workstation_id, workstation_seq) WHERE workstation_seq IS NOT NULL',
+                       'ux_' || t || '_ws_seq', t);
+    END LOOP;
+END $$;
+
 -- D61 Custom fields: spare typed columns for non-Retail Pro sources and custom SQL.
 -- custom_text1..5, custom_num1..5, custom_date1..3 on every main table. NULL costs almost
 -- nothing in Postgres. Agents copy line values into stock_movement so summaries need no join.
@@ -1957,11 +2389,11 @@ DO $$
 DECLARE t text; i int;
 BEGIN
     FOREACH t IN ARRAY ARRAY[
-        'core.location','core.employee','core.vendor','core.customer','core.product','core.product_variant',
+        'core.site','core.employee','core.vendor','core.customer','core.product','core.product_variant',
         'core.sales_document','core.sales_document_line','core.receipt_document','core.receipt_document_line',
         'core.transfer_document','core.transfer_document_line','core.adjustment_document','core.adjustment_document_line',
         'core.order_document','core.order_document_line','core.price_change_document','core.price_change_document_line',
-        'core.stock_movement','metra.stock_snapshot_daily','metra.stock_snapshot_monthly']
+        'core.stock_movement','core.stock_snapshot_daily','core.stock_snapshot_monthly']
     LOOP
         FOR i IN 1..5 LOOP
             EXECUTE format('ALTER TABLE %s ADD COLUMN IF NOT EXISTS custom_text%s varchar(100)', t, i);
@@ -2024,7 +2456,8 @@ INSERT INTO core.document_type (code, name, doc_class, affects_stock, sort_order
     ('SALES_ORDER',     'Sales order',               'ORDER',        false, 61, true),
     ('TRANSFER_ORDER',  'Transfer order',            'ORDER',        false, 62, true),
     ('PENDING_RECEIPT', 'Pending receiving voucher', 'ORDER',        false, 63, true),
-    ('ASN',             'Advance shipping notice',   'ORDER',        false, 64, true);
+    ('ASN',             'Advance shipping notice',   'ORDER',        false, 64, true),
+    ('STOCK_BALANCE',   'Stock balance (opening, re-baseline, count)', 'STOCK_BALANCE', true, 45, true);
 
 INSERT INTO core.document_status (code, name, is_final, counts_for_stock, sort_order, is_system) VALUES
     ('DRAFT',    'Draft',            false, false, 10, true),
@@ -2042,6 +2475,8 @@ INSERT INTO core.movement_type (code, name, normal_sign, sort_order, is_system) 
     ('TRANSFER_IN',      'Transfer in',          1, 31, true),
     ('ADJUSTMENT',       'Quantity adjustment',  1, 40, true),
     ('COUNT_ADJUSTMENT', 'Count adjustment',     1, 41, true),
+    ('BALANCE_ADJUSTMENT', 'Re-baseline to product on hand', 1, 42, true),   -- R8.1 item 6
+    ('OPENING_BALANCE',  'Opening balance',      1, 5,  true),
     ('OTHER',            'Other',                1, 90, true);
 
 INSERT INTO core.tender_type (id, code, name, sort_order, is_system) VALUES
@@ -2071,10 +2506,10 @@ INSERT INTO core.unit_of_measure (id, code, name, sort_order, is_system) VALUES 
 INSERT INTO core.fiscal_calendar (id, code, name, pattern, is_system) VALUES (0, 'CALENDAR', 'Calendar months', 'CALENDAR_MONTH', true);
 -- core.fiscal_calendar_day rows for 'CALENDAR' are generated by the installer for a date range.
 
--- Hierarchy: UNASSIGNED members (D47)
+-- Hierarchy: UNASSIGNED members (D47, D68, D70)
 INSERT INTO core.corporation    (id, code, name, is_system) VALUES (0, 'UNASSIGNED', 'Unassigned', true);
-INSERT INTO core.organization   (id, code, name, corporation_id, is_system) VALUES (0, 'UNASSIGNED', 'Unassigned', 0, true);
-INSERT INTO core.brand          (id, code, name, organization_id, is_system) VALUES (0, 'UNASSIGNED', 'Unassigned', 0, true);
+INSERT INTO core.subsidiary     (id, code, name, corporation_id, is_system) VALUES (0, 'UNASSIGNED', 'Unassigned', 0, true);
+INSERT INTO core.brand          (id, code, name, corporation_id, is_system) VALUES (0, 'UNASSIGNED', 'Unassigned', 0, true);
 INSERT INTO core.country        (id, code, name, is_system) VALUES (0, 'UNASSIGNED', 'Unassigned', true);
 INSERT INTO core.state_province (id, code, name, country_id, is_system) VALUES (0, 'UNASSIGNED', 'Unassigned', 0, true);
 INSERT INTO core.region         (id, code, name, level, is_system) VALUES (0, 'UNASSIGNED', 'Unassigned', 1, true);
@@ -2086,6 +2521,26 @@ INSERT INTO core.site_type      (code, name, sort_order, is_system) VALUES
     ('CONCESSION', 'Concession', 40, true),
     ('WAREHOUSE',  'Warehouse',  50, true),
     ('ONLINE',     'Online',     60, true);
+INSERT INTO core.channel        (id, code, name, sort_order, is_system) VALUES (0, 'UNASSIGNED', 'Unassigned', 99, true);
+INSERT INTO core.channel        (code, name, sort_order, is_system) VALUES
+    ('STORE',       'Physical store', 10, true),
+    ('ONLINE',      'Online store',   20, true),
+    ('MARKETPLACE', 'Marketplace',    30, true),
+    ('WHOLESALE',   'Wholesale',      40, true),
+    ('POPUP',       'Pop-up / event', 50, true);
+INSERT INTO core.site_identifier_type (id, code, name, is_system) VALUES (0, 'UNMAPPED', 'Unmapped', true);
+INSERT INTO core.site_identifier_type (code, name, is_system) VALUES
+    ('SOURCE_STORE_NO',       'Source product store number', true),
+    ('SOURCE_STORE_CODE',     'Source product store code',   true),
+    ('SOURCE_STORE_SID',      'Source product store SID',    true),
+    ('INTUIPAY_LOCATION_UID', 'IntuiPay LocationUID',        true),
+    ('GLN',                   'GS1 Global Location Number',  true),
+    ('ERP_CODE',              'ERP site code',               true),
+    ('SHOPIFY_LOCATION_ID',   'Shopify location id',         true),
+    ('LANDLORD_UNIT',         'Landlord / mall unit',        true),
+    ('TAX_REG',               'Tax registration',            true),
+    ('PAYMENT_MERCHANT_ID',   'Payment merchant id',         true),
+    ('OTHER',                 'Other',                       true);
 
 -- Explicit ids above don't advance identity sequences; move them past the seeded values.
 DO $$
