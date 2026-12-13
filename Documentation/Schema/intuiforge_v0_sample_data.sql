@@ -6,7 +6,8 @@
 --
 --   IntuiForge Retail Group  (corporation)
 --     NZ01 IF Retail NZ Ltd / AU01 IF Retail Australia Pty   (subsidiaries)
---     Brands: Trailhead Outdoor (chain), Harbour Threads (franchise)
+--     Brands: Trailhead Outdoor (chain) with regional variant Trailhead Outdoor Australia
+--             (parent_brand_id, D75), Harbour Threads (franchise)
 --     Sites:  ALB Albany, HAM Hamilton, WEB Online  — IntuiPOS (source 4)
 --             SYD Sydney CBD                         — RP9 agent (source 2)
 --             PON Ponsonby, MEL Melbourne            — Prism agent (source 3)
@@ -24,6 +25,15 @@
 --         SELECT * FROM core.rebuild_stock_audit_snapshots('2026-12-10');
 --     to correct the snapshots.
 --   * IntuiPOS sales carry a real per-lane hash chain (sha256; no signatures).
+--   * core.v_brand_inventory: Trailhead AU inherits Trailhead's items, adds the Sun Shirt,
+--     overrides the rain jacket cost and local name, and doesn't range the merino tee.
+--     Trailhead's daypack has a Maori style description (brand_style).
+--   * Tax: STANDARD code; NZ area 15 %, AU area 10 % (core.site_tax_rate).
+--   * Orders (D78): Albany PO placed 11-30 for 10 each of two items, 6 received 12-07
+--     (core.v_order_outstanding shows 4 outstanding); Hamilton layaway 12-08, open.
+--   * Prism (PON, MEL) lines are loaded with unrounded doc_line_* values only; the
+--     database rounds line_* (D81). Movement money is signed (sales negative);
+--     core.v_sales_line shows them positive.
 -- =============================================================================
 \set ON_ERROR_STOP 1
 BEGIN;
@@ -49,6 +59,9 @@ INSERT INTO core.brand (code, name, corporation_id)
 SELECT v.code, v.name, c.id FROM core.corporation c,
        (VALUES ('TRAIL', 'Trailhead Outdoor'), ('HARB', 'Harbour Threads')) v(code, name)
 WHERE c.code = 'IFRG';
+INSERT INTO core.brand (code, name, corporation_id, parent_brand_id)
+SELECT 'TRAIL-AU', 'Trailhead Outdoor Australia', c.id, b.id FROM core.corporation c, core.brand b
+WHERE c.code = 'IFRG' AND b.code = 'TRAIL';
 INSERT INTO core.region (code, name, level) VALUES ('NZ-NORTH', 'NZ North', 1), ('AU-EAST', 'AU East', 1);
 INSERT INTO core.region (code, name, level, parent_id)
 SELECT v.code, v.name, 2, p.id FROM (VALUES ('AKL','Auckland','NZ-NORTH'), ('WKO','Waikato','NZ-NORTH'),
@@ -60,8 +73,15 @@ JOIN core.region p ON p.code = v.pc;
 INSERT INTO core.site_type (code, name, level, parent_id, sort_order)
 SELECT v.code, v.name, 2, p.id, v.so FROM (VALUES ('MALL','Mall store',11), ('STREET','Street front',12)) v(code, name, so)
 JOIN core.site_type p ON p.code = 'STORE';
-INSERT INTO core.tax_code (code, name, default_rate, sort_order) VALUES
-    ('GST15', 'NZ GST 15%', 0.15, 10), ('GST10', 'AU GST 10%', 0.10, 20);
+INSERT INTO core.tax_code (id, code, name, sort_order) VALUES
+    (core.new_id(), 'STANDARD', 'Standard rated', 10), (core.new_id(), 'ZERO', 'Zero rated', 20);
+INSERT INTO core.tax_area (id, code, name, country_id)
+SELECT core.new_id(), v.code, v.name, c.id FROM (VALUES ('NZ', 'New Zealand GST', 'NZ'), ('AU', 'Australia GST', 'AU')) v(code, name, cc)
+JOIN core.country c ON c.code = v.cc;
+INSERT INTO core.tax_rate (id, tax_area_id, tax_code_id, tax_level, tax_name, rate, valid_from)
+SELECT core.new_id(), a.id, c.id, 1, 'GST', v.rate, DATE '2010-10-01'
+FROM (VALUES ('NZ','STANDARD',0.15), ('NZ','ZERO',0), ('AU','STANDARD',0.10), ('AU','ZERO',0)) v(area, code, rate)
+JOIN core.tax_area a ON a.code = v.area JOIN core.tax_code c ON c.code = v.code;
 INSERT INTO core.price_level (code, name, level_no, sort_order) VALUES
     ('RETAIL', 'Retail', 1, 10), ('STAFF', 'Staff', 2, 20);
 
@@ -70,19 +90,19 @@ CREATE TEMP TABLE t_site_def (site_no int, site_code text, name text, sub text, 
     sector text, state text, district text, stype text, subtype text, channel text, area numeric, open_date date,
     city text, tz text, src int, company text, lanes int, gst text) ON COMMIT DROP;
 INSERT INTO t_site_def VALUES
- (1, 'ALB', 'Trailhead Albany',          'NZ01','NZ','TRAIL','NZ-NORTH','AKL','AUK','AKL-NS', 'STORE', 'MALL',  'STORE',  420, '2019-03-01','Auckland', 'Pacific/Auckland', 4, '',      2, 'GST15'),
- (2, 'HAM', 'Trailhead Hamilton',        'NZ01','NZ','TRAIL','NZ-NORTH','WKO','WKO',NULL,     'STORE', 'STREET','STORE',  310, '2021-08-15','Hamilton', 'Pacific/Auckland', 4, '',      1, 'GST15'),
- (3, 'WEB', 'Trailhead Online',          'NZ01','NZ','TRAIL','NZ-NORTH','AKL','AUK',NULL,     'ONLINE', NULL,   'ONLINE', NULL,'2022-02-01','Auckland', 'Pacific/Auckland', 4, '',      1, 'GST15'),
- (7, 'SYD', 'Trailhead Sydney CBD',      'AU01','AU','TRAIL','AU-EAST', 'SYD','NSW',NULL,     'STORE', 'STREET','STORE',  500, '2020-05-01','Sydney',   'Australia/Sydney', 2, '001',   2, 'GST10'),
- (5, 'PON', 'Harbour Threads Ponsonby',  'NZ01','NZ','HARB', 'NZ-NORTH','AKL','AUK','AKL-CEN','STORE', 'STREET','STORE',  180, '2018-11-01','Auckland', 'Pacific/Auckland', 3, 'HTSBS', 1, 'GST15'),
- (6, 'MEL', 'Harbour Threads Melbourne', 'AU01','AU','HARB', 'AU-EAST', 'MEL','VIC',NULL,     'OUTLET', NULL,   'STORE',  260, '2023-09-01','Melbourne','Australia/Melbourne',3, 'HTSBS', 1, 'GST10');
+ (1, 'ALB', 'Trailhead Albany',          'NZ01','NZ','TRAIL','NZ-NORTH','AKL','AUK','AKL-NS', 'STORE', 'MALL',  'STORE',  420, '2019-03-01','Auckland', 'Pacific/Auckland', 4, '',      2, 'NZ'),
+ (2, 'HAM', 'Trailhead Hamilton',        'NZ01','NZ','TRAIL','NZ-NORTH','WKO','WKO',NULL,     'STORE', 'STREET','STORE',  310, '2021-08-15','Hamilton', 'Pacific/Auckland', 4, '',      1, 'NZ'),
+ (3, 'WEB', 'Trailhead Online',          'NZ01','NZ','TRAIL','NZ-NORTH','AKL','AUK',NULL,     'ONLINE', NULL,   'ONLINE', NULL,'2022-02-01','Auckland', 'Pacific/Auckland', 4, '',      1, 'NZ'),
+ (7, 'SYD', 'Trailhead Sydney CBD',      'AU01','AU','TRAIL-AU','AU-EAST', 'SYD','NSW',NULL,     'STORE', 'STREET','STORE',  500, '2020-05-01','Sydney',   'Australia/Sydney', 2, '001',   2, 'AU'),
+ (5, 'PON', 'Harbour Threads Ponsonby',  'NZ01','NZ','HARB', 'NZ-NORTH','AKL','AUK','AKL-CEN','STORE', 'STREET','STORE',  180, '2018-11-01','Auckland', 'Pacific/Auckland', 3, 'HTSBS', 1, 'NZ'),
+ (6, 'MEL', 'Harbour Threads Melbourne', 'AU01','AU','HARB', 'AU-EAST', 'MEL','VIC',NULL,     'OUTLET', NULL,   'STORE',  260, '2023-09-01','Melbourne','Australia/Melbourne',3, 'HTSBS', 1, 'AU');
 
 INSERT INTO core.site (id, site_no, site_code, name, corporation_id, subsidiary_id, country_id, brand_id, region_id,
        sector_id, state_province_id, district_id, site_type_id, site_subtype_id, channel_id, selling_area_m2,
-       open_date, comp_from_date, city, time_zone, cost_method_id, eod_cutoff_local, source_system_id, source_company, source_key)
+       open_date, comp_from_date, city, time_zone, cost_method_id, eod_cutoff_local, tax_area_id, source_system_id, source_company, source_key)
 SELECT core.new_id(), d.site_no, d.site_code, d.name, co.id, su.id, cn.id, b.id, r.id, se.id,
        COALESCE(sp.id, 0), COALESCE(di.id, 0), st.id, COALESCE(sst.id, 0), ch.id, d.area,
-       d.open_date, (d.open_date + interval '13 months')::date, d.city, d.tz, 1, time '23:59', d.src, d.company, d.site_code
+       d.open_date, (d.open_date + interval '13 months')::date, d.city, d.tz, 1, time '23:59', ta.id, d.src, d.company, d.site_code
 FROM t_site_def d
 JOIN core.corporation co ON co.code = 'IFRG'
 JOIN core.subsidiary su ON su.code = d.sub
@@ -94,7 +114,8 @@ LEFT JOIN core.state_province sp ON sp.code = d.state
 LEFT JOIN core.region di ON di.code = d.district
 JOIN core.site_type st ON st.code = d.stype
 LEFT JOIN core.site_type sst ON sst.code = d.subtype
-JOIN core.channel ch ON ch.code = d.channel;
+JOIN core.channel ch ON ch.code = d.channel
+JOIN core.tax_area ta ON ta.code = d.gst;
 
 INSERT INTO core.site_identifier (id, site_id, identifier_type_id, source_system_id, source_company, value, valid_from, is_primary)
 SELECT core.new_id(), s.id, t.id, v.src, v.company, v.value, DATE '2026-01-01', v.is_primary
@@ -162,29 +183,69 @@ INSERT INTO t_prod VALUES
  ('HL500', 'Harbour Linen Shirt',    'APP/TOP', 'COAST',  '{S,M,L}',    129, 42,  '{HARB}',       'SEASONAL'),
  ('HW600', 'Harbour Wool Coat',      'APP/JKT', 'COAST',  '{M,L}',      389, 150, '{HARB}',       'SEASONAL'),
  ('CT700', 'Canvas Tote',            'EQP/PAK', 'COAST',  '{OS}',        49, 14,  '{HARB}',       'CORE'),
- ('PV800', 'Puffer Vest',            'APP/JKT', 'ALPINE', '{S,M,L}',    179, 66,  '{TRAIL,HARB}', 'SEASONAL');
+ ('PV800', 'Puffer Vest',            'APP/JKT', 'ALPINE', '{S,M,L}',    179, 66,  '{TRAIL,HARB}', 'SEASONAL'),
+ ('SS900', 'Sun Shirt UPF50',        'APP/TOP', 'ALPINE', '{S,M,L}',     69, 22,  '{TRAIL-AU}',   'SEASONAL');   -- AU only
 
-INSERT INTO core.product (id, style_code, description1, category_id, vendor_id, source_system_id, source_company, source_key)
+INSERT INTO core.style (id, style_code, description1, category_id, vendor_id, source_system_id, source_company, source_key)
 SELECT core.new_id(), p.style, p.descr, c.id, v.id, 4, '', p.style
 FROM t_prod p JOIN core.product_category c ON c.full_code = p.cat JOIN core.vendor v ON v.vendor_code = p.vendor;
 
 INSERT INTO core.entity_classification (set_id, entity_id, member_id, valid_from)
 SELECT cs.id, pr.id, cm.id, DATE '2026-01-01'
-FROM t_prod p JOIN core.product pr ON pr.style_code = p.style
+FROM t_prod p JOIN core.style pr ON pr.style_code = p.style
 JOIN core.classification_set cs ON cs.code = 'LIFECYCLE'
 JOIN core.classification_member cm ON cm.set_id = cs.id AND cm.code = p.lifecycle;
 
-INSERT INTO core.product_variant (id, product_id, item_no, upc, alu, description, size, category_id, vendor_id, tax_code_id,
+INSERT INTO core.product_variant (id, style_id, item_no, upc, sku, description, size, category_id, vendor_id, tax_code_id,
        cost, last_cost, is_inventory, source_system_id, source_company, source_key)
 SELECT core.new_id(), pr.id, 1000 + row_number() OVER (ORDER BY p.style, ord), '94210' || lpad((row_number() OVER (ORDER BY p.style, ord))::text, 8, '0'),
-       p.style || '-' || sz, p.descr || ' ' || sz, sz, pr.category_id, pr.vendor_id, 0, p.cost, p.cost, true, 4, '', p.style || '-' || sz
-FROM t_prod p JOIN core.product pr ON pr.style_code = p.style, unnest(p.sizes) WITH ORDINALITY AS u(sz, ord);
+       p.style || '-' || sz, p.descr || ' ' || sz, sz, pr.category_id, pr.vendor_id,
+       (SELECT id FROM core.tax_code WHERE code = 'STANDARD'), p.cost, p.cost, true, 4, '', p.style || '-' || sz
+FROM t_prod p JOIN core.style pr ON pr.style_code = p.style, unnest(p.sizes) WITH ORDINALITY AS u(sz, ord);
 
 INSERT INTO core.product_price (id, variant_id, price_level_id, price, price_incl_tax, source_system_id)
 SELECT core.new_id(), v.id, pl.id, round(p.price * f.mult / 1.15, 2), p.price * f.mult, 4
-FROM core.product_variant v JOIN core.product pr ON pr.id = v.product_id JOIN t_prod p ON p.style = pr.style_code
+FROM core.product_variant v JOIN core.style pr ON pr.id = v.style_id JOIN t_prod p ON p.style = pr.style_code
 JOIN (VALUES ('RETAIL', 1.0), ('STAFF', 0.7)) f(lvl, mult) ON true
 JOIN core.price_level pl ON pl.code = f.lvl;
+
+-- 3b. Brand inventories (D75): one row per brand x item it carries (the agent's per-inventory
+-- source key); overrides only where the brand differs from the global item.
+INSERT INTO core.brand_item (id, brand_id, variant_id, source_system_id, source_company, source_key)
+SELECT core.new_id(), b.id, v.id, x.src, x.company, v.sku
+FROM t_prod p
+JOIN core.style st ON st.style_code = p.style
+JOIN core.product_variant v ON v.style_id = st.id
+JOIN unnest(p.brands) AS pb(code) ON true
+JOIN core.brand b ON b.code = pb.code
+JOIN (VALUES ('TRAIL', 4, 'TRAIL'), ('TRAIL-AU', 2, '001'), ('HARB', 3, 'HTSBS')) x(code, src, company) ON x.code = b.code;
+-- the RP9 AU subsidiary also holds an INVN_SBS row for each Trailhead item it carries
+INSERT INTO core.brand_item (id, brand_id, variant_id, source_system_id, source_company, source_key)
+SELECT core.new_id(), au.id, bi.variant_id, 2, '001', v.sku
+FROM core.brand_item bi JOIN core.brand t ON t.id = bi.brand_id AND t.code = 'TRAIL'
+JOIN core.brand au ON au.code = 'TRAIL-AU'
+JOIN core.product_variant v ON v.id = bi.variant_id;
+-- AU overrides: rain jacket cost (AUD), a local name, merino tee not ranged in AU
+UPDATE core.brand_item bi SET cost = 105, last_cost = 105
+FROM core.brand b, core.product_variant v WHERE b.id = bi.brand_id AND b.code = 'TRAIL-AU' AND v.id = bi.variant_id AND v.sku LIKE 'RJ100-%';
+UPDATE core.brand_item bi SET description = 'Ridgeline Rain Shell M'
+FROM core.brand b, core.product_variant v WHERE b.id = bi.brand_id AND b.code = 'TRAIL-AU' AND v.id = bi.variant_id AND v.sku = 'RJ100-M';
+UPDATE core.brand_item bi SET is_in_range = false
+FROM core.brand b, core.product_variant v WHERE b.id = bi.brand_id AND b.code = 'TRAIL-AU' AND v.id = bi.variant_id AND v.sku LIKE 'MB200-%';
+-- a cleared override: the daypack's AU description was overridden, then cleared (NULL = global again)
+UPDATE core.brand_item bi SET description = NULL, extra = '{"note": "description override cleared 2026-12-01"}'
+FROM core.brand b, core.product_variant v WHERE b.id = bi.brand_id AND b.code = 'TRAIL-AU' AND v.id = bi.variant_id AND v.sku = 'TD400-OS';
+INSERT INTO core.brand_style (brand_id, style_id, description1, language_code)
+SELECT b.id, st.id, 'Ridgeline Rain Shell', 'en-AU' FROM core.brand b, core.style st WHERE b.code = 'TRAIL-AU' AND st.style_code = 'RJ100';
+INSERT INTO core.brand_style (brand_id, style_id, description2, language_code)
+SELECT b.id, st.id, 'Pēke hīkoi 25L', 'mi' FROM core.brand b, core.style st WHERE b.code = 'TRAIL' AND st.style_code = 'TD400';
+-- an inventory-level classification set for one brand
+INSERT INTO core.classification_set (code, name, applies_to, brand_id, description)
+SELECT 'AU_RANGE', 'Trailhead AU range', 'PRODUCT', id, 'Range grouping used only by Trailhead Australia' FROM core.brand WHERE code = 'TRAIL-AU';
+INSERT INTO core.classification_member (set_id, code, name) SELECT id, 'SUMMER', 'Summer range' FROM core.classification_set WHERE code = 'AU_RANGE';
+INSERT INTO core.entity_classification (set_id, entity_id, member_id, valid_from)
+SELECT cs.id, st.id, cm.id, DATE '2026-09-01' FROM core.classification_set cs
+JOIN core.classification_member cm ON cm.set_id = cs.id JOIN core.style st ON st.style_code = 'SS900' WHERE cs.code = 'AU_RANGE';
 
 -- 4. Customers (lane lookup, D66) ----------------------------------------------
 INSERT INTO core.customer (id, customer_code, first_name, last_name, email, city, country_id, home_site_id, tax_exempt,
@@ -204,20 +265,20 @@ SELECT core.new_id(), c.id, '6002' || substr(c.customer_code, 2), 'CLUB' FROM co
 CREATE TEMP TABLE t_range ON COMMIT DROP AS
 SELECT s.id AS site_id, s.site_uid, s.site_code, s.source_system_id AS src, s.source_company AS company,
        s.corporation_id, s.subsidiary_id, s.brand_id, s.country_id, s.region_id, s.sector_id,
-       d.lanes, tc.id AS tax_code_id, tc.default_rate AS rate,
-       v.id AS variant_id, v.product_id, v.item_no, v.upc, v.alu, v.size, v.cost,
+       d.lanes, bi.tax_code_id, core.site_tax_rate(s.id, bi.tax_code_id, DATE '2026-12-01') AS rate,
+       v.id AS variant_id, v.style_id, v.item_no, v.upc, v.sku, v.size, bi.cost,
        c2.id AS cat2_id, c2.code AS cat2_code, c1.id AS cat1_id, c1.code AS cat1_code,
-       v.vendor_id, ve.vendor_code, p.price AS price_wt
+       bi.vendor_id, ve.vendor_code, p.price AS price_wt,
+       (SELECT e.id FROM core.employee e WHERE e.home_site_id = s.id ORDER BY e.employee_code LIMIT 1) AS manager_id
 FROM core.site s
 JOIN t_site_def d ON d.site_code = s.site_code
-JOIN core.brand b ON b.id = s.brand_id
-JOIN core.tax_code tc ON tc.code = d.gst
-JOIN core.product_variant v ON true
-JOIN core.product pr ON pr.id = v.product_id
-JOIN t_prod p ON p.style = pr.style_code AND b.code = ANY (p.brands)
-JOIN core.product_category c2 ON c2.id = v.category_id
+JOIN core.v_brand_inventory bi ON bi.brand_id = s.brand_id AND bi.is_active
+JOIN core.product_variant v ON v.id = bi.variant_id
+JOIN core.style st ON st.id = v.style_id
+JOIN t_prod p ON p.style = st.style_code
+JOIN core.product_category c2 ON c2.id = bi.category_id
 JOIN core.product_category c1 ON c1.id = c2.parent_id
-JOIN core.vendor ve ON ve.id = v.vendor_id;
+JOIN core.vendor ve ON ve.id = bi.vendor_id;
 
 -- one row per future movement line
 CREATE TEMP TABLE t_act (
@@ -227,7 +288,7 @@ CREATE TEMP TABLE t_act (
 -- opening (count for IntuiPOS, opening balance for agents)
 INSERT INTO t_act
 SELECT 'OPEN', r.site_id, r.variant_id, DATE '2026-11-01', DATE '2026-11-01',
-       8 + abs(hashtext(r.site_code || r.alu)) % 13 - CASE WHEN r.site_code = 'WEB' THEN 4 ELSE 0 END, 1, 0
+       8 + abs(hashtext(r.site_code || r.sku)) % 13 - CASE WHEN r.site_code = 'WEB' THEN 4 ELSE 0 END, 1, 0
 FROM t_range r;
 
 -- sales
@@ -236,14 +297,14 @@ SELECT 'SALE', r.site_id, r.variant_id, d::date,
        CASE WHEN r.src <> 4 AND x.h % 10 = 0 AND d < DATE '2026-12-13' THEN d::date + 1 ELSE d::date END,
        -(CASE WHEN x.h % 23 = 0 THEN 2 ELSE 1 END), 1 + (x.h / 7) % r.lanes, x.h
 FROM t_range r, generate_series(DATE '2026-11-02', DATE '2026-12-13', interval '1 day') d,
-     LATERAL (SELECT abs(hashtext(r.site_code || r.alu || d::date::text))::bigint AS h) x
+     LATERAL (SELECT abs(hashtext(r.site_code || r.sku || d::date::text))::bigint AS h) x
 WHERE x.h % (CASE WHEN r.site_code = 'WEB' THEN 11 WHEN extract(isodow FROM d) >= 6 THEN 4 ELSE 6 END) = 0;
 
 -- receipts every other Monday
 INSERT INTO t_act
 SELECT 'RECV', r.site_id, r.variant_id, d, d, 6, 1, 0
 FROM t_range r, (VALUES (DATE '2026-11-09'), (DATE '2026-11-23'), (DATE '2026-12-07')) v(d)
-WHERE abs(hashtext(r.site_code || r.alu || d::text)) % 3 <> 0;
+WHERE abs(hashtext(r.site_code || r.sku || d::text)) % 3 <> 0;
 
 -- count at Albany on 2026-12-05: first two jackets are one short
 INSERT INTO t_act
@@ -265,7 +326,9 @@ SELECT core.new_id() AS line_id, d.doc_id, a.*, r.site_code, r.src, r.company, r
        r.price_wt, r.cost,
        round(r.price_wt / (1 + r.rate), 2) AS price_ex,
        abs(a.qty) * r.price_wt AS ext_wt,
-       round(abs(a.qty) * r.price_wt / (1 + r.rate), 2) AS ext_ex
+       round(abs(a.qty) * r.price_wt / (1 + r.rate), 2) AS ext_ex,
+       abs(a.qty) * r.price_wt / (1 + r.rate) AS ext_raw,          -- unrounded, as a source document holds it
+       r.manager_id
 FROM t_act a JOIN t_range r ON r.site_id = a.site_id AND r.variant_id = a.variant_id
 JOIN t_doc d ON d.site_id = a.site_id AND d.kind = a.kind AND d.business_date = a.business_date AND d.lane = a.lane
             AND (d.kind <> 'SALE' OR (d.stock_date = d.business_date) = (a.stock_date = a.business_date));
@@ -275,7 +338,7 @@ SELECT w.id AS ws_id, w.site_id, substr(w.workstation_code, length(w.workstation
 
 -- sales
 INSERT INTO core.sales_document (id, document_type_id, document_no, status_id, site_id, site_uid, workstation_id,
-       business_date, occurred_local, posted_local, source_received_local, stock_date, customer_id, cashier_id,
+       business_date, occurred_local, posted_local, source_received_local, stock_date, customer_id, cashier_id, employee_id,
        price_level_id, subtotal, subtotal_wt, line_subtotal, line_subtotal_wt, total_tax, total, total_wt, item_count,
        tender_total, source_system_id, source_company, source_key)
 SELECT d.doc_id, dt.id, s.site_code || '-' || d.lane || '-' || lpad(d.seq_in_site::text, 6, '0'), ds.id, s.id, s.site_uid, w.ws_id,
@@ -284,6 +347,7 @@ SELECT d.doc_id, dt.id, s.site_code || '-' || d.lane || '-' || lpad(d.seq_in_sit
        d.stock_date + time '09:05' + (d.h % 480) * interval '1 minute', d.stock_date,
        CASE WHEN s.source_system_id = 4 AND d.h % 5 = 0 THEN
             (SELECT c.id FROM core.customer c ORDER BY c.customer_code OFFSET (d.h % 5) LIMIT 1) END,
+       (SELECT e.id FROM core.employee e WHERE e.home_site_id = s.id ORDER BY e.employee_code OFFSET (d.h % 2) LIMIT 1),
        (SELECT e.id FROM core.employee e WHERE e.home_site_id = s.id ORDER BY e.employee_code OFFSET (d.h % 2) LIMIT 1),
        pl.id, t.ex, t.wt, t.ex, t.wt, t.wt - t.ex, t.wt, t.wt, t.items, t.wt,
        s.source_system_id, s.source_company, s.site_code || '-' || d.lane || '-' || lpad(d.seq_in_site::text, 6, '0')
@@ -297,12 +361,20 @@ WHERE d.kind = 'SALE';
 
 INSERT INTO core.sales_document_line (id, document_id, source_system_id, line_no, line_kind, variant_id, description, line_qty,
        doc_line_qty, line_orig_price, line_orig_price_wt, line_price, line_price_wt, line_ext_orig_price, line_ext_orig_price_wt,
-       line_ext_price, line_ext_price_wt, line_ext_tax, line_cost, line_ext_cost, line_ext_margin, tax_code_id)
+       line_ext_price, line_ext_price_wt, line_ext_tax, line_cost, line_ext_cost, line_ext_margin, tax_code_id,
+       doc_line_ext_orig_price, doc_line_ext_orig_price_wt, doc_line_ext_price, doc_line_ext_price_wt, doc_line_ext_tax,
+       doc_line_ext_margin, employee_id)
 SELECT l.line_id, l.doc_id, l.src, l.line_no, 'ITEM', l.variant_id, v.description, -l.qty, -l.qty,
-       l.price_ex, l.price_wt, l.price_ex, l.price_wt, l.ext_ex, l.ext_wt, l.ext_ex, l.ext_wt, l.ext_wt - l.ext_ex,
-       l.cost, l.cost * abs(l.qty), l.ext_ex - l.cost * abs(l.qty), r.tax_code_id
+       l.price_ex, l.price_wt, l.price_ex, l.price_wt,
+       CASE WHEN l.src <> 3 THEN l.ext_ex END, CASE WHEN l.src <> 3 THEN l.ext_wt END,
+       CASE WHEN l.src <> 3 THEN l.ext_ex END, CASE WHEN l.src <> 3 THEN l.ext_wt END,
+       CASE WHEN l.src <> 3 THEN l.ext_wt - l.ext_ex END,
+       l.cost, l.cost * abs(l.qty), CASE WHEN l.src <> 3 THEN l.ext_ex - l.cost * abs(l.qty) END, r.tax_code_id,
+       l.ext_raw, l.ext_wt, l.ext_raw, l.ext_wt, l.ext_wt - l.ext_raw, l.ext_raw - l.cost * abs(l.qty),
+       sd.cashier_id
 FROM t_line l JOIN core.product_variant v ON v.id = l.variant_id
 JOIN t_range r ON r.site_id = l.site_id AND r.variant_id = l.variant_id
+JOIN core.sales_document sd ON sd.id = l.doc_id
 WHERE l.kind = 'SALE';
 
 INSERT INTO core.sales_tender (id, document_id, source_system_id, seq, tender_type_id, amount, taken, card_last4)
@@ -314,10 +386,11 @@ JOIN core.tender_type tt ON tt.code = (ARRAY['CASH','CREDIT_CARD','DEBIT_CARD'])
 -- receipts
 INSERT INTO core.receipt_document (id, document_type_id, document_no, status_id, site_id, site_uid, business_date, occurred_local,
        posted_local, stock_date, arrived_date, subtotal, subtotal_wt, line_subtotal, line_subtotal_wt, total_tax, total, total_wt,
-       total_qty, source_system_id, source_company, source_key)
+       total_qty, employee_id, source_system_id, source_company, source_key)
 SELECT d.doc_id, dt.id, s.site_code || '-RV-' || lpad(d.seq_in_site::text, 4, '0'), ds.id, s.id, s.site_uid, d.business_date,
        d.business_date + time '10:30', d.business_date + time '11:00', d.stock_date, d.business_date,
        t.ex, t.wt, t.ex, t.wt, t.wt - t.ex, t.ex, t.wt, t.qty,
+       (SELECT e.id FROM core.employee e WHERE e.home_site_id = s.id ORDER BY e.employee_code LIMIT 1),
        s.source_system_id, s.source_company, s.site_code || '-RV-' || lpad(d.seq_in_site::text, 4, '0')
 FROM t_doc d JOIN core.site s ON s.id = d.site_id
 JOIN core.document_type dt ON dt.code = 'RECEIPT'
@@ -361,30 +434,102 @@ JOIN LATERAL (SELECT COALESCE(sum(a.qty), 0) AS before_q FROM t_act a
 WHERE l.kind IN ('OPEN', 'COUNT');
 
 -- 7. Stock audit -----------------------------------------------------------------
-INSERT INTO core.stock_movement (id, stock_date, site_stock_date, source_system_id, movement_type_id, document_type_id,
+INSERT INTO core.stock_movement (id, stock_date, site_stock_date, source_system_id, movement_type_id, document_type_id, doc_class,
        document_id, document_line_id, document_no, line_no, business_date, occurred_local, corporation_id, subsidiary_id,
-       brand_id, country_id, region_id, sector_id, site_id, site_code, workstation_id, variant_id, product_id, upc, alu,
-       category_l1_id, category_l1_code, category_l2_id, category_l2_code, vendor_id, vendor_code, size, customer_id,
-       cashier_id, qty, doc_line_qty, line_cost, line_ext_cost, line_ext_price, line_ext_price_wt, line_ext_tax,
-       line_ext_margin, tax_code_id)
-SELECT core.new_id(), l.stock_date, l.stock_date, l.src, mt.id, dt.id, l.doc_id, l.line_id, dn.document_no, l.line_no,
+       brand_id, country_id, region_id, sector_id, site_id, site_code, workstation_id, variant_id, style_id, upc, sku,
+       category_l1_id, category_l1_code, category_l2_id, category_l2_code, vendor_id, vendor_code, customer_id,
+       employee_id, cashier_id, qty, doc_line_qty, line_cost, line_ext_cost,
+       line_ext_price, line_ext_price_wt, line_ext_tax, line_ext_margin,
+       doc_line_ext_price, doc_line_ext_price_wt, doc_line_ext_tax, doc_line_ext_margin, tax_code_id, tax_rate)
+SELECT core.new_id(), l.stock_date, l.stock_date, l.src, mt.id, dt.id, dt.doc_class, l.doc_id, l.line_id, dn.document_no, l.line_no,
        l.business_date, dn.occurred_local, r.corporation_id, r.subsidiary_id, r.brand_id, r.country_id, r.region_id,
-       r.sector_id, r.site_id, r.site_code, dn.workstation_id, r.variant_id, r.product_id, r.upc, r.alu,
-       r.cat1_id, r.cat1_code, r.cat2_id, r.cat2_code, r.vendor_id, r.vendor_code, r.size, dn.customer_id, dn.cashier_id,
+       r.sector_id, r.site_id, r.site_code, dn.workstation_id, r.variant_id, r.style_id, r.upc, r.sku,
+       r.cat1_id, r.cat1_code, r.cat2_id, r.cat2_code, r.vendor_id, r.vendor_code, dn.customer_id,
+       COALESCE(dn.employee_id, r.manager_id), dn.cashier_id,
        l.qty, l.qty, l.cost, l.cost * l.qty,
-       CASE WHEN l.kind = 'SALE' THEN l.ext_ex ELSE 0 END, CASE WHEN l.kind = 'SALE' THEN l.ext_wt ELSE 0 END,
-       CASE WHEN l.kind = 'SALE' THEN l.ext_wt - l.ext_ex ELSE 0 END,
-       CASE WHEN l.kind = 'SALE' THEN l.ext_ex - l.cost * abs(l.qty) END, r.tax_code_id
+       -- signed like qty (D79): a sale is negative. Prism rows leave line_* to the database (D81).
+       CASE WHEN l.kind <> 'SALE' THEN 0 WHEN l.src <> 3 THEN -l.ext_ex END,
+       CASE WHEN l.kind <> 'SALE' THEN 0 WHEN l.src <> 3 THEN -l.ext_wt END,
+       CASE WHEN l.kind <> 'SALE' THEN 0 WHEN l.src <> 3 THEN -(l.ext_wt - l.ext_ex) END,
+       CASE WHEN l.kind = 'SALE' AND l.src <> 3 THEN -(l.ext_ex - l.cost * abs(l.qty)) END,
+       CASE WHEN l.kind = 'SALE' THEN -l.ext_raw END, CASE WHEN l.kind = 'SALE' THEN -l.ext_wt END,
+       CASE WHEN l.kind = 'SALE' THEN -(l.ext_wt - l.ext_raw) END, CASE WHEN l.kind = 'SALE' THEN -(l.ext_raw - l.cost * abs(l.qty)) END,
+       r.tax_code_id, r.rate
 FROM t_line l
 JOIN t_range r ON r.site_id = l.site_id AND r.variant_id = l.variant_id
 JOIN core.movement_type mt ON mt.code = CASE l.kind WHEN 'SALE' THEN 'SALE' WHEN 'RECV' THEN 'RECEIPT'
                                        WHEN 'COUNT' THEN 'COUNT_ADJUSTMENT'
                                        ELSE CASE WHEN l.src = 4 THEN 'COUNT_ADJUSTMENT' ELSE 'OPENING_BALANCE' END END
 JOIN core.document_type dt ON dt.code = CASE l.kind WHEN 'SALE' THEN 'SALE' WHEN 'RECV' THEN 'RECEIPT' ELSE 'STOCK_BALANCE' END
-JOIN (SELECT id, document_no, occurred_local, workstation_id, customer_id, cashier_id FROM core.sales_document
-      UNION ALL SELECT id, document_no, occurred_local, workstation_id, NULL, NULL FROM core.receipt_document
-      UNION ALL SELECT id, document_no, occurred_local, workstation_id, NULL, NULL FROM core.stock_balance_document) dn
+JOIN (SELECT id, document_no, occurred_local, workstation_id, customer_id, cashier_id, employee_id FROM core.sales_document
+      UNION ALL SELECT id, document_no, occurred_local, workstation_id, NULL, NULL, employee_id FROM core.receipt_document
+      UNION ALL SELECT id, document_no, occurred_local, workstation_id, NULL, NULL, employee_id FROM core.stock_balance_document) dn
      ON dn.id = l.doc_id;
+
+-- 7b. Orders in the stock audit (D78): an Albany PO partly received, a Hamilton layaway
+CREATE TEMP TABLE t_ord ON COMMIT DROP AS
+SELECT core.new_id() AS doc_id, 'PO'::text AS kind, s.id AS site_id, DATE '2026-11-30' AS d, NULL::text AS customer_id,
+       ot.id AS order_type_id, 'PURCHASE_ORDER'::text AS doc_type, 'ALB-PO-0001'::text AS doc_no
+FROM core.site s, core.order_type ot WHERE s.site_code = 'ALB' AND ot.code = 'STANDARD'
+UNION ALL
+SELECT core.new_id(), 'SO', s.id, DATE '2026-12-08', (SELECT id FROM core.customer WHERE customer_code = 'C1003'),
+       ot.id, 'SALES_ORDER', 'HAM-SO-0001'
+FROM core.site s, core.order_type ot WHERE s.site_code = 'HAM' AND ot.code = 'LAYAWAY';
+
+CREATE TEMP TABLE t_ordline ON COMMIT DROP AS
+SELECT core.new_id() AS line_id, o.doc_id, o.kind, x.variant_id, x.line_no, x.ordered, x.fulfilled, x.receipt_line_id
+FROM t_ord o
+JOIN LATERAL (
+    SELECT l.variant_id, l.line_no, 10::numeric AS ordered, l.qty AS fulfilled, l.line_id AS receipt_line_id
+    FROM t_line l
+    WHERE o.kind = 'PO' AND l.kind = 'RECV' AND l.site_id = o.site_id AND l.business_date = DATE '2026-12-07' AND l.line_no <= 2
+    UNION ALL
+    SELECT r.variant_id, 1, 1, 0, NULL
+    FROM (SELECT variant_id FROM t_range WHERE site_id = o.site_id ORDER BY sku LIMIT 1) r
+    WHERE o.kind = 'SO') x ON true;
+
+INSERT INTO core.order_document (id, document_type_id, document_no, status_id, order_status, order_type_id, site_id, site_uid,
+       vendor_id, customer_id, employee_id, business_date, occurred_local, expected_date, total_qty,
+       subtotal, subtotal_wt, line_subtotal, line_subtotal_wt, total_cost, source_system_id, source_company, source_key)
+SELECT o.doc_id, dt.id, o.doc_no, ds.id, CASE o.kind WHEN 'PO' THEN 'PARTIAL' ELSE 'OPEN' END, o.order_type_id, s.id, s.site_uid,
+       CASE WHEN o.kind = 'PO' THEN (SELECT r.vendor_id FROM t_ordline ol JOIN t_range r ON r.site_id = o.site_id AND r.variant_id = ol.variant_id
+                                     WHERE ol.doc_id = o.doc_id ORDER BY ol.line_no LIMIT 1) END,
+       o.customer_id, (SELECT e.id FROM core.employee e WHERE e.home_site_id = s.id ORDER BY e.employee_code LIMIT 1),
+       o.d, o.d + time '10:00', o.d + 7, t.q, t.ex, t.wt, t.ex, t.wt, t.c, 4, '', o.doc_no
+FROM t_ord o JOIN core.site s ON s.id = o.site_id
+JOIN core.document_type dt ON dt.code = o.doc_type
+JOIN core.document_status ds ON ds.code = 'POSTED'
+JOIN (SELECT ol.doc_id, sum(ol.ordered) q, sum(round(ol.ordered * r.price_wt / (1 + r.rate), 2)) ex,
+             sum(ol.ordered * r.price_wt) wt, sum(ol.ordered * r.cost) c
+      FROM t_ordline ol JOIN t_ord o2 ON o2.doc_id = ol.doc_id
+      JOIN t_range r ON r.site_id = o2.site_id AND r.variant_id = ol.variant_id GROUP BY ol.doc_id) t ON t.doc_id = o.doc_id;
+
+INSERT INTO core.order_document_line (id, document_id, source_system_id, line_no, variant_id, ordered_qty, fulfilled_qty,
+       line_cost, line_price, line_price_wt)
+SELECT ol.line_id, ol.doc_id, 4, ol.line_no, ol.variant_id, ol.ordered, ol.fulfilled, r.cost,
+       round(r.price_wt / (1 + r.rate), 2), r.price_wt
+FROM t_ordline ol JOIN t_ord o ON o.doc_id = ol.doc_id JOIN t_range r ON r.site_id = o.site_id AND r.variant_id = ol.variant_id;
+
+-- order placed: qty 0, order_qty + ordered
+INSERT INTO core.stock_movement (id, stock_date, site_stock_date, source_system_id, movement_type_id, document_type_id, doc_class,
+       document_id, document_line_id, document_no, line_no, business_date, occurred_local, corporation_id, subsidiary_id,
+       brand_id, country_id, region_id, sector_id, site_id, site_code, variant_id, style_id, upc, sku,
+       category_l1_id, category_l1_code, category_l2_id, category_l2_code, vendor_id, vendor_code, customer_id, employee_id,
+       qty, doc_line_qty, line_cost, order_qty, order_type_id, order_document_id, order_line_id, tax_code_id, tax_rate)
+SELECT core.new_id(), o.d, o.d, 4, mt.id, dt.id, 'ORDER', o.doc_id, ol.line_id, o.doc_no, ol.line_no, o.d, o.d + time '10:00',
+       r.corporation_id, r.subsidiary_id, r.brand_id, r.country_id, r.region_id, r.sector_id, r.site_id, r.site_code,
+       r.variant_id, r.style_id, r.upc, r.sku, r.cat1_id, r.cat1_code, r.cat2_id, r.cat2_code, r.vendor_id, r.vendor_code,
+       o.customer_id, r.manager_id, 0, ol.ordered, r.cost, ol.ordered, o.order_type_id, o.doc_id, ol.line_id, r.tax_code_id, r.rate
+FROM t_ordline ol JOIN t_ord o ON o.doc_id = ol.doc_id
+JOIN t_range r ON r.site_id = o.site_id AND r.variant_id = ol.variant_id
+JOIN core.movement_type mt ON mt.code = 'ORDER_PLACED'
+JOIN core.document_type dt ON dt.code = o.doc_type;
+
+-- the 12-07 receipt fulfils the PO lines: same row carries qty + and order_qty -
+UPDATE core.stock_movement m SET order_qty = -ol.fulfilled, order_line_id = ol.line_id, order_document_id = ol.doc_id,
+       order_type_id = o.order_type_id
+FROM t_ordline ol JOIN t_ord o ON o.doc_id = ol.doc_id
+WHERE ol.receipt_line_id IS NOT NULL AND m.document_line_id = ol.receipt_line_id;
 
 -- 8. Daily snapshots to 2026-12-12 (what the daily routine and agents would have written)
 CREATE TEMP TABLE t_day ON COMMIT DROP AS
@@ -397,12 +542,12 @@ SELECT r.site_id, r.variant_id, d::date AS day,
 FROM t_range r, generate_series(DATE '2026-11-01', DATE '2026-12-12', interval '1 day') d;
 
 INSERT INTO core.stock_snapshot_daily (snapshot_date, site_id, variant_id, source_system_id, corporation_id, subsidiary_id,
-       brand_id, country_id, region_id, sector_id, product_id, category_l1_id, vendor_id, source_on_hand_qty, audit_on_hand_qty,
+       brand_id, country_id, region_id, sector_id, style_id, category_l1_id, vendor_id, source_on_hand_qty, audit_on_hand_qty,
        unit_cost, ext_cost, retail_price_incl_tax, sold_qty, received_qty, adjusted_qty)
 SELECT x.day, r.site_id, r.variant_id, r.src, r.corporation_id, r.subsidiary_id, r.brand_id, r.country_id, r.region_id,
-       r.sector_id, r.product_id, r.cat1_id, r.vendor_id,
+       r.sector_id, r.style_id, r.cat1_id, r.vendor_id,
        CASE WHEN r.src <> 4 THEN x.src_oh + CASE WHEN r.site_code = 'SYD' AND x.day >= DATE '2026-12-01'
-                                                  AND abs(hashtext(r.alu)) % 5 = 0 THEN 1 ELSE 0 END END,
+                                                  AND abs(hashtext(r.sku)) % 5 = 0 THEN 1 ELSE 0 END END,
        x.audit_oh, r.cost, r.cost * x.audit_oh, r.price_wt, x.sold, x.recv, x.adj
 FROM (SELECT t.*, sum(net_stock) OVER w AS audit_oh, sum(net_business) OVER w AS src_oh
       FROM t_day t WINDOW w AS (PARTITION BY site_id, variant_id ORDER BY day)) x
@@ -416,7 +561,7 @@ SELECT id, DATE '2026-12-12', DATE '2026-12-06' FROM core.site;
 INSERT INTO core.stock_position (site_id, variant_id, source_system_id, source_on_hand_qty, unit_cost, retail_price_incl_tax, source_modified_local)
 SELECT r.site_id, r.variant_id, r.src,
        (SELECT sum(qty) FROM t_act a WHERE a.site_id = r.site_id AND a.variant_id = r.variant_id)
-         + CASE WHEN r.site_code = 'SYD' AND abs(hashtext(r.alu)) % 5 = 0 THEN 1 ELSE 0 END,
+         + CASE WHEN r.site_code = 'SYD' AND abs(hashtext(r.sku)) % 5 = 0 THEN 1 ELSE 0 END,
        r.cost, r.price_wt, TIMESTAMP '2026-12-13 12:00'
 FROM t_range r WHERE r.src <> 4;
 
@@ -428,16 +573,17 @@ WITH pick AS (
     WHERE s.site_code = 'PON' AND d.stock_date = DATE '2026-12-10' AND l.line_qty = 1
     ORDER BY d.document_no, l.line_no LIMIT 1),
 upd_line AS (
-    UPDATE core.sales_document_line l SET line_qty = 2, doc_line_qty = 2,
-           line_ext_price = l.line_ext_price * 2, line_ext_price_wt = l.line_ext_price_wt * 2,
-           line_ext_tax = l.line_ext_tax * 2, line_ext_orig_price = l.line_ext_orig_price * 2,
-           line_ext_orig_price_wt = l.line_ext_orig_price_wt * 2, line_ext_cost = l.line_ext_cost * 2,
-           line_ext_margin = l.line_ext_margin * 2, extra = '{"resent_edit": "qty 1 -> 2 on 2026-12-13"}'
+    -- Prism re-sent unrounded values only: the database re-rounds line_* (D81 update rule)
+    UPDATE core.sales_document_line l SET line_qty = 2, doc_line_qty = 2, line_ext_cost = l.line_ext_cost * 2,
+           doc_line_ext_price = l.doc_line_ext_price * 2,
+           doc_line_ext_price_wt = l.doc_line_ext_price_wt * 2, doc_line_ext_tax = l.doc_line_ext_tax * 2,
+           doc_line_ext_margin = l.doc_line_ext_margin * 2, doc_line_ext_orig_price = l.doc_line_ext_orig_price * 2,
+           doc_line_ext_orig_price_wt = l.doc_line_ext_orig_price_wt * 2, extra = '{"resent_edit": "qty 1 -> 2 on 2026-12-13"}'
     FROM pick WHERE l.id = pick.line_id RETURNING l.id),
 upd_mov AS (
     UPDATE core.stock_movement m SET qty = -2, doc_line_qty = -2, line_ext_cost = m.line_ext_cost * 2,
-           line_ext_price = m.line_ext_price * 2, line_ext_price_wt = m.line_ext_price_wt * 2,
-           line_ext_tax = m.line_ext_tax * 2, line_ext_margin = m.line_ext_margin * 2
+           doc_line_ext_price = m.doc_line_ext_price * 2, doc_line_ext_price_wt = m.doc_line_ext_price_wt * 2,
+           doc_line_ext_tax = m.doc_line_ext_tax * 2, doc_line_ext_margin = m.doc_line_ext_margin * 2
     FROM pick WHERE m.document_line_id = pick.line_id AND m.stock_date = DATE '2026-12-10' RETURNING m.site_id)
 INSERT INTO core.stock_snapshot_dirty (site_id, stock_date, reason)
 SELECT DISTINCT site_id, DATE '2026-12-10', 'RESENT_DOCUMENT' FROM upd_mov;
@@ -518,8 +664,8 @@ INSERT INTO metra.data_source (id, code, name, description, sql_text) VALUES
      'SELECT s.site_code, s.name AS site_name, v.item_no, v.description, o.source_on_hand_qty, o.audit_on_hand_qty, o.on_hand_qty, o.on_hand_diff
 FROM core.v_on_hand o JOIN core.site s ON s.id = o.site_id JOIN core.product_variant v ON v.id = o.variant_id'),
     (core.new_id(), 'SALES_DAILY', 'Daily sales by site', 'Sales from the stock audit by business date',
-     'SELECT m.business_date, m.site_code, m.category_l1_code, -sum(m.qty) AS units, sum(m.line_ext_price) AS net_sales
-FROM core.stock_movement m JOIN core.movement_type t ON t.id = m.movement_type_id AND t.code = ''SALE''
+     'SELECT s.business_date, s.site_code, s.category_l1_code, sum(s.units) AS units, sum(s.net_sales) AS net_sales
+FROM core.v_sales_line s
 GROUP BY 1, 2, 3');
 INSERT INTO metra.dashboard (id, code, name, description, owner_type, owner_brand_id)
 SELECT core.new_id(), 'TRAIL_STOCK', 'Trailhead stock and sales', 'Owned by the Trailhead brand', 'BRAND', b.id
