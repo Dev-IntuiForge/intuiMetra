@@ -16,7 +16,9 @@
 --   on 12-05. Daily snapshots to 2026-12-12, so live on hand = snapshot + 12-13.
 --
 -- Things to look at:
---   * core.v_on_hand: SYD shows on_hand_diff (product drift + late-polled sales).
+--   * Sydney: RP9's own on hand drifted +1 on 4 items from 12-01 (on_hand_diff in the daily
+--     snapshots). Stock balance document SYD-SB-0002 (REBASELINE, 12-13) sets the audit to
+--     RP9's figure, so core.v_on_hand shows no difference now.
 --   * Agent sites: about 1 in 10 sales arrived a day late (stock_date = business_date + 1).
 --     Before that arrives, the snapshot's source figure already includes the sale,
 --     so source and audit differ for that day.
@@ -601,6 +603,60 @@ FROM (SELECT document_id, sum(line_ext_price) ex, sum(line_ext_price_wt) wt, sum
 WHERE t.document_id = d.id AND d.id IN (SELECT document_id FROM core.sales_document_line WHERE extra ? 'resent_edit');
 UPDATE core.sales_tender t SET amount = d.subtotal_wt, taken = d.subtotal_wt
 FROM core.sales_document d WHERE d.id = t.document_id AND t.amount <> d.subtotal_wt;
+
+-- 9b. Sydney re-baseline (stock balance document, REBASELINE, R8.1 item 6): the weekly
+-- reconciliation found RP9's own on hand drifting from the audit on hand. The audit is set
+-- to RP9's figure with BALANCE_ADJUSTMENT movements; no earlier movement is edited. The
+-- daily snapshots before 12-13 keep their on_hand_diff as history.
+CREATE TEMP TABLE t_rb ON COMMIT DROP AS
+SELECT core.new_id() AS line_id, row_number() OVER (ORDER BY v.sku) AS line_no,
+       o.site_id, o.variant_id, o.audit_on_hand_qty AS before_qty, o.source_on_hand_qty AS target_qty,
+       bi.cost, bi.tax_code_id, bi.vendor_id, bi.category_id, v.style_id, v.upc, v.sku
+FROM core.v_on_hand o
+JOIN core.site s ON s.id = o.site_id AND s.site_code = 'SYD'
+JOIN core.v_brand_inventory bi ON bi.brand_id = s.brand_id AND bi.variant_id = o.variant_id
+JOIN core.product_variant v ON v.id = o.variant_id
+WHERE o.on_hand_diff <> 0;
+
+CREATE TEMP TABLE t_rb_doc ON COMMIT DROP AS
+SELECT core.new_id() AS doc_id, s.*,
+       (SELECT e.id FROM core.employee e WHERE e.home_site_id = s.id ORDER BY e.employee_code LIMIT 1) AS manager_id
+FROM core.site s WHERE s.site_code = 'SYD';
+
+INSERT INTO core.stock_balance_document (id, document_type_id, document_no, status_id, mode, site_id, site_uid, business_date,
+       occurred_local, posted_local, stock_date, scope, notes, employee_id, line_count, net_qty_change,
+       source_system_id, source_company, source_key)
+SELECT d.doc_id, dt.id, 'SYD-SB-0002', ds.id, 'REBASELINE', d.id, d.site_uid, DATE '2026-12-13',
+       TIMESTAMP '2026-12-13 14:00', TIMESTAMP '2026-12-13 14:05', DATE '2026-12-13',
+       '{"all": true, "only_differences": true}'::jsonb,
+       'Re-baseline audit on hand to RP9 on hand (drift found by reconciliation)', d.manager_id,
+       (SELECT count(*) FROM t_rb), (SELECT sum(target_qty - before_qty) FROM t_rb),
+       d.source_system_id, d.source_company, 'SYD-SB-0002'
+FROM t_rb_doc d
+JOIN core.document_type dt ON dt.code = 'STOCK_BALANCE'
+JOIN core.document_status ds ON ds.code = 'POSTED';
+
+INSERT INTO core.stock_balance_document_line (id, document_id, source_system_id, line_no, variant_id, before_qty, target_qty, line_cost)
+SELECT r.line_id, d.doc_id, d.source_system_id, r.line_no, r.variant_id, r.before_qty, r.target_qty, r.cost
+FROM t_rb r, t_rb_doc d;
+
+INSERT INTO core.stock_movement (id, stock_date, site_stock_date, source_system_id, movement_type_id, document_type_id, doc_class,
+       document_id, document_line_id, document_no, line_no, business_date, occurred_local, corporation_id, subsidiary_id,
+       brand_id, country_id, region_id, sector_id, site_id, site_code, variant_id, style_id, upc, sku,
+       category_l1_id, category_l1_code, category_l2_id, category_l2_code, vendor_id, vendor_code, employee_id,
+       qty, doc_line_qty, line_cost, line_ext_cost, line_ext_price, line_ext_price_wt, line_ext_tax, tax_code_id, tax_rate)
+SELECT core.new_id(), DATE '2026-12-13', DATE '2026-12-13', d.source_system_id, mt.id, dt.id, 'STOCK_BALANCE',
+       d.doc_id, r.line_id, 'SYD-SB-0002', r.line_no, DATE '2026-12-13', TIMESTAMP '2026-12-13 14:00',
+       d.corporation_id, d.subsidiary_id, d.brand_id, d.country_id, d.region_id, d.sector_id, d.id, d.site_code,
+       r.variant_id, r.style_id, r.upc, r.sku, c1.id, c1.code, c2.id, c2.code, r.vendor_id, ve.vendor_code, d.manager_id,
+       r.target_qty - r.before_qty, r.target_qty - r.before_qty, r.cost, r.cost * (r.target_qty - r.before_qty), 0, 0, 0,
+       r.tax_code_id, core.site_tax_rate(d.id, r.tax_code_id, DATE '2026-12-13')
+FROM t_rb r CROSS JOIN t_rb_doc d
+JOIN core.movement_type mt ON mt.code = 'BALANCE_ADJUSTMENT'
+JOIN core.document_type dt ON dt.code = 'STOCK_BALANCE'
+JOIN core.product_category c2 ON c2.id = r.category_id
+JOIN core.product_category c1 ON c1.id = c2.parent_id
+JOIN core.vendor ve ON ve.id = r.vendor_id;
 
 -- 10. IntuiPOS lane hash chains and receipts at the store server (D63, R8.1 item 10)
 DO $$
