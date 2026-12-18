@@ -1,21 +1,27 @@
-# IntuiMetra and MetraGo — application design note
+# IntuiMetra — application design note
 
-**Status:** draft for review, 2026-12-13
-**Scope:** the IntuiMetra application layer on the `intuiforge` PostgreSQL datastore: designing dashboards, Custom Views, automation, the MetraGo web viewer, security and licensing.
+**Status:** draft for review. First written 2026-12-13, revised 2026-12-19.
+**Scope:** the IntuiMetra application layer on the `intuiforge` PostgreSQL datastore: designing dashboards, Custom Views, data agents, automation, the web viewer, security and licensing.
 **Companion documents:**
-- `RP8Datastore-NET8-Conversion-Analysis.md`: the datastore, agents and decisions D1–D81.
-- `Schema/intuiforge_v0_draft.sql` §7: the `metra` schema.
-- IntuiPortal `docs/design/alerts.md` §13: licence seats, `<Seats>`/`<LicenceType>` and check-in.
+- `RP8Datastore-NET8-Conversion-Analysis.md`: the datastore and its decisions D1–D82.
+- `Schema/intuiforge_v0_draft.sql`: §7 is the `metra` schema; §8 is the `sync` control tables.
+- IntuiPortal `docs/design/alerts.md` §13: licence seats, `<LicenceType>`, check-in.
 
 Decisions here are numbered **M1…** so they don't clash with the datastore's D-numbers.
 - **Decided** means Jeff has said so.
 - **Recommended** means proposed in this note and waiting for review.
 
+**Two kinds of "agent":**
+- A **data agent** is a connector program in `Agents\{AgentName}\` that moves data in and out (§6).
+- An **AI agent** is optional help for writing data sources and dashboards (§4.5).
+
 ---
 
 ## 1. Background and the problem being solved
 
-IntuiMetra follows the **principles** of FlexQuery 360: a Windows app for designing DevExpress dashboards, plus a web viewer for using them. It is **built from the ground up**. Jeff keeps the FlexQuery 360 IP, so no FQ360 code is reused. Where FQ360 behaviour matters, it is described in words and built fresh (M1, decided).
+IntuiMetra follows the **principles** of FlexQuery 360: a Windows app for designing DevExpress dashboards, plus a web viewer for using them. It is **built from the ground up** (M1, decided).
+- Jeff keeps the IP of FlexQuery 360 and FQDMA, so none of their code is reused. The same applies to the legacy FlexQuery V5 integrations referred to here.
+- Where their behaviour matters, it is described in words and built fresh.
 
 FQ360 designed dashboards with the DevExpress **WinForms** dashboard designer and showed them with the **web** dashboard components. Some dashboards designed in WinForms didn't work on the web. The dashboard XML format is shared, but the WinForms designer can save things the web runtime can't resolve or won't run:
 
@@ -30,22 +36,26 @@ FQ360 designed dashboards with the DevExpress **WinForms** dashboard designer an
 
 Only the last cause comes from version drift. The rest come from **designing in one runtime and running in another**. The fix is one runtime.
 
-## 2. The products
+## 2. The two products
+
+**M32 (decided, 2026-12-19): IntuiMetra is a dashboard viewer by default; IntuiMetra Central is the customisation and automation tool.** They are separate products with separate licences (§8).
 
 | Product | Who uses it | What it does |
 |---|---|---|
-| **IntuiMetra** | Back office: usually one admin user | Windows app. Designs dashboards and Custom Views, sets up automation, and manages MetraGo users, groups and permissions |
-| **MetraGo** (working name) | Viewers, from any browser on the company network or VPN | Web app. Shows published and permitted Custom Views. **It can never design** (M9) |
-| **Automation engine** | Nobody directly | Runs Custom Views non-interactively on a schedule (§5) |
+| **IntuiMetra** (the server) | Viewers, from any browser on the company network or VPN | Delivers the web dashboards, **viewer only**: a Custom View selector, the dashboards, and a URL per Custom View (§5.5). It also hosts the shared backend, the designer endpoint, the automation engine and the data agents |
+| **IntuiMetra Central** (WinForms, name confirmed) | Back office: usually one user; also IntuiForge and business partners building customisations | Designs dashboards and Custom Views (by opening the web designer), builds maps and steps, sets up automation, manages users, groups and permissions, imports and exports Custom View packages (§5.6), and exports data to Excel interactively |
 
-MetraGo runs **on the datastore server**, beside PostgreSQL and the RIQ LicenceServer (M7, decided). Running the automation engine there too is recommended (M7a), for the reasons in M4.
+- **M24 (decided): no separate viewer product.** IntuiMetra itself delivers the web dashboards, so the working name "MetraGo" is dropped. "IntuiMetra Server" in this note means the IntuiMetra server install.
+- **M7 (decided):** IntuiMetra Server runs **on the datastore server**, beside PostgreSQL and the RIQ LicenceServer.
+- **Central creates and changes; the server runs (recommended).** Without Central, the server still runs the data agent refreshes (e.g. RP9 input; otherwise there's no current data) and any automation shipped in a Custom View package (e.g. a nightly Excel export built as paid customisation). Only Central can create or edit them. A customer without Central gets changes as new package versions.
+- **A "canned" install** is IntuiMetra without Central: view-only, with Custom Views supplied as packages by IntuiForge or a business partner, and paid customisation delivered the same way.
 
 ## 3. Architecture
 
 ```
- IntuiMetra (WinForms)                         Browsers (VPN / LAN)
+ IntuiMetra Central (WinForms)                 Browsers (VPN / LAN)
  ┌──────────────────────────┐                  ┌──────────────────┐
- │ Custom View manager,     │                  │ MetraGo viewer   │
+ │ Custom Views, maps,      │                  │ Web viewer       │
  │ automation, users        │                  │ (viewer only)    │
  │ ┌──────────────────────┐ │                  └────────┬─────────┘
  │ │ WebView2: DevExpress │ │                           │ https
@@ -55,334 +65,452 @@ MetraGo runs **on the datastore server**, beside PostgreSQL and the RIQ LicenceS
  └────────────┼─────────────┘                           │
               │ https + client certificate              │
  ┌────────────▼─────────────────────────────────────────▼─────────┐
- │ Datastore server                                               │
- │  Designer endpoint ──┐                 ┌── MetraGo endpoint    │
- │                      ▼                 ▼                       │
+ │ IntuiMetra Server (the datastore server)                       │
+ │  Designer + management API ──┐       ┌── Web viewer endpoint   │
+ │                              ▼       ▼                         │
  │        Shared dashboard backend (one library)                  │
  │        storage · connection provider · functions · policy      │
- │                      │                                         │
- │        Automation engine ── inputs ── outputs                  │
- │                      │                                         │
+ │                              │                                 │
+ │        Automation engine ── Agents\{Name}\ (data agents)       │
+ │                              │                                 │
  │        PostgreSQL `intuiforge`        RIQ LicenceServer        │
  └────────────────────────────────────────────────────────────────┘
 ```
 
-- **M2 (recommended): design with the web designer only.** IntuiMetra hosts the DevExpress **web** dashboard designer in a WebView2 control. A dashboard that saves is therefore already valid for the web, so the WinForms dashboard designer is not used.
-- **M3 (recommended): one shared dashboard backend.** A single library holds the dashboard configurator, the Custom View storage, the connection provider, any custom functions, and the data-source policy (§4.3). The designer endpoint, the MetraGo endpoint and the automation engine all use it, so they behave the same way.
-- **M4 (recommended): IntuiMetra's designer uses the server's backend.** The PCs running IntuiMetra hold **no database credentials**, and design, viewing and automation all work on the same data with the same licence check. A local in-process designer for offline work is possible later if needed.
-- **M5 (recommended): web host for MetraGo.** The DevExpress Blazor dashboard component is a thin wrapper around the same JavaScript dashboard control and ASP.NET Core backend. Choose the host that makes JS extensions easy: ASP.NET Core with the JS control directly, or Blazor with JS interop. Custom dashboard items are written once, as web items.
+- **M2 / M25 (decided, 2026-12-19): web only.** Dashboards are designed only with the DevExpress **web** designer, which IntuiMetra Central opens in a WebView2 control, and shown only with the web viewer. A dashboard that saves is therefore guaranteed to run in the viewer. See §3.1.
+- **M3 (recommended): one shared dashboard backend.** A single library holds the dashboard configurator, Custom View storage, the connection provider, any custom functions and the data-source policy (§4.3). The designer endpoint, the web viewer and the automation engine all use it, so they behave the same way.
+- **M4 (recommended): Central is a client of the server, like IFMonitor with HermesServer.**
+  - It uses IntuiMetra Server's management API for Custom Views, maps, users and groups, automation jobs, run-now, run logs and licence status.
+  - Designing happens in WebView2 against the server's designer endpoint.
+  - The PC holds **no database credentials**, and design, viewing and automation all use the same data and the same licence check.
+  - A local in-process designer for offline work is possible later if needed (O-M5).
+- **M5 (recommended): ASP.NET Core with the DevExpress JS dashboard control** hosts the web viewer, with Razor Pages for sign-in and navigation. The Blazor dashboard component wraps the same JS control and backend, so it's a choice of host, not engine:
+
+  | | ASP.NET Core + JS control | Blazor wrapper |
+  |---|---|---|
+  | Client features (events, extensions, custom items) | All, directly | Through JS interop; can lag the JS API |
+  | Connection | Plain HTTPS requests | Blazor Server holds a live connection and server memory per user, sensitive to VPN latency and drops |
+  | Many store browsers at once | Simple, scales easily | Heavier |
+  | Customisation language | JavaScript / TypeScript | Mostly C# |
+
+  A viewer-only site needs little customisation, so the deciding factors are weight and reliability over the VPN. Custom dashboard items, if any, are written once, as web items.
+
+### 3.1 Why web only
+
+- **One runtime:** a dashboard built in the web designer runs in the web viewer, with no question whether it works there.
+- **WinForms dashboards don't help automation.** Automation runs on the server with DevExpress's non-visual `DashboardExporter`, which loads a dashboard, fills its data and exports to PDF, image or Excel with no UI. Printing is an exported PDF.
+- **No database credentials on PCs.** The WinForms designer fills its data on the PC, which would undo M4.
+- **Direction of travel:** DevExpress publishes what the web dashboard supports compared with WinForms, and states its intent to expand the web offering. Maintenance releases add to the web side.
+- **The trade-off:** the WinForms designer is more mature, notably its data source wizard and query builder. Views reduce that gap, because data sources become simple selects over documented views. There is a lot of ground to cover before a user feels restricted.
+- **Prove it in the first spike (recommended):** list the dashboard features existing FQ360 dashboards actually use (item types, formatting rules, calculated fields, parameters, drill-down, master filtering, exports), build each in the web designer on the current DevExpress version, and note any gap. Gaps are covered by JS extensions or custom web items, or watched for in DevExpress releases.
+- **Upgrades:** designer and viewer always run the same DevExpress version, because there is one backend. Before each upgrade, the validator's preview exports of every published Custom View are compared before and after.
 
 ## 4. Data
 
-### 4.1 One database, one connection
+### 4.1 One database, one dashboard connection
 
 - **M6 (decided):** PostgreSQL is the schema everything is pre-processed into, so dashboards use **one connection**.
-- **M6a (recommended):** the connection is named `IntuiMetra` and resolved by the shared backend's connection provider. The validator (§4.4) rejects any other name, and no dashboard ever stores connection parameters.
-- **The dashboard login role** is a member of `intui_reader` (roles script) and can only read the reporting views. That limits what a dashboard can reach, including SQL written by an AI agent.
+- **M6a (recommended):** the connection is named `IntuiMetra` and resolved by the shared backend's connection provider. The validator rejects any other name, and no dashboard stores connection parameters.
+- **The dashboard login role** is a member of `intui_reader` and can only read the reporting views. That limits what a dashboard can reach, including SQL written by an AI agent.
 
 ### 4.2 Views replace FQ360's SQL macros
 
 FQ360 assembled SQL from macro snippets that allowed for different source databases, and the macros also helped AI. Both jobs are now done better by **PostgreSQL views** (M8, decided):
-- There is one schema, so no dialect handling is needed.
-- The agents load data already transformed, so view SQL stays simple and fast.
-- Views are easy for AI to discover and use.
-
-Recommended view layers:
+- One schema, so no dialect handling.
+- Data agents load data already transformed, so view SQL stays simple and fast.
+- Commonly used SQL lives in views, which are easy for AI agents to find and use.
 
 | Layer | Contents |
 |---|---|
-| `stage` / source | Raw rows per source, loaded by agents and input connectors |
+| Agent schemas and `stage` | Rows as a source holds them, loaded by data agents (e.g. `shopify` customers and orders, §6.2) |
 | `core` | The canonical datastore schema (D-decisions) |
-| Reporting views | Named for what they answer (e.g. sales by site and day, on hand). Grain and units are stated. Materialized where queries are heavy |
+| Reporting views | Named for what they answer (sales by site and day, on hand…). Grain and units stated. Materialized where heavy. May combine `core` and agent schemas |
 
-**Every reporting view and column gets a `COMMENT ON`** describing its meaning, units and grain, so people and AI agents read the semantic layer straight from the catalog.
+**Every reporting view and column gets a `COMMENT ON`** describing meaning, units and grain, so people and AI agents read the semantic layer straight from the catalog (D80).
 
 ### 4.3 How data sources are written
 
-- **M10 (decided): three equal ways** to make a dashboard's SQL data source:
-  1. SQL typed by hand;
-  2. the DevExpress visual query builder;
-  3. an AI agent (optional).
-
-  All three produce the same thing: a SQL data source in the dashboard XML, selecting from the reporting views. **Stored source SQL is no longer needed**, because the views take its place.
-- **Schema note:** `metra.data_source.sql_text` (D53) stored SQL separately. Under M10, data sources live inside the dashboard XML, so whether `metra.data_source` and `metra.dashboard_data_source` stay is an open item (O-M1).
+- **M10 (decided): three equal ways** to make a dashboard's SQL data source: SQL typed by hand, the DevExpress visual query builder, or an AI agent (optional). All produce a SQL data source in the dashboard XML that selects from the reporting views. **Stored source SQL is no longer needed.**
+- **Schema note:** `metra.data_source.sql_text` (D53) stored SQL separately. Whether `metra.data_source` and `metra.dashboard_data_source` stay is open (O-M1).
 - **Data-source policy, enforced in the shared backend:**
   - only the `IntuiMetra` connection;
-  - queries over reporting views, with custom SQL allowed only where it passes validation;
+  - queries over reporting views, with custom SQL only where it passes validation;
   - no local file paths;
   - only registered functions;
-  - only item types that have a web implementation.
+  - only item types with a web implementation.
 
 ### 4.4 Validation pipeline
 
-Every saved dashboard goes through the same validation, whether a person, the query builder or an agent made it:
-1. **Load** the XML through the DevExpress dashboard object model, which catches structural errors.
+Every saved dashboard is validated the same way, whoever or whatever made it:
+1. **Load** the XML through the DevExpress dashboard object model: structural errors.
 2. **Check the policy** in §4.3.
-3. **Fill** each data source against the database, which catches bad columns, joins and parameters.
-4. **Export a headless preview** to PNG or PDF with the non-visual dashboard exporter, for the agent or a reviewer to look at.
+3. **Fill** each data source against the database: bad columns, joins and parameters.
+4. **Export a headless preview** to PNG or PDF with the non-visual exporter, for a reviewer or AI agent to look at.
 
-Dashboards that fail aren't published. The same validator produces a migration report for existing FlexQuery 360 dashboards: it lists what each needs changed. Those dashboards are rebuilt, not ported, under M1.
+Dashboards that fail aren't published to the web. The same validator produces a migration report for existing FlexQuery 360 dashboards, which are rebuilt, not ported (M1).
 
 ### 4.5 AI agents
 
-An agent is **optional** and only one way to write a data source or dashboard (M10). It works through tools:
-- list reporting views and columns, with their comments;
-- known-good XML templates for each item type;
-- validate (§4.4);
-- export a preview.
+An AI agent is **optional**, one of the three ways in M10. It can write the SQL, apply it to the current design, and add dashboard items (grids, charts, pies, cards, gauges, pivots, maps) with their bindings and layout.
 
-**Agents write the transformations and definitions (views, input mappings, output maps, dashboards) when they're built. The runtime runs them as fixed definitions.** No refresh or automated run depends on an agent being in the loop, which keeps runs repeatable, auditable and free of per-run AI cost. A person reviews generated work in the designer before publishing it.
+- **SQL:** the AI agent builds **`SelectQuery` data sources over the views**, not custom SQL. They pass the web's security policy, and a person can open and edit them afterwards in the visual query builder. It reads the views, their `COMMENT ON` text and `metra.metric` (D80) to choose tables and columns.
+- **Items:** the AI agent writes a short **dashboard spec** (items, bindings, layout). Our own C# code applies it through the DevExpress dashboard object model and saves the XML. Editing XML directly is the fallback.
+- **The loop inside the designer:**
+  1. Save the current design.
+  2. The AI agent reads the dashboard from the server.
+  3. It applies its changes.
+  4. The validator checks the result and fills the data.
+  5. A preview image comes back, so the AI agent can see and fix its own mistakes.
+  6. The result is saved as a draft and the designer reloads it.
+- **Tools it works through:** list views and columns with comments; known-good templates per item type; validate; preview.
+- **Limits:** it is weaker at layout taste and complex calculated-field expressions, which is why the validator, the preview and a person's review stay in the loop.
+- **Runs never depend on an AI agent.** AI agents help write views, maps and dashboards when they're built. Refreshes and automated runs execute those fixed definitions, so runs are repeatable, auditable and free of per-run AI cost.
 
 ## 5. Custom Views
 
 ### 5.1 The Custom View is the unit (M11, decided)
 
-A **Custom View** is a row in its own table. It holds a dashboard and everything needed to run it automatically. Custom Views keep navigation and ownership manageable:
+A **Custom View** is a row in its own table. It **stores everything needed to run it automatically**. Custom Views keep navigation and ownership manageable:
 - **Ownership:** a user group, or **administrators only**.
 - **Published** means visible to all users, with no restrictions.
 
-Each Custom View has up to three stages, all optional:
+A Custom View is a sequence of optional parts:
 
-| Stage | Stores | Run interactively | Run automatically |
+| Part | Stores | Run interactively | Run automatically |
 |---|---|---|---|
-| **Input** | Which inputs to refresh first (e.g. Shopify) | Refresh on demand, with "data as at" shown | Refreshed before running |
-| **Process** | Dashboard XML (single connection), and/or a source view plus a **map** | User explores | Data filled headless |
-| **Output** | Default printer and print setup, export format, mail, or a target such as Prism, RP or Shopify | Defaults offered, user may change them | Defaults applied without prompting |
+| **Pre-process steps** (M29) | e.g. run the RP9 data agent's input so data is as current as possible | Shown as "data as at…", user may ask for a refresh | Run, subject to the freshness window |
+| **Process** | Dashboard XML (single connection), and/or a source query plus maps | User explores | Data filled headless |
+| **Output** | Printer and print setup, file outputs (§6.6), or a data agent's output target with its map | Defaults offered, user may change them | Defaults applied without prompting |
+| **Post-process steps** (M29) | e.g. archive files, notify, run another data agent | — | Run by their conditions |
 
 ### 5.2 Automation (M12, decided)
 
-**Automation means running one or more Custom Views automatically instead of interactively**, using the defaults each one stores. For example:
-- A Custom View with a default printer and print setup **prints** when it is automated.
-- A Custom View that defines an update to Prism stores the **map**. When it's automated, the engine reads the source, applies the map and calls the output stage.
+**Automation means running one or more Custom Views automatically instead of interactively**, using what each one stores. For example:
+- A Custom View with a default printer and print setup **prints**.
+- A Custom View that updates RP9 stores its **map**. The engine reads the source, applies the map and calls the RP9 data agent's output.
+- Update the Shopify schema, select the new records, and export them through another data agent's output (§6.5).
 
-An **automation job** is:
-- a schedule;
-- an ordered list of Custom Views;
-- parameter values for this run;
-- the identity it runs as;
-- the host it runs on.
+An **automation job** is a schedule, an ordered list of Custom Views, parameter values for the run, the identity it runs as and the host it runs on. Every run writes a run log (§6.7).
 
-Every run writes a run log: start and end, the outcome of each stage, what printed and where, and what was sent where.
+### 5.3 Pre- and post-process steps (M29)
 
-### 5.3 Design points (recommended)
+**Decided:** a Custom View stores pre- and post-process steps, e.g. running the RP9 data agent first. **Recommended:** the details.
 
-- **Printing:** printer names belong to a machine, and Windows services have known problems printing from the background service session. Jobs that print are tied to a named host, and run either as a user account or by printing an exported PDF. Each Custom View stores a fallback printer.
-- **Output maps** are data, not code: source column → target field, a transform, and a key match. Each target has an output adapter (Prism, RP8 through the bridge CSV, RP9, Shopify). Updates are **safe to repeat**: an outbox or log table records what was sent, so a rerun sends only changed rows and failures can be retried. That log can itself feed a sync-status dashboard.
-- **Versioning:** a Custom View has a draft and a published version. Scheduled runs and MetraGo always use the **published** version.
-- **Schema note:** the existing `metra.dashboard` (D53) already has the owner model (public / site / brand / user / group). The Custom View either extends it or replaces it. Ownership by **administrators only** isn't an owner type yet (O-M2).
+Step types, the same list for both:
+- run a data agent's input;
+- run a custom step (§6.4);
+- refresh database objects, e.g. a materialized view after an agent load;
+- run another Custom View;
+- post-process only: archive or move files, send a notification or email, run a data agent's output.
 
-## 6. Inputs and integration endpoints
+Each step has a **run condition**: always, on success, or on failure. For example, alert someone when an export fails, and archive only after success.
 
-### 6.1 Inputs: an in-house CData-like layer (M13, decided)
+Safeguards:
+- **Freshness window:** "skip if this data agent loaded within the last N minutes", read from the agent run log (§6.7). Without it, every opening of a dashboard would start an agent run.
+- **One shared refresh:** concurrent requests for the same agent input share **one** run; later requests wait for it. That covers 20 store browsers at once, or a scheduled job overlapping a user.
+- **The web viewer never starts agent runs.** Viewers see data as at the last refresh, so a browser can't put load on RP9.
+- **Change-based steps:** a step can run only if the input changed something, e.g. "export only if the Shopify run inserted or updated orders" (§6.7).
+- **Time limits:** each step has a timeout, so a stuck agent can't block a job forever.
+- **No overlap:** a job never starts while its previous run is still going.
 
-External systems such as **Shopify are input sources**. Their data is processed into the database so a SQL data source can work with it. CData was considered, but its licensing makes it impractical, so IntuiMetra builds its own.
+### 5.4 Other design points (recommended)
 
-Recommended pattern:
-- A **connector per source type** pulls data **incrementally** into a raw schema for that source, keeping a **high-water mark**: the timestamp or ID it last read up to.
-- The raw rows are then normalised into `core`, and reporting views sit on top.
-- To dashboards, every source is simply the database.
+- **Printing:** printer names belong to a machine, and Windows services have known problems printing from the background session. Jobs that print are tied to a named host and run as a user account or print an exported PDF. Each Custom View stores a fallback printer.
+- **Versioning:** a Custom View has a draft and a published version. Scheduled runs and the web viewer always use the **published** version.
+- **Schema note:** `metra.dashboard` (D53) already has the owner model. The Custom View either extends or replaces it. "Administrators only" isn't an owner type yet (O-M2).
 
-### 6.2 Integration endpoints: not dashboard data sources
+### 5.5 The selector and dashboard URLs (M33)
 
-Integrations such as Shopify ↔ RP still need connections to other systems, and those connections are only ever used by the **automation engine**, never by dashboards. Each endpoint is typed:
-- type: Oracle, SQL Server, HTTP API, or file/CSV bridge;
-- connection details and **encrypted credentials**;
-- direction: read, write-back, or both.
+**Decided:** IntuiMetra Server provides a **viewer and a selector** of the Custom Views available to the user, and each Custom View has a **URL**, which is also useful for automation. **Recommended:** the details.
 
-Sync between two systems always goes **through the database**:
-1. Pull both sides into staging and mapping tables.
-2. Reconcile there.
-3. Push the changes out through output adapters.
+- **The selector is the web viewer's home page.** It lists only the Custom Views the signed-in user may see (published, or owned by their groups), organised by folder or category, with search and favourites, and "data as at…" from the agent run log (§6.7). Opening one shows its dashboard. Central uses the same list and order to manage them.
+- **Every Custom View has a stable URL**, built from its code rather than its name, so renaming doesn't break links. Uses:
+  - links in emailed or exported reports from automation;
+  - bookmarks and shortcuts for store staff;
+  - wall or kiosk displays showing one dashboard.
+- **A URL still needs sign-in.** A wall display uses a view-only kiosk user with a named device token, so it takes one seat.
+- **URL parameters** are limited to those the Custom View declares (e.g. site, date range) and validated like any input. A URL never carries SQL.
+- Signed links that expire could come later, if access without signing in is ever wanted.
 
-Every exchange is logged and can be re-run.
+### 5.6 Custom View packages (M34)
 
-### 6.3 The connection registry
+**Decided requirement:** Custom Views can be **exported and imported**, for canned installs and paid customisation (§2). **Recommended:** the details.
+
+- **Business partners can sell their own customised reports.** Partners have traditionally sold their customers their own sets of customised reports. Packages let them keep doing that: a partner builds Custom Views in their own Central against the standard schema and sells them as a package.
+- **A single Custom View can be installed on its own.** If a dashboard is customised for one client, a package containing just that view installs it, without touching the client's other views. A package holds one Custom View or a set.
+- **Packages are portable because every customer has the same database schema.** Views built against IntuiForge's sample database run on any customer's server. A package can't contain connection details (it uses the single `IntuiMetra` connection), so nothing site-specific travels with it.
+- **What a package contains:** the Custom Views (dashboard XML, steps, maps, outputs, parameters, folder), plus anything they depend on that isn't standard:
+  - reporting views or functions that aren't in the base schema, as installable SQL;
+  - the data agents or agent versions the steps need, declared as requirements rather than shipped inside.
+- **Identity and versions:**
+  - each package and each Custom View in it has a stable identifier, a version and its author: IntuiForge, a named partner, or the customer;
+  - the server records which package version installed each view.
+- **Import is validated:** the validator (§4.4) runs on every imported view against the customer's data, and missing requirements (a view, an agent) are reported before anything is installed.
+- **Updates and local changes:** when a new package version arrives for a view the customer has changed locally:
+  - IntuiMetra shows the conflict;
+  - the customer, partner or IntuiForge chooses to keep the local version, take the new one, or keep both, with the new one saved under a new code.
+
+  Local changes are never silently overwritten.
+- **Ownership on import:** the importer chooses the owner (published, a group, or administrators only).
+- **Partner content:** whether partners can protect their package content from being copied or edited is open (O-M12).
+- **Import without Central:** canned installs receive packages through a server-side import, e.g. done by the installer or by IntuiForge support, so a customer without Central can still be updated.
+
+## 6. Data agents, maps and pipelines
+
+### 6.1 Data agents (M26, decided)
+
+- **Each data agent lives in `Agents\{AgentName}\`**, e.g. `Agents\RP9\`, `Agents\Shopify\`. It's the same pattern as IntuiPay's `Providers\{Id}`: the shared contract ships beside the host, never as shared DLLs inside agent folders.
+- **A data agent handles input and output.**
+  - **Input:** extract data and store it in the analytics schema (`core`, its own source rows only) or **its own schema** where appropriate.
+  - **Output:** take specific data and get it into the target system **by whatever means that system allows**.
+  - Example: the RP9 agent loads RP9 data into `core` and also writes into RP9 through **ECM XML files**, as the legacy FQDMA product did. FQDMA's behaviour is rebuilt from a description, not from its code (M1).
+- **External systems are inputs too (M13, decided).** Shopify data is processed into the database so a SQL data source can use it: an in-house CData-like layer, because CData's licensing is impractical.
+
+Recommended:
+- **A manifest per data agent** declares its input entities and target schemas, its output targets with the fields each expects, its settings, and which formats and delivery methods it uses.
+- **Data agents run as separate processes** started by the engine, not DLLs loaded into it. The RP8 agent must be 32-bit for RDA2 COM (D5), and separate processes keep each agent's dependencies apart. Engine and agent talk through the shared contract, e.g. JSON over a pipe (D14: agents share only the contract and loader).
+- **Incremental input:** each agent keeps a watermark per entity (`sync.sync_watermark`), so each run fetches only new or changed data.
+
+### 6.2 Agent schemas
+
+- Data that isn't analytics-shaped but is needed later, e.g. to update another system, goes in the data agent's **own schema**: `shopify` holds Shopify customers and orders as Shopify has them.
+- **Combining agent schemas with `core` is plain SQL**, because it's one database.
+- **Ownership:** each data agent writes only to its own schema and its own source rows in `core`.
+- **Agent schema tables carry the same load columns as `core`:** `last_run_id`, `first_loaded_local`, `loaded_local` and `row_hash`. That makes new and changed rows detectable (§6.7).
+- Dashboards read agent data through views, so the reporting role never reads agent schemas directly.
+
+### 6.3 Output in four layers (M27)
+
+**Decided requirement:** output must allow data to be **mapped to targets that aren't a database**, e.g. RP9's ECM XML schema, or the legacy FQv5 SAP integration (a fixed-format file delivered and moved via FTP). This has to be designed in from the start, because adding it later is hard. **Recommended:** four layers, each with its own contract:
+
+| Layer | What it does | RP9 (FQDMA-style) | SAP (FQv5-style) |
+|---|---|---|---|
+| **Map** | Source columns → the target's fields: transforms, constants, lookups (the cross-reference table), conditions, nesting | Rows → RP9 document fields | Rows → SAP record fields |
+| **Format** | Turns mapped data into the target's file or message | ECM XML, nested, checked against RP9's schema before it goes | Fixed format: positions, padding, header and trailer records |
+| **Deliver** | Moves it to where the target picks it up | ECM's pickup folder | FTP upload, then a move to the processed folder |
+| **Confirm** | Finds out whether the target accepted it | ECM results or errors, if ECM leaves them | Whatever SAP returns, e.g. a reply file |
+
+- **The map targets a description of the schema, not a database.** Each data agent publishes its target schemas, e.g. RP9 documents as a tree. Maps are data, stored with the Custom View's output, and built in IntuiMetra Central: the source query on one side, the target schema tree on the other.
+- **Formats and delivery methods are shared parts, not owned by an agent.** Formats: XML, JSON, CSV, fixed format, Excel. Delivery: folder, FTP/FTPS/SFTP, HTTP API, email. Data agents supply what's specific to them, e.g. RP9 target schemas, ECM conventions, Shopify's API.
+- **Some targets need no data agent.** SAP may be just a fixed-format template plus FTP delivery, unless it needs logic beyond formatting.
+- **Input is the same layers in reverse:** pick up (FTP, folder, API) → read the format → map → the agent's schema or `core`. Files coming back from SAP by FTP then need no extra design.
+- **Define all four contracts at the start**, even if the first build only does folder delivery and XML.
+
+Details that are hard to add later:
+- **Fixed formats:** field positions and lengths, padding and alignment, number and date formats, character encoding (SAP often needs a specific code page, or UTF-8 without a BOM), line endings, header and trailer records with counts and totals.
+- **Files:** naming patterns with sequence numbers or timestamps; upload under a temporary name then rename, so a half-written file is never picked up; archive what was sent and keep it for a set time.
+- **FTP:** FTPS and SFTP alongside plain FTP, with credentials in the integration registry (§6.8).
+- **Hierarchy:** header and lines, an order with its customer. Maps must nest, not just map flat columns.
+
+### 6.4 Custom steps (M28)
+
+**Decided requirement:** some outputs need post-processing. SAP invoices must balance after rounding, which a custom app does today. **Recommended:**
+- A **custom step** can sit anywhere in a pipeline, e.g. map → custom step → format.
+- **The contract is an external program:** the engine passes an input file (mapped data as JSON, or the formatted file) and an output path. The program writes its result, may write a log or rejected-rows list, and exits with success or failure. On failure the run stops, the sent log is unchanged, and the reason is recorded.
+- The existing SAP app can be wrapped with small changes, and customer-specific code stays out of IntuiMetra. A .NET plugin interface can come later.
+- **A built-in balancing transform** may come later: round lines as the target expects, compare their sum with the total, and add a rounding line or adjust the largest line. It's the line-rounding problem D81 handles on the analytics side.
+
+### 6.5 Pipelines: why "simple" isn't simple
+
+The example "update a Shopify schema, extract new records, export through an agent's output" becomes:
+1. **Pre-process:** run the Shopify data agent's input.
+2. **Select:** query the new records (§6.7).
+3. **Map** to the target agent's schema.
+4. **Custom steps**, if any.
+5. **Format, deliver, confirm.**
+6. **Record** what was sent, and log the run.
+
+The parts to design deliberately:
+- **"New records" needs tracking:** a sent log keyed on source key and output, written only after the output succeeds and, where possible, is confirmed. A failed run retries just what didn't go.
+- **Identity across systems:** a Shopify customer must become *the same* RP9 customer every time. A **cross-reference table** maps source system and key ↔ target system and key, with a matching rule for existing records (email? phone?) so duplicates aren't created.
+- **Order of dependencies:** customers before orders, items before order lines. An order whose customer failed waits.
+- **Confirmation:** ECM processes files asynchronously, so "file written" isn't "imported". If ECM leaves results or errors, the sent log is confirmed from them. To check against RP9's ECM behaviour.
+- **Bad rows** go to a quarantine list with the reason (`sync.sync_error`), rather than failing the whole run.
+- **Dry run:** write the output files to a review folder without delivering them. Essential for testing maps against live systems.
+- **API limits:** Shopify's rate limits shape the input step.
+
+### 6.6 File outputs and interactive export (M30, decided)
+
+- **Engine outputs**, whatever the source: export to **Excel** and save to disk, or build an **XML or JSON** file (and CSV) from the processed data.
+  - Automated runs write to a configured path, e.g. a network share the service account can write to.
+  - Nested XML or JSON (an order with its lines) uses a small **shape template** that groups flat rows into the file's structure.
+- **Interactive:** as in FQ360, IntuiMetra Central exports a data source to Excel for further exploration. It gets the data from the server and saves it on the PC, so the PC still needs no database credentials.
+
+### 6.7 Agent run logging (M31)
+
+**Jeff (2026-12-19):** logging data agent updates makes changes easier to detect. **Recommended**, building on the `sync` tables already in the schema:
+- **Every data agent run is logged in `sync.sync_run`**, which already records the agent, kind, start and finish, status, and rows inserted, updated, unchanged and deleted. Problems go to `sync.sync_error`; watermarks to `sync.sync_watermark`.
+- **Add per-entity counts**, e.g. a `sync.sync_run_entity` child table (run, entity, inserted, updated, deleted). Then "did this run change any orders?" is a lookup.
+- **Log output runs too:** extend `run_kind` (or add an output-run table) for output runs: target, rows sent, confirmed, rejected, and the files written.
+- **Every loaded row carries `last_run_id`, `first_loaded_local` and `loaded_local`**, in `core` already and in agent schemas (§6.2). So:
+  - **new rows** since the last export are those first loaded by runs after the output's last successful run;
+  - **changed rows** are those whose `last_run_id` is newer, with `row_hash` telling real changes from re-reads.
+- **Uses:** the freshness window (§5.3) reads the latest successful run; change-based steps read the per-entity counts; "new records" selection reads the load columns; the sent log records the run that sent each row.
+- **A sync-status dashboard** over these tables shows each agent's last run, failures, quarantined rows and what was sent where.
+
+### 6.8 The connection registry
 
 - **Today:** connections are kept in a VistaDB database.
-- **Recommended (M14):** move the registry into PostgreSQL, which is always present. Put it in its own schema (e.g. `integration`) that only the engine's role can read; the dashboard role never sees it.
+- **Recommended (M14):** move the registry into PostgreSQL, in its own schema (e.g. `integration`) that only the engine's role can read. It holds each data agent's and delivery method's connection details and **encrypted credentials**. The dashboard role never sees it.
 - **Retire VistaDB** with a one-time import that re-encrypts the secrets.
-- **The one exception** is PostgreSQL's own connection, which can't live in PostgreSQL. It stays in a local configuration file on the server.
+- **The one exception** is PostgreSQL's own connection, which stays in a local configuration file on the server.
 
 ## 7. Security
 
 ### 7.1 Database credentials (M15, recommended)
 
-The datastore's defaults apply: no hardcoded passwords (D15), and Windows SSPI first (D23).
-
-Where a password is needed for the `IntuiMetra` login:
-- **Generate it randomly at install.** It is never hardcoded, never shown, and never the licence password itself.
-- **Encrypt the stored copy with a key derived from the IntuiMetra licence password.** It can then be recovered on a rebuilt or replacement server from the licence password alone.
+The datastore's defaults apply: no hardcoded passwords (D15), and Windows SSPI first (D23). Where a password is needed for the `IntuiMetra` login:
+- **Generate it randomly at install.** Never hardcoded, never shown, never the licence password itself.
+- **Encrypt the stored copy with a key derived from the IntuiMetra licence password**, so it can be recovered on a rebuilt or replacement server from the licence password alone.
   - Machine-bound encryption (DPAPI) can't do this: a Comet backup restored to a different machine can't decrypt it. Comet backups still matter, but recovery doesn't depend on them.
   - If the licence password changes, IntuiMetra re-encrypts the stored copy. The database password doesn't change.
-- **A "Reset database credential" action** in IntuiMetra, for administrators only, generates a new password and applies it with `ALTER ROLE`. Credential loss can then never stop a site from working.
+- **A "Reset database credential" action**, administrators only, generates a new password and applies it with `ALTER ROLE`.
 
-### 7.2 MetraGo can never design (M9, decided; enforcement recommended)
+### 7.2 The web viewer can never design (M9, decided; enforcement recommended)
 
-Only IntuiMetra designs. This is enforced on the server, in layers:
-1. **Viewer-only build.** MetraGo runs the dashboard control in viewer-only mode, and its backend registers no design features: no data source wizard, no connection list, no SQL editing.
-2. **Read-only storage.** MetraGo loads only published or permitted Custom Views. Save attempts are refused and logged.
-3. **Separate designer endpoint.** It has its own port and accepts only IntuiMetra. The IntuiMetra installer issues a **client certificate**, and IntuiMetra's WebView2 presents it; ordinary browsers can't.
-4. **Designer permission and an admin seat.** The signed-in user needs the right access level (`metra.app_user.access_level` ADMIN/DESIGNER) **and** an available `AdminUsers` seat (§8). With `AdminUsers=0`, the designer endpoint refuses everything.
+Only IntuiMetra Central designs. Enforced on the server, in layers:
+1. **Viewer-only endpoint.** The web viewer runs the dashboard control in viewer-only mode, and its backend registers no design features: no data source wizard, no connection list, no SQL editing.
+2. **Read-only storage.** It loads only published or permitted Custom Views. Save attempts are refused and logged.
+3. **Separate designer endpoint.** Its own port, accepting only IntuiMetra Central. The installer issues a **client certificate**, which Central's WebView2 presents; ordinary browsers can't.
+4. **Designer permission and a Central seat.** The user needs the right access level (`metra.app_user.access_level` ADMIN/DESIGNER) **and** a seat on the IntuiMetra Central licence (§8). With no Central licence, the designer endpoint and the management API refuse everything except package import by the server itself (§5.6).
 
 ### 7.3 Users, sign-in and HTTPS
 
-- **M16 (decided): IntuiMetra manages users and permissions.** It sets up MetraGo's users, logins, groups and permissions (`metra.app_user`, `metra.user_group`, D54), and MetraGo only reads them.
-  - **Sign-in:** Windows sign-in where there's a domain, otherwise IntuiMetra accounts with standard password hashes. The authentication method is datastore open item O34.
-- **M17 (decided): MetraGo must use HTTPS.** The IntuiForge certificate used for IntuiPay/Hermes is acceptable (IntuiForge root and IF\SSL; never the legacy RIQ certificates). Two things to check:
-  - **Server names:** the certificate must cover every name or IP users type over the VPN (short name, full name, VPN IP).
-  - **Trust:** devices must trust the IntuiForge root. Company PCs get it through the installer or Group Policy. Phones and tablets need it installed by hand, or the fallback is a public certificate on a real domain name.
+- **M16 (decided): IntuiMetra Central manages users and permissions.** It sets up the web viewer's users, logins, groups and permissions (`metra.app_user`, `metra.user_group`, D54).
+  - **Sign-in:** Windows sign-in where there's a domain, otherwise IntuiMetra accounts with standard password hashes (datastore open item O34).
+- **M17 (decided): the web viewer must use HTTPS.** The IntuiForge certificate used for IntuiPay/Hermes is acceptable (IntuiForge root and IF\SSL; never the legacy RIQ certificates).
+  - **Server names:** the certificate must cover every name or IP users type over the VPN.
+  - **Trust:** devices must trust the IntuiForge root. Company PCs get it through the installer or Group Policy; phones and tablets need it installed by hand, or a public certificate on a real domain name.
 - The VPN is the outer wall; signing in is still needed because Custom Views have owners.
 
 ## 8. Licensing
 
 ### 8.1 The model (M18, decided)
 
-**There are two licence types (Jeff, 2026-12-13):**
+**Two licence types (Jeff, 2026-12-13):**
 - **Allocated:** each seat is assigned to a specific client. IntuiPay works this way: one seat per lane, so devices match seats.
-- **Floating:** the quantity is the most seats in use **at any one time**. For example, 10 users can share a licence with a quantity of 5, but only 5 can use it at once. MetraGo viewers work this way, so devices and named users can outnumber the quantity.
+- **Floating:** the quantity is the most seats in use **at any one time**. 10 users can share a quantity of 5, but only 5 at once. Web viewers and IntuiMetra Central users both work this way.
 
-**One subscription represents one licence.**
+**One subscription represents one licence, and the two products have separate licences (M32, decided 2026-12-19):**
 
-| What | Where it's held | Priced as |
-|---|---|---|
-| **MetraGo viewers** | **SOLO Quantity** on the licence (the RIQ LicenceServer already takes its seat limit from `QuantityOrdered`). `<LicenceType>Floating</LicenceType>` | Per viewer, the subscription's main line |
-| **IntuiMetra admin users** | Custom Data parameter **`<AdminUsers>`**, default **1** | A separate line item: a **SOLO-less portal licence** on the same subscription. Priced independently, likely higher (more like a site licence), but kept flexible |
+| Licence | Quantity (SOLO Quantity) | Seat type | Priced as |
+|---|---|---|---|
+| **IntuiMetra** (always) | Viewer seats | Floating, `<LicenceType>Floating</LicenceType>` | Per viewer |
+| **IntuiMetra Central** (optional) | Central seats | Floating | Its own product price, assessed separately by the portal (likely higher, more like a site licence, but kept flexible) |
 
-- **Seat count:** SOLO Quantity is the number of viewer licences, and the subscription renews on it (Jeff, 2026-12-13).
-  - **Tested 2026-12-13:** SOLO Quantity *can* be edited on an existing licence in the SOLO web UI (changed from 1 to 3), and Synchronise with SOLO then updated the portal's quantity.
-  - So a viewer-count change today is: staff edit Quantity in SOLO, then run Synchronise with SOLO.
-  - **The SOLO API can't change it (checked 2026-12-13 against the SOLO XML License Service manual).** Quantity is an input only to `Add`/`AddS`, which create a new licence. `UpdateActivationFields`, the only method that edits licence fields, covers Status, activations and deactivations, the licence counter, expiry, LicenseUpdate, the serial number text and allowed IPs, but not Quantity. The registration, user-defined-field and Custom Data updates don't touch it, and the Customer service only reads it.
-  - **So the process is manual and already works:** edit Quantity in the SOLO web UI, then run Synchronise with SOLO. Changing the viewer count is rare, so this is acceptable. `<Seats>` isn't needed for IntuiMetra.
-  - SoftwareKey offers customised web services on request, if this ever needs automating.
-- **Devices are not seats.** Viewers are floating, so the portal will normally record **more MetraGo devices than the viewer quantity**: people sign in from different PCs, phones and tablets. That is expected and is never billed or flagged as excess. Compliance for viewers comes from the floating figures (peak concurrent use, seats declined), not from the device count. This matches the portal's licence dashboard, which leaves floating licences out of device allocation (licence-dashboard.md LD29).
-- **Floating viewers:** a floating licence is a user allocated a seat for the life of their session. Session tracking is in the RIQ LicenceServer. MetraGo's server:
-  - checks out a seat at sign-in;
-  - renews it while the user is active;
-  - releases it at sign-out or idle timeout;
-  - uses one seat per signed-in user, however many tabs or devices they have.
+- **Why separate licences:** each count is the licence's native SOLO Quantity, so no Custom Data parameter is needed and the portal needs no special cases. Both are ordinary licences, synced by Synchronise with SOLO and valued per subscription like any other.
+- **This supersedes** the earlier `<AdminUsers>` parameter (renamed `<CentralUsers>` along the way), the SOLO-less admin line, and the portal special cases M19 and M20.
+- **Seat count = SOLO Quantity** for each licence, and each subscription renews on it.
+  - **The SOLO API can't change Quantity** (checked 2026-12-13 against the SOLO XML License Service manual): only `Add`/`AddS` set it, and `UpdateActivationFields` doesn't include it.
+  - **The SOLO web UI can** (tested 2026-12-13, 1 → 3), and Synchronise with SOLO then updated the portal. So a viewer-count change is a manual SOLO edit followed by a sync. It's rare, so that's acceptable.
+- **Devices are not seats.** Viewers are floating, so the portal normally records **more viewer devices than the quantity**. That's expected and never billed or flagged as excess. Viewer compliance comes from peak concurrent use and seats declined, matching the portal's licence dashboard, which leaves floating licences out of device allocation (licence-dashboard.md LD29).
+- **Central seats are floating too (M22, decided).** A Central user would in principle be an allocated seat, but Citrix can assign a different server per session, so the Central quantity is the most Central users at any one time.
+- **No Central licence gives a view-only (canned) install** (§2). Customisation then comes as packages (§5.6).
+- Floating licences are **supported but untested** in the LicenceServer; IntuiMetra is their first real use (§8.7).
 
-  Floating licences are **supported but untested** in the LicenceServer. MetraGo is their first real use (test plan in §8.5).
-- **`AdminUsers=0`** gives a viewer-only install: MetraGo and automation run with no back-office design or admin, for example on a dedicated dashboard server. Admin then happens from an IntuiMetra install elsewhere that shares the same database.
-- **IntuiMetra admin seats are floating: simultaneous users (M22, decided).** In principle an IntuiMetra user is an allocated seat, because more than one person can only use it through something like an RDP session. But Citrix can assign a different server to each session depending on load, so the seat can't belong to a machine. `AdminUsers` is therefore the most IntuiMetra users at any one time.
+### 8.2 Seat identity: the ClientID (decided)
 
-### 8.1a Split installs and Citrix (M23)
+The LicenceServer allocates an unallocated seat automatically from a **ClientID** (tested when it was built), so no new allocation mechanism is needed.
+- **Central: ClientID = user name.** Central users are named people, so a user moved between Citrix servers is still one seat. Citrix and RDP sessions also give the connecting device in `CLIENTNAME`, if it's ever needed.
+- **Web viewer: ClientID = device + user.** Shared logins are normal: 20 stores may all sign in as `Store` (site logins, D54). So it's **one floating seat per user per device**.
+  - **The device is a persistent device token:** a long-lived, HTTPS-only cookie created at first sign-in, nameable (e.g. "Albany counter") at first use or in IntuiMetra (decided). Browsers don't reveal PC names.
+  - Several tabs in one browser are one seat; the same person in two browsers takes two.
+  - A browser whose cookies were cleared becomes a new device; its old lease times out.
+  - The tokens are the viewer devices the portal tracks (§8.6).
+  - The client IP address is **recorded for information** only. It can't be the identity: NAT can make a store or a VPN share one address, DHCP changes addresses, and a terminal server gives all its users one address.
+- **Seat lifecycle (recommended):** the server checks out a seat at sign-in, renews it while the user is active, and releases it at sign-out or idle timeout.
 
-**Decided:** MetraGo needs **one fixed server** with its **local RIQ LicenceServer**, and IntuiMetra can run elsewhere, e.g. on Citrix. **Recommended:** the details below.
+### 8.3 Split installs and Citrix (M23)
 
-**Lesson from FlexQuery V5:** an RP9 customer runs FlexQuery V5 on Citrix and at first couldn't get more than one user working, because user sessions were flagged **locally on whichever Citrix server ran the session**. Each server only saw its own sessions. That customer is interested in dashboards, and is the reference case for this layout:
+**Decided:** IntuiMetra Server needs **one fixed server** with its **local RIQ LicenceServer**; IntuiMetra Central can run elsewhere, e.g. on Citrix. **Recommended:** the details.
+
+**Lesson from FlexQuery V5:** an RP9 customer runs FlexQuery V5 on Citrix and at first couldn't get more than one user working, because sessions were flagged **locally on whichever Citrix server ran them**. That customer is interested in dashboards and is the reference case:
 
 | Where | What runs there |
 |---|---|
-| **Fixed server** | PostgreSQL, the shared dashboard backend, MetraGo, automation, the RIQ LicenceServer (the licence's one activation for this layout), IFAgent |
-| **Citrix servers** (assigned by load) | The IntuiMetra app only |
+| **Fixed server** | PostgreSQL, IntuiMetra Server (web viewer, backend, automation, data agents), the RIQ LicenceServer holding **both** licences (one activation each), IFAgent |
+| **Citrix servers** (assigned by load) | IntuiMetra Central only |
 
-- **Session tracking is central, never local.** IntuiMetra on any Citrix server checks out its admin seat from the **fixed server's** LicenceServer, the same one that tracks MetraGo viewers. Citrix servers run no LicenceServer and hold no activation, so it doesn't matter which server Citrix picks.
-- **The LicenceServer must accept remote connections.** IntuiMetra reaches the fixed server's LicenceServer over the network, using HTTPS with the IntuiForge certificate and the same client certificate as the designer endpoint.
-  - **There is precedent:** IntuiPay's HermesServer can already point at another LicenceServer, through the `LicenseServerUrl` server setting that IFMonitor's licence form edits (`Hermes.Monitor/Forms/frmLicense.cs`). It was built expecting this need.
-  - **It needs revisiting:** that feature predates the move to offline-first operation, so it must be re-tested end to end to confirm the offline changes haven't broken remote use (Jeff, 2026-12-13).
-- **IntuiPay doesn't change (decided).** Offline operation needs a valid **local** LicenceServer, so every IntuiPay PC keeps its own activated LicenceServer. The remote option stays valid for IntuiPay but is now very unlikely to be needed.
-- **Allocation is by ClientID (Jeff).** The LicenceServer only needs a **ClientID** to allocate an unallocated seat automatically. This was tested when the LicenceServer was built. So:
-  - **Remote IntuiMetra** sends a ClientID to the fixed server's LicenceServer. That's the existing mechanism, not new LicenceServer work.
-  - **IntuiMetra: the ClientID is the user name.** Admin users are named people, not a PC or Citrix server, so a user moving between Citrix servers is still the same client and holds one seat.
-    - If the device ever matters, Citrix and RDP sessions give the name of the connecting device in the `CLIENTNAME` environment variable.
-  - **MetraGo: the ClientID is device + user (decided).** Shared logins are normal: 20 stores may all sign in as `Store` (`metra.app_user` allows site logins, D54). So the user name alone would make 20 stores one client.
-  - **How MetraGo knows the device (decided, Jeff 2026-12-13):** a browser doesn't reveal its PC name, and over the VPN the IP address isn't reliable either (NAT, DHCP). So MetraGo issues each browser a **persistent device token**: a long-lived, HTTPS-only cookie created at first sign-in. The token can be given a readable name, e.g. "Albany counter", entered at first use or in IntuiMetra. Then:
-    - ClientID = device token + user name, so **one floating seat per user per device** (Jeff, 2026-12-13). Several tabs in the same browser are still one seat;
-    - the same person in two browsers takes two seats;
-    - a browser whose cookies were cleared becomes a new device, and its old lease simply times out;
-    - the tokens are the MetraGo devices the portal tracks (§8.4);
-    - the client IP address is **recorded with each device for information** (shown in IntuiMetra and the check-in), but isn't used as the identity: NAT can make a whole store, or a whole VPN, share one address, DHCP can change a device's address, and a terminal server gives every user the same address.
-- **Choosing a LicenceServer (decided):** when IntuiMetra or MetraGo finds no local LicenceServer, it **asks which LicenceServer to use** and stores the address, much like IFMonitor's `LicenseServerUrl`. A Citrix server running IntuiMetra points at the fixed server.
-- **The installer (decided):** the LicenceServer is its own **package or group in the installer**, so it can be left out. Citrix servers install IntuiMetra without it, and the fixed server installs it.
-- **The designer endpoint and its client certificate** are installed per Citrix server, or once in a shared location the Citrix servers all use.
-- **Seat identity is the user's session** (user name plus session), not the machine name, so one user moving between Citrix servers doesn't use two seats.
-- **IntuiMetra** most likely needs just one user, because it's the back office.
+- **Session tracking is central, never local.** Central users on any Citrix server get their seat from the fixed server's LicenceServer. Citrix servers hold no LicenceServer and no activation.
+- **Remote LicenceServer use has precedent:** HermesServer's `LicenseServerUrl` setting, edited on IFMonitor's licence form (`Hermes.Monitor/Forms/frmLicense.cs`). It predates offline-first operation, so it must be **re-tested end to end** (Jeff, 2026-12-13). Connections use HTTPS with the IntuiForge certificate.
+- **IntuiPay doesn't change (decided).** Offline operation needs a valid local LicenceServer on every IntuiPay PC. The remote option stays valid for IntuiPay but is very unlikely to be needed.
+- **Choosing a LicenceServer (decided):** when IntuiMetra finds no local LicenceServer, it **asks which one to use** and stores the address.
+- **The designer client certificate** is installed per Citrix server, or once in a shared location.
+- **Citrix pool compatible (decided, 2026-12-19):** a user must be able to run Central the same way on **any** server Citrix allocates from the pool. So Central keeps **no state on the machine**. Recommended:
+  - **Per-user settings** (layouts, recent items, preferences) are stored on IntuiMetra Server through the management API, not in local files or the local registry. They follow the user to any server, even with non-persistent profiles.
+  - **Machine settings are identical on every server** and set at install: the IntuiMetra Server and LicenceServer addresses, and the client certificate. The installer takes them as parameters (silent install), so every pool server is built the same way. On Citrix the "ask which LicenceServer" prompt is replaced by this setting.
+  - **WebView2** (the Evergreen runtime) is installed on every pool server. Its cache lives in the user's profile and is disposable, so a server with no cache for that user just rebuilds it.
+  - **The seat is the user name**, held on the fixed server (§8.2), so moving servers between sessions never takes a second seat.
+  - **Files:** interactive exports are saved where the user chooses, e.g. a mapped drive or their redirected folders, never assumed local paths.
+  - **Test** by signing the same user in on two different pool servers, one after the other and at the same time.
 
-### 8.2 The portal sets `AdminUsers` (M19, decided)
+### 8.4 Installer packages (decided)
 
-The portal writes `<AdminUsers>` to the subscription's SOLO licence from the admin line item's quantity, and writes 0 when that line is removed. It uses the same Custom Data write it already uses for `<LicenseExpiry>` (and plans to use for `<Seats>` and `<LicenceType>`). This is a small special case in the portal.
-- **Failed writes:** if SOLO can't be reached, the subscription is flagged "not yet applied" and retried, so the portal and SOLO never quietly drift apart.
-- **Reductions** take effect at the site's next licence refresh. A signed-in admin is never cut off mid-session.
+- **IntuiMetra** (the server and web viewer): a package option.
+- **IntuiMetra Central:** optional. It's the only package a Citrix server installs.
+- **LicenceServer:** its own package, installed on the fixed server, so it can be left out elsewhere.
 
-- **Prerequisite (a SOLO action for Jeff):** the portal only *sets* values in Custom Data elements that already exist. It never creates them (alerts.md §13.1). So **`<AdminUsers>1</AdminUsers>` must be added to the IntuiMetra product's default Custom Data in SOLO**, and any existing IntuiMetra licences need the same one-off fill.
+### 8.5 The portal and SOLO
 
-### 8.3 "Synchronise with SOLO" treats IntuiMetra licences as a special case (M20)
+- **Two ordinary SOLO products**, IntuiMetra and IntuiMetra Central, each with its own product option and price. Synchronise with SOLO handles them like any other licence (quantity from SOLO Quantity, expiry from `<LicenseExpiry>`), so the earlier special cases (M19, M20) are no longer needed.
+- **The portal values each subscription separately** and renews both on the company's anniversary.
+- **Changing a seat count** is a manual Quantity edit in the SOLO web UI followed by a sync (§8.1).
+- **Prerequisite (a SOLO action for Jeff):** create the IntuiMetra Central product option, with `<LicenceType>Floating</LicenceType>` in its default Custom Data like IntuiMetra's.
 
-**Decided:** the sync handles IntuiMetra licences as a special case. **Recommended:** the details below.
+### 8.6 Daily check-in and device tracking (M21)
 
-The portal's **Company › Licences › Synchronise with SOLO** (IntuiPortal `server/src/services/solo-licence-sync.service.ts`, `utils/solo-licence-sync.ts`) links, creates and updates portal licences from what SOLO holds. Today it takes the portal quantity from SOLO's licence Quantity and reads only `<LicenseExpiry>` and `<IsDealer>` from Custom Data. For IntuiMetra licences it should also:
+**Decided:** the **same daily call-home event as IntuiPay** (`LICENCE_CHECKIN`, alerts.md §13.3) applies to IntuiMetra and IntuiMetra Central, and tracks their devices in the portal. **Recommended:** the details.
+- **Sent from the fixed server** by IFAgent, one event per licence (as §13.3 already does), signed with each licence's `AlertsKey`, from the local LicenceServer's summary, once a day at a random time, queued while offline. Each further install with its own LicenceServer checks in as another host; Citrix servers send nothing.
+- **IntuiMetra (viewer) fields:** the floating fields `peakConcurrent`, `distinctUsers`, `declined`, plus the device tokens with their names and last IP.
+- **IntuiMetra Central fields:** the same floating fields, plus the PC names Central sessions came from, so Central workstations show up as devices.
+- **Portal findings** (alerts.md §13.4): seats declined; peak use well below seats sold; a host that stops checking in.
+- **Device counts are for information only.** They must never trigger the allocated-licence "more clients than quantity" finding or device-excess invoicing (licence-dashboard.md LD12/LD18).
 
-1. **Viewer quantity from SOLO Quantity.** The sync already does this. Nothing special is needed: an edited Quantity in SOLO updates the portal (tested 2026-12-13).
-2. **Admin line from `<AdminUsers>`.** The sync reads `<AdminUsers>` and makes sure the subscription has the SOLO-less **IntuiMetra admin** licence with that quantity:
-   - **missing and `AdminUsers` ≥ 1:** create it on the same $0 "SOLO licence sync" order;
-   - **present with a different quantity:** show the difference to decide on;
-   - **present while `AdminUsers` is 0:** offer to retire it.
-3. **Never link the admin licence to a SOLO licence.** It has no SOLO licence ID, so today's plan would list it as an *unlinked* portal licence and offer it as a link candidate. The admin line must be excluded from link candidates, and never reported as "missing from SOLO".
-4. **One subscription, one licence.** The admin line belongs with its IntuiMetra licence: same company and subscription, same term and renewal date. It's priced on its own line.
+### 8.7 Floating-licence test plan
 
-The check-in findings in alerts.md §13.4 (the value a host reads differing from what the portal wrote) cover `<AdminUsers>` as well as `<LicenceType>`.
-
-### 8.4 Daily check-in and device tracking (M21)
-
-**Decided:** the **same daily call-home event as IntuiPay** applies to IntuiMetra and MetraGo, and it is what tracks their devices in the portal. **Recommended:** the admin fields and the extra findings below. It is the `LICENCE_CHECKIN` event in alerts.md §13.3:
-- **Sender:** IFAgent, signed with the licence's `AlertsKey`.
-- **Content:** a summary read from the local RIQ LicenceServer.
-- **Timing:** sent once a day at a random time, queued while offline.
-
-For IntuiMetra and MetraGo:
-- **Sent from the datastore server**, where MetraGo and the LicenceServer run. That server gets IFAgent if it doesn't already have it, the "no IFAgent" case in §13.3. Each further install that has its own LicenceServer (e.g. a second viewer-only server) sends its own check-in as another host. Citrix servers running only IntuiMetra have no LicenceServer and send nothing: their sessions appear in the fixed server's check-in (§8.1a).
-- **Floating fields for viewers**, as in §13.3: `peakConcurrent`, `distinctUsers`, `declined`.
-- **Admin fields, added for IntuiMetra:** `adminUsers` as read, the most admin sessions in use at once that day, and the PC names those sessions came from. The IntuiMetra workstations then show up as devices in the portal too.
-- **Portal findings** follow §13.4. On top of the floating ones (seats declined, peak use well below seats sold), there are:
-  - admin sessions above `adminUsers`;
-  - `adminUsers` as read differing from what the portal wrote;
-  - a host that stops checking in.
-
-- **Device counts are for information only.** The MetraGo devices recorded in the portal can outnumber the viewer quantity (§8.1). They must never trigger the allocated-licence finding "more clients in use than the licence quantity", or the device-excess invoicing in licence-dashboard.md (LD12/LD18). The product's seat type is Floating, and LD29 already keeps floating licences out of allocation.
-- **IntuiMetra admin seats** are counted by session against `AdminUsers`, not by device.
-
-The devices still appear in the portal's licence dashboard, so staff can see where IntuiMetra and MetraGo are used.
-
-### 8.5 Floating-licence test plan
-
-1. **Pool full:** the next user gets a clear "all seats in use" message showing who holds them, and an admin can force-release a seat.
+1. **Pool full:** a clear "all seats in use" message showing who holds them; an admin can force-release a seat.
 2. **Browser closed without sign-out:** the seat frees after the idle timeout.
-3. **MetraGo server restart:** leases are either restored or cleanly released, with no phantom seats.
-4. **LicenceServer restart or outage:** existing sessions get a short grace period, and new sign-ins are refused.
-5. **Time-zone and clock differences:** lease expiry still behaves correctly.
-6. **Seat-count change:** the pool size follows SOLO Quantity after a licence refresh, and over-allocation is handled by the LicenceServer's existing reduction rule.
-7. **`AdminUsers` set to 0 and back:** the designer endpoint refuses and then accepts again.
+3. **IntuiMetra Server restart:** leases are restored or cleanly released, with no phantom seats.
+4. **LicenceServer restart or outage:** existing sessions get a short grace period; new sign-ins are refused.
+5. **Time-zone and clock differences:** lease expiry behaves correctly.
+6. **Seat-count change:** the pool follows SOLO Quantity after a licence refresh.
+7. **Central licence removed and restored:** the designer endpoint and management API refuse, then accept again; the web viewer is unaffected.
+8. **Shared login:** 20 browsers signed in as `Store` take 20 seats; tabs in one browser take one.
 
 ## 9. Open items
 
 | # | Item |
 |---|---|
 | O-M1 | Do `metra.data_source` / `metra.dashboard_data_source` stay, now that data sources live in the dashboard XML (M10)? |
-| O-M2 | Custom View table: extend or replace `metra.dashboard`? Add an "administrators only" owner type. Draft and published versions |
-| O-M3 | MetraGo product name (working name) |
-| O-M4 | MetraGo host: ASP.NET Core with the JS control, or Blazor with JS interop |
-| O-M5 | Whether a local, offline designer mode is needed (M4) |
-| O-M6 | Schema and table design for the integration endpoint registry; the VistaDB import |
+| O-M2 | Custom View table: extend or replace `metra.dashboard`? Add an "administrators only" owner type. Draft and published versions. Tables for steps, maps and outputs |
+| O-M4 | Web host: ASP.NET Core with the JS control (recommended, M5) or Blazor |
+| O-M5 | Whether a local, offline web designer is ever wanted (M4) |
+| O-M6 | Integration registry schema; the VistaDB import |
 | O-M7 | Idle-timeout default and grace period for floating seats |
+| O-M8 | The data agent contract: manifest, process protocol, map storage, target schema description |
+| O-M9 | RP9 ECM: what it leaves to confirm an import; the target schemas the RP9 agent publishes |
+| O-M10 | Cross-reference table and matching rules per target (e.g. Shopify customer → RP9 customer) |
+| O-M11 | `sync` additions: per-entity run counts, output runs, sent log |
+| O-M12 | Custom View packages: file format, signing, and whether partners can protect their content from copying or editing |
+
+Closed: O-M3 (the viewer product name) by M24 and M32; WinForms design by M25 (web only).
 
 ## 10. Suggested build order
 
-1. **Shared dashboard backend:** storage in `metra`, the `IntuiMetra` connection provider, and the policy.
-2. **IntuiMetra shell** with the WebView2 web designer against the sample database. This is the spike that proves M2–M4.
+1. **Shared dashboard backend:** storage in `metra`, the `IntuiMetra` connection provider, the policy.
+2. **IntuiMetra Central shell** with the WebView2 web designer and the management API, against the sample database. This is the spike that proves M2–M4, including the web feature checklist (§3.1).
 3. **First reporting views** over the sample data, with comments.
 4. **Validator** and headless preview export.
-5. **Custom View table** and the manager in IntuiMetra.
-6. **MetraGo viewer:** viewer-only, HTTPS, sign-in, floating seats.
-7. **Automation engine:** scheduler, printing and export, run log.
-8. **Input connectors** (Shopify first) and **output adapters** (Prism, RP).
-9. **Agent tooling** on top of the validator.
-10. **Licensing outside IntuiMetra:**
-    - **SOLO:** add `<AdminUsers>1</AdminUsers>` to the IntuiMetra product's default Custom Data, and fill existing licences.
-    - **RIQ LicenceServer (riqlicensing):**
-      - read `<AdminUsers>` and count admin sessions as a second floating pool, separate from the viewer pool sized from `QuantityOrdered`;
-      - report when the value is 0;
-      - remote allocation by ClientID already exists (tested when it was built); confirm it works across the network for IntuiMetra on Citrix (§8.1a);
-      - re-test the remote LicenceServer path (HermesServer's `LicenseServerUrl`) after the offline-first changes.
-    - **Installer:** make the LicenceServer an optional package; IntuiMetra and MetraGo ask for a LicenceServer address when there's no local one.
-    - **IFAgent / LicenceServer summary:** add the IntuiMetra admin fields to the daily check-in.
-    - **Portal:** write `AdminUsers`, the special case in Synchronise with SOLO, and the check-in findings (§8.2–8.4).
+5. **Custom View table** and its manager in Central, including pre- and post-process steps.
+6. **Web viewer:** the selector, dashboard URLs, viewer-only, HTTPS, sign-in, floating seats, device tokens.
+7. **RP9 data agent input** (D82) with run logging (§6.7).
+8. **Automation engine:** scheduler, steps, printing, file outputs, run log.
+9. **Output layers:** map designer, formats (XML, fixed format), delivery (folder, FTP), confirmation, custom steps, dry run. First targets: RP9 ECM, then Shopify and SAP-style files.
+10. **Custom View packages:** export and import in Central, server-side import for canned installs, versions and conflict handling (§5.6).
+11. **AI agent tooling** on top of the validator.
+12. **Licensing outside IntuiMetra:**
+    - **SOLO:** create the IntuiMetra Central product option (floating).
+    - **RIQ LicenceServer (riqlicensing):** hold both licences on the fixed server; confirm ClientID allocation works across the network for Central on Citrix (§8.3); re-test the `LicenseServerUrl` path after the offline-first changes.
+    - **Installer:** IntuiMetra and IntuiMetra Central as packages, the LicenceServer optional (§8.4); IntuiMetra and Central ask for a LicenceServer address when there's no local one.
+    - **IFAgent / LicenceServer summary:** add the device-token and Central PC-name fields to the daily check-in.
+    - **Portal:** the check-in findings (§8.6). No other portal changes are needed.
