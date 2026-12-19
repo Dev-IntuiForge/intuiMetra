@@ -71,7 +71,7 @@ Only the last cause comes from version drift. The rest come from **designing in 
  │        Shared dashboard backend (one library)                  │
  │        storage · connection provider · functions · policy      │
  │                              │                                 │
- │        Automation engine ── Agents\{Name}\ (data agents)       │
+ │        Export builder ──── Agents\{Name}\ (data agents)       │
  │                              │                                 │
  │        PostgreSQL `intuiforge`        RIQ LicenceServer        │
  └────────────────────────────────────────────────────────────────┘
@@ -667,7 +667,7 @@ Closed: O-M3 (the viewer product name) by M24 and M32; WinForms design by M25 (w
 5. **Custom View table** and its manager in Central, including pre- and post-process steps.
 6. **Web viewer:** the selector, dashboard URLs, viewer-only, HTTPS, sign-in, floating seats, device tokens.
 7. **RP9 data agent input** (D82) with run logging (§6.7).
-8. **Automation engine:** scheduler, steps, printing, file outputs, run log.
+8. **Automation in Central (§5.2):** scheduler and `--auto` start, steps, delivery (printing, email, FTP, file shares), run log; the server builds the exports.
 9. **Output layers:** map designer, formats (XML, fixed format), delivery (folder, FTP), confirmation, custom steps, dry run. First targets: RP9 ECM, then Shopify and SAP-style files.
 10. **Custom View packages:** export and import in Central, server-side import for canned installs, versions and conflict handling (§5.6).
 11. **AI agent tooling** on top of the validator.
