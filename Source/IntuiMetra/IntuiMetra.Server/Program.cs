@@ -12,6 +12,13 @@ using IntuiMetra.Server.Storage;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// HTTPS only, on the IntuiForge certificate (§7.1). No HTTP listener, no IIS.
+var port     = builder.Configuration.GetValue("IntuiMetra:Port", 7055);
+var certPath = builder.Configuration["IntuiMetra:CertPath"] ?? ServerCertificate.DefaultCertPath;
+var keyPath  = builder.Configuration["IntuiMetra:KeyPath"]  ?? ServerCertificate.DefaultKeyPath;
+var cert     = ServerCertificate.Load(certPath, keyPath);
+builder.WebHost.ConfigureKestrel(k => k.ListenAnyIP(port, l => l.UseHttps(cert)));
+
 builder.Services.AddDevExpressControls();
 builder.Services.AddControllersWithViews();
 builder.Services.AddRazorPages();
@@ -23,7 +30,6 @@ builder.Services.AddScoped<ViewerConfigurator>();
 
 var app = builder.Build();
 
-app.UseHttpsRedirection();
 app.UseDevExpressControls();
 app.UseStaticFiles();
 app.UseRouting();
