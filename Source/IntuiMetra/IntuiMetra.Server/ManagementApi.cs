@@ -14,7 +14,8 @@ public static class ManagementApi
 {
     /// <summary>Owners by their unique owner name (users, groups, locations). None = published.</summary>
     public sealed record CreateRequest(string Name, string? Folder, string[]? Owners = null);
-    public sealed record SettingsRequest(string Name, string? Folder, string[]? Owners);
+    /// <summary>RefreshMode: off, changes (when its data changes, M36) or interval (every RefreshMinutes).</summary>
+    public sealed record SettingsRequest(string Name, string? Folder, string[]? Owners, string? RefreshMode = "off", int? RefreshMinutes = null);
     public sealed record XmlProblem(string Message, int? Line, int? Column);
 
     public static void Map(WebApplication app)
@@ -41,7 +42,11 @@ public static class ManagementApi
         {
             if (string.IsNullOrWhiteSpace(req.Name)) return Results.BadRequest("A name is required");
             if (CheckOwners(req.Owners, store, out var owners) is { } bad) return bad;
-            return store.UpdateSettings(code, req.Name.Trim(), NormaliseFolder(req.Folder), owners)
+            var mode = (req.RefreshMode ?? "off").Trim().ToLowerInvariant();
+            if (mode is not ("off" or "changes" or "interval")) return Results.BadRequest("Refresh must be off, changes or interval");
+            if (mode == "interval" && req.RefreshMinutes is not (>= 1 and <= 1440))
+                return Results.BadRequest("Refresh every 1 to 1440 minutes");
+            return store.UpdateSettings(code, req.Name.Trim(), NormaliseFolder(req.Folder), owners, mode, req.RefreshMinutes)
                 ? Results.Ok() : Results.NotFound($"Custom View '{code}' does not exist");
         });
 

@@ -35,6 +35,7 @@ public sealed class MainForm : Form
         var tools = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
         tools.Items.Add(new ToolStripButton("New…", null, async (_, _) => await NewView()));
         tools.Items.Add(new ToolStripButton("Design", null, async (_, _) => await DesignSelected()));
+        tools.Items.Add(new ToolStripButton("View", null, (_, _) => ViewSelected()));
         tools.Items.Add(new ToolStripButton("Open in browser", null, (_, _) => OpenInBrowser()));
         tools.Items.Add(new ToolStripSeparator());
         tools.Items.Add(new ToolStripButton("Refresh", null, async (_, _) => await LoadViews()));
@@ -57,9 +58,10 @@ public sealed class MainForm : Form
             Font = new Font(menu.Font, FontStyle.Bold),   // the double-click action
             ShortcutKeyDisplayString = "Enter",
         };
+        var view = new ToolStripMenuItem("View (refreshes automatically)", null, (_, _) => ViewSelected());
         var open = new ToolStripMenuItem("Open in browser", null, (_, _) => OpenInBrowser());
         var delete = new ToolStripMenuItem("Delete…", null, async (_, _) => await DeleteSelected());
-        menu.Items.AddRange([design, open, delete, new ToolStripSeparator(),
+        menu.Items.AddRange([design, view, open, delete, new ToolStripSeparator(),
             new ToolStripMenuItem("New…", null, async (_, _) => await NewView()),
             new ToolStripMenuItem("Refresh", null, async (_, _) => await LoadViews(Selected?.Code))]);
         // Item actions only when the right-click landed on a Custom View.
@@ -67,7 +69,7 @@ public sealed class MainForm : Form
         {
             var hasView = Selected is not null;
             design.Enabled = delete.Enabled = hasView;
-            open.Enabled = hasView && Selected!.IsPublished;
+            view.Enabled = open.Enabled = hasView && Selected!.IsPublished;
         };
         return menu;
     }
@@ -135,6 +137,19 @@ public sealed class MainForm : Form
         // Settings, Save As, Open and Delete in the designer change the list.
         form.FormClosed += async (_, _) => await LoadViews(code);
         form.Show(this);
+    }
+
+    /// <summary>Central's own viewer: like the browser, plus automatic refresh (M36).</summary>
+    private void ViewSelected()
+    {
+        if (Selected is not { } v) return;
+        if (!v.IsPublished)
+        {
+            MessageBox.Show(this, "The viewer shows published views only (no owners) in this spike.", "View",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        new ViewerForm(_api, v.Code, v.Name).Show(this);
     }
 
     private void OpenInBrowser()

@@ -218,3 +218,37 @@ REVOKE ALL ON SCHEMA core, metra, sync, stage, pos FROM intuimetra_reader;
 GRANT USAGE ON SCHEMA report TO intuimetra_reader;
 GRANT SELECT ON ALL TABLES IN SCHEMA report TO intuimetra_reader;
 GRANT EXECUTE ON FUNCTION report.on_hand_rows() TO intuimetra_reader;
+
+-- Automatic refresh (M36). Off by default; 'changes' = when a data agent's run changes data
+-- the view reads; 'interval' = every refresh_minutes.
+ALTER TABLE metra.custom_view
+    ADD COLUMN IF NOT EXISTS refresh_mode    varchar(10) NOT NULL DEFAULT 'off',
+    ADD COLUMN IF NOT EXISTS refresh_minutes smallint;
+ALTER TABLE metra.custom_view DROP CONSTRAINT IF EXISTS custom_view_refresh_ck;
+ALTER TABLE metra.custom_view ADD CONSTRAINT custom_view_refresh_ck CHECK (
+    refresh_mode IN ('off', 'changes', 'interval') AND
+    (refresh_mode <> 'interval' OR refresh_minutes BETWEEN 1 AND 1440));
+
+-- The reporting views that read any of the given tables or views, directly or through other
+-- views and functions (PostgreSQL's own dependency records). A data agent's NOTIFY names the
+-- entities it changed; IntuiMetra Server asks this which reporting views are affected.
+CREATE OR REPLACE FUNCTION metra.report_views_reading(entities text[]) RETURNS SETOF text
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $fn$
+    WITH RECURSIVE walk (classid, objid) AS (
+        SELECT 'pg_class'::regclass::oid, to_regclass(e)::oid
+        FROM unnest(entities) AS e WHERE to_regclass(e) IS NOT NULL
+        UNION
+        SELECT CASE WHEN d.classid = 'pg_rewrite'::regclass THEN 'pg_class'::regclass::oid ELSE d.classid END,
+               CASE WHEN d.classid = 'pg_rewrite'::regclass THEN r.ev_class ELSE d.objid END
+        FROM walk w
+        JOIN pg_depend d ON d.refclassid = w.classid AND d.refobjid = w.objid AND d.deptype = 'n'
+        LEFT JOIN pg_rewrite r ON d.classid = 'pg_rewrite'::regclass AND r.oid = d.objid
+        WHERE d.classid IN ('pg_rewrite'::regclass, 'pg_proc'::regclass)
+    )
+    SELECT DISTINCT n.nspname || '.' || c.relname
+    FROM walk w
+    JOIN pg_class c ON w.classid = 'pg_class'::regclass AND c.oid = w.objid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'report' AND c.relkind IN ('v', 'm');
+$fn$;
+GRANT EXECUTE ON FUNCTION metra.report_views_reading(text[]) TO intuimetra_app;

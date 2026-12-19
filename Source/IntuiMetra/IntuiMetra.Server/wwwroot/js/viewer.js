@@ -1,6 +1,11 @@
 // IntuiMetra viewer shell: Category -> Subcategory -> View. Each list narrows the next;
 // choosing a view selects it and the play button runs it in the one viewer-only dashboard
 // control, at /view/{code}. Play again on the running view refreshes its data.
+// Automatic refresh (M36) is an IntuiMetra Central feature: only when Central shows this page
+// (it sets window.intuiMetraCentral) does a view set to refresh "when its data changes" refresh
+// when the server reports an agent changed its data, or "every N minutes" on a timer. Refreshes
+// keep the user's filters and selections, are at least intuiMetraMinRefreshSeconds apart, and
+// wait while hidden. In a browser, people refresh with ▶; the top bar says when data was loaded.
 window.intuiMetra = (function () {
     const views = window.intuiMetraViews || [];
     const $ = id => document.getElementById(id);
@@ -40,7 +45,65 @@ window.intuiMetra = (function () {
         else control.loadDashboard(code);
         loaded = code;
         play.classList.remove('ready', 'pulse');
+        startAuto();
     }
+
+    // ---- Automatic refresh ----
+    const minGap = (window.intuiMetraMinRefreshSeconds || 30) * 1000;
+    const live = window.intuiMetraCentral === true;   // automatic refresh only inside IntuiMetra Central
+    const updated = $('updated');
+    let lastRefresh = 0, pending = false, gapTimer = null, intervalTimer = null, events = null;
+
+    const hhmm = d => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    function showUpdated(asAt) {
+        const v = views.find(x => x.code === loaded);
+        const auto = live && v && v.refreshMode !== 'off';
+        updated.hidden = !loaded;
+        updated.classList.toggle('live', !!auto);
+        updated.textContent = `Updated ${hhmm(asAt || new Date())}`;
+        updated.title = !auto ? 'Data as at this time. Press ▶ to refresh.'
+            : v.refreshMode === 'changes' ? 'Refreshes automatically when its data changes.'
+            : `Refreshes automatically every ${v.refreshMinutes} minute(s).`;
+    }
+
+    // Ask for a refresh; it happens when the gap since the last one allows and the tab is visible.
+    function requestRefresh(asAt) {
+        pending = true;
+        if (asAt) pending = asAt;
+        if (document.hidden || gapTimer) return;
+        const wait = Math.max(0, lastRefresh + minGap - Date.now());
+        gapTimer = setTimeout(doRefresh, wait);
+    }
+    function doRefresh() {
+        gapTimer = null;
+        if (!pending || !control || !loaded || document.hidden) return;
+        const asAt = pending instanceof Date ? pending : null;
+        pending = false;
+        lastRefresh = Date.now();
+        control.refresh();   // re-reads through the shared cache; the server gave changed views a new cache version
+        showUpdated(asAt);
+    }
+
+    function startAuto() {
+        clearInterval(intervalTimer); intervalTimer = null;
+        clearTimeout(gapTimer); gapTimer = null; pending = false;
+        lastRefresh = Date.now();
+        showUpdated();
+        const v = views.find(x => x.code === loaded);
+        if (!v || !live) return;
+        if (v.refreshMode === 'interval' && v.refreshMinutes)
+            intervalTimer = setInterval(() => { pending = true; requestRefresh(); }, v.refreshMinutes * 60000);
+        if (v.refreshMode === 'changes' && !events) {
+            events = new EventSource('/api/events');
+            events.addEventListener('changed', e => {
+                const msg = JSON.parse(e.data);
+                const cur = views.find(x => x.code === loaded);
+                if (cur && cur.refreshMode === 'changes' && msg.views.includes(loaded))
+                    requestRefresh(msg.asAt ? new Date(msg.asAt) : null);
+            });
+        }
+    }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && pending) requestRefresh(); });
 
     function updatePlay() {
         play.disabled = !view.value;
@@ -82,5 +145,6 @@ window.intuiMetra = (function () {
     select(window.intuiMetraCurrent);
     loaded = window.intuiMetraCurrent;   // a direct link opens running
     updatePlay();
+    if (loaded) startAuto();
     return { onBeforeRender: dashboardControl => { control = dashboardControl; } };
 })();

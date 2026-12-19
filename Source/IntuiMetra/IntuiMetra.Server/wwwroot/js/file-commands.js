@@ -108,6 +108,28 @@ window.intuiMetraFile = (function () {
             <div class="im-form-label">Owners</div>`;
         const ownersEl = ownersEditor(initial.owners || []);
         body.appendChild(ownersEl);
+        // Automatic refresh (M36).
+        const refresh = document.createElement('div');
+        refresh.innerHTML = `
+            <div class="im-form-row">
+                <label>Refresh automatically in IntuiMetra Central<select name="refresh">
+                    <option value="off">Off: press ▶ to refresh</option>
+                    <option value="changes">When its data changes (data agents)</option>
+                    <option value="interval">Every few minutes</option>
+                </select></label>
+                <label class="im-minutes">Minutes<input name="minutes" type="number" min="1" max="1440" step="1"></label>
+            </div>`;
+        const refreshNote = document.createElement('p');
+        refreshNote.className = 'im-form-note';
+        refreshNote.textContent = 'In the web viewer, people always refresh with ▶.';
+        refresh.appendChild(refreshNote);
+        body.appendChild(refresh);
+        const mode = refresh.querySelector('[name=refresh]'), minutes = refresh.querySelector('[name=minutes]');
+        mode.value = initial.refreshMode || 'off';
+        minutes.value = initial.refreshMinutes || 15;
+        const syncMinutes = () => { minutes.closest('label').hidden = mode.value !== 'interval'; };
+        mode.addEventListener('change', syncMinutes);
+        syncMinutes();
         if (initial.code) {
             const link = document.createElement('p');
             link.className = 'im-form-note';
@@ -117,12 +139,19 @@ window.intuiMetraFile = (function () {
         const read = () => ({
             name: body.querySelector('[name=name]').value.trim(),
             folder: joinFolder(body.querySelector('[name=cat]').value, body.querySelector('[name=sub]').value) || null,
-            owners: ownersEl.value()
+            owners: ownersEl.value(),
+            refreshMode: body.querySelector('[name=refresh]').value,
+            refreshMinutes: body.querySelector('[name=refresh]').value === 'interval' ? Number(body.querySelector('[name=minutes]').value) : null
         });
         const ok = await imDialog({
             title, body, wide: true,
             buttons: [{ text: 'Cancel', value: null }, { text: okText, value: true, primary: true }],
-            validate: () => read().name ? null : 'A name is required.'
+            validate: () => {
+                const r = read();
+                if (!r.name) return 'A name is required.';
+                if (r.refreshMode === 'interval' && !(r.refreshMinutes >= 1 && r.refreshMinutes <= 1440)) return 'Refresh every 1 to 1440 minutes.';
+                return null;
+            }
         });
         body.read = read;
         return ok ? read() : null;

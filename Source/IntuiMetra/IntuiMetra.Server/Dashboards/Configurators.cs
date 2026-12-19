@@ -23,8 +23,12 @@ public sealed class DesignerConfigurator : DashboardConfigurator
 /// <summary>Viewer: published Custom Views only; nothing can be saved (§7.2).</summary>
 public sealed class ViewerConfigurator : DashboardConfigurator
 {
-    public ViewerConfigurator(CustomViewStore store, ServerSettings settings)
+    public ViewerConfigurator(CustomViewStore store, ServerSettings settings, IntuiMetra.Server.Refresh.DataVersions versions)
     {
+        // The view's data version is part of the cache key (M36): after an agent changes its
+        // data, the next request makes a new cache record; other views' caches are untouched.
+        DataSourceCacheKeyCreated += (_, e) =>
+            e.Key.CustomData["intuimetra-data"] = versions.Get(e.Key.DashboardId).ToString();
         SetDashboardStorage(new ViewerStorage(store));
         SetConnectionStringsProvider(new IntuiMetraConnectionProvider(settings));
         AllowExecutingCustomSql = true;

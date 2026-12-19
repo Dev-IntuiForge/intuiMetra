@@ -26,6 +26,10 @@ builder.Services.AddRazorPages(o => o.Conventions.AddPageRoute("/Index", "view/{
 
 builder.Services.AddSingleton<ServerSettings>(sp => ServerSettings.From(builder.Configuration));
 builder.Services.AddSingleton<CustomViewStore>();
+// Automatic refresh (M36): data versions in the cache key, change notifications, viewer events.
+builder.Services.AddSingleton<IntuiMetra.Server.Refresh.DataVersions>();
+builder.Services.AddSingleton<IntuiMetra.Server.Refresh.RefreshHub>();
+builder.Services.AddHostedService<IntuiMetra.Server.Refresh.DataChangeListener>();
 builder.Services.AddScoped<DesignerConfigurator>();
 builder.Services.AddScoped<ViewerConfigurator>();
 
@@ -49,5 +53,6 @@ app.MapDashboardRoute("api/viewer", "ViewerDashboard");
 app.MapRazorPages();
 app.MapControllers();
 ManagementApi.Map(app);
+IntuiMetra.Server.Refresh.RefreshHub.Map(app);
 
 app.Run();

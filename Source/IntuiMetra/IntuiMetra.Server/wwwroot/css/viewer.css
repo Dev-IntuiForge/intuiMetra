@@ -45,3 +45,9 @@ html, body { margin: 0; height: 100%; font-family: "Segoe UI", system-ui, sans-s
     .play.pulse { animation: im-flash .6s ease-out 1; }
     @keyframes im-flash { 30% { background: #5fd08c; } }
 }
+
+/* Automatic refresh (M36): when the shown view last got new data. */
+.updated { margin-left: auto; padding-left: 12px; font-size: 12px; color: #b9c7da; white-space: nowrap; }
+.updated.live::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%;
+                        background: #36b368; vertical-align: 1px; }
+@media (max-width: 900px) { .updated { display: none; } }

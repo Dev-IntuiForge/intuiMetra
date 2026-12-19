@@ -11,9 +11,13 @@ namespace IntuiMetra.Server.Pages;
 /// until a view is chosen, unless the URL names one (/view/{code}).
 /// Spike: every published view; no sign-in or groups yet.
 /// </summary>
-public sealed class IndexModel(CustomViewStore store) : PageModel
+public sealed class IndexModel(CustomViewStore store, IConfiguration config) : PageModel
 {
-    public sealed record Entry(string Code, string Name, string Category, string Subcategory);
+    /// <summary>RefreshMode/RefreshMinutes drive automatic refresh in the viewer (M36).</summary>
+    public sealed record Entry(string Code, string Name, string Category, string Subcategory, string RefreshMode, int? RefreshMinutes);
+
+    /// <summary>Automatic refreshes of one view are at least this far apart (M36 safeguard).</summary>
+    public int MinRefreshSeconds => Math.Max(5, config.GetValue("IntuiMetra:MinRefreshSeconds", 30));
 
     public IReadOnlyList<Entry> Views { get; private set; } = [];
     public Entry? Current { get; private set; }
@@ -24,7 +28,7 @@ public sealed class IndexModel(CustomViewStore store) : PageModel
         Views = store.List(publishedOnly: true).Select(v =>
         {
             var parts = (v.Folder ?? "").Split('/', 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-            return new Entry(v.Code, v.Name, parts.ElementAtOrDefault(0) ?? "General", parts.ElementAtOrDefault(1) ?? "");
+            return new Entry(v.Code, v.Name, parts.ElementAtOrDefault(0) ?? "General", parts.ElementAtOrDefault(1) ?? "", v.RefreshMode, v.RefreshMinutes);
         }).OrderBy(e => e.Category).ThenBy(e => e.Subcategory).ThenBy(e => e.Name).ToList();
         Current = code is null ? null : Views.FirstOrDefault(v => string.Equals(v.Code, code, StringComparison.OrdinalIgnoreCase));
         if (code is not null && Current is null) Response.StatusCode = 404;

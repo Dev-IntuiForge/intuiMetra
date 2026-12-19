@@ -6,7 +6,8 @@ namespace IntuiMetra.Server.Storage;
 /// <summary>A Custom View. Owners limit who sees it (M11); no owners means published, visible
 /// to all users. Owners are named entries in metra.owner (users, user groups and locations);
 /// names are unique across all three, so a name alone identifies the owner.</summary>
-public sealed record CustomViewInfo(string Code, string Name, string? Folder, IReadOnlyList<string> Owners, DateTime ModifiedLocal)
+public sealed record CustomViewInfo(string Code, string Name, string? Folder, IReadOnlyList<string> Owners, DateTime ModifiedLocal,
+    string RefreshMode = "off", int? RefreshMinutes = null)
 {
     public bool IsPublished => Owners.Count == 0;
 }
@@ -31,7 +32,7 @@ public sealed class CustomViewStore(ServerSettings settings)
             "SELECT v.code, v.name, v.folder, " +
             "       COALESCE((SELECT array_agg(o.name ORDER BY o.name) FROM metra.custom_view_owner vo " +
             "                 JOIN metra.owner o ON o.id = vo.owner_id WHERE vo.custom_view_code = v.code), '{}'), " +
-            "       v.modified_local " +
+            "       v.modified_local, v.refresh_mode, v.refresh_minutes " +
             "FROM metra.custom_view v " +
             "WHERE (@p = false OR NOT EXISTS (SELECT 1 FROM metra.custom_view_owner o WHERE o.custom_view_code = v.code)) " +
             "ORDER BY v.folder NULLS FIRST, v.name", c);
@@ -40,7 +41,7 @@ public sealed class CustomViewStore(ServerSettings settings)
         var list = new List<CustomViewInfo>();
         while (r.Read())
             list.Add(new CustomViewInfo(r.GetString(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2),
-                r.GetFieldValue<string[]>(3), r.GetDateTime(4)));
+                r.GetFieldValue<string[]>(3), r.GetDateTime(4), r.GetString(5), r.IsDBNull(6) ? null : r.GetInt16(6)));
         return list;
     }
 
@@ -88,14 +89,18 @@ public sealed class CustomViewStore(ServerSettings settings)
         return code;
     }
 
-    /// <summary>Name, folder and owners. The code never changes, so links keep working.</summary>
-    public bool UpdateSettings(string code, string name, string? folder, IReadOnlyList<string> owners)
+    /// <summary>Name, folder, owners and automatic refresh. The code never changes, so links keep working.</summary>
+    public bool UpdateSettings(string code, string name, string? folder, IReadOnlyList<string> owners,
+        string refreshMode = "off", int? refreshMinutes = null)
     {
         using var c = Open();
         using var tx = c.BeginTransaction();
         using (var cmd = new NpgsqlCommand(
-            "UPDATE metra.custom_view SET name = @n, folder = @f, modified_local = localtimestamp(0) WHERE code = @c", c, tx))
+            "UPDATE metra.custom_view SET name = @n, folder = @f, refresh_mode = @rm, refresh_minutes = @rmin, " +
+            "modified_local = localtimestamp(0) WHERE code = @c", c, tx))
         {
+            cmd.Parameters.AddWithValue("rm", refreshMode);
+            cmd.Parameters.AddWithValue("rmin", refreshMode == "interval" ? refreshMinutes! : DBNull.Value);
             cmd.Parameters.AddWithValue("c", code);
             cmd.Parameters.AddWithValue("n", name);
             cmd.Parameters.AddWithValue("f", (object?)folder ?? DBNull.Value);
@@ -151,6 +156,33 @@ public sealed class CustomViewStore(ServerSettings settings)
         using var r = cmd.ExecuteReader();
         var list = new List<OwnerChoice>();
         while (r.Read()) list.Add(new OwnerChoice(r.GetString(0), r.GetString(1), r.GetString(2)));
+        return list;
+    }
+
+    /// <summary>
+    /// The Custom Views whose dashboards read data the given tables or views feed (M36): the
+    /// database traces the entities through views and functions to the reporting views, then
+    /// the views whose dashboard XML names one of those reporting views.
+    /// </summary>
+    public IReadOnlyList<(string Code, string RefreshMode)> ViewsReading(IReadOnlyList<string> entities)
+    {
+        using var c = Open();
+        var reportViews = new List<string>();
+        using (var cmd = new NpgsqlCommand("SELECT v FROM metra.report_views_reading(@e) v", c))
+        {
+            cmd.Parameters.AddWithValue("e", entities.ToArray());
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) reportViews.Add(r.GetString(0));
+        }
+        if (reportViews.Count == 0) return [];
+        // "report.sales_daily" matches the XML as report.sales_daily or, in hand-written SQL, sales_daily.
+        var patterns = reportViews.Select(v => @"\m(report\.)?" + v["report.".Length..] + @"\M").ToArray();
+        using var find = new NpgsqlCommand(
+            "SELECT code, refresh_mode FROM metra.custom_view WHERE dashboard_xml ~* ANY(@p) ORDER BY code", c);
+        find.Parameters.AddWithValue("p", patterns);
+        using var fr = find.ExecuteReader();
+        var list = new List<(string, string)>();
+        while (fr.Read()) list.Add((fr.GetString(0), fr.GetString(1)));
         return list;
     }
 

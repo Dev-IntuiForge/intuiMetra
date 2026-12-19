@@ -231,10 +231,11 @@ Safeguards:
 - **Time limits:** each step has a timeout, so a stuck agent can't block a job forever.
 - **No overlap:** a job never starts while its previous run is still going.
 
-### 5.3a Automatic refresh (M36, idea 2026-12-19)
+### 5.3a Automatic refresh (M36, 2026-12-19)
 
 **Jeff:** refreshing looks different from a first load (the spinner sits in a corner card over the faded item, and the item stays on screen), and that suits an **automatic refresh** when a data agent polls its source into PostgreSQL in near real time. **Recommended:**
-- **A Custom View setting, *Refresh automatically*:** Off (the default), *When its data changes*, or *Every N minutes* for data no agent loads.
+- **Decided (Jeff, 2026-12-19): automatic refresh is an IntuiMetra Central feature.** Central's own viewer window refreshes automatically; the web viewer in a browser keeps the manual ▶ refresh and shows "Updated hh:mm". Central tells the page it is Central before the page loads; in a browser the page opens no event stream and starts no timer.
+- **A Custom View setting, *Refresh automatically in IntuiMetra Central*:** Off (the default), *When its data changes*, or *Every N minutes* for data no agent loads.
 - **When its data changes:**
   1. A data agent running on a short poll logs each run in `sync.sync_run` (§6.7). At the end of a run that changed rows, it sends a PostgreSQL `NOTIFY` naming the run and the entities it changed.
   2. IntuiMetra Server keeps one connection that `LISTEN`s. It works out which Custom Views read those entities, through the reporting views their data sources select from (PostgreSQL records which tables each view depends on).
@@ -248,7 +249,14 @@ Safeguards:
 - **The viewer shows "data as at hh:mm"** from the run log, updated after each refresh, so people can see the data is live.
 - **Automation is unaffected:** scheduled runs fill data once, as before.
 - **Checked 2026-12-19:** the DevExpress web dashboard (25.2.5) has no automatic or timed refresh of its own, neither an option nor a documented pattern. It offers `reloadData()`, `refresh()`, `markDataSourcesForReload`, the reload timeout and cache invalidation, which this design uses.
-- **Spike:** not built yet.
+- **Spike: built 2026-12-19.**
+  - Columns `metra.custom_view.refresh_mode` (off / changes / interval) and `refresh_minutes` (1–1440), set in the designer's Settings dialog.
+  - Agents send `NOTIFY intuimetra_data` with JSON `{"run": <sync_run id>, "entities": ["core.stock_movement", …], "asAt": "<local time>"}`, or a plain comma-separated list of entities.
+  - `metra.report_views_reading(entities)` walks `pg_depend` to the `report` views that read those entities; a Custom View is affected if its XML names one of them.
+  - Instead of invalidating cache records, each view has a data version that is part of DevExpress's cache key (`DataSourceCacheKeyCreated` → `CustomData`). A change bumps the version of the affected views only, so the next request makes one new cache record that all viewers share.
+  - `/api/events` is the server-sent-events stream. Central's viewer (`IntuiMetra.Central --view CODE`, or *View* in the main window) listens and calls `refresh()`, at least `IntuiMetra:MinRefreshSeconds` (30) apart, and waits while hidden.
+  - Tested: a notice for `core.stock_movement` refreshed Central's open Sales by Store window (one data request, new "Updated" time); the browser viewer of the same view did not refresh.
+  - Still to do: "data as at" from `sync.sync_run` instead of the refresh time.
 
 ### 5.4 Other design points (recommended)
 

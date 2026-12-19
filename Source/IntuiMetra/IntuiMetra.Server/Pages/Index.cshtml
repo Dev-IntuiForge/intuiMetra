@@ -24,6 +24,7 @@
                 <svg viewBox="0 0 24 24" width="16" height="16"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg>
             </button>
         </div>
+        <span class="updated" id="updated" aria-live="polite" hidden></span>
     </header>
     <main class="content">
         <div class="placeholder" id="placeholder" @(current is null ? "" : "hidden")>
@@ -41,7 +42,7 @@
         </div>
     </main>
 </div>
-<script>window.intuiMetraViews = @Html.Raw(Model.ViewsJson); window.intuiMetraCurrent = @Html.Raw(current is null ? "null" : $"\"{current.Code}\"");</script>
+<script>window.intuiMetraMinRefreshSeconds = @Model.MinRefreshSeconds; window.intuiMetraViews = @Html.Raw(Model.ViewsJson); window.intuiMetraCurrent = @Html.Raw(current is null ? "null" : $"\"{current.Code}\"");</script>
 <script src="/js/viewer.js"></script>
 </body>
 </html>
