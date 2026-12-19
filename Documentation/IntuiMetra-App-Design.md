@@ -364,15 +364,17 @@ Safeguards:
 ### 5.8 Central starts at the viewer; a status bar; Options as sections (M39, idea 2026-12-19)
 
 **Jeff:** Central starts at the web viewer, so Central and the browser work the same way. A status bar holds settings, user change, the default printer and, later, an automation option. Options want something more modern than tabs. DevExpress's dashboard demo (`DevExpress Demos 25.2\Components\Dashboard\CS\AspNetCoreDashboard`) was checked for ideas. **Recommended:**
-- **Central opens on the viewer page,** the same page a browser shows, with the same selector. What Central adds appears only there (the page knows it's Central, as for automatic refresh, M36):
-  - a **Design** button beside ▶, like the demo's *Edit in Designer*, which opens the designer for the shown view (in Central's window, never in a browser, M9);
-  - automatic refresh (M36).
-  - The Custom View list becomes a *Manage views* page reached from the status bar (New, Delete, owners at a glance); the designer's Open covers day-to-day use.
+- **Central opens on the viewer page,** the same page a browser shows, with the same selector. The page itself only adds automatic refresh when it's in Central (M36).
+- **Design lives in Central, not on the viewer page (Jeff, 2026-12-19).** The viewer page is what every user sees, so it carries no design control at all, not even a hidden one (M9). Central's own window, around the page, holds the Central-only commands:
+  - **Design**: opens the designer for the view shown in the page (Central reads which view that is from the page);
+  - **Manage views**: the Custom View list (New, Delete, owners at a glance); the designer's Open covers day-to-day use;
+  - **Options** (below).
+  - These sit in a slim Central toolbar or in Central's part of the status bar, drawn by Central, not by the page.
 - **A status bar along the bottom,** slim like an editor's, the same in Central and the browser:
   - *left:* the signed-in user (click: change user or sign out, after sign-in, §7.3), and the site;
   - *middle:* the view's state: "Updated 21:30", with the live dot when it refreshes automatically;
-  - *right:* the default printer (click to choose), the theme (a personal choice, as in the demo's palette button, after sign-in), Settings (in Central: Options; in a browser: personal settings), and later *Auto* for automation (O-M15).
-  - The "Updated" label moves there from the top bar, which keeps only the brand, the selector, ▶ and Design.
+  - *right:* the default printer (click to choose), the theme (a personal choice, as in the demo's palette button, after sign-in), personal settings, and later *Auto* for automation (O-M15).
+  - The "Updated" label moves there from the top bar, which keeps only the brand, the selector and ▶.
 - **The default printer:** a browser can only print through its own print dialog, so the choice matters in Central. Central lists the PC's printers and prints the exported PDF without a dialog; each Custom View's fallback printer (§5.4) applies when none is chosen.
 - **Options as sections instead of tabs:** a settings page with a section list on the left (*Appearance: Viewer, Designer, Loading image*; later *Printing*, *Automation*, *Users*) and the settings on the right, as in Windows Settings and the demo's dashboard list.
   - Built as a web page in Central, like the designer, so it follows the theme, uses DevExtreme's controls and the Ace editor (already loaded) for CSS with syntax highlighting, and keeps the live preview. It replaces the WinForms Options window from the M38 spike.
