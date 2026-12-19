@@ -35,5 +35,12 @@ html, body { margin: 0; height: 100%; font-family: "Segoe UI", system-ui, sans-s
 .play:hover:not(:disabled) { background: #36b368; }
 .play:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .play:disabled { background: var(--navy-2); color: #6f86a6; cursor: default; }
-.play.ready { animation: im-nudge 1.2s ease-in-out 2; }
-@keyframes im-nudge { 50% { box-shadow: 0 0 0 4px rgba(54,179,104,.35); } }
+/* One gentle pulse each time a different view is chosen: points a new user at the button
+   without nagging. Reduced-motion users get a brief colour flash instead. */
+.play.ready { background: #36b368; }
+.play.pulse { animation: im-pulse .5s ease-out 1; }
+@keyframes im-pulse { 0% { transform: scale(1); } 40% { transform: scale(1.14); box-shadow: 0 0 0 3px rgba(54,179,104,.35); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+    .play.pulse { animation: im-flash .6s ease-out 1; }
+    @keyframes im-flash { 30% { background: #5fd08c; } }
+}

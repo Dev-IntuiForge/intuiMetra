@@ -6,7 +6,7 @@ window.intuiMetra = (function () {
     const $ = id => document.getElementById(id);
     const cat = $('category'), sub = $('subcategory'), view = $('view');
     const play = $('play');
-    let control = null, loaded = null;
+    let control = null, loaded = null, cued = null;
 
     const unique = list => [...new Set(list)];
     function fill(select, items, placeholder, selected) {
@@ -39,12 +39,19 @@ window.intuiMetra = (function () {
         if (loaded === code) control.reloadData();
         else control.loadDashboard(code);
         loaded = code;
-        play.classList.remove('ready');
+        play.classList.remove('ready', 'pulse');
     }
 
     function updatePlay() {
         play.disabled = !view.value;
-        play.classList.toggle('ready', !!view.value && view.value !== loaded);
+        const ready = !!view.value && view.value !== loaded;
+        play.classList.toggle('ready', ready);
+        play.classList.remove('pulse');
+        if (ready && view.value !== cued) {
+            void play.offsetWidth;   // restart the animation
+            play.classList.add('pulse');
+        }
+        cued = ready ? view.value : null;
     }
 
     // Set all three lists to match a view (direct link, Back/Forward).

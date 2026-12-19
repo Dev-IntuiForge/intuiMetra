@@ -2,7 +2,8 @@ using System.Diagnostics;
 
 namespace IntuiMetra.Central;
 
-/// <summary>Custom View list: New, Design, Publish, Open in browser.</summary>
+/// <summary>Custom View list: New, Design, Publish, Open in browser. Double-click or Enter
+/// opens the designer; right-click gives the same actions.</summary>
 public sealed class MainForm : Form
 {
     private readonly CentralApi _api;
@@ -23,6 +24,11 @@ public sealed class MainForm : Form
         _list.Columns.Add("Published", 80);
         _list.Columns.Add("Modified", 150);
         _list.DoubleClick += async (_, _) => await DesignSelected();
+        _list.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter) { e.Handled = true; await DesignSelected(); }
+        };
+        _list.ContextMenuStrip = BuildContextMenu();
 
         var tools = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
         tools.Items.Add(new ToolStripButton("New…", null, async (_, _) => await NewView()));
@@ -39,6 +45,29 @@ public sealed class MainForm : Form
         Controls.Add(tools);
         Controls.Add(statusStrip);
         Shown += async (_, _) => await LoadViews();
+    }
+
+    private ContextMenuStrip BuildContextMenu()
+    {
+        var menu = new ContextMenuStrip();
+        var design = new ToolStripMenuItem("Design", null, async (_, _) => await DesignSelected())
+        {
+            Font = new Font(menu.Font, FontStyle.Bold),   // the double-click action
+            ShortcutKeyDisplayString = "Enter",
+        };
+        var publish = new ToolStripMenuItem("Publish", null, async (_, _) => await PublishSelected());
+        var open = new ToolStripMenuItem("Open in browser", null, (_, _) => OpenInBrowser());
+        menu.Items.AddRange([design, publish, open, new ToolStripSeparator(),
+            new ToolStripMenuItem("New…", null, async (_, _) => await NewView()),
+            new ToolStripMenuItem("Refresh", null, async (_, _) => await LoadViews(Selected?.Code))]);
+        // Item actions only when the right-click landed on a Custom View.
+        menu.Opening += (_, _) =>
+        {
+            var hasView = Selected is not null;
+            design.Enabled = publish.Enabled = hasView;
+            open.Enabled = hasView && Selected!.IsPublished;
+        };
+        return menu;
     }
 
     private CustomViewInfo? Selected => _list.SelectedItems.Count == 1 ? (CustomViewInfo)_list.SelectedItems[0].Tag! : null;
