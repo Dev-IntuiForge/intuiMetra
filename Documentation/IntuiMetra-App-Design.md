@@ -264,6 +264,22 @@ An **automation job** is a schedule, an ordered list of Custom Views, parameter 
   - **One host per job:** each job names the Central PC that runs it, so two PCs never both run it.
   - **A Central seat** is held while a job runs (§8.1).
 
+**The automation runner: a tray app monitored by the server, like IntuiPay (M40, idea 2026-12-19).** Jeff: an automation agent, perhaps based on the DevExpress scheduler, running as a system tray app and monitored by IntuiMetra Server. **Recommended:**
+- **Name it the *automation runner*, not an agent:** this note already has data agents and AI agents (top of note).
+- **A separate tray app, part of the Central install** (`IntuiMetra.Automation.exe`), not Central's window. It starts at Windows sign-in, sits in the tray, and runs the jobs assigned to its PC as the signed-in user, so it keeps everything that suits Central (mapped drives, printers, Office, the user's email). Central's window doesn't need to be open, and closing it doesn't stop jobs.
+  - The tray menu shows the next jobs, the last results, *Run now*, *Pause* and the log.
+  - Like Central, it holds no database credentials: it asks the server to build exports and delivers them.
+- **Planning with DevExpress's scheduler:** Central's *Automation* page shows jobs on a calendar (day, week, month, timeline), with recurrence (daily, weekdays, monthly on the last business day…), drag to reschedule, and each job's runner PC as a resource.
+  - **Recommended: DevExtreme's web Scheduler** in a Central web page, like Options (M39): it's already in the dashboard's script files, follows the theme, and needs no new desktop control. The WinForms Scheduler is the alternative.
+  - Recurrence is stored as an iCalendar rule (RRULE), which the web Scheduler reads and writes, so the runner works out the next run times without the control.
+  - Jobs, schedules and run logs are stored in PostgreSQL through the server (§6.7), so any Central can plan them and the runner just reads its own.
+- **Monitored by IntuiMetra Server, like IntuiPay's tray app and HermesServer:**
+  - The runner registers with the server (PC, user, version) and sends a heartbeat; each run reports its start, steps and result.
+  - Central's *Automation* page shows every runner: online or not, last heartbeat, running job, next job, last failure.
+  - When a job is due and its runner is offline, or a run fails, the server raises an alert (later through IFAgent to IntuiPortal, like the other alerts).
+  - The server can't start a tray app itself. Windows starts it at sign-in; IFAgent's watchdog could restart it, as it does for IntuiPay.
+- **Licensing:** whether a runner holds a Central seat while it runs, or has its own licence, is open (O-M16).
+
 ### 5.3 Pre- and post-process steps (M29)
 
 **Decided:** a Custom View stores pre- and post-process steps, e.g. running the RP9 data agent first. **Recommended:** the details.
@@ -655,6 +671,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M12 | Custom View packages: file format, signing, and whether partners can protect their content from copying or editing |
 | O-M14 | Field captions (M37): merge `metra.custom_field_label` (D80) into `metra.column_caption`? Where a user's language is set, and the language for automated runs. |
 | O-M15 | Automation settings in a Custom View's Settings (M39): which settings, and how *Auto* shows progress and errors while it runs |
+| O-M16 | The automation runner (M40): does it hold a Central seat, or need its own licence? A runner on a PC nobody is signed in to (Task Scheduler "run whether signed in or not" loses the desktop, printers and Office) |
 
 Closed: O-M3 (the viewer product name) by M24 and M32; WinForms design by M25 (web only).
 
