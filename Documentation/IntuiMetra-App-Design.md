@@ -713,6 +713,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 - **The portal values each subscription separately** and renews both on the company's anniversary.
 - **Changing a seat count** is a manual Quantity edit in the SOLO web UI followed by a sync (§8.1).
 - **Prerequisite (a SOLO action for Jeff):** create the IntuiMetra Central product option, with `<LicenceType>Floating</LicenceType>` in its default Custom Data like IntuiMetra's.
+- **User Defined Fields Writeable must be True (Jeff, 2026-12-20).** This licence setting lets applications write new information to the licence's user-defined fields through SOLO Server's web service methods. Without it those writes fail, which explains earlier write failures. Jeff has set it on all PP5 licences; the IntuiMetra and IntuiMetra Central product options must have it too, so new licences get it.
 
 ### 8.6 Daily check-in and device tracking (M21)
 
