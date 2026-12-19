@@ -19,48 +19,104 @@ CREATE TABLE IF NOT EXISTS metra.custom_view (
     modified_local   core.local_ts NOT NULL DEFAULT localtimestamp(0)
 );
 
--- Owners limit who sees a view (M11). No rows = published, visible to all users.
--- The owner key says what it is: a user's login_name, UG_ + user_group.code, or LOC_ + site_code.
-CREATE TABLE IF NOT EXISTS metra.custom_view_owner (
-    custom_view_code core.code_t NOT NULL REFERENCES metra.custom_view (code) ON DELETE CASCADE,
-    owner            varchar(100) NOT NULL,
-    PRIMARY KEY (custom_view_code, owner)
+-- Owners (M11, O-M13): every user, user group and location that can own a Custom View, with
+-- one name space. A name is unique across all three kinds, so a view's owner list needs no
+-- prefixes; the type says what the owner is. ref_id points back at the source row.
+CREATE TABLE IF NOT EXISTS metra.owner (
+    id               bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    owner_type       varchar(10) NOT NULL CHECK (owner_type IN ('user', 'group', 'location')),
+    name             varchar(100) NOT NULL,
+    ref_id           varchar(40) NOT NULL,              -- app_user.id, user_group.id or site.id
+    created_local    core.local_ts NOT NULL DEFAULT localtimestamp(0),
+    UNIQUE (owner_type, ref_id)
 );
+CREATE UNIQUE INDEX IF NOT EXISTS owner_name_uq ON metra.owner (lower(name));
+COMMENT ON TABLE metra.owner IS
+    'Spike: users, user groups and locations that can own a Custom View. Names are unique across all three (case ignored), so an owner is identified by name alone.';
 
--- Earlier spike layouts: a draft and a published copy, then an is_published flag. Keep the
--- latest saved design; a published view stays owner-less (visible to all), anything else
--- goes to the ADMIN group until someone gives it an owner.
+-- Who a Custom View is for. No rows = published, visible to all users. Several owners widen
+-- the audience: a user sees the view if they are an owner, are in an owner group or work at
+-- an owner location.
 DO $$
 BEGIN
+    -- Earlier spike layout keyed owners as text with UG_ / LOC_ prefixes.
     IF EXISTS (SELECT 1 FROM information_schema.columns
-               WHERE table_schema = 'metra' AND table_name = 'custom_view' AND column_name = 'draft_xml') THEN
-        ALTER TABLE metra.custom_view ADD COLUMN IF NOT EXISTS is_published boolean NOT NULL DEFAULT false;
-        UPDATE metra.custom_view SET is_published = published_xml IS NOT NULL,
-                                     draft_xml = COALESCE(draft_xml, published_xml);
-        ALTER TABLE metra.custom_view RENAME COLUMN draft_xml TO dashboard_xml;
-        ALTER TABLE metra.custom_view DROP COLUMN published_xml, DROP COLUMN published_local;
+               WHERE table_schema = 'metra' AND table_name = 'custom_view_owner' AND column_name = 'owner') THEN
+        ALTER TABLE metra.custom_view_owner RENAME TO custom_view_owner_old;
     END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns
-               WHERE table_schema = 'metra' AND table_name = 'custom_view' AND column_name = 'is_published') THEN
-        INSERT INTO metra.custom_view_owner (custom_view_code, owner)
-        SELECT code, 'UG_ADMIN' FROM metra.custom_view WHERE NOT is_published ON CONFLICT DO NOTHING;
-        ALTER TABLE metra.custom_view DROP COLUMN is_published;
-    END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns
-               WHERE table_schema = 'metra' AND table_name = 'custom_view' AND column_name = 'owner_type') THEN
-        INSERT INTO metra.custom_view_owner (custom_view_code, owner)
-        SELECT code, CASE owner_type WHEN 'group' THEN 'UG_' WHEN 'location' THEN 'LOC_' ELSE '' END || owner_code
-        FROM metra.custom_view WHERE owner_type IS NOT NULL ON CONFLICT DO NOTHING;
-        ALTER TABLE metra.custom_view DROP CONSTRAINT IF EXISTS custom_view_owner_ck,
-                                      DROP COLUMN owner_type, DROP COLUMN owner_code;
+END $$;
+
+CREATE TABLE IF NOT EXISTS metra.custom_view_owner (
+    custom_view_code core.code_t NOT NULL REFERENCES metra.custom_view (code) ON DELETE CASCADE,
+    owner_id         bigint NOT NULL REFERENCES metra.owner (id),
+    PRIMARY KEY (custom_view_code, owner_id)
+);
+COMMENT ON TABLE metra.custom_view_owner IS
+    'Spike: the owners of each Custom View. None = published to all users.';
+
+-- Registers any user, group or location not yet in metra.owner. Preferred names: login_name,
+-- group code, site code. A name already taken (by any kind) is never reused: a location
+-- falls back to its site name, then anything falls back to name_type (and a number).
+-- Users and groups made in IntuiMetra itself should be refused a taken name when created.
+CREATE OR REPLACE FUNCTION metra.sync_owners() RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = metra, core, pg_temp AS $fn$
+DECLARE
+    r record;
+    candidate text;
+    added integer := 0;
+    n integer;
+BEGIN
+    FOR r IN
+        SELECT 'group' AS owner_type, g.id AS ref_id, g.code AS name1, g.name AS name2, 1 AS ord FROM metra.user_group g
+        UNION ALL
+        SELECT 'location', s.id, s.site_code, s.name, 2 FROM core.site s
+        UNION ALL
+        SELECT 'user', u.id, u.login_name, NULL, 3 FROM metra.app_user u
+        ORDER BY 5, 3
+    LOOP
+        CONTINUE WHEN EXISTS (SELECT 1 FROM metra.owner o WHERE o.owner_type = r.owner_type AND o.ref_id = r.ref_id);
+        candidate := r.name1;
+        IF EXISTS (SELECT 1 FROM metra.owner WHERE lower(name) = lower(candidate)) AND r.owner_type = 'location' AND r.name2 IS NOT NULL THEN
+            candidate := r.name2;
+        END IF;
+        IF EXISTS (SELECT 1 FROM metra.owner WHERE lower(name) = lower(candidate)) THEN
+            candidate := r.name1 || '_' || r.owner_type;
+            n := 2;
+            WHILE EXISTS (SELECT 1 FROM metra.owner WHERE lower(name) = lower(candidate)) LOOP
+                candidate := r.name1 || '_' || r.owner_type || n;
+                n := n + 1;
+            END LOOP;
+        END IF;
+        INSERT INTO metra.owner (owner_type, name, ref_id) VALUES (r.owner_type, candidate, r.ref_id);
+        added := added + 1;
+    END LOOP;
+    RETURN added;
+END
+$fn$;
+REVOKE ALL ON FUNCTION metra.sync_owners() FROM PUBLIC;
+
+SELECT metra.sync_owners();
+
+DO $$
+BEGIN
+    IF to_regclass('metra.custom_view_owner_old') IS NOT NULL THEN
+        INSERT INTO metra.custom_view_owner (custom_view_code, owner_id)
+        SELECT x.custom_view_code, o.id
+        FROM metra.custom_view_owner_old x
+        JOIN metra.owner o ON
+             (x.owner ILIKE 'UG\_%'  AND o.owner_type = 'group'    AND lower(o.name) = lower(substr(x.owner, 4))) OR
+             (x.owner ILIKE 'LOC\_%' AND o.owner_type = 'location' AND lower(o.name) = lower(substr(x.owner, 5))) OR
+             (x.owner NOT ILIKE 'UG\_%' AND x.owner NOT ILIKE 'LOC\_%' AND o.owner_type = 'user' AND lower(o.name) = lower(x.owner))
+        ON CONFLICT DO NOTHING;
+        DROP TABLE metra.custom_view_owner_old;
     END IF;
 END $$;
 
 COMMENT ON TABLE metra.custom_view IS
     'Spike: IntuiMetra Custom Views. Saved by IntuiMetra Central''s web designer. A view with no owners (metra.custom_view_owner) is published, visible to all users.';
-COMMENT ON TABLE metra.custom_view_owner IS
-    'Spike: who a Custom View is for. owner = login_name (a user), UG_ + user_group.code (a group) or LOC_ + site_code (a location). Several owners widen the audience; none = published.';
 GRANT SELECT, INSERT, UPDATE, DELETE ON metra.custom_view, metra.custom_view_owner TO intuimetra_app;
+GRANT SELECT ON metra.owner TO intuimetra_app;
+GRANT EXECUTE ON FUNCTION metra.sync_owners() TO intuimetra_app;
 -- Owner choices in the designer's Settings.
 GRANT SELECT ON metra.app_user, metra.user_group, metra.user_group_member TO intuimetra_app;
 GRANT USAGE ON SCHEMA core TO intuimetra_app;

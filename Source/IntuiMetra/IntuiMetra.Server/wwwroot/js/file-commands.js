@@ -1,7 +1,7 @@
 // IntuiMetra designer: file commands on the top bar (Save, Save As, Open, Delete, Settings).
 // There is no separate publish: saving updates what the view's users see. Who those users
 // are is set by the view's owners in Settings (M11): none = published to all users;
-// otherwise users (login name), user groups (UG_…) and locations (LOC_…).
+// otherwise users, user groups and locations, each known by a unique owner name.
 window.intuiMetraFile = (function () {
     const api = '/api/manage';
     const view = () => window.intuiMetraView;
@@ -45,7 +45,9 @@ window.intuiMetraFile = (function () {
 
     function ownerLabel(key) {
         const o = (ownerChoices || []).find(x => x.key.toLowerCase() === key.toLowerCase());
-        return o ? `${o.key} (${o.name})` : `${key} (unknown)`;
+        const kinds = { group: 'group', location: 'location', user: 'user' };
+        if (!o) return `${key} (no longer active)`;
+        return o.name && o.name !== o.key ? `${o.key} · ${o.name}` : `${o.key} · ${kinds[o.kind]}`;
     }
 
     function ownersEditor(initial) {
@@ -66,7 +68,7 @@ window.intuiMetraFile = (function () {
             note.textContent = selected.length
                 ? 'Only these users, the members of these groups and the users at these locations see this view.'
                 : 'No owners: the view is published and every user sees it.';
-            const groups = { group: 'User groups (UG_)', location: 'Locations (LOC_)', user: 'Users' };
+            const groups = { group: 'User groups', location: 'Locations', user: 'Users' };
             select.innerHTML = '<option value="">Add an owner…</option>' + Object.entries(groups).map(([kind, label]) => {
                 const opts = (ownerChoices || []).filter(o => o.kind === kind && !selected.some(s => s.toLowerCase() === o.key.toLowerCase()));
                 return opts.length ? `<optgroup label="${label}">${opts.map(o => `<option value="${esc(o.key)}">${esc(o.key)} — ${esc(o.name)}</option>`).join('')}</optgroup>` : '';

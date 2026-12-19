@@ -2,7 +2,7 @@ using System.Net.Http.Json;
 
 namespace IntuiMetra.Central;
 
-/// <summary>Owners: login names, UG_ groups, LOC_ locations. None = published to everyone (M11).</summary>
+/// <summary>Owners: unique owner names of users, groups and locations. None = published to everyone (M11).</summary>
 public sealed record CustomViewInfo(string Code, string Name, string? Folder, string[] Owners, bool IsPublished, DateTime ModifiedLocal);
 
 /// <summary>Calls IntuiMetra Server's management API (/api/manage).</summary>

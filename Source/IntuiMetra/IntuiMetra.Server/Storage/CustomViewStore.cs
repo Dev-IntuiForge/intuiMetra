@@ -4,21 +4,19 @@ using Npgsql;
 namespace IntuiMetra.Server.Storage;
 
 /// <summary>A Custom View. Owners limit who sees it (M11); no owners means published, visible
-/// to all users. An owner key is a user's login name, UG_ + a user group code, or LOC_ + a
-/// site code.</summary>
+/// to all users. Owners are named entries in metra.owner (users, user groups and locations);
+/// names are unique across all three, so a name alone identifies the owner.</summary>
 public sealed record CustomViewInfo(string Code, string Name, string? Folder, IReadOnlyList<string> Owners, DateTime ModifiedLocal)
 {
     public bool IsPublished => Owners.Count == 0;
 }
 
-/// <summary>Someone or somewhere that can own a Custom View. Kind is user, group or location.</summary>
+/// <summary>Someone or somewhere that can own a Custom View. Key is the unique owner name;
+/// Name describes it; Kind is user, group or location.</summary>
 public sealed record OwnerChoice(string Key, string Name, string Kind);
 
 public sealed class CustomViewStore(ServerSettings settings)
 {
-    public const string GroupPrefix = "UG_";
-    public const string LocationPrefix = "LOC_";
-
     private NpgsqlConnection Open()
     {
         var c = new NpgsqlConnection(settings.MetadataConnection);
@@ -31,7 +29,8 @@ public sealed class CustomViewStore(ServerSettings settings)
         using var c = Open();
         using var cmd = new NpgsqlCommand(
             "SELECT v.code, v.name, v.folder, " +
-            "       COALESCE((SELECT array_agg(o.owner ORDER BY o.owner) FROM metra.custom_view_owner o WHERE o.custom_view_code = v.code), '{}'), " +
+            "       COALESCE((SELECT array_agg(o.name ORDER BY o.name) FROM metra.custom_view_owner vo " +
+            "                 JOIN metra.owner o ON o.id = vo.owner_id WHERE vo.custom_view_code = v.code), '{}'), " +
             "       v.modified_local " +
             "FROM metra.custom_view v " +
             "WHERE (@p = false OR NOT EXISTS (SELECT 1 FROM metra.custom_view_owner o WHERE o.custom_view_code = v.code)) " +
@@ -116,7 +115,9 @@ public sealed class CustomViewStore(ServerSettings settings)
         }
         foreach (var owner in owners.Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            using var ins = new NpgsqlCommand("INSERT INTO metra.custom_view_owner (custom_view_code, owner) VALUES (@c, @o)", c, tx);
+            using var ins = new NpgsqlCommand(
+                "INSERT INTO metra.custom_view_owner (custom_view_code, owner_id) " +
+                "SELECT @c, id FROM metra.owner WHERE lower(name) = lower(@o)", c, tx);
             ins.Parameters.AddWithValue("c", code);
             ins.Parameters.AddWithValue("o", owner);
             ins.ExecuteNonQuery();
@@ -131,25 +132,25 @@ public sealed class CustomViewStore(ServerSettings settings)
         return cmd.ExecuteNonQuery() == 1;
     }
 
-    /// <summary>Active users, groups (UG_) and open locations (LOC_), for the owner list.</summary>
+    /// <summary>Owners whose user, group or location is active, for the owner list. New users,
+    /// groups and sites are registered first (metra.sync_owners), each under a unique name.</summary>
     public IReadOnlyList<OwnerChoice> Owners()
     {
         using var c = Open();
+        using (var sync = new NpgsqlCommand("SELECT metra.sync_owners()", c)) sync.ExecuteNonQuery();
+        using var cmd = new NpgsqlCommand(
+            "SELECT o.name, COALESCE(g.name, s.name, u.display_name, o.name), o.owner_type " +
+            "FROM metra.owner o " +
+            "LEFT JOIN metra.user_group g ON o.owner_type = 'group' AND g.id = o.ref_id " +
+            "LEFT JOIN core.site s ON o.owner_type = 'location' AND s.id = o.ref_id " +
+            "LEFT JOIN metra.app_user u ON o.owner_type = 'user' AND u.id = o.ref_id " +
+            "WHERE (o.owner_type = 'group' AND g.is_active) " +
+            "   OR (o.owner_type = 'location' AND s.id IS NOT NULL AND (s.close_date IS NULL OR s.close_date > current_date)) " +
+            "   OR (o.owner_type = 'user' AND u.is_active) " +
+            "ORDER BY CASE o.owner_type WHEN 'group' THEN 1 WHEN 'location' THEN 2 ELSE 3 END, lower(o.name)", c);
+        using var r = cmd.ExecuteReader();
         var list = new List<OwnerChoice>();
-        void Read(string sql, string kind, string prefix)
-        {
-            using var cmd = new NpgsqlCommand(sql, c);
-            using var r = cmd.ExecuteReader();
-            while (r.Read())
-            {
-                var key = r.GetString(0);
-                if (!key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) key = prefix + key;
-                list.Add(new OwnerChoice(key, r.IsDBNull(1) ? r.GetString(0) : r.GetString(1), kind));
-            }
-        }
-        Read("SELECT code, name FROM metra.user_group WHERE is_active ORDER BY code", "group", GroupPrefix);
-        Read("SELECT site_code, name FROM core.site WHERE close_date IS NULL OR close_date > current_date ORDER BY site_code", "location", LocationPrefix);
-        Read("SELECT login_name, display_name FROM metra.app_user WHERE is_active ORDER BY login_name", "user", "");
+        while (r.Read()) list.Add(new OwnerChoice(r.GetString(0), r.GetString(1), r.GetString(2)));
         return list;
     }
 

@@ -190,7 +190,7 @@ A **Custom View** is a row in its own table. It **stores everything needed to ru
 - **Owners filter Custom Views in and out of use for particular users (M11, revised 2026-12-19).** An owner is a **user**, a **user group** or a **location**, and a view may have **several owners**: a user sees it if they are an owner, belong to an owner group or work at an owner location. "Administrators only" is an owner group.
 - **Published means no owner:** visible to all users, with no restrictions. There is no separate publish step: saving in the designer updates the view for whoever it is for.
 - **The designer's file commands** (top bar): Save, Save As (the current design, unsaved changes included, as a new view), Open, Delete, and **Settings** for name, category, subcategory and owners. The code, and so the view's link, never changes.
-- **Spike:** owners are stored in `metra.custom_view_owner` as keys: a login name, `UG_` + group code, or `LOC_` + site code (O-M13).
+- **Owner names are unique across users, groups and locations (O-M13, decided 2026-12-19),** so a name alone identifies an owner, with no prefixes. `metra.owner` holds one row per user, group and location (type, name, and the source row's id); `metra.custom_view_owner` links views to owner ids, so renaming an owner doesn't break its views. New users, groups and sites are registered automatically under their login name, group code or site code. If that name is taken by any other owner, a location falls back to its site name, then to `name_type` (e.g. `alb_user`). Users and groups created in IntuiMetra are refused a taken name.
 
 A Custom View is a sequence of optional parts:
 
@@ -510,7 +510,6 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M10 | Cross-reference table and matching rules per target (e.g. Shopify customer → RP9 customer) |
 | O-M11 | `sync` additions: per-entity run counts, output runs, sent log |
 | O-M12 | Custom View packages: file format, signing, and whether partners can protect their content from copying or editing |
-| O-M13 | How owners are identified. Spike: prefixed keys (`UG_`, `LOC_`, plain = user). Alternative (Jeff, 2026-12-19): one owner table with a type, owner names unique across users, groups and locations, so no prefixes |
 
 Closed: O-M3 (the viewer product name) by M24 and M32; WinForms design by M25 (web only).
 

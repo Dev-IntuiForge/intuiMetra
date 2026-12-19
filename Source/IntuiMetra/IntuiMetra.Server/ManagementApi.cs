@@ -12,7 +12,7 @@ namespace IntuiMetra.Server;
 /// </summary>
 public static class ManagementApi
 {
-    /// <summary>Owners: login names, UG_ groups, LOC_ locations. None = published.</summary>
+    /// <summary>Owners by their unique owner name (users, groups, locations). None = published.</summary>
     public sealed record CreateRequest(string Name, string? Folder, string[]? Owners = null);
     public sealed record SettingsRequest(string Name, string? Folder, string[]? Owners);
     public sealed record XmlProblem(string Message, int? Line, int? Column);
@@ -80,7 +80,7 @@ public static class ManagementApi
         });
     }
 
-    /// <summary>Every owner must be a known user, UG_ group or LOC_ location; stored as listed.</summary>
+    /// <summary>Every owner must be a known, active owner name; matched with case ignored.</summary>
     private static IResult? CheckOwners(string[]? requested, CustomViewStore store, out IReadOnlyList<string> owners)
     {
         owners = [];
