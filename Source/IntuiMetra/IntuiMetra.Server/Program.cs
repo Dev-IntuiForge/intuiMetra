@@ -21,7 +21,8 @@ builder.WebHost.ConfigureKestrel(k => k.ListenAnyIP(port, l => l.UseHttps(cert))
 
 builder.Services.AddDevExpressControls();
 builder.Services.AddControllersWithViews();
-builder.Services.AddRazorPages();
+// The viewer shell answers both / and /view/{code} (M33: a stable URL per Custom View).
+builder.Services.AddRazorPages(o => o.Conventions.AddPageRoute("/Index", "view/{code}"));
 
 builder.Services.AddSingleton<ServerSettings>(sp => ServerSettings.From(builder.Configuration));
 builder.Services.AddSingleton<CustomViewStore>();

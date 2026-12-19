@@ -58,6 +58,7 @@ public sealed class MainForm : Form
             }
             _list.EndUpdate();
             _status.Text = $"{views.Count} Custom View(s) on {_api.Server}";
+            Log.Write($"Loaded {views.Count} Custom View(s)");
         });
     }
 
@@ -74,7 +75,15 @@ public sealed class MainForm : Form
 
     private Task DesignSelected()
     {
-        if (Selected is { } v) new DesignerForm(_api, v.Code, v.Name).Show(this);
+        if (Selected is { } v)
+        {
+            Log.Write($"Design {v.Code}");
+            new DesignerForm(_api, v.Code, v.Name).Show(this);
+        }
+        else
+        {
+            MessageBox.Show(this, "Select a Custom View first.", "Design", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
         return Task.CompletedTask;
     }
 
@@ -96,7 +105,7 @@ public sealed class MainForm : Form
         _status.Text = what + "…";
         UseWaitCursor = true;
         try { await action(); }
-        catch (Exception ex) { _status.Text = "Failed"; MessageBox.Show(this, ex.Message, what, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        catch (Exception ex) { _status.Text = "Failed"; Log.Error(what, ex); MessageBox.Show(this, ex.Message, what, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         finally { UseWaitCursor = false; }
     }
 

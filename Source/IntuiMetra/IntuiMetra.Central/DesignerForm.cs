@@ -5,25 +5,43 @@ namespace IntuiMetra.Central;
 
 /// <summary>
 /// Hosts the server's DevExpress web designer for one Custom View (M2). WebView2 keeps its
-/// cache in the user's profile, so it works the same on any Citrix pool server (§8.3).
+/// data in the user's profile, so it works the same on any Citrix pool server (§8.3).
 /// </summary>
 public sealed class DesignerForm : Form
 {
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill };
+    private readonly CentralApi _api;
+    private readonly string _code;
 
     public DesignerForm(CentralApi api, string code, string name)
     {
+        _api = api;
+        _code = code;
         Text = $"Design: {name} — IntuiMetra Central";
         Width = 1400;
         Height = 900;
         StartPosition = FormStartPosition.CenterScreen;
         Controls.Add(_web);
-        Load += async (_, _) =>
+        Shown += async (_, _) => await StartAsync();
+    }
+
+    private async Task StartAsync()
+    {
+        try
         {
-            var dataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IntuiForge", "IntuiMetra Central", "WebView2");
+            var dataFolder = Path.Combine(Log.Folder, "WebView2");
+            Log.Write($"Designer {_code}: WebView2 runtime {CoreWebView2Environment.GetAvailableBrowserVersionString()}, data {dataFolder}");
             var env = await CoreWebView2Environment.CreateAsync(userDataFolder: dataFolder);
             await _web.EnsureCoreWebView2Async(env);
-            _web.CoreWebView2.Navigate(api.DesignerUrl(code).ToString());
-        };
+            _web.CoreWebView2.NavigationCompleted += (_, e) =>
+                Log.Write($"Designer {_code}: navigation {(e.IsSuccess ? "ok" : "failed: " + e.WebErrorStatus)} ({e.HttpStatusCode})");
+            var url = _api.DesignerUrl(_code).ToString();
+            Log.Write($"Designer {_code}: opening {url}");
+            _web.CoreWebView2.Navigate(url);
+        }
+        catch (Exception ex)
+        {
+            Program.Fail("Could not open the designer", ex);
+        }
     }
 }

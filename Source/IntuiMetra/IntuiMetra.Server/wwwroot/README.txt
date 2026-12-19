@@ -1,1 +1,0 @@
-IntuiMetra static files.

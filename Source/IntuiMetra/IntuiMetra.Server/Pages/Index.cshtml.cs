@@ -1,0 +1,32 @@
+using System.Text.Json;
+using IntuiMetra.Server.Storage;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+
+namespace IntuiMetra.Server.Pages;
+
+/// <summary>
+/// The IntuiMetra viewer shell (M33): three linked dropdowns in one slim top bar
+/// (category, subcategory, view) above one viewer-only dashboard area, so the dashboard keeps
+/// the whole page. A Custom View's folder is read as "Category/Subcategory". Nothing loads
+/// until a view is chosen, unless the URL names one (/view/{code}).
+/// Spike: every published view; no sign-in or groups yet.
+/// </summary>
+public sealed class IndexModel(CustomViewStore store) : PageModel
+{
+    public sealed record Entry(string Code, string Name, string Category, string Subcategory);
+
+    public IReadOnlyList<Entry> Views { get; private set; } = [];
+    public Entry? Current { get; private set; }
+    public string ViewsJson => JsonSerializer.Serialize(Views, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+
+    public void OnGet(string? code)
+    {
+        Views = store.List(publishedOnly: true).Select(v =>
+        {
+            var parts = (v.Folder ?? "").Split('/', 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            return new Entry(v.Code, v.Name, parts.ElementAtOrDefault(0) ?? "General", parts.ElementAtOrDefault(1) ?? "");
+        }).OrderBy(e => e.Category).ThenBy(e => e.Subcategory).ThenBy(e => e.Name).ToList();
+        Current = code is null ? null : Views.FirstOrDefault(v => string.Equals(v.Code, code, StringComparison.OrdinalIgnoreCase));
+        if (code is not null && Current is null) Response.StatusCode = 404;
+    }
+}

@@ -1,0 +1,31 @@
+/* IntuiMetra viewer shell: one slim bar, the rest of the page is the dashboard. */
+:root { --navy: #13294b; --navy-2: #22406d; --accent: #5aa7ec; --muted: #5f6f80; --bar-h: 40px; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; font-family: "Segoe UI", system-ui, sans-serif; color: #1b2a3a; }
+
+.shell { display: grid; grid-template-rows: var(--bar-h) 1fr; height: 100vh; }
+
+.topbar { display: flex; align-items: center; gap: 16px; padding: 0 10px; background: var(--navy); color: #fff; min-width: 0; }
+.brand { font-size: 16px; font-weight: 300; white-space: nowrap; }
+.brand strong { font-weight: 600; }
+
+.pickers { display: flex; gap: 8px; min-width: 0; flex: 1; }
+.picker { position: relative; display: flex; align-items: center; height: 28px; min-width: 0; flex: 0 1 200px;
+          background: var(--navy-2); border-radius: 6px; }
+.picker.wide { flex-basis: 340px; }
+.picker > span { padding: 0 6px 0 10px; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: #9fb4cf; white-space: nowrap; }
+.picker select { flex: 1; min-width: 0; height: 100%; appearance: none; border: 0; background: transparent; color: #fff;
+                 font: inherit; font-size: 13px; padding: 0 24px 0 2px; cursor: pointer; outline: 0; text-overflow: ellipsis; }
+.picker::after { content: ""; position: absolute; right: 10px; top: 10px; width: 5px; height: 5px; pointer-events: none;
+                 border-right: 2px solid #9fb4cf; border-bottom: 2px solid #9fb4cf; transform: rotate(45deg); }
+.picker:focus-within { box-shadow: 0 0 0 2px var(--accent); }
+.picker select option { color: #1b2a3a; background: #fff; }
+.picker.disabled { opacity: .45; }
+
+.content { position: relative; min-width: 0; background: #fff; }
+.dashboard { position: absolute; inset: 0; }
+.placeholder { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 6px; color: var(--muted); }
+.placeholder svg { fill: #cfd8e3; }
+[hidden] { display: none !important; }
+
+@media (max-width: 700px) { .picker > span { display: none; } .brand { display: none; } }
