@@ -252,3 +252,26 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $fn$
     WHERE n.nspname = 'report' AND c.relkind IN ('v', 'm');
 $fn$;
 GRANT EXECUTE ON FUNCTION metra.report_views_reading(text[]) TO intuimetra_app;
+
+-- Appearance (M38): the site's theme and custom CSS for the viewer and the designer,
+-- set in IntuiMetra Central's Options. One row per setting; a missing row is the standard.
+CREATE TABLE IF NOT EXISTS metra.app_setting (
+    key            varchar(60) PRIMARY KEY,
+    value          text NOT NULL,
+    modified_local timestamp NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE metra.app_setting IS
+    'Site-wide IntuiMetra settings by key, e.g. viewer.theme, designer.theme, viewer.css, designer.css (M38). A missing key means the standard value.';
+GRANT SELECT, INSERT, UPDATE, DELETE ON metra.app_setting TO intuimetra_app;
+
+-- Site images (M38): the loading image (key 'spinner') replaces the spinning IntuiMetra mark,
+-- e.g. with the company's own logo turning. GIF, PNG or WebP; none means the standard one.
+CREATE TABLE IF NOT EXISTS metra.app_asset (
+    key            varchar(60) PRIMARY KEY,
+    content_type   varchar(40) NOT NULL,
+    data           bytea NOT NULL,
+    modified_local timestamp NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE metra.app_asset IS
+    'Site images by key, e.g. spinner: the loading image shown while dashboards load (M38). A missing key means the standard image.';
+GRANT SELECT, INSERT, UPDATE, DELETE ON metra.app_asset TO intuimetra_app;

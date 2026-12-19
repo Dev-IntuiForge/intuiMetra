@@ -1,0 +1,48 @@
+/* IntuiMetra's own parts (top bar, ribbon buttons, dialogs, XML editor, loading card) follow
+   the page's DevExpress theme (M38). The page head sets html[data-im-tone] to light or dark
+   from the chosen theme; viewer.css, designer.css and spinner.css use these variables.
+   A site's custom CSS can override any of them. */
+:root {
+    --im-bg: #fff;           /* page and dashboard area */
+    --im-panel: #fff;        /* dialogs, XML editor */
+    --im-fg: #1b2a3a;        /* text */
+    --im-label: #4d5b6a;     /* form labels */
+    --im-muted: #6b7886;     /* notes, secondary text */
+    --im-border: #cfd6de;    /* inputs and buttons */
+    --im-line: #e1e6ec;      /* separators and frames */
+    --im-hover: #f0f3f6;
+    --im-input-bg: #fff;
+    --im-tool-fg: #333;      /* ribbon buttons */
+    --im-tool-hover: #e8ebef;
+    --im-primary: #13294b;   /* primary buttons and selection */
+    --im-primary-fg: #fff;
+    --im-chip-bg: #e8eef6;
+    --im-chip-fg: #13294b;
+    --im-error: #b3261e;
+    --im-ok: #1e7b3a;
+    --im-backdrop: rgba(20, 30, 45, .35);
+    --im-loading-bg: rgba(255, 255, 255, .92);
+    --im-loading-fg: #4d5b6a;
+}
+html[data-im-tone="dark"] {
+    --im-bg: #2a2a2a;
+    --im-panel: #303236;
+    --im-fg: #e4e8ec;
+    --im-label: #bcc5cf;
+    --im-muted: #9aa5b1;
+    --im-border: #545a61;
+    --im-line: #44494f;
+    --im-hover: #3b4047;
+    --im-input-bg: #26282b;
+    --im-tool-fg: #dfe4ea;
+    --im-tool-hover: #40464d;
+    --im-primary: #3d7cc9;
+    --im-primary-fg: #fff;
+    --im-chip-bg: #2c3d55;
+    --im-chip-fg: #d8e4f4;
+    --im-error: #ff8a80;
+    --im-ok: #7fd49a;
+    --im-backdrop: rgba(0, 0, 0, .5);
+    --im-loading-bg: rgba(48, 50, 54, .94);
+    --im-loading-fg: #dfe4ea;
+}

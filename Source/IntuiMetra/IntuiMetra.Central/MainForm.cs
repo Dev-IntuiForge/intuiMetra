@@ -39,6 +39,7 @@ public sealed class MainForm : Form
         tools.Items.Add(new ToolStripButton("Open in browser", null, (_, _) => OpenInBrowser()));
         tools.Items.Add(new ToolStripSeparator());
         tools.Items.Add(new ToolStripButton("Refresh", null, async (_, _) => await LoadViews()));
+        tools.Items.Add(new ToolStripButton("Options…", null, (_, _) => ShowOptions()) { Alignment = ToolStripItemAlignment.Right });
 
         var statusStrip = new StatusStrip();
         statusStrip.Items.Add(_status);
@@ -150,6 +151,15 @@ public sealed class MainForm : Form
             return;
         }
         new ViewerForm(_api, v.Code, v.Name).Show(this);
+    }
+
+    /// <summary>Themes, custom CSS and the loading image (M38). The preview shows the selected
+    /// view, or the first published one.</summary>
+    private void ShowOptions()
+    {
+        var preview = Selected?.Code ?? _list.Items.Cast<ListViewItem>().Select(i => (CustomViewInfo)i.Tag!).FirstOrDefault(v => v.IsPublished)?.Code;
+        using var options = new OptionsForm(_api, preview);
+        if (options.ShowDialog(this) == DialogResult.OK) _status.Text = "Options saved: pages opened from now on use them.";
     }
 
     private void OpenInBrowser()

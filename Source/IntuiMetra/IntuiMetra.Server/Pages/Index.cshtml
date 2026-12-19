@@ -2,6 +2,7 @@
 @model IntuiMetra.Server.Pages.IndexModel
 @{
     var current = Model.Current;
+    ViewData["ImSurface"] = IntuiMetra.Server.Appearance.Surface.Viewer;
 }
 <!DOCTYPE html>
 <html lang="en">
@@ -11,6 +12,7 @@
     <title>@(current is null ? "IntuiMetra" : current.Name + " — IntuiMetra")</title>
     <partial name="_DashboardHead" />
     <link rel="stylesheet" href="/css/viewer.css" />
+    <partial name="_SiteCss" />
 </head>
 <body>
 <div class="shell">

@@ -1,6 +1,7 @@
 @page "/design/{code}"
 @* Designer (M2): opened by IntuiMetra Central in WebView2. Saving updates what the view's users see. *@
 @model IntuiMetra.Server.Pages.DesignModel
+@{ ViewData["ImSurface"] = IntuiMetra.Server.Appearance.Surface.Designer; }
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -8,6 +9,7 @@
     <title>Design: @Model.View.Name — IntuiMetra Central</title>
     <partial name="_DashboardHead" />
     <link rel="stylesheet" href="/css/designer.css" />
+    <partial name="_SiteCss" />
 </head>
 <body>
     @(Html.DevExpress().Dashboard("designer")

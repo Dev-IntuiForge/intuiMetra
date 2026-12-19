@@ -26,6 +26,9 @@ builder.Services.AddRazorPages(o => o.Conventions.AddPageRoute("/Index", "view/{
 
 builder.Services.AddSingleton<ServerSettings>(sp => ServerSettings.From(builder.Configuration));
 builder.Services.AddSingleton<CustomViewStore>();
+// Appearance (M38): themes found in wwwroot/lib, the site's theme and custom CSS.
+builder.Services.AddSingleton<IntuiMetra.Server.Appearance.ThemeCatalog>();
+builder.Services.AddSingleton<IntuiMetra.Server.Appearance.AppearanceStore>();
 // Automatic refresh (M36): data versions in the cache key, change notifications, viewer events.
 builder.Services.AddSingleton<IntuiMetra.Server.Refresh.DataVersions>();
 builder.Services.AddSingleton<IntuiMetra.Server.Refresh.RefreshHub>();
@@ -54,5 +57,6 @@ app.MapRazorPages();
 app.MapControllers();
 ManagementApi.Map(app);
 IntuiMetra.Server.Refresh.RefreshHub.Map(app);
+IntuiMetra.Server.Appearance.AppearanceApi.Map(app);
 
 app.Run();

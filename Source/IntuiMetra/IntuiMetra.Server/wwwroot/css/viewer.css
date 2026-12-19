@@ -1,7 +1,7 @@
 /* IntuiMetra viewer shell: one slim bar, the rest of the page is the dashboard. */
 :root { --navy: #13294b; --navy-2: #22406d; --accent: #5aa7ec; --muted: #5f6f80; --bar-h: 40px; }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; font-family: "Segoe UI", system-ui, sans-serif; color: #1b2a3a; }
+html, body { margin: 0; height: 100%; font-family: "Segoe UI", system-ui, sans-serif; color: var(--im-fg); background: var(--im-bg); }
 
 .shell { display: grid; grid-template-rows: var(--bar-h) 1fr; height: 100vh; }
 
@@ -23,9 +23,9 @@ html, body { margin: 0; height: 100%; font-family: "Segoe UI", system-ui, sans-s
 .picker select option { color: #1b2a3a; background: #fff; }
 .picker.disabled { opacity: .45; }
 
-.content { position: relative; min-width: 0; background: #fff; }
+.content { position: relative; min-width: 0; background: var(--im-bg); }
 .dashboard { position: absolute; inset: 0; }
-.placeholder { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 6px; color: var(--muted); }
+.placeholder { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 6px; color: var(--im-muted); }
 .placeholder-logo { width: 300px; height: auto; max-width: 70vw; margin-bottom: 8px; }
 [hidden] { display: none !important; }
 

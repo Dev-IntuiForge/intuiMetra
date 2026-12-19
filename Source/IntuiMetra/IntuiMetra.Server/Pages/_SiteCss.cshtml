@@ -1,0 +1,11 @@
+@using IntuiMetra.Server.Appearance
+@inject AppearanceStore Appearance
+@{
+    // The site's custom CSS (M38), last so it can restyle anything. Absent when there is none.
+    var surface = ViewData["ImSurface"] as Surface? ?? Surface.Viewer;
+    var name = surface.ToString().ToLowerInvariant();
+}
+@if (Appearance.Get().Css(surface).Length > 0)
+{
+    <link rel="stylesheet" id="im-site-css" href="/appearance/@(name).css?v=@Appearance.Version" />
+}

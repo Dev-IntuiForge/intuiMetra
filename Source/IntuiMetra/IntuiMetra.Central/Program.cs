@@ -4,7 +4,7 @@ namespace IntuiMetra.Central;
 // A client of IntuiMetra Server, like IFMonitor with HermesServer: it lists and manages
 // Custom Views through the server's management API and designs them by opening the
 // server's web designer in WebView2. It holds no database credentials.
-//   IntuiMetra.Central.exe [serverUrl] [--design CODE | --view CODE]
+//   IntuiMetra.Central.exe [serverUrl] [--design CODE | --view CODE | --options]
 internal static class Program
 {
     [STAThread]
@@ -21,7 +21,8 @@ internal static class Program
         Log.Write($"Start: server {server}{(design is null ? "" : $", design {design}")}");
 
         var api = new CentralApi(server);
-        Application.Run(design is not null ? new DesignerForm(api, design, design)
+        Application.Run(args.Contains("--options") ? new OptionsForm(api, null)
+                      : design is not null ? new DesignerForm(api, design, design)
                       : view is not null ? new ViewerForm(api, view, view)
                       : new MainForm(api));
     }

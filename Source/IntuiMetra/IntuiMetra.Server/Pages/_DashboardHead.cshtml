@@ -1,12 +1,23 @@
+@using IntuiMetra.Server.Appearance
+@inject AppearanceStore Appearance
+@inject ThemeCatalog Themes
+@{
+    // The page's theme (M38): the site's choice for this surface, or ?theme=… to preview one.
+    var surface = ViewData["ImSurface"] as Surface? ?? Surface.Viewer;
+    var asked = Context.Request.Query["theme"].ToString();
+    var theme = Themes.Find(asked) ?? Themes.Resolve(Appearance.Get().Theme(surface));
+}
 <link rel="icon" href="/img/favicon.ico" sizes="16x16 32x32 48x48 256x256">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
-@* Dashboard client files, served from wwwroot/lib (see package.json / copy-lib.js). *@
-<link rel="stylesheet" href="/lib/devextreme/dx.light.css" />
+<script>document.documentElement.dataset.imTheme = "@theme.Id"; document.documentElement.dataset.imTone = "@(theme.Dark ? "dark" : "light")";</script>
+@* Dashboard client files, served from wwwroot/lib (see package.json / copy-lib.js), in the chosen theme. *@
+<link rel="stylesheet" href="@theme.DevExtremeCss" />
 <link rel="stylesheet" href="/lib/analytics-core/css/dx-analytics.common.css" />
-<link rel="stylesheet" href="/lib/analytics-core/css/dx-analytics.light.css" />
+<link rel="stylesheet" href="@theme.AnalyticsCss" />
 <link rel="stylesheet" href="/lib/analytics-core/css/dx-querybuilder.css" />
-<link rel="stylesheet" href="/lib/dashboard/css/dx-dashboard.light.min.css" />
+<link rel="stylesheet" href="@theme.DashboardCss" />
 <link rel="stylesheet" href="/lib/ace-css/ace.css" />
+<link rel="stylesheet" href="/css/theme.css" />
 <script src="/lib/jquery.min.js"></script>
 <script src="/lib/knockout.js"></script>
 <script src="/lib/ace/ace.js"></script>
@@ -20,10 +31,11 @@
     // The spinning IntuiMetra mark in place of DevExtreme's spinner, wherever a dashboard,
     // item or designer panel shows "loading" (load panels and load indicators).
     (function () {
-        var spinner = '/img/intuimetra-spinner.gif';
+        var spinner = '@Appearance.SpinnerUrl';   // the site's own loading image, if it has one (M38)
         new Image().src = spinner;   // fetch early so it's ready for the first wait
         DevExpress.ui.dxLoadIndicator.defaultOptions({ options: { indicatorSrc: spinner } });
         DevExpress.ui.dxLoadPanel.defaultOptions({ options: { indicatorSrc: spinner } });
     })();
 </script>
+<style>:root { --im-spinner: url("@Appearance.SpinnerUrl"); }</style>
 <link rel="stylesheet" href="/css/spinner.css" />
