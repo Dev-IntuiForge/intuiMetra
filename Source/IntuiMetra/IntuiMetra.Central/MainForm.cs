@@ -45,6 +45,7 @@ public sealed class MainForm : Form
         Controls.Add(_list);
         Controls.Add(tools);
         Controls.Add(statusStrip);
+        Controls.Add(new BrandHeader(_api.Server.ToString().TrimEnd('/')));   // added last: docks above the toolbar
         Shown += async (_, _) => await LoadViews();
     }
 

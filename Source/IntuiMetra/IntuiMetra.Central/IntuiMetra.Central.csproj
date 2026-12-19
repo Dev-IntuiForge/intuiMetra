@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="intuimetra.ico" LogicalName="IntuiMetra.Central.intuimetra.ico" />
+    <EmbeddedResource Include="..\IntuiMetra.Server\wwwroot\img\intuimetra-logo.png" LogicalName="IntuiMetra.Central.intuimetra-logo.png" />
   </ItemGroup>
 
   <ItemGroup>
