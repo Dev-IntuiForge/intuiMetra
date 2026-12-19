@@ -338,3 +338,8 @@ COMMENT ON TABLE metra.automation_run IS
     'Automation run log (M40, §6.7): each run with its user, PC, result and files; missed runs too.';
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON metra.automation_job, metra.automation_runner, metra.automation_run TO intuimetra_app;
+
+-- Sign-in (M45): the server sets users' passwords (Options, until user management is built).
+-- Only the credential and its change stamps; users are still set up elsewhere.
+GRANT UPDATE (credential, row_version, modified_local, change_seq) ON metra.app_user TO intuimetra_app;
+GRANT USAGE ON SEQUENCE core.change_seq_seq TO intuimetra_app;   -- its change-stamp trigger

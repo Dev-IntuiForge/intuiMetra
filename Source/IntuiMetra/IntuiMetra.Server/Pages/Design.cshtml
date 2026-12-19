@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <title>Design: @Model.View.Name — IntuiMetra Central</title>
     <partial name="_DashboardHead" />
-    <link rel="stylesheet" href="/css/designer.css" />
+    <link rel="stylesheet" href="/css/designer.css" asp-append-version="true" />
     <partial name="_SiteCss" />
 </head>
 <body>
@@ -32,9 +32,9 @@
         window.intuiMetraView = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.View, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
         window.intuiMetraDesignCode = window.intuiMetraView.code;
     </script>
-    <script src="/js/dialog.js"></script>
-    <script src="/js/file-commands.js"></script>
-    <script src="/js/designer.js"></script>
-    <script src="/js/xml-editor.js"></script>
+    <script src="/js/dialog.js" asp-append-version="true"></script>
+    <script src="/js/file-commands.js" asp-append-version="true"></script>
+    <script src="/js/designer.js" asp-append-version="true"></script>
+    <script src="/js/xml-editor.js" asp-append-version="true"></script>
 </body>
 </html>

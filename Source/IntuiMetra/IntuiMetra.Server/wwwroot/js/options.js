@@ -45,6 +45,12 @@
 
     // The preview: the viewer, or the designer, in the draft theme; the loading image on its own.
     function showPreview() {
+        if (section === 'signin') {
+            preview.removeAttribute('srcdoc');
+            preview.src = '/';
+            $('previewTitle').textContent = 'Preview: viewer';
+            return;
+        }
         if (section === 'spinner') {
             $('previewTitle').textContent = 'Preview: loading image';
             preview.srcdoc = `<body style="margin:0;height:100vh;display:grid;place-content:center;justify-items:center;gap:8px;font:600 12px Segoe UI,sans-serif;color:#4d5b6a">
@@ -59,7 +65,7 @@
     }
 
     function injectCss() {
-        if (section === 'spinner') return;
+        if (section === 'spinner' || section === 'signin') return;
         const doc = preview.contentDocument;
         if (!doc || !doc.head) return;
         doc.getElementById('im-site-css')?.remove();
@@ -87,7 +93,9 @@
         editors.designer.setValue(a.designerCss, -1);
         showSpinner(s.url, s.custom ? "The site's own loading image." : 'Blank: the spinning IntuiMetra mark is used.');
         say('');
-        showPreview();
+        const want = new URLSearchParams(location.search).get('section');
+        if (want && document.querySelector(`.opt-nav button[data-section="${want}"]`)) showSection(want);
+        else showPreview();
     }
 
     document.querySelectorAll('.opt-nav button').forEach(b => b.addEventListener('click', () => showSection(b.dataset.section)));
@@ -124,6 +132,11 @@
             if (newSpinner) await check(await fetch('/api/manage/appearance/spinner', { method: 'PUT', body: newSpinner }));
             else if (resetSpinner) await check(await fetch('/api/manage/appearance/spinner', { method: 'DELETE' }));
             newSpinner = null; resetSpinner = false;
+            if (signin && $('requireSignIn').checked !== signin.required) {
+                await check(await fetch('/api/manage/signin', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ required: $('requireSignIn').checked }) }));
+                signin.required = $('requireSignIn').checked;
+            }
             say('Saved: pages opened from now on use these settings.');
         } catch (e) {
             say('Not saved: ' + e.message, true);
@@ -132,5 +145,42 @@
     // In IntuiMetra Central, Close closes the window; in a browser it goes back.
     $('close').addEventListener('click', () => window.chrome?.webview ? window.chrome.webview.postMessage({ command: 'close' }) : history.back());
 
+    // Sign-in (M45): whether browsers must sign in, and the users' passwords.
+    let signin = null;
+    async function loadSignin() {
+        const r = await fetch('/api/manage/signin');
+        if (!r.ok) throw new Error(r.statusText);
+        signin = await r.json();
+        $('requireSignIn').checked = signin.required;
+        $('userRows').replaceChildren(...signin.users.map(u => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = '<td></td><td></td><td></td><td></td><td><button type="button" class="opt-link"></button></td>';
+            const td = tr.querySelectorAll('td');
+            td[0].textContent = u.login; td[1].textContent = u.displayName;
+            td[2].textContent = u.accessLevel.charAt(0) + u.accessLevel.slice(1).toLowerCase() + (u.active ? '' : ' (inactive)');
+            td[3].textContent = u.hasPassword ? 'Set' : 'None';
+            const b = td[4].querySelector('button');
+            b.textContent = u.hasPassword ? 'Change…' : 'Set password…';
+            b.addEventListener('click', () => setPassword(u, td[4]));
+            return tr;
+        }));
+    }
+    function setPassword(u, cell) {
+        cell.innerHTML = '<input type="password" autocomplete="new-password" placeholder="New password"> <button type="button" class="opt-link">Set</button> <button type="button" class="opt-link">Cancel</button>';
+        const [input, set, cancel] = cell.querySelectorAll('input, button');
+        input.focus();
+        cancel.addEventListener('click', () => loadSignin());
+        const go = async () => {
+            const r = await fetch(`/api/manage/users/${encodeURIComponent(u.login)}/password`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: input.value }) });
+            input.value = '';
+            if (!r.ok) { say((await r.json().catch(() => ({}))).error || r.statusText, true); return; }
+            say(`Password set for ${u.login}.`);
+            loadSignin();
+        };
+        set.addEventListener('click', go);
+        input.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+    }
+
     load().catch(e => say('Could not load the options: ' + e.message, true));
+    loadSignin().catch(e => say('Could not load the sign-in options: ' + e.message, true));
 })();

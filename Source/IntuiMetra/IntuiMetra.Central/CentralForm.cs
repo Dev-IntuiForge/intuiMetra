@@ -45,7 +45,10 @@ public sealed class CentralForm : Form
         {
             var env = await CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(Log.Folder, "WebView2"));
             await _web.EnsureCoreWebView2Async(env);
-            // The Windows user holds Central's seat (M44) until sign-in exists.
+            // Central marks its requests (M45): it must always sign in, and the server lets it
+            // in before any user has a password. Until the admin port (M41) a browser could copy it.
+            _web.CoreWebView2.Settings.UserAgent += " IntuiMetraCentral/1";
+            // The Windows user holds Central's seat only before any user has a password (M44, M45).
             await _web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
                 $"window.intuiMetraCentralUser = {System.Text.Json.JsonSerializer.Serialize(Environment.UserDomainName + "\\" + Environment.UserName)};");
             await _web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(ShellScript());
@@ -95,8 +98,10 @@ public sealed class CentralForm : Form
                 _manage.FormClosed += (_, _) => _web.CoreWebView2.Reload();
                 _manage.Show(this);
                 break;
+            case "users":
             case "options":
-                var options = PageWindow.Options(_api, code);
+                // Users… on the sign-in screen opens Options at its Sign-in section (M45).
+                var options = PageWindow.Options(_api, code, command == "users" ? "signin" : null);
                 options.FormClosed += (_, _) => _web.CoreWebView2.Reload();   // the new theme, CSS and image
                 options.Show(this);
                 break;

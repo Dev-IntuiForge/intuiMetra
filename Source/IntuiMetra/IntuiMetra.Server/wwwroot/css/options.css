@@ -34,3 +34,9 @@ html, body { height: 100%; margin: 0; font: 13px "Segoe UI", system-ui, sans-ser
 .opt-status { margin-right: auto; color: var(--im-muted); }
 .opt-status.error { color: var(--im-error); }
 [hidden] { display: none !important; }
+/* Sign-in (M45) */
+.opt-check { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.opt-users { border-collapse: collapse; width: 100%; }
+.opt-users th, .opt-users td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--im-line); }
+.opt-users th { font-size: 12px; font-weight: 600; color: var(--im-muted); }
+.opt-users input { height: 26px; width: 150px; padding: 0 6px; border: 1px solid var(--im-border); border-radius: 4px; background: var(--im-input-bg); color: var(--im-fg); font: inherit; }

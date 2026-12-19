@@ -9,7 +9,7 @@
     <meta charset="utf-8" />
     <title>Options — IntuiMetra Central</title>
     <partial name="_DashboardHead" />
-    <link rel="stylesheet" href="/css/options.css" />
+    <link rel="stylesheet" href="/css/options.css" asp-append-version="true" />
 </head>
 <body>
 <div class="opt">
@@ -19,10 +19,12 @@
         <button type="button" data-section="viewer" aria-current="page">Viewer</button>
         <button type="button" data-section="designer">Designer</button>
         <button type="button" data-section="spinner">Loading image</button>
+        <div class="opt-group">Users</div>
+        <button type="button" data-section="signin">Sign-in</button>
         <div class="opt-group opt-later">Later</div>
         <span class="opt-later-item">Printing</span>
         <span class="opt-later-item">Automation</span>
-        <span class="opt-later-item">Users</span>
+        <span class="opt-later-item">User management</span>
     </nav>
 
     <main class="opt-main">
@@ -55,6 +57,13 @@
                 </div>
             </div>
         </section>
+        <section data-section="signin" hidden>
+            <h1>Sign-in</h1>
+            <p class="opt-note">IntuiMetra Central always asks its users to sign in (designers and administrators). In a browser, without signing in, the page is the public session for the PC: named after it, published Custom Views only, and it still takes a viewer seat. Signed in, users also see the views owned by them, their group or their location.</p>
+            <label class="opt-check"><input type="checkbox" id="requireSignIn"> Browsers must sign in <span class="opt-hint">no public PC session: the sign-in screen shows until someone signs in. Saved with Save.</span></label>
+            <div class="opt-field">Users and passwords <span class="opt-hint">set here until user management is built; a password needs at least 8 characters</span></div>
+            <table class="opt-users"><thead><tr><th>User</th><th>Name</th><th>Access</th><th>Password</th><th></th></tr></thead><tbody id="userRows"></tbody></table>
+        </section>
     </main>
 
     <aside class="opt-preview" aria-label="Preview">
@@ -69,6 +78,6 @@
     </footer>
 </div>
 <script>window.intuiMetraPreviewCode = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.PreviewCode));</script>
-<script src="/js/options.js"></script>
+<script src="/js/options.js" asp-append-version="true"></script>
 </body>
 </html>

@@ -97,11 +97,7 @@ dialog.about::backdrop { background: var(--im-backdrop); }
 .about footer button { height: 28px; padding: 0 14px; border: 1px solid var(--im-border); border-radius: 4px; background: var(--im-input-bg); color: var(--im-fg); font: inherit; cursor: pointer; }
 .about footer button:hover { background: var(--im-hover); }
 
-/* Licence key (M44): green valid, amber expiring or can't check, red not licensed. */
-.sb-key[data-state="ok"] { color: var(--im-ok); }
-.sb-key[data-state="warn"] { color: var(--im-warn); }
-.sb-key[data-state="bad"] { color: var(--im-error); }
-.sb-key[data-state="checking"] { opacity: .6; }
+/* Licence state in About (M44). */
 .about-licence[data-state="Valid"] .state { color: var(--im-ok); }
 .about-licence[data-state="Expiring"] .state, .about-licence[data-state="Unreachable"] .state { color: var(--im-warn); }
 .about-licence[data-state="Invalid"] .state, .about-licence[data-state="NotApplied"] .state { color: var(--im-error); }
@@ -117,3 +113,15 @@ dialog.about::backdrop { background: var(--im-backdrop); }
 .licence-block { position: fixed; inset: var(--bar-h) 0 var(--status-h) 0; z-index: 50; display: grid; place-items: center; background: var(--im-backdrop); }
 .licence-block div { max-width: 420px; padding: 18px 22px; border-radius: 10px; background: var(--im-panel); color: var(--im-fg); text-align: center; }
 .licence-block strong { display: block; margin-bottom: 6px; font-size: 15px; }
+
+/* Sign-in (M45). */
+.sb-signin { font-weight: 600; color: var(--im-primary); }
+.sb-signin.signed-in { font-weight: 400; color: inherit; }
+.signin-body { display: grid; gap: 4px; margin: 8px 20px 0; }
+.signin-body[hidden] { display: none; }
+.signin-body label { margin-top: 6px; color: var(--im-muted); font-size: 12px; }
+.signin-body input { height: 30px; padding: 0 8px; border: 1px solid var(--im-border); border-radius: 4px; background: var(--im-input-bg); color: var(--im-fg); font: inherit; }
+.signin-note { margin: 0 0 4px; color: var(--im-muted); font-size: 12px; line-height: 1.4; }
+.signin-error { min-height: 1.2em; margin: 6px 0 0; color: var(--im-error); font-size: 12px; }
+.about footer button.primary { background: var(--im-primary); border-color: var(--im-primary); color: var(--im-primary-fg); }
+.about footer button[hidden] { display: none; }

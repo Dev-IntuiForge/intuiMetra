@@ -11,7 +11,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>@(current is null ? "IntuiMetra" : current.Name + " — IntuiMetra")</title>
     <partial name="_DashboardHead" />
-    <link rel="stylesheet" href="/css/viewer.css" />
+    <link rel="stylesheet" href="/css/viewer.css" asp-append-version="true" />
     <partial name="_SiteCss" />
 </head>
 <body>
@@ -30,7 +30,7 @@
     <main class="content">
         <div class="placeholder" id="placeholder" @(current is null ? "" : "hidden")>
             <img class="placeholder-logo" src="/img/intuimetra-logo.png" alt="IntuiMetra: dashboards, analytics, automation" width="300" height="200">
-            <p>@(Model.Views.Count == 0 ? "No Custom Views are published yet." : "Choose a view above, then press ▶.")</p>
+            <p>@(Model.Blocked ? "Sign in to see your Custom Views." : Model.Views.Count == 0 ? "No Custom Views are published yet." : "Choose a view above, then press ▶.")</p>
         </div>
         <div class="dashboard" id="dashboardHost" @(current is null ? "hidden" : "")>
             @(Html.DevExpress().Dashboard("viewer")
@@ -46,9 +46,13 @@
        options (Design, Manage views, Options) from outside the page; the page has none. *@
     <footer class="statusbar" id="statusbar">
         <div class="sb-left">
-            <span class="sb-item" id="sbUser" title="Sign-in comes later (§7.3)">
+            <button type="button" class="sb-cmd sb-signin" id="signinButton" title="Sign in">
+                <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M10 17v-3H3v-4h7V7l5 5-5 5Zm2-14h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7v-2h7V5h-7V3Z" fill="currentColor"/></svg>
+                <span id="signinLabel">Sign in</span>
+            </button>
+            <span class="sb-item" id="sbUser" title="Who is using IntuiMetra">
                 <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5Z" fill="currentColor"/></svg>
-                <span>Not signed in</span>
+                <span id="sbUserName">…</span>
             </span>
             <span class="sb-item sb-muted" title="IntuiMetra Server">@Environment.MachineName</span>
         </div>
@@ -60,9 +64,6 @@
                 <button type="button" id="layoutDesktop" aria-pressed="true">Desktop</button>
                 <button type="button" id="layoutMobile" aria-pressed="false">Mobile</button>
             </div>
-            <button type="button" class="sb-icon sb-key" id="licenceButton" data-state="checking" title="Licence: checking…" aria-label="Licence">
-                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M7 14a2 2 0 1 1 0-4 2 2 0 0 1 0 4Zm5.6-4A6 6 0 1 0 12.6 14H16v3h3v-3h2v-4h-8.4Z" fill="currentColor"/></svg>
-            </button>
             <button type="button" class="sb-icon" id="aboutButton" title="About IntuiMetra and its licences" aria-label="About">
                 <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16Zm-1-5h2v2h-2v-2Zm0-8h2v6h-2V7Z" fill="currentColor"/></svg>
             </button>
@@ -82,8 +83,31 @@
         <footer><span class="about-copy">© IntuiForge</span><span class="about-actions" id="aboutActions"></span><button value="close" autofocus>Close</button></footer>
     </form>
 </dialog>
+<dialog class="about signin" id="signin" aria-labelledby="signinTitle">
+    <form id="signinForm">
+        <header>
+            <img src="/img/intuimetra-logo.png" alt="" width="150" height="100">
+            <h2 id="signinTitle">Sign in to IntuiMetra</h2>
+        </header>
+        <div class="signin-body" id="signinBody">
+            <p class="signin-note" id="signinNote"></p>
+            <label for="signinLogin">User name</label>
+            <input id="signinLogin" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+            <label for="signinPassword">Password</label>
+            <input id="signinPassword" type="password" autocomplete="current-password" required>
+            <p class="signin-error" id="signinError" role="alert"></p>
+        </div>
+        <footer>
+            <span class="about-copy" id="signinWho"></span>
+            <button type="button" id="signinOut" hidden>Sign out</button>
+            <button type="button" id="signinCancel">Cancel</button>
+            <button type="submit" id="signinSubmit" class="primary">Sign in</button>
+        </footer>
+    </form>
+</dialog>
 <script>window.intuiMetraMinRefreshSeconds = @Model.MinRefreshSeconds; window.intuiMetraViews = @Html.Raw(Model.ViewsJson); window.intuiMetraCurrent = @Html.Raw(current is null ? "null" : $"\"{current.Code}\"");</script>
-<script src="/js/viewer.js"></script>
-<script src="/js/licence.js"></script>
+<script src="/js/viewer.js" asp-append-version="true"></script>
+<script src="/js/licence.js" asp-append-version="true"></script>
+<script src="/js/signin.js" asp-append-version="true"></script>
 </body>
 </html>

@@ -9,7 +9,7 @@
     <meta charset="utf-8" />
     <title>Automation — IntuiMetra Central</title>
     <partial name="_DashboardHead" />
-    <link rel="stylesheet" href="/css/automation.css" />
+    <link rel="stylesheet" href="/css/automation.css" asp-append-version="true" />
 </head>
 <body>
 <div class="au">
@@ -32,6 +32,6 @@
     </aside>
 </div>
 <script>window.intuiMetraAutomationPc = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Request.Query["pc"].ToString().ToUpperInvariant()));</script>
-<script src="/js/automation.js"></script>
+<script src="/js/automation.js" asp-append-version="true"></script>
 </body>
 </html>

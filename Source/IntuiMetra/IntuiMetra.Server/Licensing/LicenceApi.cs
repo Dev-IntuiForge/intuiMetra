@@ -45,9 +45,13 @@ public static class LicenceApi
             central = Describe(svc.Status(Product.Central), svc.Options),
         }));
 
-        app.MapPost("/api/licence/seat", async (SeatRequest req, HttpContext http, LicenceService svc, CancellationToken ct) =>
+        app.MapPost("/api/licence/seat", async (SeatRequest req, HttpContext http, LicenceService svc, IntuiMetra.Server.Auth.UserStore users, CancellationToken ct) =>
         {
-            if (Holder(req, http) is not var (product, clientId, device)) return Results.BadRequest(new { error = "Central must say which Windows user it is." });
+            if (Holder(req, http, users) is not var (product, clientId, device)) return Results.BadRequest(new { error = "Central must say which Windows user it is." });
+            // Signed out where sign-in is needed: the sign-in screen doesn't take a seat.
+            if (IntuiMetra.Server.Auth.Session.Blocked(http, users))
+                return Results.Ok(new { granted = false, allowed = false, signIn = true, message = "Sign in to use IntuiMetra.",
+                    mode = svc.Options.Enforce ? "Enforce" : "Report", licence = Describe(svc.Status(product), svc.Options) });
             var r = await svc.SeatAsync(product, clientId, device, ct);
             return Results.Ok(new
             {
@@ -59,9 +63,9 @@ public static class LicenceApi
             });
         });
 
-        app.MapPost("/api/licence/seat/release", async (SeatRequest req, HttpContext http, LicenceService svc, CancellationToken ct) =>
+        app.MapPost("/api/licence/seat/release", async (SeatRequest req, HttpContext http, LicenceService svc, IntuiMetra.Server.Auth.UserStore users, CancellationToken ct) =>
         {
-            if (Holder(req, http) is var (product, clientId, _)) await svc.ReleaseAsync(product, clientId, ct);
+            if (Holder(req, http, users) is var (product, clientId, _)) await svc.ReleaseAsync(product, clientId, ct);
             return Results.NoContent();
         });
 
@@ -88,14 +92,21 @@ public static class LicenceApi
         });
     }
 
-    /// <summary>Who holds the seat: a viewer is its device token; Central is its Windows user.</summary>
-    private static (Product, string, string)? Holder(SeatRequest req, HttpContext http)
+    /// <summary>Who holds the seat (§8.2): a viewer is its device, plus the user once signed in
+    /// (the public PC session is the device alone); Central is its signed-in user (its Windows
+    /// user only before any user has a password).</summary>
+    private static (Product, string, string)? Holder(SeatRequest req, HttpContext http, IntuiMetra.Server.Auth.UserStore users)
     {
         var device = DeviceToken(http);
         if (string.Equals(req.Product, "central", StringComparison.OrdinalIgnoreCase))
-            return req.User is { Length: > 0 } u ? (Product.Central, $"Central:{u.Trim()}", device) : null;
-        return (Product.Viewer, $"Viewer:{device}", device);
+            return IntuiMetra.Server.Auth.Session.User(http, users) is { } signedIn ? (Product.Central, $"Central:{signedIn.Login}", device)
+                 : req.User is { Length: > 0 } u ? (Product.Central, $"Central:{u.Trim()}", device) : null;
+        return (Product.Viewer, ViewerClientId(http, IntuiMetra.Server.Auth.Session.User(http, users)?.Login), device);
     }
+
+    /// <summary>The viewer seat's ClientID: <c>Viewer:{device}</c>, or <c>Viewer:{device}:{login}</c> signed in.</summary>
+    public static string ViewerClientId(HttpContext http, string? login) =>
+        login is null ? $"Viewer:{DeviceToken(http)}" : $"Viewer:{DeviceToken(http)}:{login}";
 
     /// <summary>The device token cookie (§8.2), made on first use.</summary>
     public static string DeviceToken(HttpContext http)

@@ -9,9 +9,10 @@ namespace IntuiMetra.Server.Pages;
 /// (category, subcategory, view) above one viewer-only dashboard area, so the dashboard keeps
 /// the whole page. A Custom View's folder is read as "Category/Subcategory". Nothing loads
 /// until a view is chosen, unless the URL names one (/view/{code}).
-/// Spike: every published view; no sign-in or groups yet.
+/// Views: those the signed-in user may see, or published ones for the public PC session (M45);
+/// none for an anonymous browser when sign-in is required.
 /// </summary>
-public sealed class IndexModel(CustomViewStore store, IConfiguration config) : PageModel
+public sealed class IndexModel(CustomViewStore store, IConfiguration config, IntuiMetra.Server.Auth.UserStore users) : PageModel
 {
     /// <summary>RefreshMode/RefreshMinutes drive automatic refresh in the viewer (M36).</summary>
     public sealed record Entry(string Code, string Name, string Category, string Subcategory, string RefreshMode, int? RefreshMinutes);
@@ -21,11 +22,15 @@ public sealed class IndexModel(CustomViewStore store, IConfiguration config) : P
 
     public IReadOnlyList<Entry> Views { get; private set; } = [];
     public Entry? Current { get; private set; }
+    /// <summary>Signed out where sign-in is needed: the sign-in screen shows, and no views.</summary>
+    public bool Blocked { get; private set; }
     public string ViewsJson => JsonSerializer.Serialize(Views, new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
     public void OnGet(string? code)
     {
-        Views = store.List(publishedOnly: true).Select(v =>
+        var user = IntuiMetra.Server.Auth.Session.User(HttpContext, users);
+        var blocked = Blocked = IntuiMetra.Server.Auth.Session.Blocked(HttpContext, users);
+        Views = (blocked ? [] : store.VisibleTo(user)).Select(v =>
         {
             var parts = (v.Folder ?? "").Split('/', 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             return new Entry(v.Code, v.Name, parts.ElementAtOrDefault(0) ?? "General", parts.ElementAtOrDefault(1) ?? "", v.RefreshMode, v.RefreshMinutes);

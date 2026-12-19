@@ -620,6 +620,66 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
   - **Trust:** devices must trust the IntuiForge root. Company PCs get it through the installer or Group Policy; phones and tablets need it installed by hand, or a public certificate on a real domain name.
 - The VPN is the outer wall; signing in is still needed because Custom Views have owners.
 
+### 7.3a Sign-in and the public PC session (M45, built 2026-12-20)
+
+**Jeff (2026-12-20):**
+- Without signing in, the user is the **local PC name**, with **public access only**. That session still takes a seat.
+- It is not a user: it has **no row in `metra.app_user`** and no password.
+- Replace the licence key on the status bar with a sign-in button that opens the sign-in screen. Licence details stay in About.
+- An option decides whether a signed-in user is required, so whether the sign-in screen always shows.
+- **IntuiMetra Central users must always sign in**, and every recorded user is set up with a password.
+- From Central's sign-in screen there is a way into the users area.
+- The button goes at the far left of the status bar, so it's easy to find.
+
+**Built:**
+- **The status bar** starts with **Sign in** (or **Sign out**), then who is using the page: the user's name, or `{PC} (public)`. Clicking it opens the sign-in screen (user name, password). Signed in, it shows who you are and **Sign out**.
+- **The public PC session** (browsers):
+  - It sees **published Custom Views only** (views with no owners), as the viewer always has.
+  - It takes a viewer seat, `Viewer:{device}`.
+  - **Its name:** on the server's own PC it's the server's name. Otherwise the server looks the client's address up in DNS, once an hour per address, waiting at most 1 second, and uses the host name; failing that, the address. This is for display only. The seat still belongs to the device token (§8.2), because addresses can be shared or change.
+- **Signed in:**
+  - A user sees published views, plus views owned by them, their groups or their location. Administrators see every view (as `metra.can_see`).
+  - Both the views list and the dashboard endpoint are filtered per user. A view that isn't the user's is refused even after another user has opened it.
+  - The seat is `Viewer:{device}:{login}` (§8.2, device + user). Signing in releases the device's public seat, and signing out releases the user's.
+  - The session is the `im_auth` cookie: HTTPS only, SameSite strict, 12 hours, renewed while in use.
+- **Passwords:**
+  - Stored in `metra.app_user.credential` as PBKDF2-SHA256 hashes with a random salt and 210,000 iterations, compared in constant time. Never logged.
+  - The server's database login may update only `credential` and its change stamps (spike_setup.sql).
+  - A password needs at least 8 characters (a spike rule).
+  - A wrong user name and a wrong password get the same answer, after the same work.
+- **IntuiMetra Central:**
+  - Central always signs in, and only **Designer or Administrator** users may.
+  - Central's own buttons (Design, Manage views, Automation, Options) and Apply licence appear once signed in.
+  - Central's seat is `Central:{login}`.
+  - Central marks its requests (`IntuiMetraCentral` in its WebView2 user agent). A browser could copy the mark until the admin port and client certificate arrive (M41).
+  - **First setup:** while no user has a password, Central opens without signing in, showing `{PC} (first setup: no passwords yet)`, so its Options can set the first passwords. Once one user has a password, Central requires sign-in.
+  - **Users…** on Central's sign-in screen (administrators, or during first setup) opens Options at its **Sign-in** section.
+- **Options → Sign-in:**
+  - **Browsers must sign in:** off by default. It is refused until an active user has a password, so nobody gets locked out. When on, an anonymous browser gets the sign-in screen, which keeps reopening until someone signs in, no views, a 401 from the dashboard endpoint, and no seat.
+  - **Users and passwords:** each user's access level and whether a password is set, with **Set password…** for each. This stands in for user management (M16) until that's built.
+- **Cache:** IntuiMetra's own scripts and stylesheets are versioned (`asp-append-version`), so a changed file always loads. Central's WebView2 had kept an old `options.js`; an upgrade would have done the same.
+- **Tested (2026-12-20)** in the browser pane and in Central:
+  - the public session (`DELPHIDEV (public)`, published view only);
+  - a wrong password refused;
+  - Albany signed in, saw a test view owned by Albany, and the public session was refused it (page 404, dashboard refused) right after Albany had opened it;
+  - the seat moved at sign-in and sign-out;
+  - with sign-in required: no views, 401 from the dashboard endpoint, no seat, and Escape didn't get past the screen;
+  - turning the requirement on with no passwords set was refused;
+  - Central refused Albany (viewer access), let a designer in, and showed its buttons and took `Central:trail_buyer`;
+  - first setup, Users…, and Options' user list.
+  - The test view and the test passwords were removed afterwards, so **no user has a password yet**.
+- **Not built:**
+  - Server-side checks on Central's management API and designer endpoint (they arrive with the admin port, M41).
+  - Lockout after failed attempts, and rate limiting.
+  - Password rules beyond the length.
+  - Users choosing their own password.
+  - A user's own language and settings.
+- **Active Directory (Jeff asked, 2026-12-20; recommended as a follow-on):**
+  - Each user gets a sign-in method: an IntuiMetra password, or **Windows**.
+  - **Windows sign-in (Negotiate/Kerberos)** signs domain users in without a prompt, in Central's WebView2 and in browsers that trust the site. Each AD account maps to a user (`login_name` = `DOMAIN\user`), or an AD group gives the access level.
+  - The other route is to check the user name and password against AD (LDAP) on the same sign-in screen.
+  - Either needs a NuGet package outside the DevExpress offline set, and a site with a domain to test on (the dev PC isn't on one).
+
 ## 8. Licensing
 
 ### 8.1 The model (M18, decided)
@@ -701,7 +761,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
   - **Viewer ClientID:** `Viewer:{device token}`, the device-token cookie of §8.2 (`im_device`, HTTPS-only, two years). The user part is added with sign-in.
   - **Central ClientID:** `Central:{DOMAIN\user}`, which Central tells the page.
   - **Both can be faked** by a determined user until sign-in and the admin port (M41) arrive.
-- **The key icon:** green valid; amber expiring soon, or the Licence Server can't be reached but the licence was valid within the grace period; red not applied, not valid, no seat, or unreachable with no recent valid check. The tooltip gives the state and the seats in use (e.g. "3 of 5 seats in use"). Clicking it opens About, whose licence cards now show the real state, licence ID, seats, expiry and the Licence Server address.
+- **The key icon (replaced 2026-12-20 by the sign-in button, M45; licence details are in About):** green valid; amber expiring soon, or the Licence Server can't be reached but the licence was valid within the grace period; red not applied, not valid, no seat, or unreachable with no recent valid check. The tooltip gives the state and the seats in use (e.g. "3 of 5 seats in use"). Clicking it opens About, whose licence cards now show the real state, licence ID, seats, expiry and the Licence Server address.
 - **Report or Enforce (recommended: Report until both licences are applied):** `IntuiMetra:Licensing:Mode`. **Report** (the spike's default) shows the state everywhere but refuses no one. **Enforce:**
   - a page with no seat is covered with the reason, and the viewer's dashboard endpoint answers 403 to a device holding no seat;
   - the automation runner gets no due jobs, a claim is refused (403), and the watch records due runs as *missed* with the licence as the reason.
@@ -726,7 +786,13 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
     - when the stub came back without its grants, the server dropped those seats;
     - a page quiet for 3 minutes lost its seat (released at the stub), and an expiry warning showed as "Expires soon" with the date and message in About;
     - the runner's poll said allowed with the Central licence valid.
-- **Not tested yet:** applying a real IntuiMetra User and Central User licence, and the real Licence Server's floating grants and heartbeat monitor with them (§8.7 is the full plan). Grace running out after 24 hours.
+- **With the real licences (Jeff applied them in Central, 2026-12-20):**
+  - IntuiMetra *User* 70072315 has 6 floating seats, and *Central User* 70072316 has 3.
+  - Both validated, and Apply licence recognised each from SOLO.
+  - A browser seat became a real floating grant with its heartbeat active, and a Central seat was granted and released when Central closed.
+  - The Licence Server revoked a silent seat after two missed heartbeats (about 10 minutes).
+- **Seats after a forced stop:** a forced stop of IntuiMetra Server can't release its seats, so they stay in use until the Licence Server revokes them, up to about 10 minutes later (§8.7 #3). A normal stop releases them.
+- **Not tested yet:** the full §8.7 plan with real seats, and grace running out after 24 hours.
 - **Not built:** Enforce doesn't yet guard the designer endpoint or the management API (`/api/designer`, `/api/manage/*`, §8.7 #7); that comes with the admin port (M41).
 
 ### 8.3 Split installs and Citrix (M23)
@@ -804,6 +870,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M12 | Custom View packages: file format, signing, and whether partners can protect their content from copying or editing |
 | O-M14 | Field captions (M37): merge `metra.custom_field_label` (D80) into `metra.column_caption`? Where a user's language is set, and the language for automated runs. |
 | O-M15 | Automation settings in a Custom View's Settings (M39): which settings, and how *Auto* shows progress and errors while it runs |
+| O-M17 | Active Directory sign-in (§7.3a): Windows (Negotiate) or LDAP, mapping by `DOMAIN\user` or by AD group; needs a domain to test |
 | O-M16 | The automation runner (M40): can it work on a PC nobody is signed in to? (Task Scheduler's "run whether signed in or not" loses the desktop, printers and Office.) |
 
 Closed: O-M3 (the viewer product name) by M24 and M32; WinForms design by M25 (web only).

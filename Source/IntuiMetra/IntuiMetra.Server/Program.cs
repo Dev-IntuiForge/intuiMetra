@@ -41,6 +41,20 @@ builder.Services.AddSingleton(IntuiMetra.Server.Licensing.LicensingOptions.From(
 builder.Services.AddSingleton<IntuiMetra.Server.Licensing.LicenceServerClient>();
 builder.Services.AddSingleton<IntuiMetra.Server.Licensing.LicenceService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<IntuiMetra.Server.Licensing.LicenceService>());
+// Sign-in (M45): the IntuiMetra cookie; the public PC session needs none.
+builder.Services.AddSingleton<IntuiMetra.Server.Auth.UserStore>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddAuthentication(Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(o =>
+    {
+        o.Cookie.Name = "im_auth";
+        o.Cookie.HttpOnly = true;
+        o.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+        o.Cookie.SameSite = SameSiteMode.Strict;
+        o.ExpireTimeSpan = TimeSpan.FromHours(12);
+        o.SlidingExpiration = true;
+        o.Events.OnRedirectToLogin = c => { c.Response.StatusCode = 401; return Task.CompletedTask; };
+    });
 builder.Services.AddScoped<DesignerConfigurator>();
 builder.Services.AddScoped<ViewerConfigurator>();
 
@@ -55,6 +69,8 @@ var app = builder.Build();
 app.UseDevExpressControls();
 app.UseStaticFiles();
 app.UseRouting();
+app.UseAuthentication();
+IntuiMetra.Server.Auth.SessionApi.Map(app);
 IntuiMetra.Server.Licensing.LicenceApi.Map(app);
 
 // Designer endpoint (Central only, in production behind the client certificate, §7.2).

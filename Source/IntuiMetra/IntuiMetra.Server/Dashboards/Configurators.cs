@@ -23,13 +23,15 @@ public sealed class DesignerConfigurator : DashboardConfigurator
 /// <summary>Viewer: published Custom Views only; nothing can be saved (§7.2).</summary>
 public sealed class ViewerConfigurator : DashboardConfigurator
 {
-    public ViewerConfigurator(CustomViewStore store, ServerSettings settings, IntuiMetra.Server.Refresh.DataVersions versions)
+    public ViewerConfigurator(CustomViewStore store, ServerSettings settings, IntuiMetra.Server.Refresh.DataVersions versions,
+        IHttpContextAccessor http, IntuiMetra.Server.Auth.UserStore users)
     {
         // The view's data version is part of the cache key (M36): after an agent changes its
         // data, the next request makes a new cache record; other views' caches are untouched.
         DataSourceCacheKeyCreated += (_, e) =>
             e.Key.CustomData["intuimetra-data"] = versions.Get(e.Key.DashboardId).ToString();
-        SetDashboardStorage(new ViewerStorage(store));
+        // Each request sees only the views its user may see (M45); the public PC session sees published ones.
+        SetDashboardStorage(new ViewerStorage(store, () => http.HttpContext is { } c ? IntuiMetra.Server.Auth.Session.User(c, users) : null));
         SetConnectionStringsProvider(new IntuiMetraConnectionProvider(settings));
         AllowExecutingCustomSql = true;
         LockDown.Apply(this, settings);
@@ -61,14 +63,15 @@ internal sealed class DesignerStorage(CustomViewStore store) : IEditableDashboar
         XDocument.Parse($"<Dashboard><Title Text=\"{System.Security.SecurityElement.Escape(title)}\" /></Dashboard>");
 }
 
-internal sealed class ViewerStorage(CustomViewStore store) : IDashboardStorage
+internal sealed class ViewerStorage(CustomViewStore store, Func<IntuiMetra.Server.Auth.AppUser?> user) : IDashboardStorage
 {
     public IEnumerable<DashboardInfo> GetAvailableDashboardsInfo() =>
-        store.List(true).Select(v => new DashboardInfo { ID = v.Code, Name = v.Name });
+        store.VisibleTo(user()).Select(v => new DashboardInfo { ID = v.Code, Name = v.Name });
 
     public XDocument LoadDashboard(string dashboardID)
     {
-        if (store.Get(dashboardID) is not { IsPublished: true }) throw new KeyNotFoundException($"'{dashboardID}' is not published");
+        if (!store.VisibleTo(user()).Any(v => string.Equals(v.Code, dashboardID, StringComparison.OrdinalIgnoreCase)))
+            throw new KeyNotFoundException($"'{dashboardID}' isn't available to this user");
         var d = store.Load(dashboardID) ?? throw new KeyNotFoundException($"'{dashboardID}' has no saved design");
         DashboardPolicy.EnsureAllowed(d, dashboardID);
         return d;
