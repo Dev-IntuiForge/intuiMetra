@@ -1,0 +1,16 @@
+/* IntuiMetra designer: toolbox in the top toolbar, no left column. */
+.im-ribbon .dx-dashboard-toolbox,
+.im-ribbon .dx-dashboard-designer-menu-button { display: none !important; }
+.im-ribbon .dx-dashboard-toolbox-extension { width: 0 !important; }
+.im-ribbon .dx-dashboard-surface { left: 0 !important; }
+.im-ribbon .dx-dashboard-toolbar-extension > .dx-overlay-content {
+    transform: none !important; left: 0 !important; top: 0 !important; width: 100% !important;
+}
+
+.im-rb { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; margin: 0;
+         padding: 0; border: 0; border-radius: 4px; background: transparent; color: #333; cursor: pointer; }
+.im-rb svg { width: 20px; height: 20px; }
+.im-rb:hover { background: #e8ebef; }
+.im-rb:focus-visible { outline: 2px solid #2f80c8; outline-offset: 1px; }
+.im-menu { margin-right: 4px; }
+.im-sep { display: inline-block; width: 1px; height: 24px; margin: 0 6px; background: #d5dbe2; vertical-align: middle; }

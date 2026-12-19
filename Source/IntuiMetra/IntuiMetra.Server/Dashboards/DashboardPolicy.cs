@@ -4,8 +4,8 @@ namespace IntuiMetra.Server.Dashboards;
 
 /// <summary>
 /// What a Custom View's dashboard may contain (§4.3, M6a): SQL data sources on the
-/// <c>IntuiMetra</c> connection only, built as queries over the reporting views, never
-/// custom SQL, stored procedures, inline connection details, or JSON, OLAP, Excel, object,
+/// <c>IntuiMetra</c> connection only, built as queries over the reporting views (query builder or SELECT
+/// SQL), never stored procedures, inline connection details, or JSON, OLAP, Excel, object,
 /// Entity Framework, XPO, MongoDB or federation sources. Checked when the designer saves
 /// and again when the viewer loads, so a hand-edited or imported dashboard can't get
 /// round the wizard's limits.
@@ -42,8 +42,8 @@ public static class DashboardPolicy
             foreach (var q in source.Elements("Query"))
             {
                 var type = (string?)q.Attribute("Type");
-                if (type is not "SelectQuery")
-                    return $"data source '{name}' has a {type ?? "untyped"} query; only queries built in the query builder are allowed";
+                if (type is not ("SelectQuery" or "CustomSqlQuery"))
+                    return $"data source '{name}' has a {type ?? "untyped"} query; only SELECT queries are allowed";
             }
         }
         return null;

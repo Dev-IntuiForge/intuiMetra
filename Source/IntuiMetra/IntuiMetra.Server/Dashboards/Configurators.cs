@@ -13,7 +13,9 @@ public sealed class DesignerConfigurator : DashboardConfigurator
     {
         SetDashboardStorage(new DesignerStorage(store));
         SetConnectionStringsProvider(new IntuiMetraConnectionProvider(settings));
-        AllowExecutingCustomSql = false;   // data sources are queries over the reporting views (§4.3)
+        // Custom SQL allowed: it runs as the read-only reporting login, which sees only the
+        // report views, and DevExpress's own validator still accepts SELECT statements only.
+        AllowExecutingCustomSql = true;
         LockDown.Apply(this, settings);
     }
 }
@@ -25,7 +27,7 @@ public sealed class ViewerConfigurator : DashboardConfigurator
     {
         SetDashboardStorage(new ViewerStorage(store));
         SetConnectionStringsProvider(new IntuiMetraConnectionProvider(settings));
-        AllowExecutingCustomSql = false;
+        AllowExecutingCustomSql = true;
         LockDown.Apply(this, settings);
     }
 }

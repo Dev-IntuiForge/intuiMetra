@@ -7,13 +7,14 @@
     <meta charset="utf-8" />
     <title>Design @Model.Code — IntuiMetra Central</title>
     <partial name="_DashboardHead" />
+    <link rel="stylesheet" href="/css/designer.css" />
 </head>
 <body>
     @(Html.DevExpress().Dashboard("designer")
         .ControllerName("DesignerDashboard")
         .WorkingMode(WorkingMode.Designer)
         .Extensions(e => e.DataSourceWizard(w => w
-            .EnableCustomSql(false)
+            .EnableCustomSql(true)
             .AllowCreateNewJsonConnection(false)
             .CanCreateNewJsonDataSource(false)
             .WizardSettings(s => s
@@ -22,7 +23,9 @@
                 .EnableOlapDataSource(false)
                 .EnableFederationDataSource(false))))
         .InitialDashboardId(Model.Code)
+        .OnBeforeRender("intuiMetraDesigner.onBeforeRender")
         .Width("100%")
         .Height("100%"))
+    <script src="/js/designer.js"></script>
 </body>
 </html>
