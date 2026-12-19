@@ -8,7 +8,7 @@ namespace IntuiMetra.Central;
 /// <summary>
 /// Central's main window (M39): it opens on the web viewer, the same page a browser shows, so
 /// Central and the browser work the same way. Central adds its own options to the page's status
-/// bar from outside the page (Shell\central-shell.js, injected): Design, Manage views and Options,
+/// bar from outside the page (Shell\central-shell.js, injected): Design, Manage views, Automation and Options,
 /// and Apply licence in About. The viewer page itself has none of them. Automatic refresh (M36)
 /// runs here because the injected script tells the page it's in Central.
 /// </summary>
@@ -18,6 +18,7 @@ public sealed class CentralForm : Form
     private readonly CentralApi _api;
     private readonly string? _startCode;
     private ManageViewsForm? _manage;
+    private PageWindow? _automation;
 
     public CentralForm(CentralApi api, string? code)
     {
@@ -92,9 +93,14 @@ public sealed class CentralForm : Form
                 _manage.Show(this);
                 break;
             case "options":
-                var options = new OptionsWindow(_api, code);
+                var options = PageWindow.Options(_api, code);
                 options.FormClosed += (_, _) => _web.CoreWebView2.Reload();   // the new theme, CSS and image
                 options.Show(this);
+                break;
+            case "automation":
+                if (_automation is { IsDisposed: false }) { _automation.Activate(); return; }
+                _automation = PageWindow.Automation(_api);
+                _automation.Show(this);
                 break;
             case "applyLicence":
                 MessageBox.Show(this, "Applying the IntuiMetra and IntuiMetra Central licences comes with the Licence Server connection, which the spike doesn't have yet (design note §8).",

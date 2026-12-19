@@ -7,7 +7,7 @@ namespace IntuiMetra.Central;
 // (M39), with Design, Manage views and Options added to the status bar; it manages Custom Views
 // through the server's management API and designs them in the server's web designer, both in
 // WebView2. It holds no database credentials.
-//   IntuiMetra.Central.exe [serverUrl] [--view CODE | --design CODE | --manage | --options]
+//   IntuiMetra.Central.exe [serverUrl] [--view CODE | --design CODE | --manage | --options | --automation]
 internal static class Program
 {
     [STAThread]
@@ -24,7 +24,8 @@ internal static class Program
         Log.Write($"Start: server {server}{(design is null ? "" : $", design {design}")}");
 
         var api = new CentralApi(server);
-        Application.Run(args.Contains("--options") ? new OptionsWindow(api, view)
+        Application.Run(args.Contains("--options") ? PageWindow.Options(api, view)
+                      : args.Contains("--automation") ? PageWindow.Automation(api)
                       : args.Contains("--manage") ? new ManageViewsForm(api, code => Process.Start(new ProcessStartInfo(api.ViewerUrl(code).ToString()) { UseShellExecute = true }))
                       : design is not null ? new DesignerForm(api, design, design)
                       : new CentralForm(api, view));

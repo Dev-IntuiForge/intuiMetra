@@ -1,0 +1,37 @@
+@page "/automation"
+@* Automation (M40): IntuiMetra Central's planning page, shown in a Central window. Jobs on a
+   DevExtreme Scheduler calendar (day, week, month, timeline by runner PC) with recurrence, and
+   beside it the automation runners the server monitors and the latest runs. *@
+@{ ViewData["ImSurface"] = IntuiMetra.Server.Appearance.Surface.Designer; }
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>Automation — IntuiMetra Central</title>
+    <partial name="_DashboardHead" />
+    <link rel="stylesheet" href="/css/automation.css" />
+</head>
+<body>
+<div class="au">
+    <header class="au-bar">
+        <h1>Automation</h1>
+        <span class="au-hint">Jobs run on the PC named in each job, by its automation runner. Drag a job to move it; double-click a time to add one.</span>
+        <button type="button" class="au-button au-primary" id="newJob">New job</button>
+        <button type="button" class="au-button" id="close">Close</button>
+    </header>
+    <main class="au-calendar"><div id="scheduler"></div></main>
+    <aside class="au-side">
+        <section>
+            <h2>Runners</h2>
+            <div id="runners" class="au-runners"></div>
+        </section>
+        <section class="au-runs-section">
+            <h2>Latest runs</h2>
+            <div id="runs" class="au-runs"></div>
+        </section>
+    </aside>
+</div>
+<script>window.intuiMetraAutomationPc = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Request.Query["pc"].ToString().ToUpperInvariant()));</script>
+<script src="/js/automation.js"></script>
+</body>
+</html>

@@ -7,6 +7,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IntuiMetra.Server", "IntuiM
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IntuiMetra.Central", "IntuiMetra.Central\IntuiMetra.Central.csproj", "{E1FE3B93-132B-4125-90FD-219344F949BB}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IntuiMetra.Automation", "IntuiMetra.Automation\IntuiMetra.Automation.csproj", "{59C25024-6E40-44DB-AFB2-0E4E221FE255}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -24,5 +26,9 @@ Global
 		{E1FE3B93-132B-4125-90FD-219344F949BB}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{E1FE3B93-132B-4125-90FD-219344F949BB}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{E1FE3B93-132B-4125-90FD-219344F949BB}.Release|Any CPU.Build.0 = Release|Any CPU
+		{59C25024-6E40-44DB-AFB2-0E4E221FE255}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{59C25024-6E40-44DB-AFB2-0E4E221FE255}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{59C25024-6E40-44DB-AFB2-0E4E221FE255}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{59C25024-6E40-44DB-AFB2-0E4E221FE255}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

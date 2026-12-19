@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <PackageReference Include="DevExpress.AspNetCore.Dashboard" Version="25.2.5" />
+    <PackageReference Include="Ical.Net" Version="5.2.4" />
     <PackageReference Include="Npgsql" Version="8.0.3" />
   </ItemGroup>
 

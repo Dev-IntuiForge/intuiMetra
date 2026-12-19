@@ -275,3 +275,66 @@ CREATE TABLE IF NOT EXISTS metra.app_asset (
 COMMENT ON TABLE metra.app_asset IS
     'Site images by key, e.g. spinner: the loading image shown while dashboards load (M38). A missing key means the standard image.';
 GRANT SELECT, INSERT, UPDATE, DELETE ON metra.app_asset TO intuimetra_app;
+
+-- Automation (M12, M40): jobs planned in Central's Automation page and run by the automation
+-- runner, a tray app on the job's PC. The server works out when each job is due (its RRULE)
+-- and builds the exports; the runner delivers them. All times are local wall-clock times.
+CREATE TABLE IF NOT EXISTS metra.automation_job (
+    id                   bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name                 varchar(100) NOT NULL,
+    runner_pc            varchar(64) NOT NULL,              -- the one PC whose runner runs it
+    start_local          timestamp NOT NULL,                -- first run, and the time of day of every run
+    end_local            timestamp NOT NULL,                -- only for the calendar: how long it shows
+    rrule                text,                              -- iCalendar RRULE; none = runs once
+    recurrence_exception text,                              -- occurrences removed in the calendar
+    enabled              boolean NOT NULL DEFAULT true,
+    views                text[] NOT NULL DEFAULT '{}',      -- Custom View codes, run in this order
+    format               varchar(10) NOT NULL DEFAULT 'pdf',
+    output_folder        text,                              -- where the runner saves the files
+    created_local        timestamp NOT NULL DEFAULT now(),
+    modified_local       timestamp NOT NULL DEFAULT now(),  -- runs due before this are not missed
+    CONSTRAINT automation_job_format_ck CHECK (format IN ('pdf', 'xlsx', 'png'))
+);
+COMMENT ON TABLE metra.automation_job IS
+    'Automation jobs (M12, M40): a schedule (RRULE), Custom Views run in order, an output, and the PC whose automation runner runs them.';
+
+CREATE TABLE IF NOT EXISTS metra.automation_runner (
+    pc                   varchar(64) PRIMARY KEY,
+    user_name            varchar(128),
+    version              varchar(40),
+    started_local        timestamp,
+    last_heartbeat_local timestamp,
+    paused               boolean NOT NULL DEFAULT false,
+    running_job_id       bigint,
+    licence_status       varchar(40),
+    last_failure         text,
+    last_failure_local   timestamp
+);
+COMMENT ON TABLE metra.automation_runner IS
+    'Automation runners (M40): one per PC, registered by the tray app; its heartbeat shows it is online.';
+
+CREATE TABLE IF NOT EXISTS metra.automation_run (
+    id               bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    job_id           bigint REFERENCES metra.automation_job (id) ON DELETE SET NULL,
+    job_name         varchar(100) NOT NULL,
+    occurrence_local timestamp NOT NULL,                    -- the scheduled time it ran for
+    trigger          varchar(10) NOT NULL DEFAULT 'schedule',
+    runner_pc        varchar(64),
+    user_name        varchar(128),
+    status           varchar(10) NOT NULL DEFAULT 'running',
+    started_local    timestamp,
+    finished_local   timestamp,
+    message          text,
+    files            text[],
+    CONSTRAINT automation_run_status_ck CHECK (status IN ('running', 'success', 'failed', 'missed')),
+    CONSTRAINT automation_run_trigger_ck CHECK (trigger IN ('schedule', 'manual'))
+);
+-- One run per scheduled time: a second claim of the same occurrence is refused, so a job
+-- never runs twice even if a runner restarts.
+CREATE UNIQUE INDEX IF NOT EXISTS automation_run_occurrence_uq
+    ON metra.automation_run (job_id, occurrence_local) WHERE trigger = 'schedule';
+CREATE INDEX IF NOT EXISTS automation_run_started_ix ON metra.automation_run (started_local DESC);
+COMMENT ON TABLE metra.automation_run IS
+    'Automation run log (M40, §6.7): each run with its user, PC, result and files; missed runs too.';
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON metra.automation_job, metra.automation_runner, metra.automation_run TO intuimetra_app;

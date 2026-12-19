@@ -33,6 +33,9 @@ builder.Services.AddSingleton<IntuiMetra.Server.Appearance.AppearanceStore>();
 builder.Services.AddSingleton<IntuiMetra.Server.Refresh.DataVersions>();
 builder.Services.AddSingleton<IntuiMetra.Server.Refresh.RefreshHub>();
 builder.Services.AddHostedService<IntuiMetra.Server.Refresh.DataChangeListener>();
+// Automation (M40): jobs, runners and runs; the watch records missed runs and offline runners.
+builder.Services.AddSingleton<IntuiMetra.Server.Automation.AutomationStore>();
+builder.Services.AddHostedService<IntuiMetra.Server.Automation.AutomationWatch>();
 builder.Services.AddScoped<DesignerConfigurator>();
 builder.Services.AddScoped<ViewerConfigurator>();
 
@@ -59,5 +62,6 @@ ManagementApi.Map(app);
 IntuiMetra.Server.Refresh.RefreshHub.Map(app);
 IntuiMetra.Server.Appearance.AppearanceApi.Map(app);
 AboutApi.Map(app);
+IntuiMetra.Server.Automation.AutomationApi.Map(app);
 
 app.Run();
