@@ -439,7 +439,7 @@ Safeguards:
 - **About and licences (the info icon):** the product, version, server, and the licence details: for **IntuiMetra** and **IntuiMetra Central** (§8.1) each, the licence ID, status, expiry, seats in use and quantity, read from the Licence Server on the fixed server.
   - **Applying licences belongs here too, in Central only:** *Apply licence…* activates or updates the IntuiMetra or IntuiMetra Central licence in the fixed server's Licence Server (one activation each, §8.3) and shows the result. Browsers show the details read-only, with no apply option, the same rule as Design (M9).
   - This makes About the one place to see and fix licensing, e.g. when every seat is in use.
-- **Options as sections instead of tabs:** a settings page with a section list on the left (*Appearance: Viewer, Designer, Loading image*; later *Printing*, *Automation*, *Users*) and the settings on the right, as in Windows Settings and the demo's dashboard list.
+- **Options as sections instead of tabs:** a settings page with a section list on the left (*Appearance: Viewer, Designer, Loading image*; later *Printing*, *Automation*, *Users*, *Database* (M42)) and the settings on the right, as in Windows Settings and the demo's dashboard list.
   - Built as a web page in Central, like the designer, so it follows the theme, uses DevExtreme's controls and the Ace editor (already loaded) for CSS with syntax highlighting, and keeps the live preview. It replaces the WinForms Options window from the M38 spike.
 - **Other ideas from the demo:**
   - **The mobile layout:** DevExpress's viewer has a phone layout (the demo's *Desktop / Mobile*). Worth turning on for phones in the browser.
@@ -575,6 +575,26 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
    - On the admin port, Central and the runner present the installer's **client certificate** (WebView2 too) as well as the admin key; ordinary browsers have neither.
    - **The spike** still serves everything on 7055 with no key; splitting the ports comes with sign-in.
 4. **Designer permission and a Central seat.** The user needs the right access level (`metra.app_user.access_level` ADMIN/DESIGNER) **and** a seat on the IntuiMetra Central licence (§8). With no Central licence, the designer endpoint and the management API refuse everything except package import by the server itself (§5.6).
+
+### 7.2a The database connection and SSL (M42, decided 2026-12-20)
+
+**Jeff:** PostgreSQL access must be set in Options. PostgreSQL may need its own server, while the data agents (the update agents) stay on the main PC that hosts IntuiMetra; the default is localhost. Given the nature of the data, PostgreSQL should run with SSL, and client certificates are desirable for security.
+
+- **A *Database* section in Central's Options** (§5.8): host (default `localhost`), port (default 5432), database (`intuiforge`), how to sign in (Windows sign-in by default, D23, or a password), and the SSL mode.
+  - **Saved in a local settings file on the server PC, not in PostgreSQL:** the server needs them before it can reach the database (M14's exception).
+  - **Passwords are write-only:** they can be set but never read back, and are stored encrypted with a key from the licence password (M15).
+  - **Test connection** tries the new settings before they're saved; the server switches to them only once they work.
+  - **The server serves this section even when the database can't be reached**, so a wrong host or a database that's down can be fixed from Options rather than locking everyone out.
+- **The data agents on the main PC** read the same local file for host, port and SSL, and keep their own logins: the loader login for updates, never the viewer's read-only login (§7.1, D23).
+- **PostgreSQL on its own server:** Windows sign-in across PCs needs a domain; without one, the server and the agents use password logins, encrypted as above. `pg_hba.conf` allows the loader and owner logins only from the IntuiMetra host (datastore note, network restriction).
+- **SSL:**
+  - **PostgreSQL turned on for it:** `ssl = on`, TLS 1.2 or later (its default minimum), with a certificate and key for the database server's name issued from the IntuiForge root, like IntuiPay's (`IF\SSL`; never the legacy RIQ certificates).
+  - **`pg_hba.conf`:** `hostssl` for connections from other PCs, and no plain `host` lines from the network, so unencrypted connections are refused (TLS required off-box, as the datastore note says).
+  - **Clients check the server:** to another server, Npgsql's `SSL Mode=VerifyFull` with the IntuiForge root as the root certificate, so the certificate must come from IntuiForge and match the host name; this stops anyone impersonating the database. *Require* only encrypts, and Npgsql's default (*Prefer*) uses SSL only if offered. On localhost the default is *Prefer*: the traffic never leaves the PC, and it uses SSL when the server has it on.
+  - **Client certificates (desirable, Jeff):** `hostssl … clientcert=verify-full` lets only PCs holding an IntuiForge-issued client certificate connect at all, as well as signing in. The installer issues them to the IntuiMetra host and each agent PC, alongside the certificates it already issues.
+  - **The cost is small:** a TLS handshake when a connection opens; connections are pooled.
+- **The installer** sets up the server certificate, `ssl = on` and the `pg_hba.conf` lines when it installs PostgreSQL (§8.4), and the client certificates.
+- **Not built:** the spike's connections are in `appsettings.json` (localhost:5433, pgpass for passwords), and the development PostgreSQL has SSL off.
 
 ### 7.3 Users, sign-in and HTTPS
 
