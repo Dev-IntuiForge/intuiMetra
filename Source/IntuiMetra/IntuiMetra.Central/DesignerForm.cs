@@ -46,7 +46,9 @@ public sealed class DesignerForm : Form
                 if (doc.RootElement.TryGetProperty("command", out var cmd) && cmd.GetString() == "close")
                 {
                     LastCode = doc.RootElement.TryGetProperty("code", out var c) ? c.GetString() : null;
-                    Close();
+                    Log.Write($"Designer {_code}: closed for the viewer ({LastCode})");
+                    // Not inside WebView2's own event: closing disposes the control that raised it.
+                    BeginInvoke(Close);
                 }
             };
             // The page's title follows renames, Save As and Open.
