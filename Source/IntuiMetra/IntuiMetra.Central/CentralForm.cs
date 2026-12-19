@@ -101,7 +101,7 @@ public sealed class CentralForm : Form
             case "users":
             case "options":
                 // Users… on the sign-in screen opens Options at its Sign-in section (M45).
-                var options = PageWindow.Options(_api, code, command == "users" ? "signin" : null);
+                var options = PageWindow.Options(_api, code, command == "users" ? "users" : null);
                 options.FormClosed += (_, _) => _web.CoreWebView2.Reload();   // the new theme, CSS and image
                 options.Show(this);
                 break;

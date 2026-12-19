@@ -75,51 +75,8 @@ public sealed class UserStore(ServerSettings settings)
         }
     }
 
-    /// <summary>Renames a user's login, and its owner name with it (owners are named, M11).
-    /// Null when done, otherwise why not.</summary>
-    public string? Rename(string login, string newLogin)
-    {
-        newLogin = newLogin.Trim();
-        if (newLogin.Length is 0 or > 40 || newLogin.Any(char.IsWhiteSpace)) return "A user name needs 1 to 40 characters and no spaces.";
-        using var c = Open();
-        using var tx = c.BeginTransaction();
-        using (var taken = new NpgsqlCommand("SELECT 1 FROM metra.app_user WHERE lower(login_name) = lower(@n) AND lower(login_name) <> lower(@l)", c, tx))
-        {
-            taken.Parameters.AddWithValue("n", newLogin);
-            taken.Parameters.AddWithValue("l", login);
-            if (taken.ExecuteScalar() is not null) return $"{newLogin} is already a user.";
-        }
-        using var cmd = new NpgsqlCommand(
-            "UPDATE metra.app_user SET login_name = @n, row_version = row_version + 1, modified_local = localtimestamp(0) " +
-            "WHERE lower(login_name) = lower(@l) RETURNING id", c, tx);
-        cmd.Parameters.AddWithValue("l", login);
-        cmd.Parameters.AddWithValue("n", newLogin);
-        try
-        {
-            if (cmd.ExecuteScalar() is not string id) return $"No user {login}";
-            using var own = new NpgsqlCommand("UPDATE metra.owner SET name = @n WHERE owner_type = 'user' AND ref_id = @i", c, tx);
-            own.Parameters.AddWithValue("n", newLogin);
-            own.Parameters.AddWithValue("i", id);
-            own.ExecuteNonQuery();
-            tx.Commit();
-            return null;
-        }
-        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
-        {
-            return $"{newLogin} is already the name of a user, group or location.";
-        }
-    }
-
-    public bool SetPassword(string login, string password)
-    {
-        _anyPassword = (false, DateTime.MinValue);
-        using var c = Open();
-        using var cmd = new NpgsqlCommand(
-            "UPDATE metra.app_user SET credential = @h, row_version = row_version + 1, modified_local = localtimestamp(0) WHERE lower(login_name) = lower(@l)", c);
-        cmd.Parameters.AddWithValue("l", login);
-        cmd.Parameters.AddWithValue("h", Passwords.Hash(password));
-        return cmd.ExecuteNonQuery() == 1;
-    }
+    /// <summary>After users change (UserAdmin): first setup is worked out afresh.</summary>
+    public void Invalidate() => _anyPassword = (false, DateTime.MinValue);
 
     /// <summary>Whether everyone must sign in (Options). Read at most every 10 seconds.</summary>
     public bool RequireSignIn

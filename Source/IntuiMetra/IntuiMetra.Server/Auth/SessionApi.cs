@@ -9,7 +9,7 @@ namespace IntuiMetra.Server.Auth;
 /// <list type="bullet">
 /// <item><c>GET /api/session</c>: who is using the page, and whether sign-in is required.</item>
 /// <item><c>POST /api/session/signin</c>, <c>/signout</c>: the page's seat moves with the identity.</item>
-/// <item><c>/api/manage/signin</c>, <c>/api/manage/users</c>: Options (Central).</item>
+/// <item><c>/api/manage/signin</c>: Options (Central). Users and groups: <see cref="UserAdminApi"/>.</item>
 /// </list>
 /// With sign-in required, anonymous browsers get no views, no dashboards and no seat. Central is
 /// exempt so its Options can always turn the setting off.
@@ -19,7 +19,6 @@ public static class SessionApi
     public sealed record SignInRequest(string? Login, string? Password, string? Confirm = null);
     public sealed record RequireRequest(bool Required);
     public sealed record PasswordRequest(string? Password);
-    public sealed record RenameRequest(string? Login);
 
     public static void Map(WebApplication app)
     {
@@ -89,12 +88,6 @@ public static class SessionApi
             users.SetRequireSignIn(req.Required);
             return Results.NoContent();
         });
-        manage.MapPut("/users/{login}/login", (string login, RenameRequest req, UserStore users) =>
-            users.Rename(login, req.Login ?? "") is { } problem ? Results.BadRequest(new { error = problem }) : Results.NoContent());
-        manage.MapPut("/users/{login}/password", (string login, PasswordRequest req, UserStore users) =>
-            Passwords.Problem(req.Password) is { } problem ? Results.BadRequest(new { error = problem })
-            : users.SetPassword(login, req.Password!) ? Results.NoContent()
-            : Results.NotFound(new { error = $"No user {login}" }));
 
         // Sign-in needed (Central always, browsers when required): no dashboards until signed in.
         app.Use(async (ctx, next) =>

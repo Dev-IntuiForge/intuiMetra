@@ -39,6 +39,10 @@
             if (b.dataset.section === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
         });
         document.querySelectorAll('.opt-main section').forEach(s => s.hidden = s.dataset.section !== name);
+        const wide = name === 'users' || name === 'groups';
+        document.querySelector('.opt').classList.toggle('opt-wide', wide);
+        window.dispatchEvent(new CustomEvent('options-section', { detail: name }));
+        if (wide) return;
         editors[name]?.resize();
         showPreview();
     }
@@ -65,7 +69,7 @@
     }
 
     function injectCss() {
-        if (section === 'spinner' || section === 'signin') return;
+        if (!editors[section]) return;
         const doc = preview.contentDocument;
         if (!doc || !doc.head) return;
         doc.getElementById('im-site-css')?.remove();
@@ -145,64 +149,17 @@
     // In IntuiMetra Central, Close closes the window; in a browser it goes back.
     $('close').addEventListener('click', () => window.chrome?.webview ? window.chrome.webview.postMessage({ command: 'close' }) : history.back());
 
-    // Sign-in (M45): whether browsers must sign in, and the users' passwords.
+    // Sign-in (M45): whether browsers must sign in. Users and groups: options-users.js (M46).
     let signin = null;
     async function loadSignin() {
         const r = await fetch('/api/manage/signin');
-        if (r.status === 403) {   // not an administrator: the section explains, nothing to change
-            $('requireSignIn').disabled = true;
-            $('userRows').innerHTML = '<tr><td colspan="5"></td></tr>';
-            $('userRows').querySelector('td').textContent = (await r.json()).error;
-            signin = null;
-            return;
-        }
+        if (r.status === 403) { $('requireSignIn').disabled = true; signin = null; return; }
         if (!r.ok) throw new Error(r.statusText);
         signin = await r.json();
         $('requireSignIn').checked = signin.required;
-        $('userRows').replaceChildren(...signin.users.map(u => {
-            const tr = document.createElement('tr');
-            tr.innerHTML = '<td></td><td></td><td></td><td></td><td><button type="button" class="opt-link"></button> <button type="button" class="opt-link">Rename…</button></td>';
-            const td = tr.querySelectorAll('td');
-            td[0].textContent = u.login; td[1].textContent = u.displayName;
-            td[2].textContent = u.accessLevel.charAt(0) + u.accessLevel.slice(1).toLowerCase() + (u.active ? '' : ' (inactive)');
-            td[3].textContent = u.hasPassword ? 'Set' : 'None';
-            const [b, ren] = td[4].querySelectorAll('button');
-            b.textContent = u.hasPassword ? 'Change password…' : 'Set password…';
-            b.addEventListener('click', () => setPassword(u, td[4]));
-            ren.addEventListener('click', () => rename(u, td[0]));
-            return tr;
-        }));
     }
-    // A user's login name (e.g. a new installation's admin), and their owner name with it.
-    function rename(u, cell) {
-        cell.innerHTML = '<input autocomplete="off" spellcheck="false"> <button type="button" class="opt-link">Rename</button> <button type="button" class="opt-link">Cancel</button>';
-        const [input, ok, cancel] = cell.querySelectorAll('input, button');
-        input.value = u.login; input.select();
-        cancel.addEventListener('click', () => loadSignin());
-        const go = async () => {
-            const r = await fetch(`/api/manage/users/${encodeURIComponent(u.login)}/login`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login: input.value }) });
-            if (!r.ok) { say((await r.json().catch(() => ({}))).error || r.statusText, true); return; }
-            say(`${u.login} is now ${input.value.trim()}. They sign in with the new name.`);
-            loadSignin();
-        };
-        ok.addEventListener('click', go);
-        input.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
-    }
-    function setPassword(u, cell) {
-        cell.innerHTML = '<input type="password" autocomplete="new-password" placeholder="New password"> <button type="button" class="opt-link">Set</button> <button type="button" class="opt-link">Cancel</button>';
-        const [input, set, cancel] = cell.querySelectorAll('input, button');
-        input.focus();
-        cancel.addEventListener('click', () => loadSignin());
-        const go = async () => {
-            const r = await fetch(`/api/manage/users/${encodeURIComponent(u.login)}/password`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: input.value }) });
-            input.value = '';
-            if (!r.ok) { say((await r.json().catch(() => ({}))).error || r.statusText, true); return; }
-            say(`Password set for ${u.login}.`);
-            loadSignin();
-        };
-        set.addEventListener('click', go);
-        input.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
-    }
+    document.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => showSection(b.dataset.goto)));
+    window.intuiMetraOptions = { say, showSection };
 
     load().catch(e => say('Could not load the options: ' + e.message, true));
     loadSignin().catch(e => say('Could not load the sign-in options: ' + e.message, true));

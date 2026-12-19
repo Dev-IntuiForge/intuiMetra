@@ -40,3 +40,26 @@ html, body { height: 100%; margin: 0; font: 13px "Segoe UI", system-ui, sans-ser
 .opt-users th, .opt-users td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--im-line); }
 .opt-users th { font-size: 12px; font-weight: 600; color: var(--im-muted); }
 .opt-users input { height: 26px; width: 150px; padding: 0 6px; border: 1px solid var(--im-border); border-radius: 4px; background: var(--im-input-bg); color: var(--im-fg); font: inherit; }
+/* Users and groups (M46): the list takes the preview's room; edits in a dialog. */
+.opt.opt-wide { grid-template-columns: 190px 1fr 0; }
+.opt.opt-wide .opt-preview { display: none; }
+.opt-bar { display: flex; align-items: center; gap: 14px; }
+.opt-bar .opt-button { margin: 0; }
+.opt-pick tbody tr { cursor: pointer; }
+.opt-pick tbody tr:hover, .opt-pick tbody tr:focus { background: var(--im-hover); outline: none; }
+.opt-inactive td { color: var(--im-muted); }
+.opt-warn { color: var(--im-warn); }
+.opt-inline { display: inline; align-self: auto; }
+.opt-dialog { width: min(620px, 92vw); padding: 0; border: 1px solid var(--im-line); border-radius: 10px; background: var(--im-panel); color: var(--im-fg); }
+.opt-dialog::backdrop { background: var(--im-backdrop, rgba(0,0,0,.35)); }
+.opt-dialog form { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; }
+.opt-dialog h2 { margin: 0; font-size: 17px; font-weight: 500; }
+.opt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; align-items: end; }
+.opt-dialog input:not([type=checkbox]), .opt-dialog select { height: 30px; padding: 0 8px; border: 1px solid var(--im-border); border-radius: 4px; background: var(--im-input-bg); color: var(--im-fg); font: inherit; }
+.opt-dialog input:disabled, .opt-dialog select:disabled { opacity: .6; }
+.opt-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 12px; max-height: 180px; overflow: auto; padding: 6px 8px; border: 1px solid var(--im-line); border-radius: 4px; color: var(--im-fg); }
+.opt-error { margin: 0; min-height: 1em; color: var(--im-error); }
+.opt-dialog-foot { display: flex; align-items: center; }
+.opt-dialog-foot .opt-button { margin: 0 0 0 6px; }
+.opt-dialog-foot .opt-button:first-child { margin-left: 0; }
+.opt-spacer { flex: 1; }

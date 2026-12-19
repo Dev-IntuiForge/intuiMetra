@@ -654,12 +654,12 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
   - Central marks its requests (`IntuiMetraCentral` in its WebView2 user agent). A browser could copy the mark until the admin port and client certificate arrive (M41).
   - **A new installation (Jeff, 2026-12-20: "distribute the db with an admin user and no password"):** the database ships with an `admin` user (Administrator) and no password: spike_setup.sql adds it when the database has no administrator at all, so a rerun after admin has been renamed adds nobody. In Central, an active administrator with no password signs in with the password left blank, **only until some administrator has a password**, so an administrator row added later without one isn't an open door. A browser never can, and nor can a designer.
     - **Risk until then:** anyone who can reach the server, with Central's user-agent mark, can sign in as admin. Set admin's password straight after installing; the admin port (M41) closes this. The status bar then shows `{name} (no password yet)` and the sign-in screen says to set one in Users…. An earlier version, where Central opened unsigned during a "first setup" and later where the administrator chose a password on the sign-in screen, was replaced the same day.
-  - **Renaming users:** an administrator renames any user in Options → Sign-in, including `admin` itself (Jeff: "presumably the admin user can change its login name also?"). The owner name changes with it (owner names are unique across users, groups and locations). The signed-in session follows the user's id, so it carries on under the new name; the seat held under the old name is released after about 3 minutes. Nothing else stores the login name.
+  - **Renaming users:** an administrator renames any user in Options → Users (§7.3b), including `admin` itself (Jeff: "presumably the admin user can change its login name also?"). The owner name changes with it (owner names are unique across users, groups and locations). The signed-in session follows the user's id, so it carries on under the new name; the seat held under the old name is released after about 3 minutes. Nothing else stores the login name.
   - **Who manages users:** the users list, Set password, Rename and the sign-in option answer only a signed-in administrator. Others get 403, and Options says to sign in as an administrator.
-  - **Users…** on Central's sign-in screen (administrators) opens Options at its **Sign-in** section.
+  - **Users…** on Central's sign-in screen (administrators) opens Options at **Users**.
 - **Options → Sign-in:**
   - **Browsers must sign in:** off by default. It is refused until some user has a password, so nobody gets locked out. When on, an anonymous browser gets the sign-in screen, which keeps reopening until someone signs in, no views, a 401 from the dashboard endpoint, and no seat.
-  - **Users and passwords:** each user's access level and whether a password is set, with **Set password…** and **Rename…** for each. This stands in for user management (M16) until that's built.
+  - Users, passwords and renaming moved to **Options → Users** (§7.3b, M46).
 - **Cache:** IntuiMetra's own scripts and stylesheets are versioned (`asp-append-version`), so a changed file always loads. Central's WebView2 had kept an old `options.js`; an upgrade would have done the same.
 - **Tested (2026-12-20)** in the browser pane and in Central:
   - the public session (`DELPHIDEV (public)`, published view only);
@@ -690,6 +690,39 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
   - **Windows sign-in (Negotiate/Kerberos)** signs domain users in without a prompt, in Central's WebView2 and in browsers that trust the site. Each AD account maps to a user (`login_name` = `DOMAIN\user`), or an AD group gives the access level.
   - The other route is to check the user name and password against AD (LDAP) on the same sign-in screen.
   - Either needs a NuGet package outside the DevExpress offline set, and a site with a domain to test on (the dev PC isn't on one).
+
+### 7.3b User management in Options (M46, built 2026-12-20)
+
+**Jeff:** "build user management in Options next". This is M16's user management, in IntuiMetra Central's Options.
+
+- **M46 (built): Options has Users and Groups sections, for signed-in administrators only.** Others get 403 and the section says to sign in as an administrator. Both sections drop the preview, so the list has the room. Each change saves straight away, not with the page's Save.
+- **Users:**
+  - The list shows user name, name, access, location, groups and whether a password is set. Inactive users are hidden unless *Show inactive users* is ticked.
+  - **Add user…** and clicking a user open a dialog: user name, name, access (Administrator, Designer, Viewer), location, brand, active, groups, and the password (set when adding, or Set / Remove later).
+  - The location and groups decide which owned Custom Views a user sees (§7.3a). The brand is stored (`app_user.brand_id`) but nothing uses it yet.
+- **Groups:** code, name, description, active and members. The code is the group's owner name.
+- **Rules (the server keeps them):**
+  - **Names:** a user name or group code can't match another user, group or location, case ignored, because owners are found by name (M11). Renaming updates the owner name too.
+  - **Always an active administrator:** a change or deletion that would leave none is refused.
+  - **No locking yourself out:** administrators can't take away their own administrator access, make themselves inactive, delete themselves or remove their own password.
+  - **Owners aren't deleted:** a user or group that owns Custom Views can't be deleted, because its views would become public (a view with no owners is published). Make it inactive, or change the views' owners first. Deleting something that still owns designer items is refused the same way.
+  - A password needs at least 8 characters. Removing one stops that user signing in.
+  - `created_by` and `modified_by` record the administrator.
+- **Database:** the server's login may now insert, update and delete users, groups, members and owner rows, and read brands and view owners (spike_setup.sql).
+- **Tested (2026-12-20)** against the API and in Central:
+  - a non-administrator was refused;
+  - a user was added with a location, a group and a password, then renamed, made a designer and taken out of the group, with the owner name following;
+  - names taken by a location (ALB) and by a user (Albany) were refused, and so was a short password;
+  - an administrator was refused demoting, deleting, or removing the password of their own account;
+  - a password was removed and set again;
+  - a group was added with a member, renamed (owner name followed), emptied and deleted;
+  - deleting a user who owned a view was refused, making them inactive worked, and once the view was no longer theirs they were deleted;
+  - in Central: Users… opened Options at Users, a user was edited and saved in the dialog, and the group dialog listed its members.
+  - The test users, the test group and the name change were removed afterwards.
+- **Not built / not tested:**
+  - The "always an active administrator" refusal isn't exercised in a test, because the dev database's only other administrator is Jeff's `admin`.
+  - Who owns which views is changed in Manage views, not here.
+  - Access finer than the three levels, a user's own settings, and Active Directory (O-M17).
 
 ## 8. Licensing
 

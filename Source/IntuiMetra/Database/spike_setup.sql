@@ -356,3 +356,9 @@ INSERT INTO metra.app_user (id, login_name, display_name, access_level)
 SELECT core.new_id(), 'admin', 'Administrator', 'ADMIN'
 WHERE NOT EXISTS (SELECT 1 FROM metra.app_user WHERE access_level = 'ADMIN');
 SELECT metra.sync_owners();
+
+-- M46: user management in Options (administrators): users, groups, members and owner names.
+GRANT INSERT, UPDATE, DELETE ON metra.app_user, metra.user_group TO intuimetra_app;
+GRANT INSERT, DELETE ON metra.user_group_member TO intuimetra_app;
+GRANT INSERT, UPDATE, DELETE ON metra.owner TO intuimetra_app;
+GRANT SELECT ON core.brand, metra.custom_view_owner TO intuimetra_app;

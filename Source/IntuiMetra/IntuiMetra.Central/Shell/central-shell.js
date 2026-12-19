@@ -17,7 +17,7 @@
         actions.append(b);
     };
 
-    // The sign-in screen (M45): Users… opens Options at Sign-in, where passwords are set. For an
+    // The sign-in screen (M45): Users… opens Options at Users (M46). For an
     // administrator (a new installation's admin signs in with no password first).
     window.intuiMetraSigninExtras = (before, s) => {
         if (s.accessLevel !== 'ADMIN') return;
