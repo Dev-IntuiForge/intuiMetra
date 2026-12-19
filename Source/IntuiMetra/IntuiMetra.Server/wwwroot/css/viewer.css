@@ -1,9 +1,9 @@
 /* IntuiMetra viewer shell: one slim bar, the rest of the page is the dashboard. */
-:root { --navy: #13294b; --navy-2: #22406d; --accent: #5aa7ec; --muted: #5f6f80; --bar-h: 40px; }
+:root { --navy: #13294b; --navy-2: #22406d; --accent: #5aa7ec; --muted: #5f6f80; --bar-h: 40px; --status-h: 26px; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; font-family: "Segoe UI", system-ui, sans-serif; color: var(--im-fg); background: var(--im-bg); }
 
-.shell { display: grid; grid-template-rows: var(--bar-h) 1fr; height: 100vh; }
+.shell { display: grid; grid-template-rows: var(--bar-h) 1fr var(--status-h); height: 100vh; }
 
 .topbar { display: flex; align-items: center; gap: 16px; padding: 0 10px; background: var(--navy); color: #fff; min-width: 0; }
 .brand { display: inline-flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 300; white-space: nowrap; }
@@ -46,8 +46,53 @@ html, body { margin: 0; height: 100%; font-family: "Segoe UI", system-ui, sans-s
     @keyframes im-flash { 30% { background: #5fd08c; } }
 }
 
+/* Status bar (M39): user and server left, "Updated" in the middle, layout and About right.
+   IntuiMetra Central adds its own options on the right from outside the page. */
+.statusbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; padding: 0 8px;
+             background: var(--im-status-bg); color: var(--im-status-fg); border-top: 1px solid var(--im-line);
+             font-size: 12px; min-width: 0; white-space: nowrap; }
+.sb-left, .sb-right { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.sb-right { justify-content: flex-end; gap: 6px; }
+.sb-item { display: inline-flex; align-items: center; gap: 5px; overflow: hidden; text-overflow: ellipsis; }
+.sb-muted { opacity: .75; }
+.sb-icon, .sb-cmd { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border: 0; border-radius: 4px;
+                    background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.sb-icon:hover, .sb-cmd:hover { background: var(--im-hover); }
+.sb-icon:focus-visible, .sb-cmd:focus-visible, .sb-toggle button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sb-sep { width: 1px; height: 14px; background: var(--im-line); margin: 0 2px; }
+.sb-toggle { display: inline-flex; border: 1px solid var(--im-border); border-radius: 4px; overflow: hidden; }
+.sb-toggle button { height: 18px; padding: 0 8px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 11px; cursor: pointer; }
+.sb-toggle button[aria-pressed="true"] { background: var(--im-primary); color: var(--im-primary-fg); }
+
 /* Automatic refresh (M36): when the shown view last got new data. */
-.updated { margin-left: auto; padding-left: 12px; font-size: 12px; color: #b9c7da; white-space: nowrap; }
+.updated { font-size: 12px; }
 .updated.live::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%;
                         background: #36b368; vertical-align: 1px; }
-@media (max-width: 900px) { .updated { display: none; } }
+@media (max-width: 700px) { .sb-left .sb-muted, .sb-toggle { display: none; } }
+
+/* Mobile layout on a wide screen: shown at phone width, so a designer can check it. */
+.content.phone { background: var(--im-hover); }
+.content.phone .dashboard { left: 50%; right: auto; width: 400px; margin-left: -200px; top: 12px; bottom: 12px;
+                            border: 1px solid var(--im-border); border-radius: 18px; overflow: hidden; box-shadow: 0 6px 24px rgba(0,0,0,.18); }
+@media (max-width: 600px) { .content.phone .dashboard { inset: 0; width: auto; margin: 0; border: 0; border-radius: 0; box-shadow: none; } }
+
+/* About */
+dialog.about { width: min(460px, calc(100vw - 32px)); padding: 0; border: 0; border-radius: 10px; background: var(--im-panel); color: var(--im-fg);
+               box-shadow: 0 10px 40px rgba(0,0,0,.3); font-size: 13px; }
+dialog.about::backdrop { background: var(--im-backdrop); }
+.about header { display: flex; flex-direction: column; align-items: center; padding: 18px 20px 4px; }
+.about header img { width: 150px; height: auto; }
+.about h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.about h3 { margin: 14px 20px 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--im-muted); }
+.about dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 20px 0; }
+.about dt { color: var(--im-muted); }
+.about dd { margin: 0; overflow-wrap: anywhere; }
+.about-licences { margin: 0 20px; }
+.about-licence { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 8px 10px; border: 1px solid var(--im-line); border-radius: 6px; margin-bottom: 6px; }
+.about-licence strong { font-weight: 600; }
+.about-licence small { grid-column: 1 / -1; color: var(--im-muted); }
+.about-licence .state { font-size: 12px; color: var(--im-muted); }
+.about footer { display: flex; align-items: center; gap: 8px; padding: 14px 20px 16px; }
+.about-copy { color: var(--im-muted); font-size: 12px; margin-right: auto; }
+.about footer button { height: 28px; padding: 0 14px; border: 1px solid var(--im-border); border-radius: 4px; background: var(--im-input-bg); color: var(--im-fg); font: inherit; cursor: pointer; }
+.about footer button:hover { background: var(--im-hover); }

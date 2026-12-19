@@ -58,5 +58,6 @@ app.MapControllers();
 ManagementApi.Map(app);
 IntuiMetra.Server.Refresh.RefreshHub.Map(app);
 IntuiMetra.Server.Appearance.AppearanceApi.Map(app);
+AboutApi.Map(app);
 
 app.Run();

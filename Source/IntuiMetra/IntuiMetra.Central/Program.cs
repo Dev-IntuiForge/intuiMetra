@@ -1,10 +1,13 @@
+using System.Diagnostics;
+
 namespace IntuiMetra.Central;
 
 // IntuiMetra Central — spike (design note M2–M4).
-// A client of IntuiMetra Server, like IFMonitor with HermesServer: it lists and manages
-// Custom Views through the server's management API and designs them by opening the
-// server's web designer in WebView2. It holds no database credentials.
-//   IntuiMetra.Central.exe [serverUrl] [--design CODE | --view CODE | --options]
+// A client of IntuiMetra Server, like IFMonitor with HermesServer. It opens on the web viewer
+// (M39), with Design, Manage views and Options added to the status bar; it manages Custom Views
+// through the server's management API and designs them in the server's web designer, both in
+// WebView2. It holds no database credentials.
+//   IntuiMetra.Central.exe [serverUrl] [--view CODE | --design CODE | --manage | --options]
 internal static class Program
 {
     [STAThread]
@@ -21,10 +24,10 @@ internal static class Program
         Log.Write($"Start: server {server}{(design is null ? "" : $", design {design}")}");
 
         var api = new CentralApi(server);
-        Application.Run(args.Contains("--options") ? new OptionsForm(api, null)
+        Application.Run(args.Contains("--options") ? new OptionsWindow(api, view)
+                      : args.Contains("--manage") ? new ManageViewsForm(api, code => Process.Start(new ProcessStartInfo(api.ViewerUrl(code).ToString()) { UseShellExecute = true }))
                       : design is not null ? new DesignerForm(api, design, design)
-                      : view is not null ? new ViewerForm(api, view, view)
-                      : new MainForm(api));
+                      : new CentralForm(api, view));
     }
 
     public static void Fail(string what, Exception ex)

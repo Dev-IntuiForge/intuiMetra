@@ -1,0 +1,74 @@
+@page "/options"
+@* Options (M38, M39): IntuiMetra Central's settings page, shown in a Central window. Sections on
+   the left instead of tabs; the draft shows live in the preview on the right. *@
+@model IntuiMetra.Server.Pages.OptionsModel
+@{ ViewData["ImSurface"] = IntuiMetra.Server.Appearance.Surface.Designer; }
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>Options — IntuiMetra Central</title>
+    <partial name="_DashboardHead" />
+    <link rel="stylesheet" href="/css/options.css" />
+</head>
+<body>
+<div class="opt">
+    <nav class="opt-nav" aria-label="Option sections">
+        <div class="opt-nav-title">Options</div>
+        <div class="opt-group">Appearance</div>
+        <button type="button" data-section="viewer" aria-current="page">Viewer</button>
+        <button type="button" data-section="designer">Designer</button>
+        <button type="button" data-section="spinner">Loading image</button>
+        <div class="opt-group opt-later">Later</div>
+        <span class="opt-later-item">Printing</span>
+        <span class="opt-later-item">Automation</span>
+        <span class="opt-later-item">Users</span>
+    </nav>
+
+    <main class="opt-main">
+        <section data-section="viewer">
+            <h1>Viewer</h1>
+            <p class="opt-note">How the web viewer looks, in browsers and in IntuiMetra Central. Custom CSS loads last, so it can restyle anything: fonts, the top bar, item captions, the site's colours.</p>
+            <label class="opt-field">Theme<select id="viewerTheme"></select></label>
+            <div class="opt-field">Custom CSS <span class="opt-hint">administrators only; it can restyle or hide things, not run code</span>
+                <div class="opt-editor" id="viewerCss"></div></div>
+            <button type="button" class="opt-link" data-reset="viewer">Reset to standard</button>
+        </section>
+        <section data-section="designer" hidden>
+            <h1>Designer</h1>
+            <p class="opt-note">How the designer looks in IntuiMetra Central, including its ribbon and dialogs. Options follow the designer's theme.</p>
+            <label class="opt-field">Theme<select id="designerTheme"></select></label>
+            <div class="opt-field">Custom CSS <span class="opt-hint">administrators only; it can restyle or hide things, not run code</span>
+                <div class="opt-editor" id="designerCss"></div></div>
+            <button type="button" class="opt-link" data-reset="designer">Reset to standard</button>
+        </section>
+        <section data-section="spinner" hidden>
+            <h1>Loading image</h1>
+            <p class="opt-note">Shown while a dashboard loads or refreshes, in the viewer and the designer. A company's own logo turning makes IntuiMetra theirs. Leave it blank for the spinning IntuiMetra mark.</p>
+            <div class="opt-spinner">
+                <img id="spinnerImage" alt="The loading image" width="96" height="96">
+                <div>
+                    <p id="spinnerText"></p>
+                    <label class="opt-button">Choose image…<input type="file" id="spinnerFile" accept="image/gif,image/png,image/webp" hidden></label>
+                    <button type="button" class="opt-button" id="spinnerStandard">Use the IntuiMetra spinner</button>
+                    <p class="opt-hint">A GIF, PNG or WebP of up to 1 MB; an animated GIF turns. Shown at 56 × 56 pixels, so a square image works best.</p>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <aside class="opt-preview" aria-label="Preview">
+        <div class="opt-preview-bar"><span id="previewTitle">Preview</span><span class="opt-hint">Changes show here first; Save applies them for everyone.</span></div>
+        <iframe id="preview" title="Preview"></iframe>
+    </aside>
+
+    <footer class="opt-foot">
+        <span id="status" class="opt-status" role="status"></span>
+        <button type="button" class="opt-button opt-primary" id="save">Save</button>
+        <button type="button" class="opt-button" id="close">Close</button>
+    </footer>
+</div>
+<script>window.intuiMetraPreviewCode = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.PreviewCode));</script>
+<script src="/js/options.js"></script>
+</body>
+</html>

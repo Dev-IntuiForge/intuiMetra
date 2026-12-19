@@ -26,7 +26,6 @@
                 <svg viewBox="0 0 24 24" width="16" height="16"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg>
             </button>
         </div>
-        <span class="updated" id="updated" aria-live="polite" hidden></span>
     </header>
     <main class="content">
         <div class="placeholder" id="placeholder" @(current is null ? "" : "hidden")>
@@ -43,7 +42,42 @@
                 .Height("100%"))
         </div>
     </main>
+    @* Status bar (M39): the same in a browser and in IntuiMetra Central. Central adds its own
+       options (Design, Manage views, Options) from outside the page; the page has none. *@
+    <footer class="statusbar" id="statusbar">
+        <div class="sb-left">
+            <span class="sb-item" id="sbUser" title="Sign-in comes later (§7.3)">
+                <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5Z" fill="currentColor"/></svg>
+                <span>Not signed in</span>
+            </span>
+            <span class="sb-item sb-muted" title="IntuiMetra Server">@Environment.MachineName</span>
+        </div>
+        <div class="sb-middle">
+            <span class="updated" id="updated" aria-live="polite" hidden></span>
+        </div>
+        <div class="sb-right" id="sbRight">
+            <div class="sb-toggle" role="group" aria-label="Layout" title="Desktop or phone layout">
+                <button type="button" id="layoutDesktop" aria-pressed="true">Desktop</button>
+                <button type="button" id="layoutMobile" aria-pressed="false">Mobile</button>
+            </div>
+            <button type="button" class="sb-icon" id="aboutButton" title="About IntuiMetra and its licences" aria-label="About">
+                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16Zm-1-5h2v2h-2v-2Zm0-8h2v6h-2V7Z" fill="currentColor"/></svg>
+            </button>
+        </div>
+    </footer>
 </div>
+<dialog class="about" id="about" aria-labelledby="aboutTitle">
+    <form method="dialog">
+        <header>
+            <img src="/img/intuimetra-logo.png" alt="" width="150" height="100">
+            <h2 id="aboutTitle">About IntuiMetra</h2>
+        </header>
+        <dl id="aboutFacts"></dl>
+        <h3>Licences</h3>
+        <div id="aboutLicences" class="about-licences"></div>
+        <footer><span class="about-copy">© IntuiForge</span><span class="about-actions" id="aboutActions"></span><button value="close" autofocus>Close</button></footer>
+    </form>
+</dialog>
 <script>window.intuiMetraMinRefreshSeconds = @Model.MinRefreshSeconds; window.intuiMetraViews = @Html.Raw(Model.ViewsJson); window.intuiMetraCurrent = @Html.Raw(current is null ? "null" : $"\"{current.Code}\"");</script>
 <script src="/js/viewer.js"></script>
 </body>

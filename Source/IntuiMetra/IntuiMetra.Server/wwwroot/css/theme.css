@@ -23,6 +23,8 @@
     --im-backdrop: rgba(20, 30, 45, .35);
     --im-loading-bg: rgba(255, 255, 255, .92);
     --im-loading-fg: #4d5b6a;
+    --im-status-bg: #f3f5f8; /* status bar */
+    --im-status-fg: #3d4b5a;
 }
 html[data-im-tone="dark"] {
     --im-bg: #2a2a2a;
@@ -45,4 +47,6 @@ html[data-im-tone="dark"] {
     --im-backdrop: rgba(0, 0, 0, .5);
     --im-loading-bg: rgba(48, 50, 54, .94);
     --im-loading-fg: #dfe4ea;
+    --im-status-bg: #222427;
+    --im-status-fg: #c3cbd4;
 }

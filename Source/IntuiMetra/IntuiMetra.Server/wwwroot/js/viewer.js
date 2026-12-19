@@ -142,9 +142,70 @@ window.intuiMetra = (function () {
         updatePlay();
     });
 
+    // ---- Status bar (M39) ----
+    // Desktop / Mobile: DevExpress's phone layout. Nothing chosen = DevExpress decides (phones get
+    // Mobile). On a wide screen Mobile shows at phone width, so a designer can check a view.
+    const layoutKey = 'intuimetra.layout';
+    const btnDesktop = $('layoutDesktop'), btnMobile = $('layoutMobile');
+    const content = document.querySelector('.content');
+    function isMobile() { return !!control?.findExtension('mobileLayout')?.mobileLayoutEnabled?.(); }
+    function showLayout() {
+        const mobile = isMobile();
+        btnDesktop.setAttribute('aria-pressed', String(!mobile));
+        btnMobile.setAttribute('aria-pressed', String(mobile));
+        content.classList.toggle('phone', mobile && localStorage.getItem(layoutKey) === 'mobile');
+    }
+    function setLayout(choice) {
+        localStorage.setItem(layoutKey, choice);
+        content.classList.toggle('phone', choice === 'mobile');
+        control?.option('extensions.mobileLayout.mobileLayoutEnabled', choice === 'mobile' ? 'Always' : 'Never');
+        setTimeout(() => { window.dispatchEvent(new Event('resize')); showLayout(); }, 50);
+    }
+    btnDesktop.addEventListener('click', () => setLayout('desktop'));
+    btnMobile.addEventListener('click', () => setLayout('mobile'));
+
+    // About: version, server and the licences, read from the server.
+    const about = $('about');
+    $('aboutButton').addEventListener('click', async () => {
+        const facts = $('aboutFacts'), lic = $('aboutLicences'), actions = $('aboutActions');
+        facts.replaceChildren(); lic.replaceChildren(); actions.replaceChildren();
+        about.showModal();
+        try {
+            const r = await fetch('/api/about');
+            const info = await r.json();
+            const fact = (k, v) => { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; facts.append(dt, dd); };
+            fact('Version', info.version);
+            fact('Server', info.server);
+            fact('Database', info.database);
+            fact('Dashboards', 'DevExpress ' + info.devExpress);
+            for (const l of info.licences) {
+                const card = document.createElement('div');
+                card.className = 'about-licence';
+                card.innerHTML = '<strong></strong><span class="state"></span><small></small>';
+                card.querySelector('strong').textContent = l.product;
+                card.querySelector('.state').textContent = l.status;
+                card.querySelector('small').textContent = l.detail;
+                lic.append(card);
+            }
+            // IntuiMetra Central adds its own actions here (Apply licence…); a browser has none.
+            window.intuiMetraAboutExtras?.(actions, info);
+        } catch (e) {
+            lic.textContent = 'Could not read the details from the server.';
+        }
+    });
+
     select(window.intuiMetraCurrent);
     loaded = window.intuiMetraCurrent;   // a direct link opens running
     updatePlay();
     if (loaded) startAuto();
-    return { onBeforeRender: dashboardControl => { control = dashboardControl; } };
+    return {
+        onBeforeRender: dashboardControl => {
+            control = dashboardControl;
+            const choice = localStorage.getItem(layoutKey);
+            if (choice) control.option('extensions.mobileLayout.mobileLayoutEnabled', choice === 'mobile' ? 'Always' : 'Never');
+            setTimeout(showLayout, 0);
+        },
+        /** The Custom View shown now, or null (IntuiMetra Central asks this for Design). */
+        current: () => loaded,
+    };
 })();

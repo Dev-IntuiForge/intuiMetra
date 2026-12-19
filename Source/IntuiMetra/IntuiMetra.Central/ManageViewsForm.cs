@@ -2,19 +2,23 @@ using System.Diagnostics;
 
 namespace IntuiMetra.Central;
 
-/// <summary>Custom View list: New, Design, Open in browser, Delete. Double-click or Enter
-/// opens the designer; right-click gives the same actions. There is no publish step: a view
-/// with no owners is published (M11); owners are set in the designer's Settings.</summary>
-public sealed class MainForm : Form
+/// <summary>Manage views (M39): the Custom View list, opened from Central's status bar options.
+/// New, Design, View, Open in browser, Delete. Double-click or Enter opens the designer;
+/// right-click gives the same actions. There is no publish step: a view with no owners is
+/// published (M11); owners are set in the designer's Settings.</summary>
+public sealed class ManageViewsForm : Form
 {
     private readonly CentralApi _api;
+    private readonly Action<string> _view;
     private readonly ListView _list = new() { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, MultiSelect = false };
     private readonly ToolStripStatusLabel _status = new() { Spring = true, TextAlign = ContentAlignment.MiddleLeft };
 
-    public MainForm(CentralApi api)
+    /// <param name="view">Shows a view in Central's main window.</param>
+    public ManageViewsForm(CentralApi api, Action<string> view)
     {
         _api = api;
-        Text = "IntuiMetra Central (spike)";
+        _view = view;
+        Text = "Manage views — IntuiMetra Central";
         Width = 900;
         Height = 560;
         StartPosition = FormStartPosition.CenterScreen;
@@ -39,7 +43,6 @@ public sealed class MainForm : Form
         tools.Items.Add(new ToolStripButton("Open in browser", null, (_, _) => OpenInBrowser()));
         tools.Items.Add(new ToolStripSeparator());
         tools.Items.Add(new ToolStripButton("Refresh", null, async (_, _) => await LoadViews()));
-        tools.Items.Add(new ToolStripButton("Options…", null, (_, _) => ShowOptions()) { Alignment = ToolStripItemAlignment.Right });
 
         var statusStrip = new StatusStrip();
         statusStrip.Items.Add(_status);
@@ -59,7 +62,7 @@ public sealed class MainForm : Form
             Font = new Font(menu.Font, FontStyle.Bold),   // the double-click action
             ShortcutKeyDisplayString = "Enter",
         };
-        var view = new ToolStripMenuItem("View (refreshes automatically)", null, (_, _) => ViewSelected());
+        var view = new ToolStripMenuItem("View", null, (_, _) => ViewSelected());
         var open = new ToolStripMenuItem("Open in browser", null, (_, _) => OpenInBrowser());
         var delete = new ToolStripMenuItem("Delete…", null, async (_, _) => await DeleteSelected());
         menu.Items.AddRange([design, view, open, delete, new ToolStripSeparator(),
@@ -140,7 +143,7 @@ public sealed class MainForm : Form
         form.Show(this);
     }
 
-    /// <summary>Central's own viewer: like the browser, plus automatic refresh (M36).</summary>
+    /// <summary>Shows the view in Central's main window, which refreshes automatically (M36).</summary>
     private void ViewSelected()
     {
         if (Selected is not { } v) return;
@@ -150,16 +153,7 @@ public sealed class MainForm : Form
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        new ViewerForm(_api, v.Code, v.Name).Show(this);
-    }
-
-    /// <summary>Themes, custom CSS and the loading image (M38). The preview shows the selected
-    /// view, or the first published one.</summary>
-    private void ShowOptions()
-    {
-        var preview = Selected?.Code ?? _list.Items.Cast<ListViewItem>().Select(i => (CustomViewInfo)i.Tag!).FirstOrDefault(v => v.IsPublished)?.Code;
-        using var options = new OptionsForm(_api, preview);
-        if (options.ShowDialog(this) == DialogResult.OK) _status.Text = "Options saved: pages opened from now on use them.";
+        _view(v.Code);
     }
 
     private void OpenInBrowser()

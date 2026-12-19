@@ -391,7 +391,7 @@ Safeguards:
   - Central: *Options…* on the main window. A tab each for the viewer and designer (theme, custom CSS, *Reset to standard*), and *Loading image* (*Choose image…*, *Use the IntuiMetra spinner*), with a live preview of the draft (`?theme=` plus the draft CSS put into the page). Save applies them for everyone; pages opened from then on use them.
   - Not built: the per-user theme, which needs sign-in (§7.3).
 
-### 5.8 Central starts at the viewer; a status bar; Options as sections (M39, idea 2026-12-19)
+### 5.8 Central starts at the viewer; a status bar; Options as sections (M39, 2026-12-19)
 
 **Jeff:** Central starts at the web viewer, so Central and the browser work the same way. A status bar holds settings, user change, the default printer and, later, an automation option. Options want something more modern than tabs. DevExpress's dashboard demo (`DevExpress Demos 25.2\Components\Dashboard\CS\AspNetCoreDashboard`) was checked for ideas. **Recommended:**
 - **Central opens on the viewer page,** the same page a browser shows, with the same selector. The page itself only adds automatic refresh when it's in Central (M36).
@@ -430,7 +430,12 @@ Safeguards:
   - **The mobile layout:** DevExpress's viewer has a phone layout (the demo's *Desktop / Mobile*). Worth turning on for phones in the browser.
   - **Custom items:** the demo adds a D3 funnel, an online map and a web-page item as custom dashboard items, a route for any gap found in the FQ360 feature check (§3.1).
   - Its Save As extension and theme chooser match what IntuiMetra already does.
-- **Spike:** not built yet.
+- **Spike: built 2026-12-19.**
+  - **Viewer status bar** (browser and Central): "Not signed in" and the server's name on the left; "Updated hh:mm" in the middle; on the right *Desktop / Mobile* and the info icon. Mobile sets DevExpress's `mobileLayoutEnabled` to *Always* and, on a wide screen, shows the dashboard at phone width; Desktop sets *Never*; the choice is kept in the browser.
+  - **About** (`/api/about`): version, server, database (name and host only) and DevExpress version, and a card each for the IntuiMetra and IntuiMetra Central licences, which say "Not checked" until the Licence Server connection is built.
+  - **Central opens on the viewer** (`CentralForm`). Central injects its own script (`Shell\central-shell.js`, embedded in Central), which adds *Design*, *Manage views* and *Options* to the status bar and *Apply licence…* to About, and turns on automatic refresh. The viewer page has none of them; a browser shows none. Design opens the designer for the view shown (`window.intuiMetra.current()`); the viewer reloads when the designer, Manage views or Options closes.
+  - **Manage views** is the former main list. **Options** is a web page (`/options`) in a Central window: sections on the left (*Appearance: Viewer, Designer, Loading image*; *Printing, Automation, Users* shown as later), the Ace editor for CSS, and a live preview: theme changes reload it with `?theme=`, CSS shows as you type. It replaces the M38 WinForms Options window.
+  - Not built: sign-in and the user menu, the personal theme, *Auto*, Apply licence (it says the Licence Server connection isn't built yet), the admin port (§7.2).
 
 ## 6. Data agents, maps and pipelines
 
