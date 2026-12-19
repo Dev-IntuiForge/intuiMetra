@@ -206,7 +206,12 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
   - IntuiForge ships default captions, with translations, for the standard reporting views. Like IntuiPay's translations, an update adds missing rows and never changes a site's own edits.
   - Central gets a *Captions* screen to edit them.
   - A Custom View package (§5.6) can carry captions for the views and custom columns it brings.
-- **AI agents** read the captions as well as `COMMENT ON` (§4.2), so the items they make are captioned like a person's.
+- **Caption keys in SQL (Jeff, 2026-12-19):** SQL that people or AI agents write can name a caption instead of a fixed alias: `SELECT site_name AS :Location`. The server rewrites the marker before the SQL runs, so DevExpress and PostgreSQL never see it.
+  - **In dashboard data sources** it becomes the plain alias `"Location"`. The column name must stay the same in every language, because the dashboard's items are bound to it by name; the caption the user sees then comes from the table under the key `Location`. This lets calculated and aggregated columns that aren't view columns (`sum(net) AS :NetSales`) share one caption everywhere. Validation reports a key that has no caption, which catches typos.
+  - **In SQL whose column names are the output,** such as engine outputs to Excel or CSV and interactive exports (§6.6), it becomes the caption itself in the run's language (`AS "Standort"`). The file's headers are then translated with no dashboard involved.
+  - A plain alias (`AS location`) still gets a caption through the column lookup above. The marker says the alias is meant to be a caption key, and it translates headers where no dashboard caption applies.
+  - The marker must not clash with PostgreSQL's `::` casts or with DevExpress query parameters; confirm DevExpress's parameter syntax before settling on `:` (O-M14).
+- **AI agents** read the captions as well as `COMMENT ON` (§4.2), so the items they make are captioned like a person's, and they write caption keys in the SQL they generate.
 - **The user's language:** from the user's setting, else the site default. The spike can start with the default language only.
 - **Related:** D80 already has `metra.custom_field_label` for custom field captions. Whether that merges into this table is open (O-M14).
 - **Spike:** not built yet.
@@ -566,7 +571,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M10 | Cross-reference table and matching rules per target (e.g. Shopify customer → RP9 customer) |
 | O-M11 | `sync` additions: per-entity run counts, output runs, sent log |
 | O-M12 | Custom View packages: file format, signing, and whether partners can protect their content from copying or editing |
-| O-M14 | Field captions (M37): merge `metra.custom_field_label` (D80) into `metra.column_caption`? Where a user's language is set, and the language for automated runs |
+| O-M14 | Field captions (M37): merge `metra.custom_field_label` (D80) into `metra.column_caption`? Where a user's language is set, and the language for automated runs. The caption-key marker in SQL (`AS :Key`): confirm it can't clash with DevExpress parameters or PostgreSQL syntax |
 
 Closed: O-M3 (the viewer product name) by M24 and M32; WinForms design by M25 (web only).
 
