@@ -548,7 +548,7 @@ The datastore's defaults apply: no hardcoded passwords (D15), and Windows SSPI f
 Only IntuiMetra Central designs. Enforced on the server, in layers:
 1. **Viewer-only endpoint.** The web viewer runs the dashboard control in viewer-only mode, and its backend registers no design features: no data source wizard, no connection list, no SQL editing.
 2. **Read-only storage.** It loads only published or permitted Custom Views. Save attempts are refused and logged.
-3. **Separate designer endpoint on an admin port, as HermesServer does (Jeff, 2026-12-19).** HermesServer listens on two HTTPS ports: commands on 92 and admin on 93. Its admin endpoints answer *not found* on any other port, and also need the admin key (`X-Admin-Key`). IntuiMetra Server does the same:
+3. **Separate designer endpoint on an admin port, as HermesServer does (Jeff, 2026-12-19).** HermesServer listens on two HTTPS ports: commands on 92 and admin on 93. Its admin endpoints answer *not found* on any other port, and also need the admin key (`X-Admin-Key`); IFMonitor, HermesServer's admin app, talks to it on the admin port. IntuiMetra Server does the same, with Central in IFMonitor's place (M4):
    - **The main port** (7055 in the spike) serves browsers: the viewer, its dashboard endpoint, the viewer's events and the site CSS and images.
    - **The admin port** (e.g. 7056) serves IntuiMetra Central and the automation runner: the designer endpoint, the management API, Options and appearance saving, *Apply licence*, runner registration and heartbeats.
    - Admin endpoints check the port they were reached on, so they don't exist on the main port. A firewall can then open the main port to the network or VPN and keep the admin port to Central PCs.
