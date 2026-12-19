@@ -182,6 +182,35 @@ What this means for views, data sources and AI agents:
 
 A specialist tool, not for end users: the designer's top bar has an **XML** button that opens the Custom View's saved dashboard as text, checks it and saves it, for hand fixes and for XML an AI agent writes. The server applies the designer's checks (§4.3) and loads the XML through the DevExpress object model before saving. If the XML has items but no layout, the server has DevExpress build a default layout, because the web viewer only shows items placed in a layout. Saving updates the view for its users and reloads the designer.
 
+### 4.8 Default field captions from a translation table (M37, idea 2026-12-19)
+
+**Jeff:** a translation table for columns, so a default translation is applied as the field caption in a dashboard. Today a field dropped onto an item is captioned with its column name (`net_sales`), and every designer retypes the same captions in every Custom View. **Recommended:**
+- **A table, `metra.column_caption`:**
+  - `column_name`: the column as a data source returns it (a view column or an alias);
+  - `view_name`: optional. Blank means the caption applies to that column in any view; a view-specific row wins;
+  - `language_code`: blank is the default caption; other rows are translations;
+  - `caption`.
+  - Unique on (view, column, language). Calculated fields can have captions too, by their name.
+- **Which caption a field gets,** first match wins:
+  1. A caption typed in the designer. It is saved in the dashboard XML (the dimension's or measure's `Name`) and always wins.
+  2. The view's column in the user's language.
+  3. The column, any view, in the user's language.
+  4. The same two in the default language.
+  5. The column name, as DevExpress shows it today.
+- **Applied when the dashboard is loaded, not stored in it.** The server's dashboard storage fills in `Name` for every binding that has none, from the table, before DevExpress sees the XML. So:
+  - changing a caption in the table changes it in every Custom View at once;
+  - each user sees captions in their own language;
+  - exports, printing and automated runs load the same way, so they get the same captions.
+- **The designer shows the default captions too,** so the design looks like the result. When it saves, the server removes any `Name` that still equals the default it filled in, so default captions don't become typed captions. A caption the designer changed is kept.
+- **Where the captions come from:**
+  - IntuiForge ships default captions, with translations, for the standard reporting views. Like IntuiPay's translations, an update adds missing rows and never changes a site's own edits.
+  - Central gets a *Captions* screen to edit them.
+  - A Custom View package (§5.6) can carry captions for the views and custom columns it brings.
+- **AI agents** read the captions as well as `COMMENT ON` (§4.2), so the items they make are captioned like a person's.
+- **The user's language:** from the user's setting, else the site default. The spike can start with the default language only.
+- **Related:** D80 already has `metra.custom_field_label` for custom field captions. Whether that merges into this table is open (O-M14).
+- **Spike:** not built yet.
+
 ## 5. Custom Views
 
 ### 5.1 The Custom View is the unit (M11, decided)
@@ -537,6 +566,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M10 | Cross-reference table and matching rules per target (e.g. Shopify customer → RP9 customer) |
 | O-M11 | `sync` additions: per-entity run counts, output runs, sent log |
 | O-M12 | Custom View packages: file format, signing, and whether partners can protect their content from copying or editing |
+| O-M14 | Field captions (M37): merge `metra.custom_field_label` (D80) into `metra.column_caption`? Where a user's language is set, and the language for automated runs |
 
 Closed: O-M3 (the viewer product name) by M24 and M32; WinForms design by M25 (web only).
 
