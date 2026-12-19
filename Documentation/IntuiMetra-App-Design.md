@@ -619,8 +619,8 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M10 | Cross-reference table and matching rules per target (e.g. Shopify customer → RP9 customer) |
 | O-M11 | `sync` additions: per-entity run counts, output runs, sent log |
 | O-M12 | Custom View packages: file format, signing, and whether partners can protect their content from copying or editing |
-| O-M15 | The status bar's *Auto* option (M39): what automation it starts or shows (e.g. the automation runs on this PC, or a kiosk mode that cycles views) |
 | O-M14 | Field captions (M37): merge `metra.custom_field_label` (D80) into `metra.column_caption`? Where a user's language is set, and the language for automated runs. |
+| O-M15 | The status bar's *Auto* option (M39): what automation it starts or shows (e.g. the automation runs on this PC, or a kiosk mode that cycles views) |
 
 Closed: O-M3 (the viewer product name) by M24 and M32; WinForms design by M25 (web only).
 
