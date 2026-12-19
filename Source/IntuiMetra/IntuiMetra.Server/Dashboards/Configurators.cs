@@ -3,7 +3,6 @@ using DevExpress.DashboardWeb;
 using DevExpress.DataAccess.ConnectionParameters;
 using DevExpress.DataAccess.Web;
 using IntuiMetra.Server.Storage;
-using Npgsql;
 
 namespace IntuiMetra.Server.Dashboards;
 
@@ -70,7 +69,7 @@ internal sealed class IntuiMetraConnectionProvider(ServerSettings settings) : ID
     {
         if (!string.Equals(name, ServerSettings.DashboardConnectionName, StringComparison.OrdinalIgnoreCase))
             return null;
-        var b = new NpgsqlConnectionStringBuilder(settings.ReportingConnection);
-        return new PostgreSqlConnectionParameters(b.Host, b.Port, b.Database, b.Username, b.Password ?? "");
+        // Passed through as-is, so a connection string without a password lets Npgsql read pgpass.conf.
+        return new CustomStringConnectionParameters($"XpoProvider=Postgres;{settings.ReportingConnection}");
     }
 }

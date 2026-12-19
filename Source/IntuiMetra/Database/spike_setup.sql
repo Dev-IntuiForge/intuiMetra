@@ -56,6 +56,15 @@ COMMENT ON COLUMN report.sales_daily.gross_sales   IS 'Sales including tax.';
 COMMENT ON COLUMN report.sales_daily.cost          IS 'Cost of the units sold, as the source system reported it (D11).';
 COMMENT ON COLUMN report.sales_daily.margin        IS 'net_sales minus cost.';
 
+-- core.v_on_hand calls core.audit_on_hand_set(), which runs with the caller's rights, so
+-- the view reads it through a SECURITY DEFINER function: the reader still sees nothing in core.
+CREATE OR REPLACE FUNCTION report.on_hand_rows()
+RETURNS TABLE (site_id core.id_t, variant_id core.id_t, on_hand_qty core.qty_t)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, core AS $$
+    SELECT site_id, variant_id, on_hand_qty FROM core.v_on_hand
+$$;
+REVOKE ALL ON FUNCTION report.on_hand_rows() FROM PUBLIC;
+
 CREATE OR REPLACE VIEW report.on_hand AS
 SELECT st.site_code,
        st.name               AS site_name,
@@ -67,7 +76,7 @@ SELECT st.site_code,
        v.upc,
        oh.on_hand_qty::numeric(19,3) AS on_hand_qty,
        (oh.on_hand_qty * v.cost)::numeric(19,2) AS on_hand_cost
-FROM core.v_on_hand oh
+FROM report.on_hand_rows() oh
 JOIN core.site st ON st.id = oh.site_id
 JOIN core.product_variant v ON v.id = oh.variant_id
 LEFT JOIN core.style sy ON sy.id = v.style_id;
@@ -107,3 +116,4 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON metra.custom_view TO intuimetra_app;
 REVOKE ALL ON SCHEMA core, metra, sync, stage, pos FROM intuimetra_reader;
 GRANT USAGE ON SCHEMA report TO intuimetra_reader;
 GRANT SELECT ON ALL TABLES IN SCHEMA report TO intuimetra_reader;
+GRANT EXECUTE ON FUNCTION report.on_hand_rows() TO intuimetra_reader;
