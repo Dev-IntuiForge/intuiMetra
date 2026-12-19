@@ -42,8 +42,8 @@ Only the last cause comes from version drift. The rest come from **designing in 
 
 | Product | Who uses it | What it does |
 |---|---|---|
-| **IntuiMetra** (the server) | Viewers, from any browser on the company network or VPN | Delivers the web dashboards, **viewer only**: a Custom View selector, the dashboards, and a URL per Custom View (§5.5). It also hosts the shared backend, the designer endpoint, the automation engine and the data agents |
-| **IntuiMetra Central** (WinForms, name confirmed) | Back office: usually one user; also IntuiForge and business partners building customisations | Designs dashboards and Custom Views (by opening the web designer), builds maps and steps, sets up automation, manages users, groups and permissions, imports and exports Custom View packages (§5.6), and exports data to Excel interactively |
+| **IntuiMetra** (the server) | Viewers, from any browser on the company network or VPN | Delivers the web dashboards, **viewer only**: a Custom View selector, the dashboards, and a URL per Custom View (§5.5). It also hosts the shared backend, the designer endpoint and the data agents, and builds the exports automation asks for |
+| **IntuiMetra Central** (WinForms, name confirmed) | Back office: usually one user; also IntuiForge and business partners building customisations | Designs dashboards and Custom Views (by opening the web designer), builds maps and steps, sets up and runs automation (§5.2), manages users, groups and permissions, imports and exports Custom View packages (§5.6), and exports data to Excel interactively |
 
 - **M24 (decided): no separate viewer product.** IntuiMetra itself delivers the web dashboards, so the working name "MetraGo" is dropped. "IntuiMetra Server" in this note means the IntuiMetra server install.
 - **M7 (decided):** IntuiMetra Server runs **on the datastore server**, beside PostgreSQL and the RIQ LicenceServer.
@@ -250,6 +250,20 @@ A Custom View is a sequence of optional parts:
 
 An **automation job** is a schedule, an ordered list of Custom Views, parameter values for the run, the identity it runs as and the host it runs on. Every run writes a run log (§6.7).
 
+**Central runs automation (Jeff, 2026-12-19).** Automation is only in IntuiMetra Central, and Central executes the jobs; a scheduled job depends on a Central PC being on.
+- **The split:** Central holds no database credentials, so the server still queries the data and builds the exports (PDF, Excel, files) through the management API. Central delivers them: printing, email, FTP, file shares, Office.
+- **Why it suits Central:** it runs as a signed-in user, so it has what a Windows service lacks:
+  - the user's mapped drives, network shares, local printers and VPN routes;
+  - desktop software: Outlook, Excel and other Office automation, which Microsoft doesn't support from a service, and Windows programs a custom step runs (M28);
+  - reliable printing (§5.4);
+  - email through the user's Outlook or Microsoft 365 account, with no stored SMTP password.
+  - Email and FTP themselves work from anywhere; what Central adds is the user's identity, desktop and machine.
+- **What it costs, and how it's handled:**
+  - **The PC must be on and Central running.** Windows Task Scheduler can start Central for a job (`IntuiMetra.Central.exe --auto JOB`), so nobody has to open it first; a logged-off Citrix session stops jobs, so automation belongs on a fixed PC.
+  - **Runs use the user's rights.** A custom step can do whatever that user can, so the run log records the user and the PC.
+  - **One host per job:** each job names the Central PC that runs it, so two PCs never both run it.
+  - **A Central seat** is held while a job runs (§8.1).
+
 ### 5.3 Pre- and post-process steps (M29)
 
 **Decided:** a Custom View stores pre- and post-process steps, e.g. running the RP9 data agent first. **Recommended:** the details.
@@ -386,7 +400,7 @@ Safeguards:
   - **The web dashboard has no print command of its own** (checked in DevExpress's demo, 2026-12-19): the dashboard and each item have *Export To* with PDF, Image and Excel. Exporting to PDF opens it in the browser's PDF viewer, whose print button prints it (confirmed with Firefox).
   - **DevExpress's *Export To PDF* dialog** has: file name, page layout (portrait, landscape, auto), paper size, show title and the title, size mode (none, stretch, zoom), whether to include filters and parameters, and where the dashboard state goes (e.g. below).
   - **IntuiMetra sets that dialog's defaults from the Custom View (Jeff, 2026-12-19):** paper size (A4 here, not DevExpress's default of Letter), page layout and size mode are saved in the Custom View, set in its Settings, so every export of it starts the same way and automation prints the same way (M12). DevExpress's client exposes its PDF export options for this; to confirm in the spike.
-  - **Automation prints unattended** to the printer stored in the Custom View (§5.4), set in its automation settings, not by the person viewing. Automation is only in Central (Jeff, 2026-12-19), so it isn't limited to the browser's PDF viewer: it can print the export straight to that printer.
+  - **Automation prints unattended** to the printer stored in the Custom View (§5.4), set in its automation settings, not by the person viewing. Automation is only in Central and Central runs it (§5.2), so it isn't limited to the browser's PDF viewer: it prints the export straight to that printer.
   - **Headers, footers and page numbers need custom programming (Jeff, 2026-12-19).** DevExpress's PDF export has a title but no page headers, footers or page numbers. The likely route is the server's export hook (`CustomExport` on the dashboard configurator), adding them to the document it builds; to confirm in a spike.
     - **What they can show:** page *n* of *m*, the date and time of printing, the Custom View's name, the "data as at" time, the site, the user, and fixed text (e.g. "Confidential"), each placed left, centre or right in the header or footer.
     - **Saved in the Custom View** with its other export settings, with a site default (e.g. footer: view name left, printed date and time centre, page *n* of *m* right) for views that set none.
@@ -575,7 +589,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 
 | Where | What runs there |
 |---|---|
-| **Fixed server** | PostgreSQL, IntuiMetra Server (web viewer, backend, automation, data agents), the RIQ LicenceServer holding **both** licences (one activation each), IFAgent |
+| **Fixed server** | PostgreSQL, IntuiMetra Server (web viewer, backend, exports for automation, data agents), the RIQ LicenceServer holding **both** licences (one activation each), IFAgent |
 | **Citrix servers** (assigned by load) | IntuiMetra Central only |
 
 - **Session tracking is central, never local.** Central users on any Citrix server get their seat from the fixed server's LicenceServer. Citrix servers hold no LicenceServer and no activation.
