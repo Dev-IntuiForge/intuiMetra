@@ -293,7 +293,7 @@ An **automation job** is a schedule, an ordered list of Custom Views, parameter 
     - Saving a job restarts its schedule, so a run that is due but not yet started (in its 15 minutes) is dropped, neither run nor missed.
     - A job set in the hour skipped when daylight saving starts (02:00–02:59 on the last Sunday of September) is recorded as missed that night instead of running at 03:00.
     - A run left *running* by a runner that stopped mid-run never times out.
-  - **Not built:** the admin port and key (§7.2), alerts to IntuiPortal through IFAgent, the real licence check, printing, email, FTP and Office delivery, steps and maps (M12, M29), parameter values, *run now* from the Automation page (it's in the tray), starting at sign-in (the installer's job; the spike writes no Run key), IFAgent restarting the runner, and running with nobody signed in (O-M16). Ical.Net (5.2.4, from nuget.org, MIT) is a new third-party dependency, outside the DevExpress offline packages; the installer build must restore it.
+  - **Not built:** the admin port and key (§7.2), alerts to IntuiPortal through IFAgent, printing, email, FTP and Office delivery, steps and maps (M12, M29), parameter values, *run now* from the Automation page (it's in the tray), starting at sign-in (the installer's job; the spike writes no Run key), IFAgent restarting the runner, and running with nobody signed in (O-M16). Ical.Net (5.2.4, from nuget.org, MIT) is a new third-party dependency, outside the DevExpress offline packages; the installer build must restore it.
 
 ### 5.3 Pre- and post-process steps (M29)
 
@@ -672,10 +672,50 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 - **Central shows the viewer through the admin port too (recommended).** Central opens on the viewer page (M39), so the viewer page is served on both ports. On the admin port, a Central user takes one Central seat for designing and viewing, not a Central seat plus a viewer seat.
 - **A Central user in a browser is a viewer.** On the main port they sign in like anyone else and take a viewer seat. The user's rights decide who may use Central; the port decides which product is in use.
 - **The automation runner (Jeff, 2026-12-20):** it connects on the admin port as the runner, not as a user.
-  - The server checks that the site's IntuiMetra Central licence is **valid**: activated, not expired and not suspended. The runner runs no job unless it is; a due job is recorded as *missed* with the licence as the reason, and an alert goes to IntuiPortal (M40).
+  - The server checks that the site's IntuiMetra Central licence is **valid**: activated and not expired. (The Licence Server reports expiry and whether the licence is stored; whether a licence suspended in SOLO is reported isn't checked yet, §8.2b.) The runner runs no job unless it is; a due job is recorded as *missed* with the licence as the reason, and an alert goes to IntuiPortal (M40).
   - It takes **no seat**: automation is included in the Central licence, so a running job never stops a Central user signing in.
 - **No Central licence (a view-only install, §2):** the admin port refuses Central users and the runner; the main port, and the server's own package import (§5.6), still work.
 - **Built with sign-in and the Licence Server connection** (§7.3, §8); the spike serves everything on one port with no sign-in.
+
+### 8.2b The Licence Server connection (M44, built 2026-12-20)
+
+**Jeff:** build IntuiMetra's Licence Server connection, with a key icon on the right of the status bar. Built in the spike; tested against the local IFLicenceServer without an IntuiMetra licence (none is activated yet).
+
+**What IntuiMetra Server calls** (the RIQ LicenceServer, the same one IntuiPay uses; app port 58001, admin port 58002, setting `IntuiMetra:LicenceServer`):
+
+| Call | Port | Used for |
+|---|---|---|
+| `GET /licence/allocation/INTUIMETRA/{Viewer\|Central}` | App | Which licence was applied for each product |
+| `POST /licence/validate` | App | Every 5 minutes: is the licence valid? Takes no seat (the runner's check, M41) |
+| `GET /licence/status` | App | Seats in use, for the key icon and About |
+| `POST /licence/acquire`, `heartbeat`, `release` | App | Seats. *acquire* is the only call that reads `LicenceType=Floating` and grants a floating seat; `provider-acquire` always grants allocated seats, so IntuiMetra doesn't use it |
+| `GET /admin/localkey`, `POST /admin/activate`, `POST /admin/allocation` | Admin | Apply licence |
+
+- **Own client, not RIQ.Shared.Conferment:** a thin HTTP client in IntuiMetra.Server (`Licensing/`) with copies of the few shapes it reads. The shared client keeps one seat per instance, accepts any certificate and lives in another repository. IntuiMetra checks the Licence Server's certificate normally (the IntuiForge root is trusted on the PC).
+- **Which licence is which comes from SOLO, not the user:** Apply licence activates the licence, validates it, and reads the product and option names (*IntuiMetra* / *User* or *Central User*, §8.5). Anything else is refused. The result is recorded in the Licence Server's allocation table as ProviderId `INTUIMETRA`, ProviderType `Viewer` or `Central` (HermesServer's pattern), so IntuiMetra stores no licence ID or password itself. The Licence Server's document doesn't carry the SOLO product or option IDs (493672, 41604, 41606), so matching is on the names; renaming the options in SOLO would break it.
+- **Apply licence is Central only, and only on the Licence Server's PC:** it's in Central's About (licence ID and activation password). The admin key comes from `/admin/localkey`, which the Licence Server gives only to its own PC; that fits the fixed server (§8.3). The password goes to the Licence Server and nowhere else: not logged, not stored by IntuiMetra.
+  - **Caution:** a licence ID not yet on the Licence Server is activated on SOLO *before* IntuiMetra can see what it is. Applying the wrong licence ID uses an activation of that licence.
+- **Seats (until sign-in, §7.3):** the page asks for a seat when it opens, sends a heartbeat every minute, and gives the seat back when it closes. The server heartbeats each seat to the Licence Server at half its interval and releases a seat whose page has been quiet for 3 minutes, so a closed browser frees its seat without relying on the close event.
+  - **Viewer ClientID:** `Viewer:{device token}`, the device-token cookie of §8.2 (`im_device`, HTTPS-only, two years). The user part is added with sign-in.
+  - **Central ClientID:** `Central:{DOMAIN\user}`, which Central tells the page.
+  - **Both can be faked** by a determined user until sign-in and the admin port (M41) arrive.
+- **The key icon:** green valid; amber expiring soon, or the Licence Server can't be reached but the licence was valid within the grace period; red not applied, not valid, no seat, or unreachable with no recent valid check. The tooltip gives the state and the seats in use (e.g. "3 of 5 seats in use"). Clicking it opens About, whose licence cards now show the real state, licence ID, seats, expiry and the Licence Server address.
+- **Report or Enforce (recommended: Report until both licences are applied):** `IntuiMetra:Licensing:Mode`. **Report** (the spike's default) shows the state everywhere but refuses no one. **Enforce:**
+  - a page with no seat is covered with the reason, and the viewer's dashboard endpoint answers 403 to a device holding no seat;
+  - the automation runner gets no due jobs, a claim is refused (403), and the watch records due runs as *missed* with the licence as the reason.
+- **Unreachable is not refused (recommended):** if the Licence Server can't be reached, the last valid result counts for a grace period (`IntuiMetra:Licensing:GraceHours`, default 24), with an amber key and an alert in the log. A refusal (expired, not found, no seat free) refuses straight away. The ESET block at a site (IntuiPay, 2026-12-08) is the case this is for.
+- **Alerts:** a licence that becomes not applied, not valid or unreachable is logged as `Alert:`, and valid again as `Event:`, ready for IFAgent (alert routing isn't built).
+- **The runner** reads the Central licence from each poll answer, shows "Not licensed: …" in its tray tooltip, and logs each change. It no longer asks About.
+- **Tested (2026-12-20):**
+  - With no IntuiMetra licence applied, both products show *Not applied*, and the key is red.
+  - Apply licence with an IntuiPay licence already on the Licence Server refuses it as "IntuiPay EFT Provider, not an IntuiMetra User or Central User licence". This also proved the admin key and activate path. The test sent no SOLO call, because the licence was already stored.
+  - A second instance in Enforce mode, pointed at a closed port, was refused correctly:
+    - the key turned red and the page was covered;
+    - the dashboard endpoint answered 403;
+    - the poll handed out no due jobs, and a claim got 403;
+    - Apply licence said the admin key can't be fetched.
+  - In Central, the Apply licence form sent the Windows user and cleared the password.
+- **Not tested yet:** applying a real IntuiMetra User or Central User licence, then seats granted, counted, heartbeated and released, the expiry warning, and grace after a valid check. These need IntuiMetra licences on the Licence Server (§8.7 is the full plan).
 
 ### 8.3 Split installs and Citrix (M23)
 
@@ -744,7 +784,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M4 | Web host: ASP.NET Core with the JS control (recommended, M5) or Blazor |
 | O-M5 | Whether a local, offline web designer is ever wanted (M4) |
 | O-M6 | Integration registry schema; the VistaDB import |
-| O-M7 | Idle-timeout default and grace period for floating seats |
+| O-M7 | Idle-timeout default and grace period for floating seats (the spike uses 3 minutes quiet and 24 hours grace, §8.2b); when to switch the default to Enforce |
 | O-M8 | The data agent contract: manifest, process protocol, map storage, target schema description |
 | O-M9 | RP9 ECM: what it leaves to confirm an import; the target schemas the RP9 agent publishes |
 | O-M10 | Cross-reference table and matching rules per target (e.g. Shopify customer → RP9 customer) |

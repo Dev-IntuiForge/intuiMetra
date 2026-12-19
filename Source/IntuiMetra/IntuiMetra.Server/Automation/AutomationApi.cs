@@ -65,12 +65,15 @@ public static class AutomationApi
 
         // The poll is the heartbeat. It answers with the jobs due now (at most the latest
         // unrun time of each, if within the late limit) and the PC's next jobs and recent runs.
-        runner.MapPost("/runners/{pc}/poll", (string pc, PollRequest req, AutomationStore store) =>
+        runner.MapPost("/runners/{pc}/poll", (string pc, PollRequest req, AutomationStore store, IntuiMetra.Server.Licensing.LicenceService licences) =>
         {
             store.Heartbeat(pc, req.User, req.Version, req.Paused, req.RunningJobId, req.LicenceStatus, req.Starting);
             var now = DateTime.Now;
             var jobs = store.Jobs(pc);
-            var due = req.Paused ? [] : jobs
+            // Automation comes with the Central licence (M41): it must be valid, but the runner takes no seat.
+            var central = licences.Status(IntuiMetra.Server.Licensing.Product.Central);
+            var licensed = licences.Allowed(IntuiMetra.Server.Licensing.Product.Central);
+            var due = req.Paused || !licensed ? [] : jobs
                 .Select(j => (j, times: store.Unrun(j, now - AutomationStore.LateLimit, now)))
                 .Where(x => x.times.Count > 0)
                 .Select(x => new { jobId = x.j.Id, name = x.j.Name, occurrence = x.times[^1] })
@@ -80,12 +83,15 @@ public static class AutomationApi
                 due,
                 jobs = jobs.Select(j => new { id = j.Id, name = j.Name, enabled = j.Enabled, next = j.Next(now) }).OrderBy(j => j.next ?? DateTime.MaxValue),
                 recent = store.Runs(8, pc),
+                licence = new { allowed = licensed, state = central.State.ToString(), message = central.Message, licenceId = central.LicenceId, mode = licences.Options.Enforce ? "Enforce" : "Report" },
             });
         });
 
         // Claims a run; 409 if this scheduled time has already been claimed.
-        runner.MapPost("/runs", (StartRequest req, AutomationStore store, ILogger<AutomationStore> log) =>
+        runner.MapPost("/runs", (StartRequest req, AutomationStore store, IntuiMetra.Server.Licensing.LicenceService licences, ILogger<AutomationStore> log) =>
         {
+            if (!licences.Allowed(IntuiMetra.Server.Licensing.Product.Central))
+                return Results.Json(new { error = "Automation needs a valid IntuiMetra Central licence: " + licences.Status(IntuiMetra.Server.Licensing.Product.Central).Message }, statusCode: 403);
             if (store.Job(req.JobId) is not { } job) return Results.NotFound(new { error = $"Job {req.JobId} not found" });
             var trigger = req.Occurrence is null ? "manual" : "schedule";
             var occurrence = req.Occurrence is { } o ? AutomationStore.Local(o) : DateTime.Now;

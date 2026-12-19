@@ -1,0 +1,112 @@
+using System.Security.Cryptography;
+
+namespace IntuiMetra.Server.Licensing;
+
+/// <summary>
+/// Licence endpoints (§8, M44):
+/// <list type="bullet">
+/// <item><c>GET /api/licence</c>: both licences' status, for the status bar's key icon.</item>
+/// <item><c>POST /api/licence/seat</c>: a page asks for, or keeps, its seat (its heartbeat).</item>
+/// <item><c>POST /api/licence/seat/release</c>: the page is closing.</item>
+/// <item><c>POST /api/manage/licence/apply</c>: Apply licence (Central).</item>
+/// </list>
+/// In Enforce mode the viewer's dashboard endpoint answers only devices holding a seat.
+/// </summary>
+public static class LicenceApi
+{
+    public const string DeviceCookie = "im_device";
+
+    public sealed record SeatRequest(string? Product, string? User);
+    public sealed record ApplyRequest(string? LicenceId, string? Password);
+
+    public static object Describe(LicenceStatus s, LicensingOptions o) => new
+    {
+        product = s.ProductName,
+        option = s.Option,
+        state = s.State.ToString(),
+        usable = s.Usable(o.Grace),
+        licenceId = s.LicenceId,
+        message = s.Message,
+        quantity = s.Quantity,
+        inUse = s.InUse,
+        floating = s.Floating,
+        expires = s.ExpiresLocal,
+        checkedAt = s.CheckedLocal,
+        lastValid = s.LastValidLocal,
+    };
+
+    public static void Map(WebApplication app)
+    {
+        app.MapGet("/api/licence", (LicenceService svc) => Results.Ok(new
+        {
+            mode = svc.Options.Enforce ? "Enforce" : "Report",
+            pageBeatSeconds = (int)LicenceService.PageBeat.TotalSeconds,
+            viewer = Describe(svc.Status(Product.Viewer), svc.Options),
+            central = Describe(svc.Status(Product.Central), svc.Options),
+        }));
+
+        app.MapPost("/api/licence/seat", async (SeatRequest req, HttpContext http, LicenceService svc, CancellationToken ct) =>
+        {
+            if (Holder(req, http) is not var (product, clientId, device)) return Results.BadRequest(new { error = "Central must say which Windows user it is." });
+            var r = await svc.SeatAsync(product, clientId, device, ct);
+            return Results.Ok(new
+            {
+                granted = r.Granted,
+                allowed = r.Allowed,
+                message = r.Message,
+                mode = svc.Options.Enforce ? "Enforce" : "Report",
+                licence = Describe(r.Status, svc.Options),
+            });
+        });
+
+        app.MapPost("/api/licence/seat/release", async (SeatRequest req, HttpContext http, LicenceService svc, CancellationToken ct) =>
+        {
+            if (Holder(req, http) is var (product, clientId, _)) await svc.ReleaseAsync(product, clientId, ct);
+            return Results.NoContent();
+        });
+
+        // The activation password goes to the Licence Server and nowhere else: not logged, not stored.
+        app.MapPost("/api/manage/licence/apply", async (ApplyRequest req, LicenceService svc, CancellationToken ct) =>
+        {
+            var (ok, message, product) = await svc.ApplyAsync(req.LicenceId ?? "", req.Password ?? "", ct);
+            return ok ? Results.Ok(new { message, product = product?.ToString() })
+                      : Results.BadRequest(new { error = message, product = product?.ToString() });
+        });
+
+        // Enforce mode: dashboards only for a device holding a seat (Central's or a viewer's).
+        app.Use(async (ctx, next) =>
+        {
+            var svc = ctx.RequestServices.GetRequiredService<LicenceService>();
+            if (svc.Options.Enforce && ctx.Request.Path.StartsWithSegments("/api/viewer")
+                && !svc.DeviceHoldsSeat(ctx.Request.Cookies[DeviceCookie]))
+            {
+                ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await ctx.Response.WriteAsJsonAsync(new { error = "This device has no IntuiMetra seat." });
+                return;
+            }
+            await next();
+        });
+    }
+
+    /// <summary>Who holds the seat: a viewer is its device token; Central is its Windows user.</summary>
+    private static (Product, string, string)? Holder(SeatRequest req, HttpContext http)
+    {
+        var device = DeviceToken(http);
+        if (string.Equals(req.Product, "central", StringComparison.OrdinalIgnoreCase))
+            return req.User is { Length: > 0 } u ? (Product.Central, $"Central:{u.Trim()}", device) : null;
+        return (Product.Viewer, $"Viewer:{device}", device);
+    }
+
+    /// <summary>The device token cookie (§8.2), made on first use.</summary>
+    public static string DeviceToken(HttpContext http)
+    {
+        if (http.Request.Cookies[DeviceCookie] is { Length: >= 16 } t) return t;
+        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
+        http.Response.Cookies.Append(DeviceCookie, token, new CookieOptions
+        {
+            HttpOnly = true, Secure = true, SameSite = SameSiteMode.Strict, IsEssential = true,
+            Expires = DateTimeOffset.Now.AddYears(2),
+        });
+        return token;
+    }
+}

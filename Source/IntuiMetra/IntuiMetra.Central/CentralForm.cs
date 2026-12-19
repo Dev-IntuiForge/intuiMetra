@@ -45,6 +45,9 @@ public sealed class CentralForm : Form
         {
             var env = await CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(Log.Folder, "WebView2"));
             await _web.EnsureCoreWebView2Async(env);
+            // The Windows user holds Central's seat (M44) until sign-in exists.
+            await _web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
+                $"window.intuiMetraCentralUser = {System.Text.Json.JsonSerializer.Serialize(Environment.UserDomainName + "\\" + Environment.UserName)};");
             await _web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(ShellScript());
             _web.CoreWebView2.DocumentTitleChanged += (_, _) =>
                 Text = _web.CoreWebView2.DocumentTitle.Replace("— IntuiMetra", "— IntuiMetra Central") is var t && t == "IntuiMetra" ? "IntuiMetra Central" : t;
@@ -101,10 +104,6 @@ public sealed class CentralForm : Form
                 if (_automation is { IsDisposed: false }) { _automation.Activate(); return; }
                 _automation = PageWindow.Automation(_api);
                 _automation.Show(this);
-                break;
-            case "applyLicence":
-                MessageBox.Show(this, "Applying the IntuiMetra and IntuiMetra Central licences comes with the Licence Server connection, which the spike doesn't have yet (design note §8).",
-                    "Apply licence", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 break;
         }
     }

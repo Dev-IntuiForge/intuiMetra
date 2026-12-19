@@ -60,6 +60,9 @@
                 <button type="button" id="layoutDesktop" aria-pressed="true">Desktop</button>
                 <button type="button" id="layoutMobile" aria-pressed="false">Mobile</button>
             </div>
+            <button type="button" class="sb-icon sb-key" id="licenceButton" data-state="checking" title="Licence: checking…" aria-label="Licence">
+                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M7 14a2 2 0 1 1 0-4 2 2 0 0 1 0 4Zm5.6-4A6 6 0 1 0 12.6 14H16v3h3v-3h2v-4h-8.4Z" fill="currentColor"/></svg>
+            </button>
             <button type="button" class="sb-icon" id="aboutButton" title="About IntuiMetra and its licences" aria-label="About">
                 <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16Zm-1-5h2v2h-2v-2Zm0-8h2v6h-2V7Z" fill="currentColor"/></svg>
             </button>
@@ -75,10 +78,12 @@
         <dl id="aboutFacts"></dl>
         <h3>Licences</h3>
         <div id="aboutLicences" class="about-licences"></div>
+        <p class="about-licence-note" id="aboutLicenceNote" hidden></p>
         <footer><span class="about-copy">© IntuiForge</span><span class="about-actions" id="aboutActions"></span><button value="close" autofocus>Close</button></footer>
     </form>
 </dialog>
 <script>window.intuiMetraMinRefreshSeconds = @Model.MinRefreshSeconds; window.intuiMetraViews = @Html.Raw(Model.ViewsJson); window.intuiMetraCurrent = @Html.Raw(current is null ? "null" : $"\"{current.Code}\"");</script>
 <script src="/js/viewer.js"></script>
+<script src="/js/licence.js"></script>
 </body>
 </html>

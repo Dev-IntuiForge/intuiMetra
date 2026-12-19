@@ -7,8 +7,9 @@ namespace IntuiMetra.Automation;
 /// it has the user's drives, printers and Office. Every 30 seconds it polls IntuiMetra Server,
 /// which is also its heartbeat, and runs the jobs the server says are due. For each Custom View
 /// of a job the server builds the export and the runner saves it to the job's folder.
-/// The licence: automation comes with the IntuiMetra Central licence; the runner checks the
-/// site has one but never takes a seat (in the spike the server can't check licences yet).
+/// The licence: automation comes with the IntuiMetra Central licence (M41). It must be valid,
+/// but the runner takes no seat. The server checks it and hands out no jobs while it isn't;
+/// each poll answer says how it stands, and the runner shows and logs it.
 /// </summary>
 public sealed class RunnerContext : ApplicationContext
 {
@@ -62,7 +63,6 @@ public sealed class RunnerContext : ApplicationContext
 
     private async Task LoopAsync()
     {
-        await CheckLicenceAsync();
         while (!_stop.IsCancellationRequested)
         {
             await PollAsync();
@@ -70,21 +70,14 @@ public sealed class RunnerContext : ApplicationContext
         }
     }
 
-    /// <summary>The site must have an IntuiMetra Central licence; the runner takes no seat.</summary>
-    private async Task CheckLicenceAsync()
+    /// <summary>Logs the Central licence when its state changes (from the poll answer).</summary>
+    private void NoteLicence(RunnerLicence? l)
     {
-        try
-        {
-            var about = await _api.AboutAsync();
-            var central = about.Licences.FirstOrDefault(l => l.Product == "IntuiMetra Central");
-            _licence = central?.Status ?? "Not found";
-            Log.Write($"Licence: IntuiMetra Central {_licence} (no seat taken). {central?.Detail}");
-        }
-        catch (Exception ex)
-        {
-            _licence = "Not checked";
-            Log.Write($"Licence: couldn't ask the server: {ex.Message}");
-        }
+        var now = l is null ? "Unknown" : l.Allowed ? l.State : $"{l.State} (not allowed)";
+        if (now == _licence) return;
+        _licence = now;
+        Log.Write(l is null ? "Licence: the server didn't say"
+            : $"Licence: IntuiMetra Central {l.State}{(l.LicenceId is null ? "" : " " + l.LicenceId)}, {(l.Allowed ? "jobs run" : "no jobs run")} ({l.Message}; {l.Mode} mode). No seat taken.");
     }
 
     private async Task PollAsync()
@@ -95,6 +88,7 @@ public sealed class RunnerContext : ApplicationContext
             if (_starting) Log.Write("Registered with the server");
             _starting = false;
             _last = result;
+            NoteLicence(result.Licence);
             _ui.Post(_ => ShowState(null), null);
             if (_runningJob is null && !_pause.Checked)
                 foreach (var due in result.Due)
@@ -155,7 +149,8 @@ public sealed class RunnerContext : ApplicationContext
     private void ShowState(string? problem)
     {
         var running = _runningJob is { } id ? _last?.Jobs.FirstOrDefault(j => j.Id == id)?.Name : null;
-        var state = problem ?? (running is not null ? $"Running {running}" : _pause.Checked ? "Paused" : $"Online · polled {DateTime.Now:HH:mm:ss}");
+        var unlicensed = _last?.Licence is { Allowed: false } l ? $"Not licensed: {l.Message}" : null;
+        var state = problem ?? unlicensed ?? (running is not null ? $"Running {running}" : _pause.Checked ? "Paused" : $"Online · polled {DateTime.Now:HH:mm:ss}");
         _status.Text = state;
         var tip = "IntuiMetra automation: " + state;
         _tray.Text = tip.Length > 127 ? tip[..127] : tip;

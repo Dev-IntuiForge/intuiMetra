@@ -96,3 +96,24 @@ dialog.about::backdrop { background: var(--im-backdrop); }
 .about-copy { color: var(--im-muted); font-size: 12px; margin-right: auto; }
 .about footer button { height: 28px; padding: 0 14px; border: 1px solid var(--im-border); border-radius: 4px; background: var(--im-input-bg); color: var(--im-fg); font: inherit; cursor: pointer; }
 .about footer button:hover { background: var(--im-hover); }
+
+/* Licence key (M44): green valid, amber expiring or can't check, red not licensed. */
+.sb-key[data-state="ok"] { color: var(--im-ok); }
+.sb-key[data-state="warn"] { color: var(--im-warn); }
+.sb-key[data-state="bad"] { color: var(--im-error); }
+.sb-key[data-state="checking"] { opacity: .6; }
+.about-licence[data-state="Valid"] .state { color: var(--im-ok); }
+.about-licence[data-state="Expiring"] .state, .about-licence[data-state="Unreachable"] .state { color: var(--im-warn); }
+.about-licence[data-state="Invalid"] .state, .about-licence[data-state="NotApplied"] .state { color: var(--im-error); }
+.about-licence-note { margin: 2px 20px 0; font-size: 12px; color: var(--im-muted); }
+.about-apply { display: grid; grid-template-columns: max-content 1fr; gap: 6px 10px; align-items: center; margin: 10px 20px 0; padding: 10px; border: 1px solid var(--im-line); border-radius: 6px; }
+.about-apply input { height: 26px; padding: 0 8px; border: 1px solid var(--im-border); border-radius: 4px; background: var(--im-input-bg); color: var(--im-fg); font: inherit; }
+.about-apply .row { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
+.about-apply .msg { margin-right: auto; font-size: 12px; }
+.about-apply .msg.err { color: var(--im-error); }
+.about-apply .msg.ok { color: var(--im-ok); }
+.about-apply button { height: 26px; padding: 0 12px; border: 1px solid var(--im-border); border-radius: 4px; background: var(--im-input-bg); color: var(--im-fg); font: inherit; cursor: pointer; }
+/* Enforce mode with no seat: the dashboard is covered. */
+.licence-block { position: fixed; inset: var(--bar-h) 0 var(--status-h) 0; z-index: 50; display: grid; place-items: center; background: var(--im-backdrop); }
+.licence-block div { max-width: 420px; padding: 18px 22px; border-radius: 10px; background: var(--im-panel); color: var(--im-fg); text-align: center; }
+.licence-block strong { display: block; margin-bottom: 6px; font-size: 15px; }

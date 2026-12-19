@@ -5,15 +5,49 @@
     window.intuiMetraCentral = true;   // automatic refresh (M36) runs only in Central
     const send = (command, extra) => window.chrome.webview.postMessage(Object.assign({ command }, extra));
 
-    // About: Central can apply licences (shown in Central only; not connected in the spike yet).
+    // About: Central applies licences (M44). The form posts the licence ID and activation
+    // password to IntuiMetra Server, which passes them to the Licence Server (never stored).
     window.intuiMetraAboutExtras = (actions) => {
         const b = document.createElement('button');
         b.type = 'button';
         b.textContent = 'Apply licence…';
-        b.title = 'Apply the IntuiMetra or IntuiMetra Central licence in the Licence Server';
-        b.addEventListener('click', () => send('applyLicence'));
+        b.title = 'Apply an IntuiMetra User or Central User licence in the Licence Server';
+        b.addEventListener('click', () => showApply(b));
         actions.append(b);
     };
+
+    function showApply(button) {
+        const licences = document.getElementById('aboutLicences');
+        if (!licences || document.getElementById('aboutApply')) return;
+        button.disabled = true;
+        const form = document.createElement('div');
+        form.className = 'about-apply';
+        form.id = 'aboutApply';
+        form.innerHTML = '<label for="applyId">Licence ID</label><input id="applyId" autocomplete="off" inputmode="numeric">'
+            + '<label for="applyPw">Activation password</label><input id="applyPw" type="password" autocomplete="off">'
+            + '<div class="row"><span class="msg" aria-live="polite"></span><button type="button" data-act="cancel">Cancel</button><button type="button" data-act="apply">Apply</button></div>';
+        licences.after(form);
+        const msg = form.querySelector('.msg');
+        const id = form.querySelector('#applyId'), pw = form.querySelector('#applyPw');
+        id.focus();
+        const close = () => { form.remove(); button.disabled = false; };
+        form.querySelector('[data-act="cancel"]').addEventListener('click', close);
+        const apply = async () => {
+            msg.className = 'msg'; msg.textContent = 'Applying…';
+            try {
+                const res = await fetch('/api/manage/licence/apply', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ licenceId: id.value, password: pw.value }) });
+                const r = await res.json();
+                pw.value = '';
+                if (!res.ok) { msg.className = 'msg err'; msg.textContent = r.error || res.statusText; return; }
+                msg.className = 'msg ok'; msg.textContent = r.message;
+                window.intuiMetraLicence?.beat();
+                setTimeout(() => { close(); document.getElementById('about').close(); document.getElementById('aboutButton').click(); }, 1500);
+            } catch (e) { msg.className = 'msg err'; msg.textContent = e.message; }
+        };
+        form.querySelector('[data-act="apply"]').addEventListener('click', apply);
+        pw.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); apply(); } });
+    }
 
     function addOptions() {
         const right = document.getElementById('sbRight');

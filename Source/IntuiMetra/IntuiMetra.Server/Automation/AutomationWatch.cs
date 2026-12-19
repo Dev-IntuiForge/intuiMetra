@@ -6,7 +6,7 @@ namespace IntuiMetra.Server.Automation;
 /// stop sending heartbeats. These are the alerts and events that go to IntuiPortal through
 /// IFAgent; the spike writes them to the server log (alert routing isn't built yet).
 /// </summary>
-public sealed class AutomationWatch(AutomationStore store, ILogger<AutomationWatch> log) : BackgroundService
+public sealed class AutomationWatch(AutomationStore store, IntuiMetra.Server.Licensing.LicenceService licences, ILogger<AutomationWatch> log) : BackgroundService
 {
     private readonly HashSet<string> _offline = new(StringComparer.OrdinalIgnoreCase);
 
@@ -36,7 +36,9 @@ public sealed class AutomationWatch(AutomationStore store, ILogger<AutomationWat
             // Times more than the late limit ago, over the last day, that never ran.
             foreach (var t in store.Unrun(job, now.AddDays(-1), now - AutomationStore.LateLimit))
             {
-                var why = !runners.TryGetValue(job.RunnerPc, out var runner) ? $"no automation runner has registered on {job.RunnerPc}"
+                var central = licences.Status(IntuiMetra.Server.Licensing.Product.Central);
+                var why = !licences.Allowed(IntuiMetra.Server.Licensing.Product.Central) ? $"the IntuiMetra Central licence wasn't valid ({central.Message})"
+                        : !runners.TryGetValue(job.RunnerPc, out var runner) ? $"no automation runner has registered on {job.RunnerPc}"
                         : !runner.Online ? $"the automation runner on {job.RunnerPc} was offline"
                         : runner.Paused ? $"the automation runner on {job.RunnerPc} was paused"
                         : $"the automation runner on {job.RunnerPc} didn't start it within {AutomationStore.LateLimit.TotalMinutes:0} minutes";

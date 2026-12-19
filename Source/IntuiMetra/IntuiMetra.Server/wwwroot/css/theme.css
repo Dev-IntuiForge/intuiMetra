@@ -20,6 +20,7 @@
     --im-chip-fg: #13294b;
     --im-error: #b3261e;
     --im-ok: #1e7b3a;
+    --im-warn: #a15c00;
     --im-backdrop: rgba(20, 30, 45, .35);
     --im-loading-bg: rgba(255, 255, 255, .92);
     --im-loading-fg: #4d5b6a;
@@ -44,6 +45,7 @@ html[data-im-tone="dark"] {
     --im-chip-fg: #d8e4f4;
     --im-error: #ff8a80;
     --im-ok: #7fd49a;
+    --im-warn: #ffb74d;
     --im-backdrop: rgba(0, 0, 0, .5);
     --im-loading-bg: rgba(48, 50, 54, .94);
     --im-loading-fg: #dfe4ea;

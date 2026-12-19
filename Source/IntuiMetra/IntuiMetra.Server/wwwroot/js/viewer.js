@@ -178,15 +178,20 @@ window.intuiMetra = (function () {
             fact('Server', info.server);
             fact('Database', info.database);
             fact('Dashboards', 'DevExpress ' + info.devExpress);
+            fact('Licence Server', info.licenceServer);
             for (const l of info.licences) {
                 const card = document.createElement('div');
                 card.className = 'about-licence';
+                card.dataset.state = l.licence?.state ?? '';
                 card.innerHTML = '<strong></strong><span class="state"></span><small></small>';
                 card.querySelector('strong').textContent = l.product;
                 card.querySelector('.state').textContent = l.status;
                 card.querySelector('small').textContent = l.detail;
                 lic.append(card);
             }
+            const note = $('aboutLicenceNote');
+            note.hidden = info.licenceMode !== 'Report';
+            note.textContent = 'Report only: IntuiMetra shows the licence state but doesn\'t refuse anyone (IntuiMetra:Licensing:Mode).';
             // IntuiMetra Central adds its own actions here (Apply licence…); a browser has none.
             window.intuiMetraAboutExtras?.(actions, info);
         } catch (e) {
@@ -207,5 +212,7 @@ window.intuiMetra = (function () {
         },
         /** The Custom View shown now, or null (IntuiMetra Central asks this for Design). */
         current: () => loaded,
+        /** Reloads the dashboard (after a seat is granted in Enforce mode). */
+        reload: () => control?.refresh(),
     };
 })();

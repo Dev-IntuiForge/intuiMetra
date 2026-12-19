@@ -8,7 +8,9 @@ public sealed record DueRun(long JobId, string Name, DateTime Occurrence);
 public sealed record JobSummary(long Id, string Name, bool Enabled, DateTime? Next);
 public sealed record RunSummary(long Id, string JobName, DateTime OccurrenceLocal, string Trigger, string Status,
     DateTime? StartedLocal, DateTime? FinishedLocal, string? Message, string[]? Files);
-public sealed record PollResult(DueRun[] Due, JobSummary[] Jobs, RunSummary[] Recent);
+/// <summary>The Central licence as the server sees it; Allowed false means no jobs are handed out.</summary>
+public sealed record RunnerLicence(bool Allowed, string State, string Message, string? LicenceId, string Mode);
+public sealed record PollResult(DueRun[] Due, JobSummary[] Jobs, RunSummary[] Recent, RunnerLicence? Licence);
 public sealed record Job(long Id, string Name, string RunnerPc, string[] Views, string Format, string? OutputFolder);
 public sealed record Claim(long RunId, Job Job);
 public sealed record LicenceInfo(string Product, string Status, string Detail);

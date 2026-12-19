@@ -2,8 +2,8 @@
 // One Kestrel process: the viewer-only web viewer and selector for browsers, plus the
 // designer endpoint and the management API for IntuiMetra Central. Both dashboard
 // endpoints use the same backend: Custom View storage in metra.custom_view and the
-// single `IntuiMetra` connection. The spike has no sign-in, licence check or client
-// certificate yet; those come after the design loop is proven.
+// single `IntuiMetra` connection. Licences come from the Licence Server (M44). The spike has
+// no sign-in or client certificate yet; those come after the design loop is proven.
 using DevExpress.AspNetCore;
 using DevExpress.DashboardAspNetCore;
 using IntuiMetra.Server;
@@ -36,6 +36,11 @@ builder.Services.AddHostedService<IntuiMetra.Server.Refresh.DataChangeListener>(
 // Automation (M40): jobs, runners and runs; the watch records missed runs and offline runners.
 builder.Services.AddSingleton<IntuiMetra.Server.Automation.AutomationStore>();
 builder.Services.AddHostedService<IntuiMetra.Server.Automation.AutomationWatch>();
+// Licences (M44): the Licence Server connection, the two licences' status and the seats.
+builder.Services.AddSingleton(IntuiMetra.Server.Licensing.LicensingOptions.From(builder.Configuration));
+builder.Services.AddSingleton<IntuiMetra.Server.Licensing.LicenceServerClient>();
+builder.Services.AddSingleton<IntuiMetra.Server.Licensing.LicenceService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<IntuiMetra.Server.Licensing.LicenceService>());
 builder.Services.AddScoped<DesignerConfigurator>();
 builder.Services.AddScoped<ViewerConfigurator>();
 
@@ -50,6 +55,7 @@ var app = builder.Build();
 app.UseDevExpressControls();
 app.UseStaticFiles();
 app.UseRouting();
+IntuiMetra.Server.Licensing.LicenceApi.Map(app);
 
 // Designer endpoint (Central only, in production behind the client certificate, §7.2).
 app.MapDashboardRoute("api/designer", "DesignerDashboard");
