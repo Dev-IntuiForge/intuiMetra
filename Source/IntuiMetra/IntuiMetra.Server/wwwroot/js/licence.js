@@ -1,7 +1,8 @@
 // The licence key on the status bar (M44). The page asks the server for a seat when it opens
 // and keeps it with a heartbeat while open: a viewer seat in a browser, a Central seat in
 // IntuiMetra Central (which says which Windows user it is). The key shows the licence's state;
-// clicking it opens About, which has the details. Closing the page gives the seat back.
+// clicking it opens About, which has the details. Closing the page sends nothing: every tab in a
+// browser shares the device's seat, so the server releases it once all of them have gone quiet.
 (function () {
     const key = document.getElementById('licenceButton');
     if (!key) return;
@@ -53,7 +54,6 @@
     }
 
     key.addEventListener('click', () => document.getElementById('aboutButton').click());
-    window.addEventListener('pagehide', () => navigator.sendBeacon('/api/licence/seat/release', new Blob([body()], { type: 'application/json' })));
     fetch('/api/licence').then(r => r.json()).then(i => { every = i.pageBeatSeconds || 60; }).catch(() => { }).finally(() => {
         beat();
         setInterval(beat, every * 1000);

@@ -693,9 +693,11 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 
 - **Own client, not RIQ.Shared.Conferment:** a thin HTTP client in IntuiMetra.Server (`Licensing/`) with copies of the few shapes it reads. The shared client keeps one seat per instance, accepts any certificate and lives in another repository. IntuiMetra checks the Licence Server's certificate normally (the IntuiForge root is trusted on the PC).
 - **Which licence is which comes from SOLO, not the user:** Apply licence activates the licence, validates it, and reads the product and option names (*IntuiMetra* / *User* or *Central User*, §8.5). Anything else is refused. The result is recorded in the Licence Server's allocation table as ProviderId `INTUIMETRA`, ProviderType `Viewer` or `Central` (HermesServer's pattern), so IntuiMetra stores no licence ID or password itself. The Licence Server's document doesn't carry the SOLO product or option IDs (493672, 41604, 41606), so matching is on the names; renaming the options in SOLO would break it.
-- **Apply licence is Central only, and only on the Licence Server's PC:** it's in Central's About (licence ID and activation password). The admin key comes from `/admin/localkey`, which the Licence Server gives only to its own PC; that fits the fixed server (§8.3). The password goes to the Licence Server and nowhere else: not logged, not stored by IntuiMetra.
+- **Apply licence is in Central only, and works only on the Licence Server's PC:** the button is in Central's About (licence ID and activation password). The admin key comes from `/admin/localkey`, which the Licence Server gives only to its own PC; that fits the fixed server (§8.3). The password goes to the Licence Server and nowhere else: not logged, not stored by IntuiMetra.
+  - **Not protected yet:** `/api/manage/licence/apply` is on the main port with no check, like the rest of `/api/manage`, so a browser that can reach the server could call it (the server fetches the admin key for it). The admin port and key (M41, §7.2) close this.
+  - **The password isn't checked for a licence already on the Licence Server:** `/admin/activate` answers "already activated" without it.
   - **Caution:** a licence ID not yet on the Licence Server is activated on SOLO *before* IntuiMetra can see what it is. Applying the wrong licence ID uses an activation of that licence.
-- **Seats (until sign-in, §7.3):** the page asks for a seat when it opens, sends a heartbeat every minute, and gives the seat back when it closes. The server heartbeats each seat to the Licence Server at half its interval and releases a seat whose page has been quiet for 3 minutes, so a closed browser frees its seat without relying on the close event.
+- **Seats (until sign-in, §7.3):** the page asks for a seat when it opens and sends a heartbeat every minute. The server heartbeats each seat to the Licence Server at half its interval and releases a seat once its pages have been quiet for 3 minutes. Closing a page sends nothing: every tab in a browser shares the device's seat, so closing one tab mustn't release it. If the Licence Server drops a seat (a restart, a revoke), the server forgets it and the page's next heartbeat asks again.
   - **Viewer ClientID:** `Viewer:{device token}`, the device-token cookie of §8.2 (`im_device`, HTTPS-only, two years). The user part is added with sign-in.
   - **Central ClientID:** `Central:{DOMAIN\user}`, which Central tells the page.
   - **Both can be faked** by a determined user until sign-in and the admin port (M41) arrive.
@@ -703,7 +705,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 - **Report or Enforce (recommended: Report until both licences are applied):** `IntuiMetra:Licensing:Mode`. **Report** (the spike's default) shows the state everywhere but refuses no one. **Enforce:**
   - a page with no seat is covered with the reason, and the viewer's dashboard endpoint answers 403 to a device holding no seat;
   - the automation runner gets no due jobs, a claim is refused (403), and the watch records due runs as *missed* with the licence as the reason.
-- **Unreachable is not refused (recommended):** if the Licence Server can't be reached, the last valid result counts for a grace period (`IntuiMetra:Licensing:GraceHours`, default 24), with an amber key and an alert in the log. A refusal (expired, not found, no seat free) refuses straight away. The ESET block at a site (IntuiPay, 2026-12-08) is the case this is for.
+- **Unreachable keeps the seats already held (recommended):** if the Licence Server can't be reached, seats already held, and the runner's licence, carry on for a grace period after the last valid check (`IntuiMetra:Licensing:GraceHours`, default 24), with an amber key and an alert in the log. In Enforce mode a page that has no seat yet is refused, as §8.7 #4 says. A refusal (expired, not found, no seat free) refuses straight away. The ESET block at a site (IntuiPay, 2026-12-08) is the case this is for.
 - **Alerts:** a licence that becomes not applied, not valid or unreachable is logged as `Alert:`, and valid again as `Event:`, ready for IFAgent (alert routing isn't built).
 - **The runner** reads the Central licence from each poll answer, shows "Not licensed: …" in its tray tooltip, and logs each change. It no longer asks About.
 - **Tested (2026-12-20):**
@@ -715,7 +717,17 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
     - the poll handed out no due jobs, and a claim got 403;
     - Apply licence said the admin key can't be fetched.
   - In Central, the Apply licence form sent the Windows user and cleared the password.
-- **Not tested yet:** applying a real IntuiMetra User or Central User licence, then seats granted, counted, heartbeated and released, the expiry warning, and grace after a valid check. These need IntuiMetra licences on the Licence Server (§8.7 is the full plan).
+  - **Seats, against a stub Licence Server** (plain HTTP, the real shapes, Enforce mode, pool of 2):
+    - a seat was granted, and two tabs on one device shared it (one acquire);
+    - a second device took the other seat, a third was refused "No user licences available", and the count read "2 of 2 in use";
+    - Central's seat (`Central:DOMAIN\user`) came from the other licence;
+    - heartbeats went every 10 s for a 20 s interval;
+    - with the stub stopped, the held seat kept its dashboards (200), and a new device was refused with the reason;
+    - when the stub came back without its grants, the server dropped those seats;
+    - a page quiet for 3 minutes lost its seat (released at the stub), and an expiry warning showed as "Expires soon" with the date and message in About;
+    - the runner's poll said allowed with the Central licence valid.
+- **Not tested yet:** applying a real IntuiMetra User and Central User licence, and the real Licence Server's floating grants and heartbeat monitor with them (§8.7 is the full plan). Grace running out after 24 hours.
+- **Not built:** Enforce doesn't yet guard the designer endpoint or the management API (`/api/designer`, `/api/manage/*`, §8.7 #7); that comes with the admin port (M41).
 
 ### 8.3 Split installs and Citrix (M23)
 

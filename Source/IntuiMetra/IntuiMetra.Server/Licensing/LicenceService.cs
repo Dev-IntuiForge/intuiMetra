@@ -115,9 +115,9 @@ public sealed class LicenceService(LicenceServerClient ls, LicensingOptions opti
     }
 
     /// <summary>
-    /// A page asks for (or keeps) its seat. Granted: the Licence Server gave a seat. Allowed: the
-    /// page may be used (in Report mode always; in Enforce mode with a seat, or while the Licence
-    /// Server is unreachable within the grace period if the page already had one).
+    /// A page asks for (or keeps) its seat. Granted: the page holds a seat. Allowed: the page may
+    /// be used (in Report mode always; in Enforce mode only with a seat). While the Licence Server
+    /// can't be reached, seats already held are kept (the grace period) but no new ones are given.
     /// </summary>
     public async Task<SeatResult> SeatAsync(Product p, string clientId, string device, CancellationToken ct = default)
     {
@@ -142,7 +142,7 @@ public sealed class LicenceService(LicenceServerClient ls, LicensingOptions opti
             return new(true, true, "Seat granted", Status(p));
         }
         if (!r.Reachable)
-            return new(false, !options.Enforce || status.Usable(options.Grace), r.Message, status);
+            return new(false, !options.Enforce, r.Message, status);
         log.LogWarning("Seat: {Product} seat for {Client} refused: {Message}", status.ProductName, clientId, r.Message);
         return new(false, !options.Enforce, r.Message, status);
     }
@@ -164,6 +164,7 @@ public sealed class LicenceService(LicenceServerClient ls, LicensingOptions opti
         var now = DateTime.Now;
         foreach (var (key, s) in _seats)
         {
+            // Every tab on a device shares the seat; it goes once all of them have gone quiet.
             if (now - s.PageSeen > SeatQuiet)
             {
                 await ReleaseAsync(s.Product, s.ClientId, ct);
@@ -173,6 +174,11 @@ public sealed class LicenceService(LicenceServerClient ls, LicensingOptions opti
             if (now - s.ServerBeat < TimeSpan.FromSeconds(s.Interval / 2.0)) continue;
             var r = await ls.HeartbeatAsync(s.LicenceId, s.ClientId, ct);
             if (r.Success) s.ServerBeat = now;
+            else if (!r.Reachable && Status(s.Product).LastValidLocal is { } v && now - v > options.Grace)
+            {
+                _seats.TryRemove(key, out _);   // the grace period is over
+                log.LogWarning("Seat: {Client}'s seat ended: the Licence Server has been unreachable longer than the grace period", s.ClientId);
+            }
             else if (r.Reachable)
             {
                 // The Licence Server dropped it (revoked, expired): forget it; the page asks again.

@@ -31,6 +31,8 @@ public sealed class AutomationWatch(AutomationStore store, IntuiMetra.Server.Lic
             else if (r.Online && _offline.Remove(r.Pc))
                 log.LogInformation("Event: automation runner on {Pc} is back online", r.Pc);
         }
+        // Straight after a start the licences aren't checked yet: don't blame them for a missed run.
+        if (licences.Options.Enforce && licences.Status(IntuiMetra.Server.Licensing.Product.Central).State == IntuiMetra.Server.Licensing.LicenceState.NotChecked) return;
         foreach (var job in store.Jobs())
         {
             // Times more than the late limit ago, over the last day, that never ran.
