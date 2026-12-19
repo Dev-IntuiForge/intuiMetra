@@ -20,12 +20,15 @@
             <label class="picker"><span>Category</span><select id="category"></select></label>
             <label class="picker" id="subcategoryPicker"><span>Subcategory</span><select id="subcategory"></select></label>
             <label class="picker wide"><span>View</span><select id="view"></select></label>
+            <button type="button" class="play" id="play" title="Run this view (again to refresh its data)" aria-label="Run this view" disabled>
+                <svg viewBox="0 0 24 24" width="16" height="16"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg>
+            </button>
         </div>
     </header>
     <main class="content">
         <div class="placeholder" id="placeholder" @(current is null ? "" : "hidden")>
             <svg viewBox="0 0 48 48" width="44" height="44"><rect x="6" y="26" width="7" height="14" rx="1.5"/><rect x="17" y="18" width="7" height="22" rx="1.5"/><rect x="28" y="10" width="7" height="30" rx="1.5"/><rect x="39" y="22" width="3" height="18" rx="1.5"/></svg>
-            <p>@(Model.Views.Count == 0 ? "No Custom Views are published yet." : "Choose a view above.")</p>
+            <p>@(Model.Views.Count == 0 ? "No Custom Views are published yet." : "Choose a view above, then press ▶.")</p>
         </div>
         <div class="dashboard" id="dashboardHost" @(current is null ? "hidden" : "")>
             @(Html.DevExpress().Dashboard("viewer")

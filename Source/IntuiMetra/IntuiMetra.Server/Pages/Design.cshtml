@@ -26,6 +26,8 @@
         .OnBeforeRender("intuiMetraDesigner.onBeforeRender")
         .Width("100%")
         .Height("100%"))
+    <script>window.intuiMetraDesignCode = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Code));</script>
     <script src="/js/designer.js"></script>
+    <script src="/js/xml-editor.js"></script>
 </body>
 </html>

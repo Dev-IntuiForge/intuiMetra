@@ -1,10 +1,12 @@
 // IntuiMetra viewer shell: Category -> Subcategory -> View. Each list narrows the next;
-// choosing a view loads it into the one viewer-only dashboard control, at /view/{code}.
+// choosing a view selects it and the play button runs it in the one viewer-only dashboard
+// control, at /view/{code}. Play again on the running view refreshes its data.
 window.intuiMetra = (function () {
     const views = window.intuiMetraViews || [];
     const $ = id => document.getElementById(id);
     const cat = $('category'), sub = $('subcategory'), view = $('view');
-    let control = null;
+    const play = $('play');
+    let control = null, loaded = null;
 
     const unique = list => [...new Set(list)];
     function fill(select, items, placeholder, selected) {
@@ -33,7 +35,16 @@ window.intuiMetra = (function () {
         $('dashboardHost').hidden = false;
         document.title = v.name + ' \u2014 IntuiMetra';
         if (push) history.pushState({ code }, '', '/view/' + encodeURIComponent(code));
-        if (control) control.loadDashboard(code);
+        if (!control) return;
+        if (loaded === code) control.reloadData();
+        else control.loadDashboard(code);
+        loaded = code;
+        play.classList.remove('ready');
+    }
+
+    function updatePlay() {
+        play.disabled = !view.value;
+        play.classList.toggle('ready', !!view.value && view.value !== loaded);
     }
 
     // Set all three lists to match a view (direct link, Back/Forward).
@@ -44,21 +55,25 @@ window.intuiMetra = (function () {
         fillViews(v?.code);
     }
 
-    cat.addEventListener('change', () => { fillSubcategories(); fillViews(view.value); });
-    sub.addEventListener('change', () => fillViews(view.value));
+    cat.addEventListener('change', () => { fillSubcategories(); fillViews(view.value); updatePlay(); });
+    sub.addEventListener('change', () => { fillViews(view.value); updatePlay(); });
     view.addEventListener('change', () => {
-        if (!view.value) return;
-        // Choosing a view also settles the lists above it.
+        // Choosing a view also settles the lists above it; the play button runs it.
         const v = views.find(x => x.code === view.value);
         if (v && !cat.value) { cat.value = v.category; fillSubcategories(v.subcategory); fillViews(v.code); }
-        load(view.value, true);
+        updatePlay();
+        if (v) play.focus();
     });
+    play.addEventListener('click', () => { if (view.value) load(view.value, view.value !== loaded); });
     window.addEventListener('popstate', () => {
         const code = decodeURIComponent(location.pathname.replace(/^\/view\//, ''));
         select(code);
         load(code, false);
+        updatePlay();
     });
 
     select(window.intuiMetraCurrent);
+    loaded = window.intuiMetraCurrent;   // a direct link opens running
+    updatePlay();
     return { onBeforeRender: dashboardControl => { control = dashboardControl; } };
 })();

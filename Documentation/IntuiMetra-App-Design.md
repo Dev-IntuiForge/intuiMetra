@@ -134,7 +134,8 @@ FQ360 assembled SQL from macro snippets that allowed for different source databa
 - **Schema note:** `metra.data_source.sql_text` (D53) stored SQL separately. Whether `metra.data_source` and `metra.dashboard_data_source` stay is open (O-M1).
 - **Data-source policy, enforced in the shared backend:**
   - only the `IntuiMetra` connection;
-  - queries over reporting views, with custom SQL only where it passes validation;
+  - queries over reporting views. Custom SQL is allowed (spike, 2026-12-19): it runs as the read-only reporting login, which sees only the reporting views, so the database enforces the limit, and DevExpress accepts SELECT statements only. Stored procedures are refused;
+  - no connection details inside a dashboard, and no JSON, OLAP, Excel, object or federation sources;
   - no local file paths;
   - only registered functions;
   - only item types with a web implementation.
@@ -153,8 +154,8 @@ Dashboards that fail aren't published to the web. The same validator produces a 
 
 An AI agent is **optional**, one of the three ways in M10. It can write the SQL, apply it to the current design, and add dashboard items (grids, charts, pies, cards, gauges, pivots, maps) with their bindings and layout.
 
-- **SQL:** the AI agent builds **`SelectQuery` data sources over the views**, not custom SQL. They pass the web's security policy, and a person can open and edit them afterwards in the visual query builder. It reads the views, their `COMMENT ON` text and `metra.metric` (D80) to choose tables and columns.
-- **Items:** the AI agent writes a short **dashboard spec** (items, bindings, layout). Our own C# code applies it through the DevExpress dashboard object model and saves the XML. Editing XML directly is the fallback.
+- **SQL:** the AI agent prefers **`SelectQuery` data sources over the views**, which a person can open and edit afterwards in the visual query builder. Custom SQL (SELECT over the views) is allowed where the query builder can't express it. It reads the views, their `COMMENT ON` text and `metra.metric` (D80) to choose tables and columns.
+- **Items:** the AI agent writes a short **dashboard spec** (items, bindings, layout). Our own C# code applies it through the DevExpress dashboard object model and saves the XML. Editing XML directly is the fallback, through the same server route as the designer's Edit XML (§4.7).
 - **The loop inside the designer:**
   1. Save the current design.
   2. The AI agent reads the dashboard from the server.
@@ -165,6 +166,21 @@ An AI agent is **optional**, one of the three ways in M10. It can write the SQL,
 - **Tools it works through:** list views and columns with comments; known-good templates per item type; validate; preview.
 - **Limits:** it is weaker at layout taste and complex calculated-field expressions, which is why the validator, the preview and a person's review stay in the loop.
 - **Runs never depend on an AI agent.** AI agents help write views, maps and dashboards when they're built. Refreshes and automated runs execute those fixed definitions, so runs are repeatable, auditable and free of per-run AI cost.
+
+### 4.6 Dashboard items summarise for you
+
+DevExpress dashboard items **summarise the measures by the dimensions shown**. A grid with *site* as its only dimension column and *net sales* as a measure shows one row per site, with net sales summed over every underlying row; adding *category* splits each site by category. Charts, pivots, cards and the rest work the same way, and dashboard filters narrow the rows before the summary. (Shown in the spike: 317 day × site × category rows became a six-row grid by store.)
+
+What this means for views, data sources and AI agents:
+- **Return rows at the finest grain the dashboard needs, and let the items summarise.** Don't pre-aggregate in SQL to suit one item: the same data source then serves a grid by store, a chart by day and a card for the total.
+- **Only additive amounts may be pre-summed.** Units, sales, cost and margin can be summed again. Averages, percentages and ratios can't: return their parts (e.g. margin and sales) and make the ratio a calculated field over the sums, or the result is an average of averages.
+- **Counts of things need the right summary type,** e.g. *Count Distinct* of receipt numbers, not a sum.
+- **Set each measure's number format.** A measure with no format follows the dashboard currency, so units show as money (seen in the spike).
+- A view's `COMMENT ON` should say its grain and which columns are additive, so AI agents choose the summary correctly (§4.2).
+
+### 4.7 Edit XML (M35, spike)
+
+A specialist tool, not for end users: the designer's top bar has an **XML** button that opens the Custom View's saved draft as text, checks it and saves it, for hand fixes and for XML an AI agent writes. The server applies the designer's checks (§4.3) and loads the XML through the DevExpress object model before saving. If the XML has items but no layout, the server has DevExpress build a default layout, because the web viewer only shows items placed in a layout. Saving replaces the draft and reloads the designer; publishing stays a separate step.
 
 ## 5. Custom Views
 

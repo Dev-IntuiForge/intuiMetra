@@ -67,6 +67,24 @@ window.intuiMetraDesigner = (function () {
         };
     }
 
+    function xmlButton(control) {
+        return {
+            location: 'before',
+            name: 'im-xml',
+            template: (data, index, element) => {
+                const host = element.jquery ? element[0] : element;
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'im-rb im-xml-btn';
+                b.title = 'Edit XML (specialist): the saved dashboard definition as text';
+                b.setAttribute('aria-label', 'Edit XML');
+                b.textContent = '</>';
+                b.addEventListener('click', () => window.intuiMetraXml.open(control));
+                host.appendChild(b);
+            }
+        };
+    }
+
     const groupLabels = { common: 'Items', maps: 'Maps', filter: 'Filters', layout: 'Layout' };
     // Group names show as tooltips on the separators, to keep the bar short.
 
@@ -90,7 +108,8 @@ window.intuiMetraDesigner = (function () {
                 const undo = ['undoButton', 'redoButton'].map(named).filter(Boolean);
                 e.items.forEach(i => { if (i && /^(width|height)/.test(i.name)) i.locateInMenu = 'auto'; });
                 const rest = e.items.filter(i => !undo.includes(i) && !(i && i.name === 'undoRedoSeparator'));
-                e.items.splice(0, e.items.length, items[0], ...undo, ...items.slice(1), ...rest);
+                // Edit XML sits after undo/redo so a crowded bar never hides it.
+                e.items.splice(0, e.items.length, items[0], ...undo, xmlButton(control), ...items.slice(1), ...rest);
             });
         }
     };

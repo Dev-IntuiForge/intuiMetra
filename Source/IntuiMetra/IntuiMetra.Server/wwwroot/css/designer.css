@@ -7,10 +7,26 @@
     transform: none !important; left: 0 !important; top: 0 !important; width: 100% !important;
 }
 
-.im-rb { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; margin: 0;
+.im-rb { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 30px; margin: 0;
          padding: 0; border: 0; border-radius: 4px; background: transparent; color: #333; cursor: pointer; }
 .im-rb svg { width: 20px; height: 20px; }
 .im-rb:hover { background: #e8ebef; }
 .im-rb:focus-visible { outline: 2px solid #2f80c8; outline-offset: 1px; }
 .im-menu { margin-right: 4px; }
-.im-sep { display: inline-block; width: 1px; height: 24px; margin: 0 6px; background: #d5dbe2; vertical-align: middle; }
+.im-sep { display: inline-block; width: 1px; height: 24px; margin: 0 4px; background: #d5dbe2; vertical-align: middle; }
+
+/* Edit XML */
+.im-xml-btn { width: auto; padding: 0 6px; font: 600 12px Consolas, monospace; color: #34495e; }
+.im-xml { position: fixed; inset: 0; z-index: 3000; background: rgba(20, 30, 45, .35); display: flex; padding: 24px; }
+.im-xml[hidden] { display: none; }
+.im-xml-panel { flex: 1; display: flex; flex-direction: column; background: #fff; border-radius: 8px; box-shadow: 0 10px 40px rgba(0,0,0,.25); overflow: hidden; }
+.im-xml-bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #e1e6ec; font: 13px "Segoe UI", sans-serif; }
+.im-xml-note { color: #6b7886; font-size: 12px; }
+.im-xml-spacer { flex: 1; }
+.im-xml-bar button { height: 28px; padding: 0 12px; border: 1px solid #cfd6de; border-radius: 4px; background: #fff; cursor: pointer; font: inherit; }
+.im-xml-bar button:hover { background: #f0f3f6; }
+.im-xml-bar button.im-primary { background: #13294b; border-color: #13294b; color: #fff; }
+.im-xml-panel textarea { flex: 1; border: 0; outline: 0; resize: none; padding: 10px 12px; font: 13px/1.45 Consolas, monospace; color: #1b2a3a; tab-size: 2; white-space: pre; }
+.im-xml-status { display: flex; justify-content: space-between; gap: 12px; padding: 6px 12px; border-top: 1px solid #e1e6ec; font: 12px "Segoe UI", sans-serif; color: #5f6f80; }
+.im-xml-msg.im-error { color: #b3261e; }
+.im-xml-msg.im-ok { color: #1e7b3a; }
