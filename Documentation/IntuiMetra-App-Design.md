@@ -721,7 +721,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
     - a seat was granted, and two tabs on one device shared it (one acquire);
     - a second device took the other seat, a third was refused "No user licences available", and the count read "2 of 2 in use";
     - Central's seat (`Central:DOMAIN\user`) came from the other licence;
-    - heartbeats went every 10 s for a 20 s interval;
+    - heartbeats went about every 30 s (the loop's tick) for a 20 s interval, well inside the real 300 s;
     - with the stub stopped, the held seat kept its dashboards (200), and a new device was refused with the reason;
     - when the stub came back without its grants, the server dropped those seats;
     - a page quiet for 3 minutes lost its seat (released at the stub), and an expiry warning showed as "Expires soon" with the date and message in About;
