@@ -239,14 +239,15 @@ Safeguards:
   1. A data agent running on a short poll logs each run in `sync.sync_run` (§6.7). At the end of a run that changed rows, it sends a PostgreSQL `NOTIFY` naming the run and the entities it changed.
   2. IntuiMetra Server keeps one connection that `LISTEN`s. It works out which Custom Views read those entities, through the reporting views their data sources select from (PostgreSQL records which tables each view depends on).
   3. It tells the open viewers of those views, over one server-sent-events stream per browser.
-  4. The viewer reloads the data: the corner spinner shows, and the user's filters, drill-down and selections stay as they were.
+  4. The server first marks only those data sources out of date in DevExpress's shared cache (`DataSourceCacheKeyCreated` → `InvalidateCacheRecord`). The viewers then call `refresh()`: the first request refills the cache with one query, and every other viewer reads it. The corner spinner shows, and the user's filters, drill-down and selections stay as they were.
 - **Safeguards:**
   - **A minimum interval** (e.g. 30 seconds, per view). Changes inside it are combined into one refresh, so a busy agent can't make a dashboard flicker.
   - **Hidden tabs don't refresh.** They refresh once when shown again.
-  - **One query for many viewers.** Twenty store browsers on the same view should cause one database query per data source, not twenty: cache results on the server per data source and parameter values, and let the same notification clear the cache.
+  - **One query for many viewers.** DevExpress already keeps one in-memory cache per data source and parameter values, shared by all users (refilled on request once older than `DataReloadingTimeout`, 300 seconds by default, settable per data source). Automatic refresh must not use `reloadData()`: that resets the shared cache for everyone, so twenty viewers would mean twenty queries. The ▶ button keeps `reloadData()`, because a person asking for fresh data should get it.
   - **Viewers still never start agent runs (§5.3).** Automatic refresh only re-reads what agents have already loaded.
 - **The viewer shows "data as at hh:mm"** from the run log, updated after each refresh, so people can see the data is live.
 - **Automation is unaffected:** scheduled runs fill data once, as before.
+- **Checked 2026-12-19:** the DevExpress web dashboard (25.2.5) has no automatic or timed refresh of its own, neither an option nor a documented pattern. It offers `reloadData()`, `refresh()`, `markDataSourcesForReload`, the reload timeout and cache invalidation, which this design uses.
 - **Spike:** not built yet.
 
 ### 5.4 Other design points (recommended)
