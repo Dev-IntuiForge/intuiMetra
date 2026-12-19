@@ -712,7 +712,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 - **Set up in SOLO (2026-12-20): one product, *IntuiMetra* (product ID 493672), with two options:** *User* (option 41604) for viewer seats and *Central User* (option 41606) for Central seats, each with its own price ($99.00 each as set up). Each option gives its own licence, so the two are still separate licences (§8.1). Synchronise with SOLO handles them like any other licence (quantity from SOLO Quantity, expiry from `<LicenseExpiry>`), so the earlier special cases (M19, M20) are no longer needed.
 - **The portal values each subscription separately** and renews both on the company's anniversary.
 - **Changing a seat count** is a manual Quantity edit in the SOLO web UI followed by a sync (§8.1).
-- **Still to confirm on both options:** `<LicenceType>Floating</LicenceType>` in the default Custom Data, and *User Defined Fields Writeable* set to True (below).
+- **Custom Data (confirmed 2026-12-20):** the *IntuiMetra* custom parameter set (ID 490) has `AlertsKey`, `LicenceType` (`Floating`), `isSubscription`, `LicenceExpiry` and `isDealer`. *User Defined Fields Writeable* is True on both options.
 - **User Defined Fields Writeable must be True (Jeff, 2026-12-20).** This licence setting lets applications write new information to the licence's user-defined fields through SOLO Server's web service methods. Without it those writes fail, which explains earlier write failures. Jeff has set it on all PP5 licences; the IntuiMetra and IntuiMetra Central product options must have it too, so new licences get it.
 
 ### 8.6 Daily check-in and device tracking (M21)
