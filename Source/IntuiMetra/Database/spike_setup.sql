@@ -343,3 +343,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON metra.automation_job, metra.automation_r
 -- Only the credential and its change stamps; users are still set up elsewhere.
 GRANT UPDATE (credential, row_version, modified_local, change_seq) ON metra.app_user TO intuimetra_app;
 GRANT USAGE ON SEQUENCE core.change_seq_seq TO intuimetra_app;   -- its change-stamp trigger
+
+-- M45: an administrator renames users (a new installation's admin, for one); the owner name follows.
+GRANT UPDATE (login_name) ON metra.app_user TO intuimetra_app;
+GRANT UPDATE (name) ON metra.owner TO intuimetra_app;

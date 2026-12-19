@@ -19,6 +19,7 @@ public static class SessionApi
     public sealed record SignInRequest(string? Login, string? Password, string? Confirm = null);
     public sealed record RequireRequest(bool Required);
     public sealed record PasswordRequest(string? Password);
+    public sealed record RenameRequest(string? Login);
 
     public static void Map(WebApplication app)
     {
@@ -36,12 +37,15 @@ public static class SessionApi
                 mustSignIn = Session.MustSignIn(http, users),
                 central = Session.IsCentral(http),
                 firstSetup = users.FirstSetup,
+                noPassword = v.User is { HasPassword: false },
             });
         });
 
         app.MapPost("/api/session/signin", async (SignInRequest req, HttpContext http, UserStore users, LicenceService licences, ILogger<UserStore> log) =>
         {
             var (user, ok) = users.Check(req.Login ?? "", req.Password ?? "");
+            // A new database's admin has no password: Central signs in with it blank, then sets one (M45).
+            if (user is { IsAdmin: true, HasPassword: false } && string.IsNullOrEmpty(req.Password) && Session.IsCentral(http)) ok = true;
             if (user is null || !ok || !user.Active)
             {
                 log.LogWarning("Sign-in refused for {Login} from {Pc}", req.Login, await Session.PcNameAsync(http));
@@ -53,22 +57,6 @@ public static class SessionApi
             // The device's public seat goes now; the page takes the user's seat on its next heartbeat.
             await licences.ReleaseAsync(Product.Viewer, LicenceApi.ViewerClientId(http, null));
             log.LogInformation("Signed in: {Login} on {Pc}", user.Login, await Session.PcNameAsync(http));
-            return Results.Ok(new { name = user.DisplayName });
-        });
-
-        // First setup (Central only): an administrator with no password chooses one and is signed in.
-        app.MapPost("/api/session/first-admin", async (SignInRequest req, HttpContext http, UserStore users, ILogger<UserStore> log) =>
-        {
-            if (!users.FirstSetup || !Session.IsCentral(http))
-                return Results.Json(new { error = "First setup is over: sign in with your password." }, statusCode: 403);
-            var user = users.All().FirstOrDefault(u => string.Equals(u.Login, req.Login?.Trim(), StringComparison.OrdinalIgnoreCase));
-            if (user is not { Active: true, IsAdmin: true })
-                return Results.BadRequest(new { error = "Enter an active administrator's user name (e.g. admin)." });
-            if (Passwords.Problem(req.Password) is { } problem) return Results.BadRequest(new { error = problem });
-            if (req.Password != req.Confirm) return Results.BadRequest(new { error = "The two passwords don't match." });
-            users.SetPassword(user.Login, req.Password!);
-            await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, Session.Principal(user));
-            log.LogInformation("First setup: {Login} chose a password and signed in on {Pc}", user.Login, await Session.PcNameAsync(http));
             return Results.Ok(new { name = user.DisplayName });
         });
 
@@ -94,11 +82,13 @@ public static class SessionApi
         manage.MapPut("/signin", (RequireRequest req, UserStore users) =>
         {
             // Never lock everyone out: someone must be able to sign in first.
-            if (req.Required && users.FirstSetup)
-                return Results.BadRequest(new { error = "Give an administrator a password before requiring sign-in." });
+            if (req.Required && !users.All().Any(u => u.Active && u.HasPassword))
+                return Results.BadRequest(new { error = "Give a user a password before requiring sign-in: without one nobody could sign in in a browser." });
             users.SetRequireSignIn(req.Required);
             return Results.NoContent();
         });
+        manage.MapPut("/users/{login}/login", (string login, RenameRequest req, UserStore users) =>
+            users.Rename(login, req.Login ?? "") is { } problem ? Results.BadRequest(new { error = problem }) : Results.NoContent());
         manage.MapPut("/users/{login}/password", (string login, PasswordRequest req, UserStore users) =>
             Passwords.Problem(req.Password) is { } problem ? Results.BadRequest(new { error = problem })
             : users.SetPassword(login, req.Password!) ? Results.NoContent()

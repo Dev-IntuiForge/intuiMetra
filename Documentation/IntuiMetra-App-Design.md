@@ -652,13 +652,13 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
   - Central's own buttons (Design, Manage views, Automation, Options) and Apply licence appear once signed in.
   - Central's seat is `Central:{login}`.
   - Central marks its requests (`IntuiMetraCentral` in its WebView2 user agent). A browser could copy the mark until the admin port and client certificate arrive (M41).
-  - **First setup:** while no active **administrator** has a password, Central opens without signing in, showing `{PC} (first setup: no passwords yet)`, so its Options can set the first passwords. A viewer's or designer's password doesn't end it, because nobody could then sign in to Central to set the rest. Once an administrator has a password, Central requires sign-in, and that administrator sets the others.
-  - **The first administrator's password (Jeff, 2026-12-20: "it expects a password that exists rather than a first run"):** during first setup, Central's sign-in screen asks for an administrator's user name, a new password and a confirmation. It sets the password and signs the administrator in, and that ends first setup. Only Central offers this, and only for an active administrator with no password.
-  - **Who manages users:** the users list, Set password and the sign-in option answer only a signed-in administrator, or anyone during first setup. Others get 403, and Options says to sign in as an administrator.
-  - **Users…** on Central's sign-in screen (administrators, or during first setup) opens Options at its **Sign-in** section.
+  - **A new installation (Jeff, 2026-12-20: "distribute the db with an admin user and no password"):** the database ships with an `admin` user (Administrator) and no password. In Central, an active administrator with no password signs in with the password left blank; a browser never can, and nor can a designer. The status bar then shows `{name} (no password yet)` and the sign-in screen says to set one in Users…. An earlier version, where Central opened unsigned during a "first setup" and later where the administrator chose a password on the sign-in screen, was replaced the same day.
+  - **Renaming users:** an administrator renames any user in Options → Sign-in, including `admin` itself (Jeff: "presumably the admin user can change its login name also?"). The owner name changes with it (owner names are unique across users, groups and locations). The signed-in session follows the user's id, so it carries on under the new name.
+  - **Who manages users:** the users list, Set password, Rename and the sign-in option answer only a signed-in administrator. Others get 403, and Options says to sign in as an administrator.
+  - **Users…** on Central's sign-in screen (administrators) opens Options at its **Sign-in** section.
 - **Options → Sign-in:**
-  - **Browsers must sign in:** off by default. It is refused during first setup, so nobody gets locked out. When on, an anonymous browser gets the sign-in screen, which keeps reopening until someone signs in, no views, a 401 from the dashboard endpoint, and no seat.
-  - **Users and passwords:** each user's access level and whether a password is set, with **Set password…** for each. This stands in for user management (M16) until that's built.
+  - **Browsers must sign in:** off by default. It is refused until some user has a password, so nobody gets locked out. When on, an anonymous browser gets the sign-in screen, which keeps reopening until someone signs in, no views, a 401 from the dashboard endpoint, and no seat.
+  - **Users and passwords:** each user's access level and whether a password is set, with **Set password…** and **Rename…** for each. This stands in for user management (M16) until that's built.
 - **Cache:** IntuiMetra's own scripts and stylesheets are versioned (`asp-append-version`), so a changed file always loads. Central's WebView2 had kept an old `options.js`; an upgrade would have done the same.
 - **Tested (2026-12-20)** in the browser pane and in Central:
   - the public session (`DELPHIDEV (public)`, published view only);
@@ -668,11 +668,12 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
   - with sign-in required: no views, 401 from the dashboard endpoint, no seat, and Escape didn't get past the screen;
   - turning the requirement on with no passwords set was refused;
   - Central refused Albany (viewer access), let a designer in, and showed its buttons and took `Central:trail_buyer`;
-  - first setup, Users…, and Options' user list;
-  - a viewer's password left first setup on, and an admin's ended it;
+  - Users… and Options' user list;
   - signed out, setting a password got 403; the admin, signed in, could set one; a designer was refused the user list;
+  - an administrator with no password signed in to Central with it blank; a browser and a designer were refused the same; the administrator renamed itself (a taken name, case ignored, was refused) and stayed signed in, and its owner name followed;
+  - the licence notice (§8.2b) on a server with no licences: Central showed "No IntuiMetra Central licence: apply it in About", and clicking it opened About; a browser showed "No IntuiMetra licence"; with the real licences there was none;
   - the Options preview took no viewer seat.
-  - The test view and the test passwords were removed afterwards, so **no user has a password yet**.
+  - The test view, test users and test passwords were removed afterwards. Jeff has set `admin`'s password on the dev database.
 - **Addresses:** `https://localhost:7055` on the server; `https://DELPHIDEV:7055` from other PCs. The IntuiForge certificate covers the PC name, `.local` and its addresses; the port must be open in the firewall.
 - **Not built:**
   - Server-side checks on the rest of Central's management API and designer endpoint (they arrive with the admin port, M41).
@@ -768,6 +769,10 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
   - **Central ClientID:** `Central:{DOMAIN\user}`, which Central tells the page.
   - **Both can be faked** by a determined user until sign-in and the admin port (M41) arrive.
 - **The key icon (replaced 2026-12-20 by the sign-in button, M45; licence details are in About):** green valid; amber expiring soon, or the Licence Server can't be reached but the licence was valid within the grace period; red not applied, not valid, no seat, or unreachable with no recent valid check. The tooltip gives the state and the seats in use (e.g. "3 of 5 seats in use"). Clicking it opens About, whose licence cards now show the real state, licence ID, seats, expiry and the Licence Server address.
+- **The licence notice on the status bar (Jeff, 2026-12-20: "a Central licence may not be applied… needs communicating?"):** when something is wrong, a notice in red (amber for a warning) follows the user's name; clicking it opens About. Central always opens, because the licence is applied from its About.
+  - No Central licence applied: *No IntuiMetra Central licence: apply it in About*. No viewer licence (browser): *No IntuiMetra licence: it is applied in IntuiMetra Central*.
+  - Also: the licence isn't valid, the Licence Server can't be reached (amber while within the grace period), expiring soon (amber), or no seat free.
+  - In Report mode a red notice adds *(not enforced yet)*; with Enforce, Central's cover also points to About.
 - **Report or Enforce (recommended: Report until both licences are applied):** `IntuiMetra:Licensing:Mode`. **Report** (the spike's default) shows the state everywhere but refuses no one. **Enforce:**
   - a page with no seat is covered with the reason, and the viewer's dashboard endpoint answers 403 to a device holding no seat;
   - the automation runner gets no due jobs, a claim is refused (403), and the watch records due runs as *missed* with the licence as the reason.

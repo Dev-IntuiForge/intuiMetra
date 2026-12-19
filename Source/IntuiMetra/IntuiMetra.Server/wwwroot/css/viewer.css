@@ -120,9 +120,13 @@ dialog.about::backdrop { background: var(--im-backdrop); }
 .signin-body { display: grid; gap: 4px; margin: 8px 20px 0; }
 .signin-body[hidden] { display: none; }
 .signin-body label { margin-top: 6px; color: var(--im-muted); font-size: 12px; }
-.signin-body input { height: 30px; padding: 0 8px; border: 1px solid var(--im-border); border-radius: 4px; background: var(--im-input-bg); color: var(--im-fg); font: inherit; }
+.signin-body input, .signin-body select { height: 30px; padding: 0 8px; border: 1px solid var(--im-border); border-radius: 4px; background: var(--im-input-bg); color: var(--im-fg); font: inherit; }
 .signin-note { margin: 0 0 4px; color: var(--im-muted); font-size: 12px; line-height: 1.4; }
 .signin-error { min-height: 1.2em; margin: 6px 0 0; color: var(--im-error); font-size: 12px; }
 .about footer button.primary { background: var(--im-primary); border-color: var(--im-primary); color: var(--im-primary-fg); }
 .about footer button[hidden] { display: none; }
 .signin-body [hidden] { display: none; }
+/* Licence notice on the status bar (M44). */
+.sb-licence { font-weight: 600; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-licence[data-level="bad"] { color: var(--im-error); }
+.sb-licence[data-level="warn"] { color: var(--im-warn); }

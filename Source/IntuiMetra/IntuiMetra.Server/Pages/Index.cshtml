@@ -54,6 +54,7 @@
                 <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5Z" fill="currentColor"/></svg>
                 <span id="sbUserName">…</span>
             </span>
+            <button type="button" class="sb-cmd sb-licence" id="sbLicence" hidden></button>
             <span class="sb-item sb-muted" title="IntuiMetra Server">@Environment.MachineName</span>
         </div>
         <div class="sb-middle">
@@ -94,9 +95,7 @@
             <label for="signinLogin">User name</label>
             <input id="signinLogin" autocomplete="username" autocapitalize="off" spellcheck="false" required>
             <label for="signinPassword">Password</label>
-            <input id="signinPassword" type="password" autocomplete="current-password" required>
-            <label for="signinConfirm" class="signin-first" hidden>Confirm the password</label>
-            <input id="signinConfirm" class="signin-first" type="password" autocomplete="new-password" hidden>
+            <input id="signinPassword" type="password" autocomplete="current-password">
             <p class="signin-error" id="signinError" role="alert"></p>
         </div>
         <footer>

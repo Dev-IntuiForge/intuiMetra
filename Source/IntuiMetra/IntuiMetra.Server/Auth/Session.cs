@@ -41,15 +41,13 @@ public static class Session
 
     /// <summary>
     /// Whether this page must have a signed-in user (M45). Central always (only ADMIN and DESIGNER
-    /// users), except during first setup; a browser only when Options require it.
+    /// users); a browser only when Options require it.
     /// </summary>
     public static bool MustSignIn(HttpContext http, UserStore users) =>
-        IsCentral(http) ? !users.FirstSetup : users.RequireSignIn;
+        IsCentral(http) || users.RequireSignIn;
 
-    /// <summary>Who may set passwords and the sign-in option: a signed-in administrator, or
-    /// anyone during first setup (no administrator has a password yet).</summary>
-    public static bool MayManageUsers(HttpContext http, UserStore users) =>
-        users.FirstSetup || User(http, users) is { IsAdmin: true };
+    /// <summary>Who may manage users and the sign-in option: a signed-in administrator.</summary>
+    public static bool MayManageUsers(HttpContext http, UserStore users) => User(http, users) is { IsAdmin: true };
 
     /// <summary>Signed out where sign-in is needed: no views, no dashboards, no seat.</summary>
     public static bool Blocked(HttpContext http, UserStore users) => MustSignIn(http, users) && User(http, users) is null;

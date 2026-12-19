@@ -10,8 +10,30 @@
     const body = () => JSON.stringify(central ? { product: 'central', user: window.intuiMetraCentralUser || '' } : { product: 'viewer' });
     const name = central ? 'IntuiMetra Central' : 'IntuiMetra';
     let every = 60, granted = false, block = null;
+    const note = document.getElementById('sbLicence');
+    note?.addEventListener('click', () => document.getElementById('aboutButton').click());
+
+    // A licence problem shows on the status bar (M44), e.g. Central with no Central licence
+    // applied: Central still opens, because the licence is applied from its About.
+    function notice(r) {
+        const l = r.licence;
+        if (!note) return;
+        let text = null, level = 'bad';
+        if (r.signIn || !l) text = null;
+        else if (l.state === 'NotApplied') text = central ? 'No IntuiMetra Central licence: apply it in About' : 'No IntuiMetra licence: it is applied in IntuiMetra Central';
+        else if (l.state === 'Invalid') text = `The ${name} licence isn't valid: ${l.message}`;
+        else if (l.state === 'Unreachable') { text = l.usable ? "Can't reach the Licence Server (using the last check)" : "Can't reach the Licence Server"; level = l.usable ? 'warn' : 'bad'; }
+        else if (l.state === 'Expiring') { text = `The ${name} licence expires soon`; level = 'warn'; }
+        else if (!r.granted && l.state === 'Valid') text = `No ${name} seat free: ${r.message}`;
+        note.hidden = !text;
+        if (!text) return;
+        note.textContent = '⚠ ' + text + (r.mode === 'Report' && level === 'bad' ? ' (not enforced yet)' : '');
+        note.title = text + '. Click for the licence details.';
+        note.dataset.level = level;
+    }
 
     function show(r) {
+        notice(r);
         const cover = !r.allowed && !r.signIn;
         if (cover && !block) {
             block = document.createElement('div');
@@ -23,7 +45,7 @@
             if (!cover) { block.remove(); block = null; }
             else {
                 block.querySelector('strong').textContent = `No ${name} seat`;
-                block.querySelector('span').textContent = r.message;
+                block.querySelector('span').textContent = r.message + (central && r.licence?.state === 'NotApplied' ? ' Apply the licence in About (ⓘ, bottom right).' : '');
             }
         }
         if (r.granted && !granted && r.mode === 'Enforce') window.intuiMetra?.reload?.();

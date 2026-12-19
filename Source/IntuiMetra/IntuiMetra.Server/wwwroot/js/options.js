@@ -161,16 +161,32 @@
         $('requireSignIn').checked = signin.required;
         $('userRows').replaceChildren(...signin.users.map(u => {
             const tr = document.createElement('tr');
-            tr.innerHTML = '<td></td><td></td><td></td><td></td><td><button type="button" class="opt-link"></button></td>';
+            tr.innerHTML = '<td></td><td></td><td></td><td></td><td><button type="button" class="opt-link"></button> <button type="button" class="opt-link">Rename…</button></td>';
             const td = tr.querySelectorAll('td');
             td[0].textContent = u.login; td[1].textContent = u.displayName;
             td[2].textContent = u.accessLevel.charAt(0) + u.accessLevel.slice(1).toLowerCase() + (u.active ? '' : ' (inactive)');
             td[3].textContent = u.hasPassword ? 'Set' : 'None';
-            const b = td[4].querySelector('button');
-            b.textContent = u.hasPassword ? 'Change…' : 'Set password…';
+            const [b, ren] = td[4].querySelectorAll('button');
+            b.textContent = u.hasPassword ? 'Change password…' : 'Set password…';
             b.addEventListener('click', () => setPassword(u, td[4]));
+            ren.addEventListener('click', () => rename(u, td[0]));
             return tr;
         }));
+    }
+    // A user's login name (e.g. a new installation's admin), and their owner name with it.
+    function rename(u, cell) {
+        cell.innerHTML = '<input autocomplete="off" spellcheck="false"> <button type="button" class="opt-link">Rename</button> <button type="button" class="opt-link">Cancel</button>';
+        const [input, ok, cancel] = cell.querySelectorAll('input, button');
+        input.value = u.login; input.select();
+        cancel.addEventListener('click', () => loadSignin());
+        const go = async () => {
+            const r = await fetch(`/api/manage/users/${encodeURIComponent(u.login)}/login`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login: input.value }) });
+            if (!r.ok) { say((await r.json().catch(() => ({}))).error || r.statusText, true); return; }
+            say(`${u.login} is now ${input.value.trim()}. They sign in with the new name.`);
+            loadSignin();
+        };
+        ok.addEventListener('click', go);
+        input.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
     }
     function setPassword(u, cell) {
         cell.innerHTML = '<input type="password" autocomplete="new-password" placeholder="New password"> <button type="button" class="opt-link">Set</button> <button type="button" class="opt-link">Cancel</button>';
@@ -181,9 +197,7 @@
             const r = await fetch(`/api/manage/users/${encodeURIComponent(u.login)}/password`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: input.value }) });
             input.value = '';
             if (!r.ok) { say((await r.json().catch(() => ({}))).error || r.statusText, true); return; }
-            say(u.accessLevel === 'ADMIN' && signin?.firstSetup
-                ? `Password set for ${u.login}. First setup is over: sign in to Central as ${u.login} to set the others.`
-                : `Password set for ${u.login}.`);
+            say(`Password set for ${u.login}.`);
             loadSignin();
         };
         set.addEventListener('click', go);
