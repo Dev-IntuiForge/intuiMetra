@@ -373,12 +373,20 @@ Safeguards:
 - **A status bar along the bottom,** slim like an editor's, the same in Central and the browser:
   - *left:* the signed-in user (click: change user or sign out, after sign-in, §7.3), and the site;
   - *middle:* the view's state: "Updated 21:30", with the live dot when it refreshes automatically;
-  - *right:* the default printer (click to choose), the theme (a personal choice, as in the demo's palette button, after sign-in), personal settings, and later *Auto* (below).
+  - *right:*
+    - **the printer:** shows the printer in use, the PC's default to start with; click to choose another (below);
+    - **Desktop / Mobile:** a toggle for DevExpress's phone layout, like the demo's buttons, so a designer can check how a view looks on a phone; phones pick Mobile on their own;
+    - the theme (a personal choice, as in the demo's palette button, after sign-in) and personal settings;
+    - later *Auto* (below);
+    - **an info icon** for About (below).
   - The "Updated" label moves there from the top bar, which keeps only the brand, the selector and ▶.
 - **Auto runs the view as automation (Jeff, 2026-12-19).** What a Custom View does when it runs automatically is part of the view, set in its Settings and saved with it (M12, M29): its pre- and post-process steps, refresh, printing, file outputs and maps. *Auto* in the status bar runs the shown view that way, here and now, instead of interactively; a view with no automation settings just runs.
   - **Kiosk mode is one of those settings, not a separate mode:** full screen without the selector, refresh automatically (M36), and optionally move on to the next view of an automation job after a set time, so a wall screen cycles through its views.
   - So the same definition serves a scheduled job on a server, a person pressing *Auto*, and a kiosk.
-- **The default printer:** a browser can only print through its own print dialog, so the choice matters in Central. Central lists the PC's printers and prints the exported PDF without a dialog; each Custom View's fallback printer (§5.4) applies when none is chosen.
+- **The printer:** a browser can only print through its own print dialog, so the choice matters in Central. Central lists the PC's printers with the Windows default marked and shown first; the choice is kept per user on that PC, and Central prints the exported PDF to it without a dialog. A view's own printer (§5.4) wins for automation; with none, the chosen printer is used. In a browser the status bar shows "Browser printing" instead.
+- **About and licences (the info icon):** the product, version, server, and the licence details: for **IntuiMetra** and **IntuiMetra Central** (§8.1) each, the licence ID, status, expiry, seats in use and quantity, read from the Licence Server on the fixed server.
+  - **Applying licences belongs here too, in Central only:** *Apply licence…* activates or updates the IntuiMetra or IntuiMetra Central licence in the fixed server's Licence Server (one activation each, §8.3) and shows the result. Browsers show the details read-only, with no apply option, the same rule as Design (M9).
+  - This makes About the one place to see and fix licensing, e.g. when every seat is in use.
 - **Options as sections instead of tabs:** a settings page with a section list on the left (*Appearance: Viewer, Designer, Loading image*; later *Printing*, *Automation*, *Users*) and the settings on the right, as in Windows Settings and the demo's dashboard list.
   - Built as a web page in Central, like the designer, so it follows the theme, uses DevExtreme's controls and the Ace editor (already loaded) for CSS with syntax highlighting, and keeps the live preview. It replaces the WinForms Options window from the M38 spike.
 - **Other ideas from the demo:**
