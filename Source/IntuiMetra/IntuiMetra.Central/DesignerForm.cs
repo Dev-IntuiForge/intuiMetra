@@ -33,6 +33,8 @@ public sealed class DesignerForm : Form
             Log.Write($"Designer {_code}: WebView2 runtime {CoreWebView2Environment.GetAvailableBrowserVersionString()}, data {dataFolder}");
             var env = await CoreWebView2Environment.CreateAsync(userDataFolder: dataFolder);
             await _web.EnsureCoreWebView2Async(env);
+            // The page's title follows renames, Save As and Open.
+            _web.CoreWebView2.DocumentTitleChanged += (_, _) => Text = _web.CoreWebView2.DocumentTitle;
             _web.CoreWebView2.NavigationCompleted += (_, e) =>
                 Log.Write($"Designer {_code}: navigation {(e.IsSuccess ? "ok" : "failed: " + e.WebErrorStatus)} ({e.HttpStatusCode})");
             var url = _api.DesignerUrl(_code).ToString();

@@ -180,15 +180,17 @@ What this means for views, data sources and AI agents:
 
 ### 4.7 Edit XML (M35, spike)
 
-A specialist tool, not for end users: the designer's top bar has an **XML** button that opens the Custom View's saved draft as text, checks it and saves it, for hand fixes and for XML an AI agent writes. The server applies the designer's checks (§4.3) and loads the XML through the DevExpress object model before saving. If the XML has items but no layout, the server has DevExpress build a default layout, because the web viewer only shows items placed in a layout. Saving replaces the draft and reloads the designer; publishing stays a separate step.
+A specialist tool, not for end users: the designer's top bar has an **XML** button that opens the Custom View's saved dashboard as text, checks it and saves it, for hand fixes and for XML an AI agent writes. The server applies the designer's checks (§4.3) and loads the XML through the DevExpress object model before saving. If the XML has items but no layout, the server has DevExpress build a default layout, because the web viewer only shows items placed in a layout. Saving updates the view for its users and reloads the designer.
 
 ## 5. Custom Views
 
 ### 5.1 The Custom View is the unit (M11, decided)
 
 A **Custom View** is a row in its own table. It **stores everything needed to run it automatically**. Custom Views keep navigation and ownership manageable:
-- **Ownership:** a user group, or **administrators only**.
-- **Published** means visible to all users, with no restrictions.
+- **Owners filter Custom Views in and out of use for particular users (M11, revised 2026-12-19).** An owner is a **user**, a **user group** or a **location**, and a view may have **several owners**: a user sees it if they are an owner, belong to an owner group or work at an owner location. "Administrators only" is an owner group.
+- **Published means no owner:** visible to all users, with no restrictions. There is no separate publish step: saving in the designer updates the view for whoever it is for.
+- **The designer's file commands** (top bar): Save, Save As (the current design, unsaved changes included, as a new view), Open, Delete, and **Settings** for name, category, subcategory and owners. The code, and so the view's link, never changes.
+- **Spike:** owners are stored in `metra.custom_view_owner` as keys: a login name, `UG_` + group code, or `LOC_` + site code (O-M13).
 
 A Custom View is a sequence of optional parts:
 
@@ -232,14 +234,14 @@ Safeguards:
 ### 5.4 Other design points (recommended)
 
 - **Printing:** printer names belong to a machine, and Windows services have known problems printing from the background session. Jobs that print are tied to a named host and run as a user account or print an exported PDF. Each Custom View stores a fallback printer.
-- **Versioning:** a Custom View has a draft and a published version. Scheduled runs and the web viewer always use the **published** version.
+- **Versioning (superseded 2026-12-19):** no separate draft and published copies; saving updates the view (M11). To work on a view without its users seeing the changes, Save As a copy owned by yourself, then save over the original when it's ready. Keeping earlier saved versions for rollback is still worth having.
 - **Schema note:** `metra.dashboard` (D53) already has the owner model. The Custom View either extends or replaces it. "Administrators only" isn't an owner type yet (O-M2).
 
 ### 5.5 The selector and dashboard URLs (M33)
 
 **Decided:** IntuiMetra Server provides a **viewer and a selector** of the Custom Views available to the user, and each Custom View has a **URL**, which is also useful for automation. **Recommended:** the details.
 
-- **The selector is the web viewer's home page.** It lists only the Custom Views the signed-in user may see (published, or owned by their groups), organised by folder or category, with search and favourites, and "data as at…" from the agent run log (§6.7). Opening one shows its dashboard. Central uses the same list and order to manage them.
+- **The selector is the web viewer's home page.** It lists only the Custom Views the signed-in user may see (published, or with the user, one of their groups or their location as an owner), organised by folder or category, with search and favourites, and "data as at…" from the agent run log (§6.7). Opening one shows its dashboard. Central uses the same list and order to manage them.
 - **Every Custom View has a stable URL**, built from its code rather than its name, so renaming doesn't break links. Uses:
   - links in emailed or exported reports from automation;
   - bookmarks and shortcuts for store staff;
@@ -267,7 +269,7 @@ Safeguards:
   - the customer, partner or IntuiForge chooses to keep the local version, take the new one, or keep both, with the new one saved under a new code.
 
   Local changes are never silently overwritten.
-- **Ownership on import:** the importer chooses the owner (published, a group, or administrators only).
+- **Ownership on import:** the importer chooses the owners (none = published).
 - **Partner content:** whether partners can protect their package content from being copied or edited is open (O-M12).
 - **Import without Central:** canned installs receive packages through a server-side import, e.g. done by the installer or by IntuiForge support, so a customer without Central can still be updated.
 
@@ -508,6 +510,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M10 | Cross-reference table and matching rules per target (e.g. Shopify customer → RP9 customer) |
 | O-M11 | `sync` additions: per-entity run counts, output runs, sent log |
 | O-M12 | Custom View packages: file format, signing, and whether partners can protect their content from copying or editing |
+| O-M13 | How owners are identified. Spike: prefixed keys (`UG_`, `LOC_`, plain = user). Alternative (Jeff, 2026-12-19): one owner table with a type, owner names unique across users, groups and locations, so no prefixes |
 
 Closed: O-M3 (the viewer product name) by M24 and M32; WinForms design by M25 (web only).
 

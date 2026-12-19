@@ -38,13 +38,13 @@ internal sealed class DesignerStorage(CustomViewStore store) : IEditableDashboar
         store.List(false).Select(v => new DashboardInfo { ID = v.Code, Name = v.Name });
 
     public XDocument LoadDashboard(string dashboardID) =>
-        store.Load(dashboardID, published: false)
-        ?? EmptyDashboard(store.List(false).FirstOrDefault(v => v.Code == dashboardID)?.Name ?? dashboardID);
+        store.Load(dashboardID)
+        ?? EmptyDashboard(store.Get(dashboardID)?.Name ?? dashboardID);
 
     public void SaveDashboard(string dashboardID, XDocument dashboard)
     {
         DashboardPolicy.EnsureAllowed(dashboard, dashboardID);
-        store.SaveDraft(dashboardID, dashboard);
+        store.Save(dashboardID, dashboard);
     }
 
     public string AddDashboard(XDocument dashboard, string dashboardName)
@@ -64,7 +64,8 @@ internal sealed class ViewerStorage(CustomViewStore store) : IDashboardStorage
 
     public XDocument LoadDashboard(string dashboardID)
     {
-        var d = store.Load(dashboardID, published: true) ?? throw new KeyNotFoundException($"'{dashboardID}' is not published");
+        if (store.Get(dashboardID) is not { IsPublished: true }) throw new KeyNotFoundException($"'{dashboardID}' is not published");
+        var d = store.Load(dashboardID) ?? throw new KeyNotFoundException($"'{dashboardID}' has no saved design");
         DashboardPolicy.EnsureAllowed(d, dashboardID);
         return d;
     }

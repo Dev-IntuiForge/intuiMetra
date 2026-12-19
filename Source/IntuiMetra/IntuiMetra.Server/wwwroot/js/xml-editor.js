@@ -1,6 +1,6 @@
 // IntuiMetra designer: Edit XML (design note §4.7). A specialist tool on the designer's top
-// bar, not an end-user feature. Opens the Custom View's saved draft as text; Validate runs
-// the server's checks; Save stores the draft and reloads it into the designer.
+// bar, not an end-user feature. Opens the Custom View's saved dashboard as text; Validate
+// runs the server's checks; Save stores it (its users see the change) and reloads the designer.
 window.intuiMetraXml = (function () {
     const code = () => window.intuiMetraDesignCode;
     const url = suffix => `/api/manage/views/${encodeURIComponent(code())}/xml${suffix || ''}`;
@@ -13,7 +13,7 @@ window.intuiMetraXml = (function () {
             <div class="im-xml-panel" role="dialog" aria-modal="true" aria-label="Edit dashboard XML">
                 <div class="im-xml-bar">
                     <strong>Edit XML</strong>
-                    <span class="im-xml-note">Saved draft of this Custom View. Save replaces the draft and reloads the designer.</span>
+                    <span class="im-xml-note">The saved dashboard of this Custom View. Save updates it for the view's users and reloads the designer.</span>
                     <span class="im-xml-spacer"></span>
                     <button type="button" data-act="format">Format</button>
                     <button type="button" data-act="validate">Validate</button>
@@ -126,7 +126,7 @@ window.intuiMetraXml = (function () {
         const r = await fetch(url());
         if (!r.ok) { setStatus(await r.text(), 'error'); return; }
         saved = text.value = (await r.text()).replace(/\r\n/g, '\n');
-        setStatus('Draft loaded.');
+        setStatus('Saved dashboard loaded.');
         text.focus();
         text.setSelectionRange(0, 0);
         text.scrollTop = 0;

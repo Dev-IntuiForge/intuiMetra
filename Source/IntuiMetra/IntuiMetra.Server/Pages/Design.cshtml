@@ -1,11 +1,11 @@
 @page "/design/{code}"
-@* Designer (M2): opened by IntuiMetra Central in WebView2. Edits the Custom View's draft. *@
+@* Designer (M2): opened by IntuiMetra Central in WebView2. Saving updates what the view's users see. *@
 @model IntuiMetra.Server.Pages.DesignModel
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
-    <title>Design @Model.Code — IntuiMetra Central</title>
+    <title>Design: @Model.View.Name — IntuiMetra Central</title>
     <partial name="_DashboardHead" />
     <link rel="stylesheet" href="/css/designer.css" />
 </head>
@@ -22,11 +22,16 @@
                 .EnableJsonDataSource(false)
                 .EnableOlapDataSource(false)
                 .EnableFederationDataSource(false))))
-        .InitialDashboardId(Model.Code)
+        .InitialDashboardId(Model.View.Code)
         .OnBeforeRender("intuiMetraDesigner.onBeforeRender")
         .Width("100%")
         .Height("100%"))
-    <script>window.intuiMetraDesignCode = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Code));</script>
+    <script>
+        window.intuiMetraView = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.View, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
+        window.intuiMetraDesignCode = window.intuiMetraView.code;
+    </script>
+    <script src="/js/dialog.js"></script>
+    <script src="/js/file-commands.js"></script>
     <script src="/js/designer.js"></script>
     <script src="/js/xml-editor.js"></script>
 </body>

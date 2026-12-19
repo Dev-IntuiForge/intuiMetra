@@ -2,8 +2,9 @@ using System.Diagnostics;
 
 namespace IntuiMetra.Central;
 
-/// <summary>Custom View list: New, Design, Publish, Open in browser. Double-click or Enter
-/// opens the designer; right-click gives the same actions.</summary>
+/// <summary>Custom View list: New, Design, Open in browser, Delete. Double-click or Enter
+/// opens the designer; right-click gives the same actions. There is no publish step: a view
+/// with no owners is published (M11); owners are set in the designer's Settings.</summary>
 public sealed class MainForm : Form
 {
     private readonly CentralApi _api;
@@ -21,7 +22,7 @@ public sealed class MainForm : Form
         _list.Columns.Add("Name", 280);
         _list.Columns.Add("Code", 200);
         _list.Columns.Add("Folder", 140);
-        _list.Columns.Add("Published", 80);
+        _list.Columns.Add("Owners", 180);
         _list.Columns.Add("Modified", 150);
         _list.DoubleClick += async (_, _) => await DesignSelected();
         _list.KeyDown += async (_, e) =>
@@ -33,7 +34,6 @@ public sealed class MainForm : Form
         var tools = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
         tools.Items.Add(new ToolStripButton("New…", null, async (_, _) => await NewView()));
         tools.Items.Add(new ToolStripButton("Design", null, async (_, _) => await DesignSelected()));
-        tools.Items.Add(new ToolStripButton("Publish", null, async (_, _) => await PublishSelected()));
         tools.Items.Add(new ToolStripButton("Open in browser", null, (_, _) => OpenInBrowser()));
         tools.Items.Add(new ToolStripSeparator());
         tools.Items.Add(new ToolStripButton("Refresh", null, async (_, _) => await LoadViews()));
@@ -55,16 +55,16 @@ public sealed class MainForm : Form
             Font = new Font(menu.Font, FontStyle.Bold),   // the double-click action
             ShortcutKeyDisplayString = "Enter",
         };
-        var publish = new ToolStripMenuItem("Publish", null, async (_, _) => await PublishSelected());
         var open = new ToolStripMenuItem("Open in browser", null, (_, _) => OpenInBrowser());
-        menu.Items.AddRange([design, publish, open, new ToolStripSeparator(),
+        var delete = new ToolStripMenuItem("Delete…", null, async (_, _) => await DeleteSelected());
+        menu.Items.AddRange([design, open, delete, new ToolStripSeparator(),
             new ToolStripMenuItem("New…", null, async (_, _) => await NewView()),
             new ToolStripMenuItem("Refresh", null, async (_, _) => await LoadViews(Selected?.Code))]);
         // Item actions only when the right-click landed on a Custom View.
         menu.Opening += (_, _) =>
         {
             var hasView = Selected is not null;
-            design.Enabled = publish.Enabled = hasView;
+            design.Enabled = delete.Enabled = hasView;
             open.Enabled = hasView && Selected!.IsPublished;
         };
         return menu;
@@ -81,7 +81,7 @@ public sealed class MainForm : Form
             _list.Items.Clear();
             foreach (var v in views)
             {
-                var item = new ListViewItem([v.Name, v.Code, v.Folder ?? "", v.IsPublished ? "Yes" : "No", v.ModifiedLocal.ToString("yyyy-MM-dd HH:mm")]) { Tag = v };
+                var item = new ListViewItem([v.Name, v.Code, v.Folder ?? "", v.Owners.Length == 0 ? "Everyone (published)" : string.Join(", ", v.Owners), v.ModifiedLocal.ToString("yyyy-MM-dd HH:mm")]) { Tag = v };
                 _list.Items.Add(item);
                 if (v.Code == select) item.Selected = true;
             }
@@ -99,7 +99,7 @@ public sealed class MainForm : Form
         await Run("Creating", async () => code = await _api.CreateAsync(name, null));
         if (code is null) return;
         await LoadViews(code);
-        new DesignerForm(_api, code, name).Show(this);
+        OpenDesigner(code, name);
     }
 
     private Task DesignSelected()
@@ -107,7 +107,7 @@ public sealed class MainForm : Form
         if (Selected is { } v)
         {
             Log.Write($"Design {v.Code}");
-            new DesignerForm(_api, v.Code, v.Name).Show(this);
+            OpenDesigner(v.Code, v.Name);
         }
         else
         {
@@ -116,11 +116,23 @@ public sealed class MainForm : Form
         return Task.CompletedTask;
     }
 
-    private async Task PublishSelected()
+    private async Task DeleteSelected()
     {
         if (Selected is not { } v) return;
-        await Run($"Publishing {v.Name}", () => _api.PublishAsync(v.Code));
-        await LoadViews(v.Code);
+        var answer = MessageBox.Show(this,
+            $"Delete \"{v.Name}\"?\n\nIts dashboard and settings are removed for everyone, and its link stops working. This can't be undone.",
+            "Delete Custom View", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+        if (answer != DialogResult.Yes) return;
+        await Run($"Deleting {v.Name}", () => _api.DeleteAsync(v.Code));
+        await LoadViews();
+    }
+
+    private void OpenDesigner(string code, string name)
+    {
+        var form = new DesignerForm(_api, code, name);
+        // Settings, Save As, Open and Delete in the designer change the list.
+        form.FormClosed += async (_, _) => await LoadViews(code);
+        form.Show(this);
     }
 
     private void OpenInBrowser()

@@ -7,12 +7,14 @@ namespace IntuiMetra.Server;
 
 /// <summary>
 /// The management API IntuiMetra Central uses (M4), like IFMonitor with HermesServer.
-/// Spike scope: list, create and publish Custom Views, and read or replace a view's draft
-/// dashboard XML (hand edits, and data sources written by an AI agent, §4.4).
+/// Spike scope: list, create, change settings of and delete Custom Views, and read or
+/// replace a view's dashboard XML (hand edits, and XML written by an AI agent, §4.7).
 /// </summary>
 public static class ManagementApi
 {
-    public sealed record CreateRequest(string Name, string? Folder);
+    /// <summary>Owners: login names, UG_ groups, LOC_ locations. None = published.</summary>
+    public sealed record CreateRequest(string Name, string? Folder, string[]? Owners = null);
+    public sealed record SettingsRequest(string Name, string? Folder, string[]? Owners);
     public sealed record XmlProblem(string Message, int? Line, int? Column);
 
     public static void Map(WebApplication app)
@@ -24,24 +26,39 @@ public static class ManagementApi
         api.MapPost("/views", (CreateRequest req, CustomViewStore store) =>
         {
             if (string.IsNullOrWhiteSpace(req.Name)) return Results.BadRequest("A name is required");
-            var code = store.Create(req.Name.Trim(), string.IsNullOrWhiteSpace(req.Folder) ? null : req.Folder.Trim(), null);
+            if (CheckOwners(req.Owners, store, out var owners) is { } bad) return bad;
+            var code = store.Create(req.Name.Trim(), NormaliseFolder(req.Folder), null, owners);
             return Results.Ok(new { code });
         });
 
-        api.MapPost("/views/{code}/publish", (string code, CustomViewStore store) =>
-            store.Publish(code) ? Results.Ok() : Results.BadRequest("Nothing to publish: the view has no saved design yet"));
+        api.MapGet("/views/{code}", (string code, CustomViewStore store) =>
+            store.Get(code) is { } v ? Results.Ok(v) : Results.NotFound($"Custom View '{code}' does not exist"));
 
-        // Draft dashboard XML as text. An empty draft comes back as a minimal dashboard.
+        api.MapGet("/owners", (CustomViewStore store) => store.Owners());
+
+        // The designer's Settings: name, folder (Category/Subcategory) and owner.
+        api.MapPut("/views/{code}/settings", (string code, SettingsRequest req, CustomViewStore store) =>
+        {
+            if (string.IsNullOrWhiteSpace(req.Name)) return Results.BadRequest("A name is required");
+            if (CheckOwners(req.Owners, store, out var owners) is { } bad) return bad;
+            return store.UpdateSettings(code, req.Name.Trim(), NormaliseFolder(req.Folder), owners)
+                ? Results.Ok() : Results.NotFound($"Custom View '{code}' does not exist");
+        });
+
+        api.MapDelete("/views/{code}", (string code, CustomViewStore store) =>
+            store.Delete(code) ? Results.Ok() : Results.NotFound($"Custom View '{code}' does not exist"));
+
+        // Dashboard XML as text. A view with nothing saved comes back as a minimal dashboard.
         api.MapGet("/views/{code}/xml", (string code, CustomViewStore store) =>
         {
-            var view = store.List(false).FirstOrDefault(v => string.Equals(v.Code, code, StringComparison.OrdinalIgnoreCase));
+            var view = store.Get(code);
             if (view is null) return Results.NotFound($"Custom View '{code}' does not exist");
-            var xml = store.Load(view.Code, published: false)
+            var xml = store.Load(view.Code)
                       ?? new XDocument(new XElement("Dashboard", new XElement("Title", new XAttribute("Text", view.Name))));
             return Results.Text(xml.ToString(), "application/xml");
         });
 
-        // Replace the draft with edited XML, after the same checks the designer's save gets
+        // Replace the dashboard with edited XML, after the same checks the designer's save gets
         // plus a load through DevExpress, so a broken dashboard never reaches the designer.
         api.MapPut("/views/{code}/xml", async (string code, HttpRequest request, CustomViewStore store) =>
         {
@@ -49,18 +66,39 @@ public static class ManagementApi
             var text = await reader.ReadToEndAsync();
             var problem = Validate(text, code, out var doc);
             if (problem is not null) return Results.UnprocessableEntity(problem);
-            try { store.SaveDraft(code, doc!); }
+            try { store.Save(code, doc!); }
             catch (KeyNotFoundException ex) { return Results.NotFound(ex.Message); }
             return Results.Ok();
         });
 
-        // Check only, for Central's Validate button.
+        // Check only, for the XML editor's Validate button.
         api.MapPost("/views/{code}/xml/validate", async (string code, HttpRequest request) =>
         {
             using var reader = new StreamReader(request.Body);
             var problem = Validate(await reader.ReadToEndAsync(), code, out _);
             return problem is null ? Results.Ok() : Results.UnprocessableEntity(problem);
         });
+    }
+
+    /// <summary>Every owner must be a known user, UG_ group or LOC_ location; stored as listed.</summary>
+    private static IResult? CheckOwners(string[]? requested, CustomViewStore store, out IReadOnlyList<string> owners)
+    {
+        owners = [];
+        var wanted = (requested ?? []).Select(o => o?.Trim()).Where(o => !string.IsNullOrEmpty(o)).ToList();
+        if (wanted.Count == 0) return null;
+        var known = store.Owners().ToDictionary(o => o.Key, o => o.Key, StringComparer.OrdinalIgnoreCase);
+        var unknown = wanted.Where(o => !known.ContainsKey(o!)).ToList();
+        if (unknown.Count > 0) return Results.BadRequest($"Unknown owner(s): {string.Join(", ", unknown)}");
+        owners = wanted.Select(o => known[o!]).Distinct().ToList();
+        return null;
+    }
+
+    /// <summary>"Sales / By store " becomes "Sales/By store"; empty becomes null.</summary>
+    private static string? NormaliseFolder(string? folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder)) return null;
+        var parts = folder.Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return parts.Length == 0 ? null : string.Join('/', parts);
     }
 
     private static XmlProblem? Validate(string text, string code, out XDocument? doc)

@@ -2,7 +2,8 @@ using System.Net.Http.Json;
 
 namespace IntuiMetra.Central;
 
-public sealed record CustomViewInfo(string Code, string Name, string? Folder, bool IsPublished, DateTime ModifiedLocal);
+/// <summary>Owners: login names, UG_ groups, LOC_ locations. None = published to everyone (M11).</summary>
+public sealed record CustomViewInfo(string Code, string Name, string? Folder, string[] Owners, bool IsPublished, DateTime ModifiedLocal);
 
 /// <summary>Calls IntuiMetra Server's management API (/api/manage).</summary>
 public sealed class CentralApi(Uri server)
@@ -24,8 +25,8 @@ public sealed class CentralApi(Uri server)
         return body!.Code;
     }
 
-    public async Task PublishAsync(string code) =>
-        await EnsureOk(await _http.PostAsync($"api/manage/views/{Uri.EscapeDataString(code)}/publish", null));
+    public async Task DeleteAsync(string code) =>
+        await EnsureOk(await _http.DeleteAsync($"api/manage/views/{Uri.EscapeDataString(code)}"));
 
     private static async Task EnsureOk(HttpResponseMessage r)
     {

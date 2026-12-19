@@ -1,7 +1,8 @@
 // IntuiMetra designer: the toolbox moves into the top toolbar so the dashboard gets the
 // full width. Each group (Common, Maps, Filter, Layout) becomes a run of icon buttons
 // after a menu button; clicking one triggers the (hidden) original toolbox item, so
-// DevExpress adds the item exactly as before. Undo/redo and sizing stay where they were.
+// DevExpress adds the item exactly as before. File commands (Save, Save As, Open, Delete,
+// Settings) come first, then undo/redo and Edit XML; sizing drops into the overflow menu.
 window.intuiMetraDesigner = (function () {
     const toolboxItem = type => document.querySelector(`.dx-dashboard-toolbox-item[data-item-type="${type}"]`);
     const readable = name => name.replace(/([a-z])([A-Z])/g, '$1 $2');
@@ -58,13 +59,50 @@ window.intuiMetraDesigner = (function () {
                 const b = document.createElement('button');
                 b.type = 'button';
                 b.className = 'im-rb im-menu';
-                b.title = 'Dashboard menu: save, data sources, title, parameters';
+                b.title = 'Dashboard menu: data sources, title, currency, parameters, colours';
                 b.setAttribute('aria-label', 'Dashboard menu');
                 b.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
                 b.addEventListener('click', () => toolbox.menuVisible() ? toolbox.closeMenu() : toolbox.openMenu());
                 host.appendChild(b);
             }
         };
+    }
+
+    const icons = {
+        save: '<path d="M5 4h11l3 3v13H5z M8 4v5h7V4 M8 20v-6h8v6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
+        saveAs: '<path d="M4 4h10l3 3v5 M4 4v15h8 M7 4v4h6V4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M18 14v7M14.5 17.5h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+        open: '<path d="M3 7V5h6l2 2h9v3 M3 7v12h15l3-9H6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
+        remove: '<path d="M5 7h14M10 4h4M7 7l1 13h8l1-13M10.5 10.5v6M13.5 10.5v6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+        settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="15" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="9" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/>'
+    };
+
+    function commandButton(name, label, icon, action) {
+        return {
+            location: 'before',
+            name: 'im-cmd-' + name,
+            template: (data, index, element) => {
+                const host = element.jquery ? element[0] : element;
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'im-rb im-cmd';
+                b.title = label;
+                b.setAttribute('aria-label', label);
+                b.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">${icon}</svg>`;
+                b.addEventListener('click', action);
+                host.appendChild(b);
+            }
+        };
+    }
+
+    function fileButtons() {
+        const f = window.intuiMetraFile;
+        return [
+            commandButton('save', 'Save (Ctrl+S): users of this view see the change', icons.save, f.save),
+            commandButton('saveas', 'Save As: a new Custom View from this design', icons.saveAs, f.saveAs),
+            commandButton('open', 'Open another Custom View', icons.open, f.open),
+            commandButton('delete', 'Delete this Custom View', icons.remove, f.remove),
+            commandButton('settings', 'Settings: name, category and owners', icons.settings, f.settings)
+        ];
     }
 
     function xmlButton(control) {
@@ -94,6 +132,10 @@ window.intuiMetraDesigner = (function () {
             const toolbox = control.findExtension('toolbox');
             const bar = control.findExtension('designerToolbar');
             if (!toolbox || !bar) return;
+            // Our Open and Save As keep the page on the view being designed; DevExpress's own
+            // New and Open would load another dashboard without changing the page.
+            control.unregisterExtension('createDashboard', 'openDashboard');
+            window.intuiMetraFile.attach(control);
             document.documentElement.classList.add('im-ribbon');
             bar.on('preparing', e => {
                 const items = [menuButton(toolbox)];
@@ -108,8 +150,9 @@ window.intuiMetraDesigner = (function () {
                 const undo = ['undoButton', 'redoButton'].map(named).filter(Boolean);
                 e.items.forEach(i => { if (i && /^(width|height)/.test(i.name)) i.locateInMenu = 'auto'; });
                 const rest = e.items.filter(i => !undo.includes(i) && !(i && i.name === 'undoRedoSeparator'));
-                // Edit XML sits after undo/redo so a crowded bar never hides it.
-                e.items.splice(0, e.items.length, items[0], ...undo, xmlButton(control), ...items.slice(1), ...rest);
+                // File commands and Edit XML sit at the left so a crowded bar never hides them.
+                e.items.splice(0, e.items.length, items[0], ...fileButtons(), separator('file', ''),
+                    ...undo, xmlButton(control), ...items.slice(1), ...rest);
             });
         }
     };
