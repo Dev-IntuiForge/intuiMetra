@@ -12,8 +12,15 @@ public sealed record Theme(string Id, string Label, bool Dark, string DevExtreme
 public sealed class ThemeCatalog
 {
     public const string Standard = "light";
-    private static readonly string[] Order = ["light", "softblue", "carmine", "greenmist", "dark", "darkmoon", "darkviolet", "contrast"];
-    private static readonly HashSet<string> DarkThemes = ["dark", "darkmoon", "darkviolet", "contrast"];
+    // Generic themes, then Material (the dashboard ships Material in compact size only).
+    private static readonly string[] Order =
+    [
+        "light", "softblue", "carmine", "greenmist", "dark", "darkmoon", "darkviolet", "contrast",
+        .. from tone in new[] { "light", "dark" }
+           from colour in new[] { "blue", "lime", "orange", "purple", "teal" }
+           select $"material.{colour}.{tone}",
+    ];
+    private static bool IsDark(string name) => name is "darkmoon" or "darkviolet" or "contrast" || name.Split('.').Contains("dark");
 
     public IReadOnlyList<Theme> Themes { get; }
     private readonly Dictionary<string, Theme> _byId;
@@ -37,7 +44,7 @@ public sealed class ThemeCatalog
                 var db = Find(Path.Combine("dashboard", "css"), $"dx-dashboard.{id}.css");
                 if (dx is null || an is null || db is null) continue;
                 var label = Title(name) + (compact ? " (compact)" : "");
-                themes.Add(new Theme(id, label, DarkThemes.Contains(name), dx, an, db));
+                themes.Add(new Theme(id, label, IsDark(name), dx, an, db));
             }
         Themes = themes;
         _byId = themes.ToDictionary(t => t.Id, StringComparer.OrdinalIgnoreCase);
@@ -46,7 +53,9 @@ public sealed class ThemeCatalog
     public Theme? Find(string? id) => id is not null && _byId.TryGetValue(id, out var t) ? t : null;
     public Theme Resolve(string? id) => Find(id) ?? _byId.GetValueOrDefault(Standard) ?? Themes[0];
 
-    private static string Title(string name) => name switch
+    private static string Title(string name) => name.StartsWith("material.")
+        ? "Material " + string.Join(' ', name.Split('.').Skip(1))      // Material blue light
+        : name switch
     {
         "softblue" => "Soft blue",
         "greenmist" => "Green mist",

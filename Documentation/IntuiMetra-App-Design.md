@@ -345,8 +345,7 @@ Safeguards:
 **Jeff:** Central's options should include themes and CSS for the viewer and the designer. **Recommended:**
 - **An *Options* window in Central** holds the site's appearance settings, stored on the server (in `metra`) so every browser and every Central PC gets them. Central has no options window yet.
 - **A theme each for the viewer and the designer,** set separately: a designer may prefer a light theme while a wall screen runs dark.
-  - DevExpress 25.2.5 ships the dashboard in its generic themes: light, dark, carmine, darkmoon, darkviolet, greenmist and softblue, each in a normal and a compact size (14 choices). DevExtreme's high-contrast theme has no dashboard style sheet, so it isn't offered. The server offers a theme only when all three of its files are installed, so a DevExpress update needs no code change. Each choice loads three matching files: DevExtreme (`dx.*.css`), analytics (`dx-analytics.*.css`) and dashboard (`dx-dashboard.*.css`).
-  - It also ships light-blue and dark-blue custom themes. DevExtreme's Fluent and Material themes exist, but whether the dashboard supports them needs checking before they're offered.
+  - DevExpress 25.2.5 ships the dashboard in its generic themes (light, dark, carmine, darkmoon, darkviolet, greenmist and softblue, each normal and compact) and in Material (blue, lime, orange, purple and teal, light and dark, compact only): 24 choices. DevExtreme's high-contrast theme has no dashboard style sheet, and the light-blue and dark-blue custom themes have no DevExtreme one, so they aren't offered. The server offers a theme only when all three of its files are installed, so a DevExpress update needs no code change. Each choice loads three matching files: DevExtreme (`dx.*.css`), analytics (`dx-analytics.*.css`) and dashboard (`dx-dashboard.*.css`).
   - The server writes the chosen theme's links into the page, so there is no theme flash on load.
 - **A user may override the theme** for themselves (stored per user). The site's choice is the default.
 - **Custom CSS:** a site stylesheet, edited in Central's Options and served by the server after DevExpress's files, so it can restyle anything: fonts, the top bar, item captions, the site's colours.
@@ -361,6 +360,27 @@ Safeguards:
   - The page head writes the chosen theme's links and `html[data-im-tone=light|dark]`; `theme.css` holds IntuiMetra's colours as variables with a dark set. The site CSS is `/appearance/{viewer|designer}.css?v=…`, linked last; the loading image is `/appearance/spinner?v=…`.
   - Central: *Options…* on the main window. A tab each for the viewer and designer (theme, custom CSS, *Reset to standard*), and *Loading image* (*Choose image…*, *Use the IntuiMetra spinner*), with a live preview of the draft (`?theme=` plus the draft CSS put into the page). Save applies them for everyone; pages opened from then on use them.
   - Not built: the per-user theme, which needs sign-in (§7.3).
+
+### 5.8 Central starts at the viewer; a status bar; Options as sections (M39, idea 2026-12-19)
+
+**Jeff:** Central starts at the web viewer, so Central and the browser work the same way. A status bar holds settings, user change, the default printer and, later, an automation option. Options want something more modern than tabs. DevExpress's dashboard demo (`DevExpress Demos 25.2\Components\Dashboard\CS\AspNetCoreDashboard`) was checked for ideas. **Recommended:**
+- **Central opens on the viewer page,** the same page a browser shows, with the same selector. What Central adds appears only there (the page knows it's Central, as for automatic refresh, M36):
+  - a **Design** button beside ▶, like the demo's *Edit in Designer*, which opens the designer for the shown view (in Central's window, never in a browser, M9);
+  - automatic refresh (M36).
+  - The Custom View list becomes a *Manage views* page reached from the status bar (New, Delete, owners at a glance); the designer's Open covers day-to-day use.
+- **A status bar along the bottom,** slim like an editor's, the same in Central and the browser:
+  - *left:* the signed-in user (click: change user or sign out, after sign-in, §7.3), and the site;
+  - *middle:* the view's state: "Updated 21:30", with the live dot when it refreshes automatically;
+  - *right:* the default printer (click to choose), the theme (a personal choice, as in the demo's palette button, after sign-in), Settings (in Central: Options; in a browser: personal settings), and later *Auto* for automation (O-M15).
+  - The "Updated" label moves there from the top bar, which keeps only the brand, the selector, ▶ and Design.
+- **The default printer:** a browser can only print through its own print dialog, so the choice matters in Central. Central lists the PC's printers and prints the exported PDF without a dialog; each Custom View's fallback printer (§5.4) applies when none is chosen.
+- **Options as sections instead of tabs:** a settings page with a section list on the left (*Appearance: Viewer, Designer, Loading image*; later *Printing*, *Automation*, *Users*) and the settings on the right, as in Windows Settings and the demo's dashboard list.
+  - Built as a web page in Central, like the designer, so it follows the theme, uses DevExtreme's controls and the Ace editor (already loaded) for CSS with syntax highlighting, and keeps the live preview. It replaces the WinForms Options window from the M38 spike.
+- **Other ideas from the demo:**
+  - **The mobile layout:** DevExpress's viewer has a phone layout (the demo's *Desktop / Mobile*). Worth turning on for phones in the browser.
+  - **Custom items:** the demo adds a D3 funnel, an online map and a web-page item as custom dashboard items, a route for any gap found in the FQ360 feature check (§3.1).
+  - Its Save As extension and theme chooser match what IntuiMetra already does.
+- **Spike:** not built yet.
 
 ## 6. Data agents, maps and pipelines
 
@@ -599,6 +619,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M10 | Cross-reference table and matching rules per target (e.g. Shopify customer → RP9 customer) |
 | O-M11 | `sync` additions: per-entity run counts, output runs, sent log |
 | O-M12 | Custom View packages: file format, signing, and whether partners can protect their content from copying or editing |
+| O-M15 | The status bar's *Auto* option (M39): what automation it starts or shows (e.g. the automation runs on this PC, or a kiosk mode that cycles views) |
 | O-M14 | Field captions (M37): merge `metra.custom_field_label` (D80) into `metra.column_caption`? Where a user's language is set, and the language for automated runs. |
 
 Closed: O-M3 (the viewer product name) by M24 and M32; WinForms design by M25 (web only).
