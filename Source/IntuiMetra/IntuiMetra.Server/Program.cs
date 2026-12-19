@@ -1,0 +1,40 @@
+// IntuiMetra Server — spike (design note M2–M4, M33).
+// One Kestrel process: the viewer-only web viewer and selector for browsers, plus the
+// designer endpoint and the management API for IntuiMetra Central. Both dashboard
+// endpoints use the same backend: Custom View storage in metra.custom_view and the
+// single `IntuiMetra` connection. The spike has no sign-in, licence check or client
+// certificate yet; those come after the design loop is proven.
+using DevExpress.AspNetCore;
+using DevExpress.DashboardAspNetCore;
+using IntuiMetra.Server;
+using IntuiMetra.Server.Dashboards;
+using IntuiMetra.Server.Storage;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddDevExpressControls();
+builder.Services.AddControllersWithViews();
+builder.Services.AddRazorPages();
+
+builder.Services.AddSingleton<ServerSettings>(sp => ServerSettings.From(builder.Configuration));
+builder.Services.AddSingleton<CustomViewStore>();
+builder.Services.AddScoped<DesignerConfigurator>();
+builder.Services.AddScoped<ViewerConfigurator>();
+
+var app = builder.Build();
+
+app.UseHttpsRedirection();
+app.UseDevExpressControls();
+app.UseStaticFiles();
+app.UseRouting();
+
+// Designer endpoint (Central only, in production behind the client certificate, §7.2).
+app.MapDashboardRoute("api/designer", "DesignerDashboard");
+// Viewer endpoint (browsers): restricted controller, read-only storage.
+app.MapDashboardRoute("api/viewer", "ViewerDashboard");
+
+app.MapRazorPages();
+app.MapControllers();
+ManagementApi.Map(app);
+
+app.Run();

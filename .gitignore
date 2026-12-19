@@ -17,3 +17,9 @@ LastRun.txt
 /Source/Retail Pro 8 Datastore/Debug/*.rsm
 *.rsm
 /Source/Retail Pro 8 Datastore/__recovery
+
+# .NET
+bin/
+obj/
+.vs/
+*.user

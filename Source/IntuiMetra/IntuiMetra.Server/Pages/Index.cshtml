@@ -1,0 +1,36 @@
+@page
+@* The selector (M33): Custom Views this user may see. Spike: every published view (no sign-in yet). *@
+@inject CustomViewStore Store
+@{
+    var views = Store.List(publishedOnly: true);
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>IntuiMetra</title>
+    <style>
+        body { font-family: Segoe UI, sans-serif; margin: 2rem; color: #1b2a3a; }
+        h1 { font-weight: 600; }
+        h2 { font-size: 1rem; margin: 1.5rem 0 .5rem; color: #5a6b7d; }
+        a.view { display: block; padding: .6rem .8rem; margin: .25rem 0; border: 1px solid #d5dde6; border-radius: 6px; text-decoration: none; color: inherit; max-width: 32rem; }
+        a.view:hover { background: #f2f6fa; }
+        .empty { color: #5a6b7d; }
+    </style>
+</head>
+<body>
+    <h1>IntuiMetra</h1>
+    @if (views.Count == 0)
+    {
+        <p class="empty">No Custom Views are published yet.</p>
+    }
+    @foreach (var folder in views.GroupBy(v => v.Folder ?? "Custom Views"))
+    {
+        <h2>@folder.Key</h2>
+        @foreach (var v in folder)
+        {
+            <a class="view" href="/view/@v.Code">@v.Name</a>
+        }
+    }
+</body>
+</html>
