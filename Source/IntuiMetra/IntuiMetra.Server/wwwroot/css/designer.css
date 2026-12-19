@@ -82,3 +82,6 @@ html[data-im-tone="dark"] .im-chip-all { background: #1f3d2b; color: #9be0b2; }
 .im-form select { display: block; width: 100%; box-sizing: border-box; height: 30px; margin-top: 3px; border: 1px solid var(--im-border); border-radius: 4px; font: inherit; color: var(--im-fg); background: var(--im-input-bg); }
 .im-form-row label.im-minutes { flex: 0 0 110px; }
 .im-form [hidden], .im-dlg [hidden] { display: none !important; }
+/* Labelled commands: Save, Save as…, Close designer */
+.im-rb.im-labelled { width: auto; gap: 4px; padding: 0 8px 0 4px; font: 13px "Segoe UI", sans-serif; white-space: nowrap; }
+.im-rb.im-labelled svg { flex: none; }

@@ -76,7 +76,7 @@ window.intuiMetraDesigner = (function () {
         settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="15" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="9" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/>'
     };
 
-    function commandButton(name, label, icon, action) {
+    function commandButton(name, label, icon, action, text) {
         return {
             location: 'before',
             name: 'im-cmd-' + name,
@@ -84,10 +84,10 @@ window.intuiMetraDesigner = (function () {
                 const host = element.jquery ? element[0] : element;
                 const b = document.createElement('button');
                 b.type = 'button';
-                b.className = 'im-rb im-cmd';
+                b.className = 'im-rb im-cmd' + (text ? ' im-labelled' : '');
                 b.title = label;
                 b.setAttribute('aria-label', label);
-                b.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">${icon}</svg>`;
+                b.innerHTML = (icon ? `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">${icon}</svg>` : '') + (text ? `<span>${text}</span>` : '');
                 b.addEventListener('click', action);
                 host.appendChild(b);
             }
@@ -97,8 +97,8 @@ window.intuiMetraDesigner = (function () {
     function fileButtons() {
         const f = window.intuiMetraFile;
         return [
-            commandButton('save', 'Save (Ctrl+S): users of this view see the change', icons.save, f.save),
-            commandButton('saveas', 'Save As: a new Custom View from this design', icons.saveAs, f.saveAs),
+            commandButton('save', 'Save (Ctrl+S): users of this view see the change', icons.save, f.save, 'Save'),
+            commandButton('saveas', 'Save as: a new Custom View from this design', icons.saveAs, f.saveAs, 'Save as…'),
             commandButton('open', 'Open another Custom View', icons.open, f.open),
             commandButton('delete', 'Delete this Custom View', icons.remove, f.remove),
             commandButton('settings', 'Settings: name, category and owners', icons.settings, f.settings)
@@ -121,6 +121,13 @@ window.intuiMetraDesigner = (function () {
                 host.appendChild(b);
             }
         };
+    }
+
+    // Back to the viewer: first on the bar, so a narrow window never hides it. In Central it
+    // closes the designer window and shows the view in the main window.
+    function closeButton() {
+        return commandButton('close', 'Close the designer and go back to the viewer (offers to save changes first)',
+            '<path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>', () => window.intuiMetraFile.close(), 'Viewer');
     }
 
     const groupLabels = { common: 'Items', maps: 'Maps', filter: 'Filters', layout: 'Layout' };
@@ -151,7 +158,7 @@ window.intuiMetraDesigner = (function () {
                 e.items.forEach(i => { if (i && /^(width|height)/.test(i.name)) i.locateInMenu = 'auto'; });
                 const rest = e.items.filter(i => !undo.includes(i) && !(i && i.name === 'undoRedoSeparator'));
                 // File commands and Edit XML sit at the left so a crowded bar never hides them.
-                e.items.splice(0, e.items.length, items[0], ...fileButtons(), separator('file', ''),
+                e.items.splice(0, e.items.length, closeButton(), separator('back', ''), items[0], ...fileButtons(), separator('file', ''),
                     ...undo, xmlButton(control), ...items.slice(1), ...rest);
             });
         }

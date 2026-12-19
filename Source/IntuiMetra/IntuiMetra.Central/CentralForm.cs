@@ -88,8 +88,9 @@ public sealed class CentralForm : Form
                     return;
                 }
                 var designer = new DesignerForm(_api, code, code);
-                // Saving, Save As, Settings and Delete can change the views; reload the viewer after.
-                designer.FormClosed += (_, _) => _web.CoreWebView2.Reload();
+                // Saving, Save As, Settings and Delete can change the views. Close designer shows the
+                // view last designed; closing the window another way reloads the viewer.
+                designer.FormClosed += (_, _) => { if (designer.LastCode is { } last) ShowView(last); else _web.CoreWebView2.Reload(); };
                 designer.Show(this);
                 break;
             case "manage":

@@ -35,6 +35,20 @@ window.intuiMetraFile = (function () {
         if (s && s.ensureDashboardSaved) s.ensureDashboardSaved(go); else go();
     }
 
+    // Close the designer and go back to the viewer, on the view last designed (after Save As,
+    // the new one), offering to save changes first. In IntuiMetra Central the designer is its
+    // own window: closing it shows the view in Central's main window.
+    function close() {
+        const code = view().code;
+        const s = saver();
+        const go = () => {
+            markClean();
+            if (window.chrome?.webview) window.chrome.webview.postMessage({ command: 'close', code });
+            else location.href = `/view/${encodeURIComponent(code)}`;
+        };
+        if (s && s.ensureDashboardSaved) s.ensureDashboardSaved(go); else go();
+    }
+
     // ---- Owners editor (Settings and Save As) ----
 
     let ownerChoices = null;
@@ -271,6 +285,6 @@ window.intuiMetraFile = (function () {
                 if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !busy) { e.preventDefault(); save(); }
             });
         },
-        save, saveAs, open, remove, settings
+        save, saveAs, open, remove, settings, close
     };
 })();

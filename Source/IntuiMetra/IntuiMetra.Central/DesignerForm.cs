@@ -13,6 +13,10 @@ public sealed class DesignerForm : Form
     private readonly CentralApi _api;
     private readonly string _code;
 
+    /// <summary>The view the designer showed last (Save As and Open change it): Central shows it
+    /// when the designer closes.</summary>
+    public string? LastCode { get; private set; }
+
     public DesignerForm(CentralApi api, string code, string name)
     {
         _api = api;
@@ -34,6 +38,17 @@ public sealed class DesignerForm : Form
             Log.Write($"Designer {_code}: WebView2 runtime {CoreWebView2Environment.GetAvailableBrowserVersionString()}, data {dataFolder}");
             var env = await CoreWebView2Environment.CreateAsync(userDataFolder: dataFolder);
             await _web.EnsureCoreWebView2Async(env);
+            _web.CoreWebView2.Settings.UserAgent += " IntuiMetraCentral/1";   // Central's mark (M45)
+            // Close designer (the page's button): back to the viewer on the view last designed.
+            _web.CoreWebView2.WebMessageReceived += (_, e) =>
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(e.WebMessageAsJson);
+                if (doc.RootElement.TryGetProperty("command", out var cmd) && cmd.GetString() == "close")
+                {
+                    LastCode = doc.RootElement.TryGetProperty("code", out var c) ? c.GetString() : null;
+                    Close();
+                }
+            };
             // The page's title follows renames, Save As and Open.
             _web.CoreWebView2.DocumentTitleChanged += (_, _) => Text = _web.CoreWebView2.DocumentTitle;
             _web.CoreWebView2.NavigationCompleted += (_, e) =>
