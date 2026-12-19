@@ -11,7 +11,7 @@
     function showName() {
         const s = session;
         $('sbUserName').textContent = s.signedIn ? s.name : s.mustSignIn ? 'Not signed in'
-            : s.central && s.noPasswordsYet ? `${s.pc} (first setup: no passwords yet)` : `${s.pc} (public)`;
+            : s.central && s.firstSetup ? `${s.pc} (first setup: no passwords yet)` : `${s.pc} (public)`;
         $('sbUser').title = s.signedIn ? `Signed in as ${s.login} (${s.accessLevel.toLowerCase()})`
             : s.mustSignIn ? 'Sign in to use IntuiMetra' : `Not signed in: the public session for ${s.pc}, published views only`;
         button.title = s.signedIn ? `Signed in as ${s.name}: sign out` : 'Sign in';

@@ -652,10 +652,11 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
   - Central's own buttons (Design, Manage views, Automation, Options) and Apply licence appear once signed in.
   - Central's seat is `Central:{login}`.
   - Central marks its requests (`IntuiMetraCentral` in its WebView2 user agent). A browser could copy the mark until the admin port and client certificate arrive (M41).
-  - **First setup:** while no user has a password, Central opens without signing in, showing `{PC} (first setup: no passwords yet)`, so its Options can set the first passwords. Once one user has a password, Central requires sign-in.
+  - **First setup:** while no active **administrator** has a password, Central opens without signing in, showing `{PC} (first setup: no passwords yet)`, so its Options can set the first passwords. A viewer's or designer's password doesn't end it, because nobody could then sign in to Central to set the rest. Once an administrator has a password, Central requires sign-in, and that administrator sets the others.
+  - **Who manages users:** the users list, Set password and the sign-in option answer only a signed-in administrator, or anyone during first setup. Others get 403, and Options says to sign in as an administrator.
   - **Users…** on Central's sign-in screen (administrators, or during first setup) opens Options at its **Sign-in** section.
 - **Options → Sign-in:**
-  - **Browsers must sign in:** off by default. It is refused until an active user has a password, so nobody gets locked out. When on, an anonymous browser gets the sign-in screen, which keeps reopening until someone signs in, no views, a 401 from the dashboard endpoint, and no seat.
+  - **Browsers must sign in:** off by default. It is refused during first setup, so nobody gets locked out. When on, an anonymous browser gets the sign-in screen, which keeps reopening until someone signs in, no views, a 401 from the dashboard endpoint, and no seat.
   - **Users and passwords:** each user's access level and whether a password is set, with **Set password…** for each. This stands in for user management (M16) until that's built.
 - **Cache:** IntuiMetra's own scripts and stylesheets are versioned (`asp-append-version`), so a changed file always loads. Central's WebView2 had kept an old `options.js`; an upgrade would have done the same.
 - **Tested (2026-12-20)** in the browser pane and in Central:
@@ -666,10 +667,14 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
   - with sign-in required: no views, 401 from the dashboard endpoint, no seat, and Escape didn't get past the screen;
   - turning the requirement on with no passwords set was refused;
   - Central refused Albany (viewer access), let a designer in, and showed its buttons and took `Central:trail_buyer`;
-  - first setup, Users…, and Options' user list.
+  - first setup, Users…, and Options' user list;
+  - a viewer's password left first setup on, and an admin's ended it;
+  - signed out, setting a password got 403; the admin, signed in, could set one; a designer was refused the user list;
+  - the Options preview took no viewer seat.
   - The test view and the test passwords were removed afterwards, so **no user has a password yet**.
+- **Addresses:** `https://localhost:7055` on the server; `https://DELPHIDEV:7055` from other PCs. The IntuiForge certificate covers the PC name, `.local` and its addresses; the port must be open in the firewall.
 - **Not built:**
-  - Server-side checks on Central's management API and designer endpoint (they arrive with the admin port, M41).
+  - Server-side checks on the rest of Central's management API and designer endpoint (they arrive with the admin port, M41).
   - Lockout after failed attempts, and rate limiting.
   - Password rules beyond the length.
   - Users choosing their own password.

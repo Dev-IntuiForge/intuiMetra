@@ -149,6 +149,13 @@
     let signin = null;
     async function loadSignin() {
         const r = await fetch('/api/manage/signin');
+        if (r.status === 403) {   // not an administrator: the section explains, nothing to change
+            $('requireSignIn').disabled = true;
+            $('userRows').innerHTML = '<tr><td colspan="5"></td></tr>';
+            $('userRows').querySelector('td').textContent = (await r.json()).error;
+            signin = null;
+            return;
+        }
         if (!r.ok) throw new Error(r.statusText);
         signin = await r.json();
         $('requireSignIn').checked = signin.required;
@@ -174,7 +181,9 @@
             const r = await fetch(`/api/manage/users/${encodeURIComponent(u.login)}/password`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: input.value }) });
             input.value = '';
             if (!r.ok) { say((await r.json().catch(() => ({}))).error || r.statusText, true); return; }
-            say(`Password set for ${u.login}.`);
+            say(u.accessLevel === 'ADMIN' && signin?.firstSetup
+                ? `Password set for ${u.login}. First setup is over: sign in to Central as ${u.login} to set the others.`
+                : `Password set for ${u.login}.`);
             loadSignin();
         };
         set.addEventListener('click', go);

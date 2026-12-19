@@ -8,7 +8,7 @@
     // About: Central applies licences (M44). The form posts the licence ID and activation
     // password to IntuiMetra Server, which passes them to the Licence Server (never stored).
     window.intuiMetraAboutExtras = (actions) => {
-        if (!(window.intuiMetraSession?.signedIn || window.intuiMetraSession?.noPasswordsYet)) return;
+        if (!(window.intuiMetraSession?.signedIn || window.intuiMetraSession?.firstSetup)) return;
         const b = document.createElement('button');
         b.type = 'button';
         b.textContent = 'Apply licence…';
@@ -18,9 +18,9 @@
     };
 
     // The sign-in screen (M45): Users… opens Options at Sign-in, where passwords are set. For an
-    // administrator, or before any user has a password (the first setup).
+    // administrator, or during first setup (no administrator has a password yet).
     window.intuiMetraSigninExtras = (before, s) => {
-        if (!(s.accessLevel === 'ADMIN' || s.noPasswordsYet)) return;
+        if (!(s.accessLevel === 'ADMIN' || s.firstSetup)) return;
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'signin-extra';
@@ -96,6 +96,6 @@
     // Central's options appear once a user is signed in (M45), or before anyone has a password,
     // so Options can set the first ones. The page tells us who is signed in (signin.js).
     window.addEventListener('intuimetra-session', e => {
-        if (e.detail.signedIn || e.detail.noPasswordsYet) addOptions();
+        if (e.detail.signedIn || e.detail.firstSetup) addOptions();
     });
 })();

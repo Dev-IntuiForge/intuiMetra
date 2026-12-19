@@ -59,14 +59,17 @@ public sealed class UserStore(ServerSettings settings)
 
     private (bool Value, DateTime At) _anyPassword = (false, DateTime.MinValue);
 
-    /// <summary>Whether any active user has a password. Until one does, Central opens without
-    /// sign-in, so its Options can set the first passwords.</summary>
-    public bool AnyPassword
+    /// <summary>First setup: no active administrator has a password yet. Until one does, Central
+    /// opens without sign-in, so its Options can set the first passwords. (A viewer's or designer's
+    /// password doesn't end it: nobody could then sign in to Central to set the rest.)</summary>
+    public bool FirstSetup => !AdminHasPassword;
+
+    private bool AdminHasPassword
     {
         get
         {
             if (DateTime.Now - _anyPassword.At < TimeSpan.FromSeconds(10)) return _anyPassword.Value;
-            var v = All().Any(u => u.Active && u.HasPassword);
+            var v = All().Any(u => u.Active && u.HasPassword && u.IsAdmin);
             _anyPassword = (v, DateTime.Now);
             return v;
         }

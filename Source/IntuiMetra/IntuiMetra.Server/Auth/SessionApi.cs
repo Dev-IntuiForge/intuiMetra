@@ -35,7 +35,7 @@ public static class SessionApi
                 requireSignIn = users.RequireSignIn,
                 mustSignIn = Session.MustSignIn(http, users),
                 central = Session.IsCentral(http),
-                noPasswordsYet = !users.AnyPassword,
+                firstSetup = users.FirstSetup,
             });
         });
 
@@ -64,17 +64,22 @@ public static class SessionApi
             return Results.NoContent();
         });
 
-        var manage = app.MapGroup("/api/manage");
+        // Users and the sign-in option: a signed-in administrator, or first setup (M45).
+        var manage = app.MapGroup("/api/manage").AddEndpointFilter(async (ctx, next) =>
+            Session.MayManageUsers(ctx.HttpContext, ctx.HttpContext.RequestServices.GetRequiredService<UserStore>())
+                ? await next(ctx)
+                : Results.Json(new { error = "Sign in to IntuiMetra Central as an administrator to manage users and sign-in." }, statusCode: 403));
         manage.MapGet("/signin", (UserStore users) => Results.Ok(new
         {
             required = users.RequireSignIn,
+            firstSetup = users.FirstSetup,
             users = users.All().Select(u => new { u.Login, u.DisplayName, u.AccessLevel, u.Active, u.HasPassword }),
         }));
         manage.MapPut("/signin", (RequireRequest req, UserStore users) =>
         {
             // Never lock everyone out: someone must be able to sign in first.
-            if (req.Required && !users.All().Any(u => u.Active && u.HasPassword))
-                return Results.BadRequest(new { error = "Give at least one active user a password before requiring sign-in." });
+            if (req.Required && users.FirstSetup)
+                return Results.BadRequest(new { error = "Give an administrator a password before requiring sign-in." });
             users.SetRequireSignIn(req.Required);
             return Results.NoContent();
         });
