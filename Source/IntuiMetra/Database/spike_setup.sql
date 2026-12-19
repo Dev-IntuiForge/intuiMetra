@@ -347,3 +347,12 @@ GRANT USAGE ON SEQUENCE core.change_seq_seq TO intuimetra_app;   -- its change-s
 -- M45: an administrator renames users (a new installation's admin, for one); the owner name follows.
 GRANT UPDATE (login_name) ON metra.app_user TO intuimetra_app;
 GRANT UPDATE (name) ON metra.owner TO intuimetra_app;
+
+-- M45: a new installation ships with one administrator, "admin", and no password. Central lets it
+-- sign in with the password blank until an administrator has a password; admin then sets passwords
+-- (and may rename itself) in Options -> Sign-in. Only when there is no administrator at all, so a
+-- rerun after admin has been renamed adds nobody.
+INSERT INTO metra.app_user (id, login_name, display_name, access_level)
+SELECT core.new_id(), 'admin', 'Administrator', 'ADMIN'
+WHERE NOT EXISTS (SELECT 1 FROM metra.app_user WHERE access_level = 'ADMIN');
+SELECT metra.sync_owners();

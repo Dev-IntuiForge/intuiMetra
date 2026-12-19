@@ -44,8 +44,10 @@ public static class SessionApi
         app.MapPost("/api/session/signin", async (SignInRequest req, HttpContext http, UserStore users, LicenceService licences, ILogger<UserStore> log) =>
         {
             var (user, ok) = users.Check(req.Login ?? "", req.Password ?? "");
-            // A new database's admin has no password: Central signs in with it blank, then sets one (M45).
-            if (user is { IsAdmin: true, HasPassword: false } && string.IsNullOrEmpty(req.Password) && Session.IsCentral(http)) ok = true;
+            // A new installation's admin has no password: Central signs in with it blank, then sets one
+            // (M45). Only until some administrator has a password, so a later passwordless admin row
+            // isn't an open door.
+            if (user is { IsAdmin: true, HasPassword: false } && string.IsNullOrEmpty(req.Password) && Session.IsCentral(http) && users.FirstSetup) ok = true;
             if (user is null || !ok || !user.Active)
             {
                 log.LogWarning("Sign-in refused for {Login} from {Pc}", req.Login, await Session.PcNameAsync(http));
