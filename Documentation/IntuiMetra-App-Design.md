@@ -262,7 +262,7 @@ An **automation job** is a schedule, an ordered list of Custom Views, parameter 
   - **The PC must be on and Central running.** Windows Task Scheduler can start Central for a job (`IntuiMetra.Central.exe --auto JOB`), so nobody has to open it first; a logged-off Citrix session stops jobs, so automation belongs on a fixed PC.
   - **Runs use the user's rights.** A custom step can do whatever that user can, so the run log records the user and the PC.
   - **One host per job:** each job names the Central PC that runs it, so two PCs never both run it.
-  - **A Central seat** is held while a job runs (§8.1).
+  - **No Central seat** is used by a running job: automation is included in the Central licence (M40).
 
 **The automation runner: a tray app monitored by the server, like IntuiPay (M40, idea 2026-12-19).** Jeff: an automation agent, perhaps based on the DevExpress scheduler, running as a system tray app and monitored by IntuiMetra Server. **Recommended:**
 - **Name it the *automation runner*, not an agent:** this note already has data agents and AI agents (top of note).
@@ -276,9 +276,9 @@ An **automation job** is a schedule, an ordered list of Custom Views, parameter 
 - **Monitored by IntuiMetra Server, like IntuiPay's tray app and HermesServer:**
   - The runner registers with the server (PC, user, version) and sends a heartbeat; each run reports its start, steps and result.
   - Central's *Automation* page shows every runner: online or not, last heartbeat, running job, next job, last failure.
-  - When a job is due and its runner is offline, or a run fails, the server raises an alert (later through IFAgent to IntuiPortal, like the other alerts).
+  - **Alerts and events go the same way as IntuiPay's to IntuiPortal (Jeff, 2026-12-19):** a job due while its runner is offline, a failed run, a runner that stops sending heartbeats, and events such as runs completed, through IFAgent and the site's alerts key to IntuiPortal.
   - The server can't start a tray app itself. Windows starts it at sign-in; IFAgent's watchdog could restart it, as it does for IntuiPay.
-- **Licensing:** whether a runner holds a Central seat while it runs, or has its own licence, is open (O-M16).
+- **Licensing (Jeff, 2026-12-19):** automation is included in the IntuiMetra Central licence. The runner checks that the site has a valid Central licence and refuses to run without one, but it never takes a Central seat, so a running job doesn't use up a user's seat.
 
 ### 5.3 Pre- and post-process steps (M29)
 
@@ -548,7 +548,12 @@ The datastore's defaults apply: no hardcoded passwords (D15), and Windows SSPI f
 Only IntuiMetra Central designs. Enforced on the server, in layers:
 1. **Viewer-only endpoint.** The web viewer runs the dashboard control in viewer-only mode, and its backend registers no design features: no data source wizard, no connection list, no SQL editing.
 2. **Read-only storage.** It loads only published or permitted Custom Views. Save attempts are refused and logged.
-3. **Separate designer endpoint.** Its own port, accepting only IntuiMetra Central. The installer issues a **client certificate**, which Central's WebView2 presents; ordinary browsers can't.
+3. **Separate designer endpoint on an admin port, as HermesServer does (Jeff, 2026-12-19).** HermesServer listens on two HTTPS ports: commands on 92 and admin on 93. Its admin endpoints answer *not found* on any other port, and also need the admin key (`X-Admin-Key`). IntuiMetra Server does the same:
+   - **The main port** (7055 in the spike) serves browsers: the viewer, its dashboard endpoint, the viewer's events and the site CSS and images.
+   - **The admin port** (e.g. 7056) serves IntuiMetra Central and the automation runner: the designer endpoint, the management API, Options and appearance saving, *Apply licence*, runner registration and heartbeats.
+   - Admin endpoints check the port they were reached on, so they don't exist on the main port. A firewall can then open the main port to the network or VPN and keep the admin port to Central PCs.
+   - On the admin port, Central and the runner present the installer's **client certificate** (WebView2 too) as well as the admin key; ordinary browsers have neither.
+   - **The spike** still serves everything on 7055 with no key; splitting the ports comes with sign-in.
 4. **Designer permission and a Central seat.** The user needs the right access level (`metra.app_user.access_level` ADMIN/DESIGNER) **and** a seat on the IntuiMetra Central licence (§8). With no Central licence, the designer endpoint and the management API refuse everything except package import by the server itself (§5.6).
 
 ### 7.3 Users, sign-in and HTTPS
@@ -671,7 +676,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M12 | Custom View packages: file format, signing, and whether partners can protect their content from copying or editing |
 | O-M14 | Field captions (M37): merge `metra.custom_field_label` (D80) into `metra.column_caption`? Where a user's language is set, and the language for automated runs. |
 | O-M15 | Automation settings in a Custom View's Settings (M39): which settings, and how *Auto* shows progress and errors while it runs |
-| O-M16 | The automation runner (M40): does it hold a Central seat, or need its own licence? Can a runner work on a PC nobody is signed in to? (Task Scheduler's "run whether signed in or not" loses the desktop, printers and Office.) |
+| O-M16 | The automation runner (M40): Can a runner work on a PC nobody is signed in to? (Task Scheduler's "run whether signed in or not" loses the desktop, printers and Office.) |
 
 Closed: O-M3 (the viewer product name) by M24 and M32; WinForms design by M25 (web only).
 
