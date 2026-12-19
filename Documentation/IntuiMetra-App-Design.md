@@ -653,6 +653,7 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
   - Central's seat is `Central:{login}`.
   - Central marks its requests (`IntuiMetraCentral` in its WebView2 user agent). A browser could copy the mark until the admin port and client certificate arrive (M41).
   - **First setup:** while no active **administrator** has a password, Central opens without signing in, showing `{PC} (first setup: no passwords yet)`, so its Options can set the first passwords. A viewer's or designer's password doesn't end it, because nobody could then sign in to Central to set the rest. Once an administrator has a password, Central requires sign-in, and that administrator sets the others.
+  - **The first administrator's password (Jeff, 2026-12-20: "it expects a password that exists rather than a first run"):** during first setup, Central's sign-in screen asks for an administrator's user name, a new password and a confirmation. It sets the password and signs the administrator in, and that ends first setup. Only Central offers this, and only for an active administrator with no password.
   - **Who manages users:** the users list, Set password and the sign-in option answer only a signed-in administrator, or anyone during first setup. Others get 403, and Options says to sign in as an administrator.
   - **Users…** on Central's sign-in screen (administrators, or during first setup) opens Options at its **Sign-in** section.
 - **Options → Sign-in:**

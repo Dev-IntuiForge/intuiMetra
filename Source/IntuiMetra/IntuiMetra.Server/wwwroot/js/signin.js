@@ -27,7 +27,15 @@
         $('signinCancel').hidden = !signedIn && s.mustSignIn;
         $('signinCancel').textContent = signedIn ? 'Close' : 'Cancel';
         $('signinWho').textContent = signedIn ? `Signed in as ${s.name} (${s.login})` : '';
-        $('signinNote').textContent = s.central
+        // First setup in Central: an administrator chooses their password here (M45).
+        const first = s.central && s.firstSetup && !signedIn;
+        dlg.querySelectorAll('.signin-first').forEach(e => e.hidden = !first);
+        $('signinConfirm').required = first;
+        $('signinPassword').autocomplete = first ? 'new-password' : 'current-password';
+        $('signinSubmit').textContent = first ? 'Set password and sign in' : 'Sign in';
+        $('signinNote').textContent = first
+            ? 'First setup: no administrator has a password yet. Enter an administrator\'s user name (e.g. admin) and choose a password of at least 8 characters.'
+            : s.central
             ? 'IntuiMetra Central: sign in as a designer or administrator.'
             : s.mustSignIn ? 'Sign in to see your Custom Views.'
             : `Without signing in you're the public session for ${s.pc}, with published views only.`;
@@ -54,9 +62,10 @@
         $('signinError').textContent = '';
         $('signinSubmit').disabled = true;
         try {
-            const res = await fetch('/api/session/signin', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ login: $('signinLogin').value, password: $('signinPassword').value }) });
-            $('signinPassword').value = '';
+            const first = session.central && session.firstSetup;
+            const res = await fetch(first ? '/api/session/first-admin' : '/api/session/signin', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ login: $('signinLogin').value, password: $('signinPassword').value, confirm: $('signinConfirm').value }) });
+            $('signinPassword').value = ''; $('signinConfirm').value = '';
             if (!res.ok) { $('signinError').textContent = (await res.json().catch(() => ({}))).error || res.statusText; return; }
             location.reload();   // the views, the seat and Central's options follow the user
         } catch (err) {

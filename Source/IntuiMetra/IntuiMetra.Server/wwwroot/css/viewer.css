@@ -125,3 +125,4 @@ dialog.about::backdrop { background: var(--im-backdrop); }
 .signin-error { min-height: 1.2em; margin: 6px 0 0; color: var(--im-error); font-size: 12px; }
 .about footer button.primary { background: var(--im-primary); border-color: var(--im-primary); color: var(--im-primary-fg); }
 .about footer button[hidden] { display: none; }
+.signin-body [hidden] { display: none; }

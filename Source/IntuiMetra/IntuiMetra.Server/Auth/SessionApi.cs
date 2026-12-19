@@ -16,7 +16,7 @@ namespace IntuiMetra.Server.Auth;
 /// </summary>
 public static class SessionApi
 {
-    public sealed record SignInRequest(string? Login, string? Password);
+    public sealed record SignInRequest(string? Login, string? Password, string? Confirm = null);
     public sealed record RequireRequest(bool Required);
     public sealed record PasswordRequest(string? Password);
 
@@ -53,6 +53,22 @@ public static class SessionApi
             // The device's public seat goes now; the page takes the user's seat on its next heartbeat.
             await licences.ReleaseAsync(Product.Viewer, LicenceApi.ViewerClientId(http, null));
             log.LogInformation("Signed in: {Login} on {Pc}", user.Login, await Session.PcNameAsync(http));
+            return Results.Ok(new { name = user.DisplayName });
+        });
+
+        // First setup (Central only): an administrator with no password chooses one and is signed in.
+        app.MapPost("/api/session/first-admin", async (SignInRequest req, HttpContext http, UserStore users, ILogger<UserStore> log) =>
+        {
+            if (!users.FirstSetup || !Session.IsCentral(http))
+                return Results.Json(new { error = "First setup is over: sign in with your password." }, statusCode: 403);
+            var user = users.All().FirstOrDefault(u => string.Equals(u.Login, req.Login?.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (user is not { Active: true, IsAdmin: true })
+                return Results.BadRequest(new { error = "Enter an active administrator's user name (e.g. admin)." });
+            if (Passwords.Problem(req.Password) is { } problem) return Results.BadRequest(new { error = problem });
+            if (req.Password != req.Confirm) return Results.BadRequest(new { error = "The two passwords don't match." });
+            users.SetPassword(user.Login, req.Password!);
+            await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, Session.Principal(user));
+            log.LogInformation("First setup: {Login} chose a password and signed in on {Pc}", user.Login, await Session.PcNameAsync(http));
             return Results.Ok(new { name = user.DisplayName });
         });
 
