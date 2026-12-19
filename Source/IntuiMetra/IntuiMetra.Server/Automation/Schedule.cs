@@ -22,7 +22,7 @@ public static class Schedule
             yield break;
         }
         var ev = new CalendarEvent { DtStart = Floating(start) };
-        ev.RecurrenceRule = new RecurrencePattern(rrule.Trim().StartsWith("RRULE:", StringComparison.OrdinalIgnoreCase) ? rrule.Trim()[6..] : rrule.Trim());
+        ev.RecurrenceRule = new RecurrencePattern(LocalUntil(rrule));
         // Start searching at the job's start or `from`, whichever is later.
         var searchFrom = from > start ? from : start;
         foreach (var o in ev.GetOccurrences(Floating(searchFrom)))
@@ -37,6 +37,20 @@ public static class Schedule
     /// <summary>The next occurrence after <paramref name="after"/>, looking up to a year ahead.</summary>
     public static DateTime? Next(DateTime start, string? rrule, string? exceptions, DateTime after) =>
         Occurrences(start, rrule, exceptions, after.AddSeconds(1), after.AddYears(1)).Select(t => (DateTime?)t).FirstOrDefault();
+
+    /// <summary>DevExtreme writes UNTIL in UTC (midnight local at the start of the end date,
+    /// e.g. UNTIL=20261223T110000Z for 24 December in New Zealand), but the job's times are
+    /// local. The UNTIL time becomes a local time too, so both compare as wall-clock times.</summary>
+    public static string LocalUntil(string rrule)
+    {
+        var rule = rrule.Trim();
+        if (rule.StartsWith("RRULE:", StringComparison.OrdinalIgnoreCase)) rule = rule[6..];
+        return System.Text.RegularExpressions.Regex.Replace(rule, @"UNTIL=(\d{8}T\d{6})Z", m =>
+        {
+            var utc = DateTime.SpecifyKind(DateTime.ParseExact(m.Groups[1].Value, "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture), DateTimeKind.Utc);
+            return "UNTIL=" + utc.ToLocalTime().ToString("yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture);
+        }, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    }
 
     private static CalDateTime Floating(DateTime t) =>
         new(t.Year, t.Month, t.Day, t.Hour, t.Minute, t.Second);
