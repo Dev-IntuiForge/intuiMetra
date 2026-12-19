@@ -340,6 +340,23 @@ Safeguards:
 - **Partner content:** whether partners can protect their package content from being copied or edited is open (O-M12).
 - **Import without Central:** canned installs receive packages through a server-side import, e.g. done by the installer or by IntuiForge support, so a customer without Central can still be updated.
 
+### 5.7 Themes and custom CSS (M38, idea 2026-12-19)
+
+**Jeff:** Central's options should include themes and CSS for the viewer and the designer. **Recommended:**
+- **An *Options* window in Central** holds the site's appearance settings, stored on the server (in `metra`) so every browser and every Central PC gets them. Central has no options window yet.
+- **A theme each for the viewer and the designer,** set separately: a designer may prefer a light theme while a wall screen runs dark.
+  - DevExpress 25.2.5 ships the dashboard in its generic themes: light, dark, carmine, darkmoon, darkviolet, greenmist and softblue, each in a normal and a compact size. Each choice loads three matching files: DevExtreme (`dx.*.css`), analytics (`dx-analytics.*.css`) and dashboard (`dx-dashboard.*.css`).
+  - It also ships light-blue and dark-blue custom themes. DevExtreme's Fluent and Material themes exist, but whether the dashboard supports them needs checking before they're offered.
+  - The server writes the chosen theme's links into the page, so there is no theme flash on load.
+- **A user may override the theme** for themselves (stored per user). The site's choice is the default.
+- **Custom CSS:** a site stylesheet, edited in Central's Options and served by the server after DevExpress's files, so it can restyle anything: fonts, the top bar, item captions, the site's colours.
+  - There's one for the viewer and one for the designer, since the designer's ribbon and dialogs are ours too.
+  - Only administrators can edit it. CSS can hide or rearrange things, but it can't run code or reach data.
+  - It's a specialist tool, like Edit XML (§4.7), with a preview and a *Reset to standard* button.
+- **IntuiMetra's own parts follow the theme:** the top bar, play button, "Updated" label, Settings and XML dialogs use CSS variables set per theme, so a dark theme isn't left with a light top bar.
+- **Not the same as a dashboard's colours.** Chart palettes and colour schemes are saved in each dashboard's XML by its designer; the theme is the frame around them. A package (§5.6) can carry a recommended theme but doesn't change the site's.
+- **Spike:** not built yet. The spike loads the light theme only.
+
 ## 6. Data agents, maps and pipelines
 
 ### 6.1 Data agents (M26, decided)
