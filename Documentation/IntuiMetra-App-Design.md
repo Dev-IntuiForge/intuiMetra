@@ -177,7 +177,7 @@ What this means for views, data sources and AI agents:
 - **Counts of things need the right summary type,** e.g. *Count Distinct* of receipt numbers, not a sum.
 - **Set each measure's number format.** A measure with no format follows the dashboard currency, so units show as money (seen in the spike).
 - A view's `COMMENT ON` should say its grain and which columns are additive, so AI agents choose the summary correctly (§4.2).
-- **Calculated fields:** DevExpress has its own calculated fields on a data source. They are easier to add in the designer than a change to the SQL, and they work over SQL-calculated columns as well. Use them for ratios over summed parts, as above.
+- **Calculated columns, either way:** a column calculated in the SQL reaches DevExpress as an ordinary data field, so it needs no DevExpress calculated field. DevExpress's own calculated fields are the easier route when the SQL shouldn't change, and the only one for a ratio over summed parts (above), because it must be calculated after the item summarises.
 - **Pivots are the Pivot item's job, not SQL's.** The Pivot item builds rows, columns and totals from the same fine-grained rows. PostgreSQL has no `PIVOT` keyword. Its options suit only places where the columns must be fixed, such as file outputs (§6.6) or a heavy view materialized in pivoted form:
   - conditional aggregation, `sum(net) FILTER (WHERE month = 1) AS jan`: standard and fast, but every column is written out;
   - `crosstab()` from the `tablefunc` extension (shipped with PostgreSQL, not installed in `intuiforge`): the output columns are still declared in the query;
@@ -214,7 +214,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
   - A Custom View package (§5.6) can carry captions for the views and custom columns it brings.
 - **Translations in SQL are written in, not resolved at run time (Jeff, 2026-12-19).** When SQL is written, by a person, the query builder or an AI agent, the caption table supplies the alias, and the SQL says it plainly: `SELECT location AS store`, where *Store* is the site's translation of *Location*. There is no marker and no rewriting of the dashboard XML before it runs: FQ360 resolved its SQL macros that way, and it is not repeated here. The SQL in a dashboard is exactly what runs.
   - The benefit: data source fields, calculated columns and exported or output file headers (§6.6) carry the site's own words with no extra step.
-  - DevExpress calculated fields (§4.6) get their names the same way when they're added, and their captions from the table.
+  - SQL-calculated columns are aliased the same way, since DevExpress sees them as ordinary data fields. DevExpress calculated fields (§4.6) get their captions from the table by name.
   - An alias is fixed once written, in the language it was written in. A site that needs one dashboard in several languages relies on the load-time captions above, which don't change the SQL.
   - The caption table is the source for those aliases. Central's SQL editor offers a column's caption as its alias, and AI agents use it the same way.
 - **AI agents** read the captions as well as `COMMENT ON` (§4.2), so the items they make are captioned like a person's, and alias the columns in the SQL they write from it.
