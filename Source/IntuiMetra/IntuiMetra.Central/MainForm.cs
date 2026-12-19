@@ -18,6 +18,7 @@ public sealed class MainForm : Form
         Width = 900;
         Height = 560;
         StartPosition = FormStartPosition.CenterScreen;
+        Icon = AppIcon.Value;
 
         _list.Columns.Add("Name", 280);
         _list.Columns.Add("Code", 200);

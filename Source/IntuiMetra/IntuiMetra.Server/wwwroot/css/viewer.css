@@ -6,7 +6,8 @@ html, body { margin: 0; height: 100%; font-family: "Segoe UI", system-ui, sans-s
 .shell { display: grid; grid-template-rows: var(--bar-h) 1fr; height: 100vh; }
 
 .topbar { display: flex; align-items: center; gap: 16px; padding: 0 10px; background: var(--navy); color: #fff; min-width: 0; }
-.brand { font-size: 16px; font-weight: 300; white-space: nowrap; }
+.brand { display: inline-flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 300; white-space: nowrap; }
+.brand img { display: block; }
 .brand strong { font-weight: 600; }
 
 .pickers { display: flex; gap: 8px; min-width: 0; flex: 1; }
@@ -25,7 +26,7 @@ html, body { margin: 0; height: 100%; font-family: "Segoe UI", system-ui, sans-s
 .content { position: relative; min-width: 0; background: #fff; }
 .dashboard { position: absolute; inset: 0; }
 .placeholder { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 6px; color: var(--muted); }
-.placeholder svg { fill: #cfd8e3; }
+.placeholder-logo { width: 300px; height: auto; max-width: 70vw; margin-bottom: 8px; }
 [hidden] { display: none !important; }
 
 @media (max-width: 700px) { .picker > span { display: none; } .brand { display: none; } }

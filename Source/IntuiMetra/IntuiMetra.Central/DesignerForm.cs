@@ -21,6 +21,7 @@ public sealed class DesignerForm : Form
         Width = 1400;
         Height = 900;
         StartPosition = FormStartPosition.CenterScreen;
+        Icon = AppIcon.Value;
         Controls.Add(_web);
         Shown += async (_, _) => await StartAsync();
     }
