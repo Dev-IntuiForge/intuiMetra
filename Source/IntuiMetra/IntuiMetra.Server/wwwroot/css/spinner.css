@@ -1,0 +1,26 @@
+/* The IntuiMetra spinner (wwwroot/img/intuimetra-spinner.gif) at a size where the
+   turning mark reads; DevExtreme's default is 32px. */
+.dx-loadindicator.dx-loadindicator-image,
+.dx-loadpanel-indicator .dx-loadindicator.dx-loadindicator-image {
+    width: 56px; height: 56px;
+    background-size: contain; background-position: center; background-repeat: no-repeat;
+}
+.dx-loadpanel-content:has(.dx-loadindicator-image) { min-width: 96px; }
+
+/* DevExpress's own text loaders get the spinner above their words: the dashboard's first
+   load (.dx-dashboard-control-loading) and an item refreshing (.dx-dashboard-item-loading-panel,
+   normally a dark pill, made light here to match). */
+.dx-dashboard-control-loading::before,
+.dx-dashboard-item-loading-panel h1::before {
+    content: ""; display: block; width: 56px; height: 56px; margin: 0 auto 6px;
+    background: url(/img/intuimetra-spinner.gif) center / contain no-repeat;
+}
+.dx-dashboard-control-loading,
+.dx-dashboard-item-loading-panel h1 {
+    text-align: center; text-transform: none !important; font: 600 12px "Segoe UI", sans-serif !important;
+    color: #4d5b6a !important; letter-spacing: .02em;
+}
+.dx-dashboard-item-loading-panel {
+    opacity: 1 !important; background-color: rgba(255, 255, 255, .92) !important;
+    border-radius: 10px !important; padding: 12px 18px !important; box-shadow: 0 4px 18px rgba(19, 41, 75, .15);
+}
