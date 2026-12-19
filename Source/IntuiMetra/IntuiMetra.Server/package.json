@@ -1,0 +1,17 @@
+{
+  "name": "intuimetra-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Client scripts for the DevExpress web dashboard (copied to wwwroot/lib by copy-lib.js).",
+  "scripts": {
+    "postinstall": "node copy-lib.js"
+  },
+  "dependencies": {
+    "devextreme-dist": "25.2.5",
+    "@devexpress/analytics-core": "25.2.5",
+    "devexpress-dashboard": "25.2.5",
+    "jquery": "^3.7.1",
+    "knockout": "~3.5.1",
+    "ace-builds": "^1.36.0"
+  }
+}

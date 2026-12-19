@@ -6,11 +6,9 @@
 <head>
     <meta charset="utf-8" />
     <title>Design @Model.Code — IntuiMetra Central</title>
-    @Html.DevExpress().StyleSheets(s => s.AddDashboard())
-    <style>html, body { margin: 0; height: 100%; }</style>
+    <partial name="_DashboardHead" />
 </head>
 <body>
-    @Html.DevExpress().Scripts(s => s.AddDashboard())
     @(Html.DevExpress().Dashboard("designer")
         .ControllerName("DesignerDashboard")
         .WorkingMode(WorkingMode.Designer)

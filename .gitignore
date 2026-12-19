@@ -23,3 +23,7 @@ bin/
 obj/
 .vs/
 *.user
+
+# IntuiMetra client libraries (npm install restores them)
+node_modules/
+Source/IntuiMetra/IntuiMetra.Server/wwwroot/lib/
