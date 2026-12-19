@@ -466,7 +466,22 @@ Safeguards:
 Recommended:
 - **A manifest per data agent** declares its input entities and target schemas, its output targets with the fields each expects, its settings, and which formats and delivery methods it uses.
 - **Data agents run as separate processes** started by the engine, not DLLs loaded into it. The RP8 agent must be 32-bit for RDA2 COM (D5), and separate processes keep each agent's dependencies apart. Engine and agent talk through the shared contract, e.g. JSON over a pipe (D14: agents share only the contract and loader).
-- **Incremental input:** each agent keeps a watermark per entity (`sync.sync_watermark`), so each run fetches only new or changed data.
+- **Incremental input:** each agent keeps a watermark per entity (`sync.sync_watermark`), so each run fetches only new or changed data (M43).
+
+### 6.1a Updating from a date, and rebuilding (M43, decided 2026-12-20)
+
+**Jeff:** a data agent should allow a modified date to start from (by default, the last replication), and also an option to rebuild, which should not be a common exercise. Builds on the datastore note's watermarks, overlap and "re-extract period X" (its `-rebuildmonth` replacement).
+
+- **The normal update** starts each entity from its watermark: the highest modified date the last successful load committed, less a small overlap because replication can deliver late. The watermark advances only after the loader commits.
+- **Update from a date:** an administrator can give a modified date to start from instead of the watermark, e.g. after a replication problem at the source. The agent re-reads changes since then and the loader merges them, so nothing is duplicated or wiped.
+- **Rebuild: rare, and treated that way.**
+  - **An administrator action in Central only.** It never runs on a schedule, and automation jobs can't start it.
+  - **Scoped:** choose the entities and the period. A full rebuild (every entity, from the beginning) is a separate, explicit choice.
+  - **Preview first:** what it will read, roughly how many rows and how long; confirmed by typing the agent's name.
+  - **No truncate:** it re-reads the source and reconciles: changed rows are updated, rows the source no longer has are deleted or flagged. Reports keep working while it runs, and a failed rebuild leaves the data as it was.
+  - **Stock is the exception:** a rebuild never overwrites on hand. Differences go through the audit-compliant on-hand build (datastore note, confirmed 2026-12-13), as posted movements with a document.
+  - **Logged** as its own run kind (rebuild) in `sync.sync_run` (§6.7), with who, why, the scope, and rows inserted, updated and deleted; and an alert to IntuiPortal, since a rebuild is unusual.
+- **Not built:** no data agent exists in the spike yet (build order item 7).
 
 ### 6.2 Agent schemas
 
