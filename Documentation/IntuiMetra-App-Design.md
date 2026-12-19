@@ -374,7 +374,6 @@ Safeguards:
   - *left:* the signed-in user (click: change user or sign out, after sign-in, §7.3), and the site;
   - *middle:* the view's state: "Updated 21:30", with the live dot when it refreshes automatically;
   - *right:*
-    - **the printer:** shows the printer in use, the PC's default to start with; click to choose another (below);
     - **Desktop / Mobile:** a toggle for DevExpress's phone layout, like the demo's buttons, so a designer can check how a view looks on a phone; phones pick Mobile on their own;
     - the theme (a personal choice, as in the demo's palette button, after sign-in) and personal settings;
     - later *Auto* (below);
@@ -383,14 +382,12 @@ Safeguards:
 - **Auto runs the view as automation (Jeff, 2026-12-19).** What a Custom View does when it runs automatically is part of the view, set in its Settings and saved with it (M12, M29): its pre- and post-process steps, refresh, printing, file outputs and maps. *Auto* in the status bar runs the shown view that way, here and now, instead of interactively; a view with no automation settings just runs.
   - **Kiosk mode is one of those settings, not a separate mode:** full screen without the selector, refresh automatically (M36), and optionally move on to the next view of an automation job after a set time, so a wall screen cycles through its views.
   - So the same definition serves a scheduled job on a server, a person pressing *Auto*, and a kiosk.
-- **The printer (Jeff, 2026-12-19):** the status bar only shows the local printers, with the Windows default marked and selected to start with, and lets the user change it. The choice is kept per user on that PC.
-  - **The web dashboard has no print command of its own** (checked in DevExpress's demo, 2026-12-19): the dashboard and each item have *Export To* with PDF, Image and Excel, and the browser's own menu has no print either. So printing means exporting to PDF and printing the PDF.
-  - **DevExpress's *Export To PDF* dialog** (seen in the demo) has: file name, page layout (portrait, landscape, auto), paper size, show title and the title, size mode (none, stretch, zoom), whether to include filters and parameters, and where the dashboard state goes (e.g. below). The PDF has no page numbers.
+- **Printing (Jeff, 2026-12-19): no printer selection in IntuiMetra.** People print the exported PDF from the browser's PDF viewer and choose the printer in its print dialog, in a browser and in Central alike (WebView2 has the same PDF viewer).
+  - **The web dashboard has no print command of its own** (checked in DevExpress's demo, 2026-12-19): the dashboard and each item have *Export To* with PDF, Image and Excel. Exporting to PDF opens it in the browser's PDF viewer, whose print button prints it (confirmed with Firefox).
+  - **DevExpress's *Export To PDF* dialog** has: file name, page layout (portrait, landscape, auto), paper size, show title and the title, size mode (none, stretch, zoom), whether to include filters and parameters, and where the dashboard state goes (e.g. below).
   - **IntuiMetra sets that dialog's defaults:** the site's paper size (A4 here, not DevExpress's default of Letter), and per Custom View the layout and size mode, saved with the view so automation prints the same way (M12). DevExpress's client exposes its PDF export options for this; to confirm in the spike.
-  - In Central, *Print* exports the PDF with those options and sends it to the selected printer without a dialog.
-  - In a browser the status bar shows "Browser printing": the export downloads the PDF, the browser's PDF viewer opens it, and its print button prints it (confirmed in the demo with Firefox).
-  - A view's own printer (§5.4) wins for automation; with none, the selected printer is used.
-  - **Page numbers need custom programming.** DevExpress's PDF export has options for the title, filter state, page layout and scaling, but no page numbers. The likely route is the server's export hook (`CustomExport` on the dashboard configurator), adding a page-number footer to the document it builds; to confirm in a spike. The same hook can add a footer with the view's name, the "data as at" time and the site.
+  - **Automation still prints unattended** to the view's own printer (§5.4); that's set in the view's automation settings, not by the person viewing.
+  - **Page numbers need custom programming.** DevExpress's PDF export has no page numbers. The likely route is the server's export hook (`CustomExport` on the dashboard configurator), adding a page-number footer to the document it builds; to confirm in a spike. The same hook can add a footer with the view's name, the "data as at" time and the site.
 - **About and licences (the info icon):** the product, version, server, and the licence details: for **IntuiMetra** and **IntuiMetra Central** (§8.1) each, the licence ID, status, expiry, seats in use and quantity, read from the Licence Server on the fixed server.
   - **Applying licences belongs here too, in Central only:** *Apply licence…* activates or updates the IntuiMetra or IntuiMetra Central licence in the fixed server's Licence Server (one activation each, §8.3) and shows the result. Browsers show the details read-only, with no apply option, the same rule as Design (M9).
   - This makes About the one place to see and fix licensing, e.g. when every seat is in use.
