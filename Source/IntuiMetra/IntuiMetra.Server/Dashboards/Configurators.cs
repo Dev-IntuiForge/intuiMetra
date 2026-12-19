@@ -14,6 +14,7 @@ public sealed class DesignerConfigurator : DashboardConfigurator
         SetDashboardStorage(new DesignerStorage(store));
         SetConnectionStringsProvider(new IntuiMetraConnectionProvider(settings));
         AllowExecutingCustomSql = false;   // data sources are queries over the reporting views (§4.3)
+        LockDown.Apply(this, settings);
     }
 }
 
@@ -25,6 +26,7 @@ public sealed class ViewerConfigurator : DashboardConfigurator
         SetDashboardStorage(new ViewerStorage(store));
         SetConnectionStringsProvider(new IntuiMetraConnectionProvider(settings));
         AllowExecutingCustomSql = false;
+        LockDown.Apply(this, settings);
     }
 }
 
@@ -37,9 +39,17 @@ internal sealed class DesignerStorage(CustomViewStore store) : IEditableDashboar
         store.Load(dashboardID, published: false)
         ?? EmptyDashboard(store.List(false).FirstOrDefault(v => v.Code == dashboardID)?.Name ?? dashboardID);
 
-    public void SaveDashboard(string dashboardID, XDocument dashboard) => store.SaveDraft(dashboardID, dashboard);
+    public void SaveDashboard(string dashboardID, XDocument dashboard)
+    {
+        DashboardPolicy.EnsureAllowed(dashboard, dashboardID);
+        store.SaveDraft(dashboardID, dashboard);
+    }
 
-    public string AddDashboard(XDocument dashboard, string dashboardName) => store.Create(dashboardName, null, dashboard);
+    public string AddDashboard(XDocument dashboard, string dashboardName)
+    {
+        DashboardPolicy.EnsureAllowed(dashboard, dashboardName);
+        return store.Create(dashboardName, null, dashboard);
+    }
 
     private static XDocument EmptyDashboard(string title) =>
         XDocument.Parse($"<Dashboard><Title Text=\"{System.Security.SecurityElement.Escape(title)}\" /></Dashboard>");
@@ -50,8 +60,12 @@ internal sealed class ViewerStorage(CustomViewStore store) : IDashboardStorage
     public IEnumerable<DashboardInfo> GetAvailableDashboardsInfo() =>
         store.List(true).Select(v => new DashboardInfo { ID = v.Code, Name = v.Name });
 
-    public XDocument LoadDashboard(string dashboardID) =>
-        store.Load(dashboardID, published: true) ?? throw new KeyNotFoundException($"'{dashboardID}' is not published");
+    public XDocument LoadDashboard(string dashboardID)
+    {
+        var d = store.Load(dashboardID, published: true) ?? throw new KeyNotFoundException($"'{dashboardID}' is not published");
+        DashboardPolicy.EnsureAllowed(d, dashboardID);
+        return d;
+    }
 
     public void SaveDashboard(string dashboardID, XDocument dashboard) =>
         throw new InvalidOperationException("The web viewer cannot save dashboards");
@@ -72,5 +86,24 @@ internal sealed class IntuiMetraConnectionProvider(ServerSettings settings) : ID
             return null;
         // Passed through as-is, so a connection string without a password lets Npgsql read pgpass.conf.
         return new CustomStringConnectionParameters($"XpoProvider=Postgres;{settings.ReportingConnection}");
+    }
+}
+
+/// <summary>
+/// Server-side limits shared by the designer and viewer, whatever the browser sends:
+/// every connection a dashboard opens is the server's own IntuiMetra connection (inline
+/// connection details in a dashboard are replaced, any other name is refused).
+/// </summary>
+internal static class LockDown
+{
+    public static void Apply(DashboardConfigurator configurator, ServerSettings settings)
+    {
+        var provider = new IntuiMetraConnectionProvider(settings);
+        configurator.ConfigureDataConnection += (_, e) =>
+        {
+            if (!string.Equals(e.ConnectionName, ServerSettings.DashboardConnectionName, StringComparison.OrdinalIgnoreCase))
+                throw new DashboardPolicyException($"Connection '{e.ConnectionName}' is not allowed; dashboards use '{ServerSettings.DashboardConnectionName}' only");
+            e.ConnectionParameters = provider.GetDataConnectionParameters(ServerSettings.DashboardConnectionName);
+        };
     }
 }

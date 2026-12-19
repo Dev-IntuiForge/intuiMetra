@@ -12,6 +12,15 @@
     @(Html.DevExpress().Dashboard("designer")
         .ControllerName("DesignerDashboard")
         .WorkingMode(WorkingMode.Designer)
+        .Extensions(e => e.DataSourceWizard(w => w
+            .EnableCustomSql(false)
+            .AllowCreateNewJsonConnection(false)
+            .CanCreateNewJsonDataSource(false)
+            .WizardSettings(s => s
+                .EnableSqlDataSource(true)
+                .EnableJsonDataSource(false)
+                .EnableOlapDataSource(false)
+                .EnableFederationDataSource(false))))
         .InitialDashboardId(Model.Code)
         .Width("100%")
         .Height("100%"))

@@ -29,6 +29,12 @@ builder.Services.AddSingleton<CustomViewStore>();
 builder.Services.AddScoped<DesignerConfigurator>();
 builder.Services.AddScoped<ViewerConfigurator>();
 
+// DevExpress may not read local files or web addresses as data (no Excel, JSON or
+// file-based sources): dashboards get data only through the IntuiMetra connection.
+DevExpress.Security.Resources.AccessSettings.DataResources.TrySetRules(
+    DevExpress.Security.Resources.DirectoryAccessRule.Deny(),
+    DevExpress.Security.Resources.UrlAccessRule.Deny());
+
 var app = builder.Build();
 
 app.UseDevExpressControls();
