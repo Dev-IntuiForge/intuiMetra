@@ -231,6 +231,24 @@ Safeguards:
 - **Time limits:** each step has a timeout, so a stuck agent can't block a job forever.
 - **No overlap:** a job never starts while its previous run is still going.
 
+### 5.3a Automatic refresh (M36, idea 2026-12-19)
+
+**Jeff:** refreshing looks different from a first load (the spinner sits in a corner card over the faded item, and the item stays on screen), and that suits an **automatic refresh** when a data agent polls its source into PostgreSQL in near real time. **Recommended:**
+- **A Custom View setting, *Refresh automatically*:** Off (the default), *When its data changes*, or *Every N minutes* for data no agent loads.
+- **When its data changes:**
+  1. A data agent running on a short poll logs each run in `sync.sync_run` (§6.7). At the end of a run that changed rows, it sends a PostgreSQL `NOTIFY` naming the run and the entities it changed.
+  2. IntuiMetra Server keeps one connection that `LISTEN`s. It works out which Custom Views read those entities, through the reporting views their data sources select from (PostgreSQL records which tables each view depends on).
+  3. It tells the open viewers of those views, over one server-sent-events stream per browser.
+  4. The viewer reloads the data: the corner spinner shows, and the user's filters, drill-down and selections stay as they were.
+- **Safeguards:**
+  - **A minimum interval** (e.g. 30 seconds, per view). Changes inside it are combined into one refresh, so a busy agent can't make a dashboard flicker.
+  - **Hidden tabs don't refresh.** They refresh once when shown again.
+  - **One query for many viewers.** Twenty store browsers on the same view should cause one database query per data source, not twenty: cache results on the server per data source and parameter values, and let the same notification clear the cache.
+  - **Viewers still never start agent runs (§5.3).** Automatic refresh only re-reads what agents have already loaded.
+- **The viewer shows "data as at hh:mm"** from the run log, updated after each refresh, so people can see the data is live.
+- **Automation is unaffected:** scheduled runs fill data once, as before.
+- **Spike:** not built yet.
+
 ### 5.4 Other design points (recommended)
 
 - **Printing:** printer names belong to a machine, and Windows services have known problems printing from the background session. Jobs that print are tied to a named host and run as a user account or print an exported PDF. Each Custom View stores a fallback printer.
