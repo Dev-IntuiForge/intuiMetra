@@ -1,6 +1,6 @@
 # IntuiMetra — application design note
 
-**Status:** draft for review. First written 2026-12-13, revised 2026-12-19.
+**Status:** draft for review. First written 2026-12-13, revised 2026-12-20.
 **Scope:** the IntuiMetra application layer on the `intuiforge` PostgreSQL datastore: designing dashboards, Custom Views, data agents, automation, the web viewer, security and licensing.
 **Companion documents:**
 - `RP8Datastore-NET8-Conversion-Analysis.md`: the datastore and its decisions D1–D82.
@@ -278,14 +278,14 @@ An **automation job** is a schedule, an ordered list of Custom Views, parameter 
   - Central's *Automation* page shows every runner: online or not, last heartbeat, running job, next job, last failure.
   - **Alerts and events go the same way as IntuiPay's to IntuiPortal (Jeff, 2026-12-19):** a job due while its runner is offline, a failed run, a runner that stops sending heartbeats, and events such as runs completed, through IFAgent and the site's alerts key to IntuiPortal.
   - The server can't start a tray app itself. Windows starts it at sign-in; IFAgent's watchdog could restart it, as it does for IntuiPay.
-- **Licensing (Jeff, 2026-12-19):** automation is included in the IntuiMetra Central licence. The runner checks that the site has a valid Central licence and refuses to run without one, but it never takes a Central seat, so a running job doesn't use up a user's seat.
+- **Licensing (Jeff, 2026-12-19, 2026-12-20):** automation is included in the IntuiMetra Central licence. The runner checks that the site's Central licence is valid, and runs no job unless it is, but it never takes a Central seat, so a running job doesn't use up a user's seat (M41, §8.2a).
 - **Spike: built 2026-12-20.**
   - **Tables:** `metra.automation_job` (name, runner PC, start and end, RRULE, removed occurrences, on/off, Custom Views in order, format, output folder), `metra.automation_runner` (PC, user, version, heartbeat, paused, running job, licence status, last failure) and `metra.automation_run` (the run log: job, scheduled time, schedule or *run now*, PC, user, status, message, files). A unique index on (job, scheduled time) means a scheduled time runs once, even if a runner restarts or two polls race; the test showed both.
   - **The server works out when jobs are due** (`Schedule`, with the Ical.Net library). Times are local wall-clock times with no time zone, so a 07:00 job stays at 07:00 across daylight saving (tested across 4 April 2027). Weekdays, a day of the month, UNTIL, COUNT, removed occurrences and *last weekday of the month* (BYSETPOS) all work.
   - **The missed-run rule:** a run may start up to 15 minutes late (the PC was busy, asleep or restarting); after that the server records it as *missed*, with the reason (no runner registered, runner offline, paused, or not started). Only the latest unrun time is run, never a backlog. Editing a job restarts its schedule, so times before the edit aren't missed.
   - **Exports:** `POST /api/manage/views/{code}/export?format=pdf|xlsx|png` builds a view's export with DevExpress's `WebDashboardExporter` through the designer's configurator (the same IntuiMetra connection and lock-down). PDF is A4 landscape, fitted to one page, with the title; a view's own export defaults come with its settings (O-M15).
   - **The Automation page** (`/automation`, in a Central window from the new *Automation* option in Central's status bar): DevExtreme's Scheduler with day, week, month and a timeline grouped by runner PC; drag to move, *New job*, and the job's Custom Views, format, folder and on/off in the job form. It uses the PC's date format and says *job* instead of *appointment*. Beside it: each runner (online, user, heartbeat, next job, licence, last failure) and the latest runs, refreshed every 15 seconds.
-  - **The automation runner** (`IntuiMetra.Automation.exe`, new project): a tray app that polls every 30 seconds (its heartbeat and registration), claims and runs due jobs, saves each view's file to the job's folder (or Documents\IntuiMetra Automation\{job}), and reports the result; a failure also shows a balloon. Tray menu: status, next jobs, last results (click opens the folder), *Run now*, *Pause*, the log, the output folder, *Exit*. One per user session. It asks the server about the Central licence, logs "Not checked" (no Licence Server yet) and runs anyway; it takes no seat.
+  - **The automation runner** (`IntuiMetra.Automation.exe`, new project): a tray app that polls every 30 seconds (its heartbeat and registration), claims and runs due jobs, saves each view's file to the job's folder (or Documents\IntuiMetra Automation\{job}), and reports the result; a failure also shows a balloon. Tray menu: status, next jobs, last results (click opens the folder), *Run now*, *Pause*, the log, the output folder, *Exit*. One per user session. It asks the server about the Central licence, logs "Not checked" (no Licence Server yet) and runs anyway; it takes no seat. *Spike only:* with the Licence Server connected, a licence that isn't valid stops it running jobs (M41).
   - **Monitoring:** the server's `AutomationWatch` checks every minute, records missed runs and notices runners that stop sending heartbeats; with run starts, results and failures, these are written to the server log as *Event:* and *Alert:* lines, ready to go to IntuiPortal.
   - **Tested:** a scheduled PDF saved by the runner; a failing job (unknown view) logged as failed and shown as the runner's last failure; a runner restart that didn't re-run anything; a late run recorded as missed with its alert; skipping one run of a repeating job; changing one run (the series gets an exception and a one-off job is added with the same views, format and PC); *End repeat* after a count and on a date, as the editor writes them, with the server and the calendar showing the same runs.
   - **Found:** DevExtreme writes removed occurrences and UNTIL in UTC (`20270119T183000Z`; UNTIL is local midnight at the start of the end date) though the job's times are local; the server converts both to local times with its own time zone, so a job ending "on 24 December" last runs on the 23rd, as the calendar shows. DevExtreme's repeat editor can't express *last business day of the month* (monthly is on a day number only), though the server can run such a rule; a custom repeat field would be needed.
@@ -621,6 +621,26 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
   - The tokens are the viewer devices the portal tracks (§8.6).
   - The client IP address is **recorded for information** only. It can't be the identity: NAT can make a store or a VPN share one address, DHCP changes addresses, and a terminal server gives all its users one address.
 - **Seat lifecycle (recommended):** the server checks out a seat at sign-in, renews it while the user is active, and releases it at sign-out or idle timeout.
+
+### 8.2a The port picks the licence and the users (M41, decided 2026-12-20)
+
+**Jeff:** Central uses the admin port, so the port a request arrives on can decide 1) which licence to check and 2) which users to offer from the users table. The automation runner must find the licence valid before it runs anything, but takes no user seat.
+
+| | **Main port** (7055 in the spike) | **Admin port** (e.g. 7056, §7.2) |
+|---|---|---|
+| Used by | Browsers | IntuiMetra Central and the automation runner |
+| Licence checked | IntuiMetra (viewer seats) | IntuiMetra Central (Central seats) |
+| Seat identity (§8.2) | Device + user | User name; the runner takes none |
+| Users offered at sign-in | Every active user (`metra.app_user`) | Only users with Central rights (`access_level` ADMIN or DESIGNER) |
+
+- **The port chooses; the admin key and client certificate prove the caller (recommended).** A firewall mistake could expose the admin port, so it still needs the installer's client certificate and the admin key (§7.2). A browser then can't reach the Central users or use a Central seat even if it finds the port.
+- **Central shows the viewer through the admin port too (recommended).** Central opens on the viewer page (M39), so the viewer page is served on both ports. On the admin port, a Central user takes one Central seat for designing and viewing, not a Central seat plus a viewer seat.
+- **A Central user in a browser is a viewer.** On the main port they sign in like anyone else and take a viewer seat. The user's rights decide who may use Central; the port decides which product is in use.
+- **The automation runner (Jeff, 2026-12-20):** it connects on the admin port as the runner, not as a user.
+  - The server checks that the site's IntuiMetra Central licence is **valid**: activated, not expired and not suspended. The runner runs no job unless it is; a due job is recorded as *missed* with the licence as the reason, and an alert goes to IntuiPortal (M40).
+  - It takes **no seat**: automation is included in the Central licence, so a running job never stops a Central user signing in.
+- **No Central licence (a view-only install, §2):** the admin port refuses Central users and the runner; the main port, and the server's own package import (§5.6), still work.
+- **Built with sign-in and the Licence Server connection** (§7.3, §8); the spike serves everything on one port with no sign-in.
 
 ### 8.3 Split installs and Citrix (M23)
 
