@@ -671,7 +671,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M12 | Custom View packages: file format, signing, and whether partners can protect their content from copying or editing |
 | O-M14 | Field captions (M37): merge `metra.custom_field_label` (D80) into `metra.column_caption`? Where a user's language is set, and the language for automated runs. |
 | O-M15 | Automation settings in a Custom View's Settings (M39): which settings, and how *Auto* shows progress and errors while it runs |
-| O-M16 | The automation runner (M40): does it hold a Central seat, or need its own licence? A runner on a PC nobody is signed in to (Task Scheduler "run whether signed in or not" loses the desktop, printers and Office) |
+| O-M16 | The automation runner (M40): does it hold a Central seat, or need its own licence? Can a runner work on a PC nobody is signed in to? (Task Scheduler's "run whether signed in or not" loses the desktop, printers and Office.) |
 
 Closed: O-M3 (the viewer product name) by M24 and M32; WinForms design by M25 (web only).
 
