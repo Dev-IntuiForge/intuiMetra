@@ -884,22 +884,37 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
   - Who owns which views is changed in Manage views, not here.
   - Access finer than the three levels, a user's own settings, and Active Directory (O-M17).
 
-### 7.3c A user's locations decide the data they see (M50, decided by Jeff 2026-12-21; not built)
+### 7.3c A user's data scope (M50, decided by Jeff 2026-12-21; not built)
 
 **Jeff (2026-12-21):**
 - A user has a **locations** field listing the locations they can see. The Albany store login sees only Albany; an area manager sees all the locations they manage.
-- It **controls the data they see**, and is integral to how the system works, not only which Custom Views are listed.
-- **No locations is like a Custom View with no owner: public**, so the user sees every location.
-- A user may be in **several user groups**, and sees a Custom View if any of their groups is an owner. Not having it in one group doesn't hide a view another of their groups has.
+- It **controls the data they see**, and is integral to how the system works, not only which Custom Views are listed. It's the user's permission setting for everyday use.
+- **Blank is like a Custom View with no owner: public,** so the user sees everything. For an operational user that's generally a mistake in setting the user up.
+- A user may be in **several user groups**, and sees a Custom View if any of their groups is an owner. Not having it in one group doesn't hide a view another of their groups has. **Groups can carry locations too** (Jeff: wanted).
+- **Related data is seen too:** a store sees data related to its own, e.g. POS sales, and transfers in and out (either end is theirs).
+- **Administrators override it, compliance first:** in IntuiMetra Central an administrator sees their own scope by default, with a visible switch to see everything. Browser dashboards can never override.
+- **The same principle extends to every data identifier,** not only locations. In Options → Users an administrator picks from the database's own lists (a checked combo box per identifier), so it's easy to assign. **The default is the current location with its related identifiers already checked,** so a user is less likely to be set up wrong.
 
-**What that changes:**
-- **Locations become a list.** Today a user has one location (`app_user.site_id`); it becomes several. None = every location. How it’s stored (a memo field listing them, or a user-and-site table) is open (O-M20).
-- **Seeing Custom Views:** a user sees a view owned by any of their locations. Groups already work as Jeff describes: owners only include, nothing excludes, so a view any of the user's groups owns is visible (`CustomViewStore`’s per-user list checks every group the user is in, §7.3a).
-- **The data (recommended, to decide, O-M20):** the filter has to hold for every query, including Explore SQL, `ud_` views and AI agents, so it belongs in the database, not in each dashboard's SQL.
-  - The server tells PostgreSQL who is asking on each connection it uses for a user (`SET LOCAL intuimetra.sites`, the user's site ids, empty for all).
-  - PostgreSQL row-level security on the `core` tables that carry a site keeps only those rows for the reader and author logins. `report` views are created `security_invoker`, so the policy applies through them.
-  - Automation runs, exports and the agents run as the job's or view's user, with that user's locations.
-- **Open (O-M20):** which tables are filtered and by which column (sales, stock, documents by site; customers and items not at all?); whether a user without locations who is not an administrator should exist; how cached dashboard data (refresh, `data as at`) is kept per set of locations; and what a public PC session sees (all locations, or a setting).
+**The design (recommended where not Jeff's words):**
+- **The identifiers are the site hierarchy (D68, D70):** corporation, subsidiary, country, brand, region, sector, location, and the optional classifications (channel, site type, district…). Each is a column on `core.site`, so every choice resolves to **a set of sites**.
+- **One scope = the sites matching every identifier given.** Within one identifier, any checked value (ALB *or* HAM); across identifiers, all of them (brand Trailhead *and* region North). A blank identifier doesn't narrow. So an area manager is *region = North* with locations blank, and gets a new North store automatically; a store login is *location = ALB*.
+- **The defaults:** choosing a location checks its related identifiers (its brand, region, subsidiary…), shown as a starting point the administrator can change.
+- **Groups:** each user and each group has its own scope. A user sees the sites of their own scope **plus** those of their groups' scopes. A group with no scope adds nothing (most groups only decide which Custom Views are seen, e.g. *Store logins*); otherwise one unscoped group would open everything to its members. A user is unrestricted only when neither they nor any of their groups has a scope.
+- **A warning, not a refusal:** Options → Users flags active non-administrators with no scope ("sees every location"), since Jeff says that's usually a mistake but blank must stay possible.
+- **Resolved at sign-in** into the user's list of site ids, and again when an administrator changes their scope or groups.
+- **Enforced in PostgreSQL (row-level security), recommended:** the server tells each connection it opens for a user which sites they may see (`SET LOCAL intuimetra.sites`, empty = all). Policies on the `core` tables that carry a site hide other rows from the reader and author logins; `report` views are `security_invoker`, so the policy holds through them. That covers dashboards, Explore, `ud_` views, AI agents and pgAdmin alike, without anyone writing the filter into their SQL.
+  - **Tables with a site:** sales, receipts, orders, transfers, adjustments, price changes, stock movements, positions and snapshots, workstations. Partitioned tables through their parent.
+  - **Two-site rows** (transfers `in_site_id`, stock movements `counterpart_site_id`) are seen if either site is in scope (Jeff: related data).
+  - **Line tables** carry no site (lines get it from the header): recommended, copy `site_id` onto the lines (the data agents fill it), rather than a policy that looks up the header on every row.
+  - **Master data isn't filtered** (products, styles, vendors, customers: a customer shops anywhere; their sales are filtered). Site-specific prices (`product_price.site_id`) are.
+  - **Current hierarchy, not as-at:** a scope is matched on `site_id` against today's `core.site`, so an area manager sees a store's whole history once it moves into their region, even though audit rows keep the region as it was.
+- **The administrator's override:** a switch in Central's status bar, *My scope* / *All data*, off at every sign-in, visible while on, and logged (who, when). Browser sessions never get it; on the admin port only.
+- **Cached data:** DevExpress's dashboard data cache is kept per scope (the site list is part of the cache key), so one store is never served another's cached result. Automation runs with the scope of the job's user.
+- **The public PC session** isn't a user, so it has no scope: it sees every location's data in published views. A site that doesn't want that sets *require sign-in* (§7.3a).
+- **Open (O-M20):**
+  - Whether designers in Central get the override, or only administrators.
+  - Identifiers that aren't part of the site hierarchy, e.g. a buyer scoped by product category or vendor: wanted, and filtered the same way?
+  - How the scope is stored (one row per user or group, identifier and value is the natural fit for the checked lists).
 
 ## 8. Licensing
 
@@ -1096,7 +1111,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M14 | Field captions (M37): merge `metra.custom_field_label` (D80) into `metra.column_caption`? Where a user's language is set, and the language for automated runs. |
 | O-M15 | Automation settings in a Custom View's Settings (M39): which settings, and how *Auto* shows progress and errors while it runs |
 | O-M17 | Active Directory sign-in (§7.3a): Windows (Negotiate) or LDAP, mapping by `DOMAIN\user` or by AD group; needs a domain to test |
-| O-M20 | A user's locations (M50, §7.3c): stored as a memo field or a user-and-site table; whether the data filter is row-level security in the database; which tables and columns are filtered, users without locations, cached data per set of locations, and what the public PC session sees |
+| O-M20 | A user's data scope (M50, §7.3c): the override for designers, identifiers outside the site hierarchy (product category, vendor), and how the scope is stored |
 | O-M16 | The automation runner (M40): can it work on a PC nobody is signed in to? (Task Scheduler's "run whether signed in or not" loses the desktop, printers and Office.) |
 
 Closed: O-M3 (the viewer product name) by M24 and M32; WinForms design by M25 (web only); O-M18 (packaged view names: kept, `ud_` prefix, §5.6) and O-M19 (fixed obfuscated passwords for every login, §7.1) on 2026-12-20.
