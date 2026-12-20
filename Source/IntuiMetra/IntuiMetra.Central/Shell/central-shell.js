@@ -86,9 +86,8 @@
             b.title = title;
             b.innerHTML = icon(path) + '<span></span>';
             b.querySelector('span').textContent = text;
-            // Design on an Explore view opens it in Explore (M48).
-            b.addEventListener('click', () => send(command === 'design' && window.intuiMetra?.currentKind?.() === 'explore' ? 'explore' : command,
-                { code: command === 'explore' && window.intuiMetra?.currentKind?.() !== 'explore' ? null : window.intuiMetra?.current?.() ?? null }));
+            // Explore opens empty: the viewer shows dashboards only (Explore views are opened in Explore, M48).
+            b.addEventListener('click', () => send(command, { code: command === 'explore' ? null : window.intuiMetra?.current?.() ?? null }));
             group.append(b);
         }
         const sep = document.createElement('span');

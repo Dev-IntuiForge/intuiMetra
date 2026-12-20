@@ -4,10 +4,9 @@ using IntuiMetra.Server.Storage;
 namespace IntuiMetra.Server.Explore;
 
 /// <summary>
-/// Explore's API (M48, §4.9). Everything under /api/explore needs a signed-in ADMIN or DESIGNER:
-/// the dashboard login reads all of core (M47), so running SQL is a designer's tool. The one
-/// exception is an Explore Custom View's data in the viewer, which runs its saved SQL for anyone
-/// who may see that view, as a dashboard does. AI agents use the same routes (made by "ai").
+/// Explore's API (M48, §4.9): IntuiMetra Central only, for a signed-in ADMIN or DESIGNER (DesignGate,
+/// Program.cs): the dashboard login reads all of core (M47), so running SQL is a designer's tool.
+/// Explore views are not shown in the viewer. AI agents use the same routes (made by "ai").
 /// </summary>
 public static class ExploreApi
 {
@@ -17,15 +16,7 @@ public static class ExploreApi
 
     public static void Map(WebApplication app)
     {
-        var g = app.MapGroup("/api/explore").AddEndpointFilter(async (ctx, next) =>
-        {
-            var http = ctx.HttpContext;
-            if (http.Request.Path.StartsWithSegments("/api/explore/data")) return await next(ctx);
-            var user = Session.User(http, http.RequestServices.GetRequiredService<UserStore>());
-            if (user is null) return Results.Json(new { error = "Sign in to use Explore." }, statusCode: 401);
-            if (!Session.MayUseCentral(user)) return Results.Json(new { error = "Explore needs designer access (an administrator or designer)." }, statusCode: 403);
-            return await next(ctx);
-        });
+        var g = app.MapGroup("/api/explore");   // DesignGate admits Central designers only
 
         static string? Me(HttpContext http) => Session.User(http, http.RequestServices.GetRequiredService<UserStore>())?.Id;
         static IResult Do(Func<object?> action)
@@ -74,16 +65,6 @@ public static class ExploreApi
         }));
         g.MapDelete("/cv/{code}", (string code, CustomViewStore store) =>
             store.Get(code) is { IsExplore: true } v && store.Delete(v.Code) ? Results.NoContent() : Results.NotFound(new { error = $"Explore view {code} not found" }));
-
-        // The viewer (M48): an Explore Custom View's data, for anyone who may see the view. Its saved
-        // SQL only; nothing from the request reaches the database.
-        g.MapGet("/data/{code}", (string code, HttpContext http, CustomViewStore store, UserStore users, ExploreService x) =>
-        {
-            if (Session.Blocked(http, users)) return Results.Json(new { error = "Sign in to see this view." }, statusCode: 401);
-            var v = store.VisibleTo(Session.User(http, users)).FirstOrDefault(c => c.IsExplore && string.Equals(c.Code, code, StringComparison.OrdinalIgnoreCase));
-            if (v is null || store.LoadExplore(v.Code) is not { } content) return Results.NotFound(new { error = "This view isn't available." });
-            return Do(() => new { view = v, layout = content.Layout, result = x.Run(content.Sql, ExploreService.MaxRows) });
-        });
     }
 
     private static string? Folder(string? folder)

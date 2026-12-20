@@ -15,8 +15,7 @@ namespace IntuiMetra.Server.Pages;
 public sealed class IndexModel(CustomViewStore store, IConfiguration config, IntuiMetra.Server.Auth.UserStore users) : PageModel
 {
     /// <summary>RefreshMode/RefreshMinutes drive automatic refresh in the viewer (M36).</summary>
-    /// <summary>Kind: dashboard, or explore (M48: a grid over saved SQL, shown by explore-grid.js).</summary>
-    public sealed record Entry(string Code, string Name, string Category, string Subcategory, string RefreshMode, int? RefreshMinutes, string Kind = "dashboard");
+    public sealed record Entry(string Code, string Name, string Category, string Subcategory, string RefreshMode, int? RefreshMinutes);
 
     /// <summary>Automatic refreshes of one view are at least this far apart (M36 safeguard).</summary>
     public int MinRefreshSeconds => Math.Max(5, config.GetValue("IntuiMetra:MinRefreshSeconds", 30));
@@ -31,10 +30,11 @@ public sealed class IndexModel(CustomViewStore store, IConfiguration config, Int
     {
         var user = IntuiMetra.Server.Auth.Session.User(HttpContext, users);
         var blocked = Blocked = IntuiMetra.Server.Auth.Session.Blocked(HttpContext, users);
-        Views = (blocked ? [] : store.VisibleTo(user)).Select(v =>
+        // Dashboards only: Explore views are IntuiMetra Central's (M48), opened in Explore.
+        Views = (blocked ? [] : store.VisibleTo(user).Where(v => !v.IsExplore)).Select(v =>
         {
             var parts = (v.Folder ?? "").Split('/', 2, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-            return new Entry(v.Code, v.Name, parts.ElementAtOrDefault(0) ?? "General", parts.ElementAtOrDefault(1) ?? "", v.RefreshMode, v.RefreshMinutes, v.Kind);
+            return new Entry(v.Code, v.Name, parts.ElementAtOrDefault(0) ?? "General", parts.ElementAtOrDefault(1) ?? "", v.RefreshMode, v.RefreshMinutes);
         }).OrderBy(e => e.Category).ThenBy(e => e.Subcategory).ThenBy(e => e.Name).ToList();
         Current = code is null ? null : Views.FirstOrDefault(v => string.Equals(v.Code, code, StringComparison.OrdinalIgnoreCase));
         if (code is not null && Current is null) Response.StatusCode = 404;

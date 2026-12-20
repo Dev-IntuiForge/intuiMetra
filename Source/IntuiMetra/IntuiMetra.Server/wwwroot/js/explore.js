@@ -276,7 +276,7 @@
             <div class="im-form-row"><label>Category<input id="cvC" autocomplete="off" placeholder="General"></label>
             <label>Subcategory<input id="cvS" autocomplete="off"></label></div>
             <label>Who sees it<select id="cvO" class="ex-select"></select></label>
-            <p class="im-form-note">An Explore view appears in the viewer's lists like a dashboard. It can read any core table, so it starts as yours only.</p>`;
+            <p class="im-form-note">Explore views are opened in Explore, in IntuiMetra Central; the viewer shows dashboards only. One can read any core table, so it starts as yours only.</p>`;
         const sel = body.querySelector('#cvO');
         sel.append(new Option('Only me (' + mine + ')', mine), new Option('Everyone (published)', ''));
         for (const o of owners.filter(o => o.key.toLowerCase() !== mine.toLowerCase()))

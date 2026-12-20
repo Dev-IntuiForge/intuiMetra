@@ -5,5 +5,3 @@
 .xg-pivot { height: 100%; display: grid; grid-template-columns: 1fr 300px; gap: 10px; }
 .xg-pivot .xg-chooser { grid-column: 2; grid-row: 1; min-height: 0; }
 .xg-pivot .xg-pivot-grid { grid-column: 1; grid-row: 1; min-height: 0; min-width: 0; }
-.xg-no-chooser .xg-pivot { grid-template-columns: 1fr; }
-.xg-no-chooser .xg-chooser { display: none; }

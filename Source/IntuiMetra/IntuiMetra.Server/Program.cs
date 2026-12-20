@@ -73,6 +73,8 @@ app.UseDevExpressControls();
 app.UseStaticFiles();
 app.UseRouting();
 app.UseAuthentication();
+// Designer and Explore: IntuiMetra Central with a signed-in designer only (M9, M48).
+IntuiMetra.Server.Auth.DesignGate.Use(app);
 IntuiMetra.Server.Auth.SessionApi.Map(app);
 IntuiMetra.Server.Auth.UserAdminApi.Map(app);
 IntuiMetra.Server.Explore.ExploreApi.Map(app);

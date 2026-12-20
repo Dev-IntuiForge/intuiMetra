@@ -11,35 +11,7 @@ window.intuiMetra = (function () {
     const $ = id => document.getElementById(id);
     const cat = $('category'), sub = $('subcategory'), view = $('view');
     const play = $('play');
-    let control = null, loaded = null, loadedKind = null, cued = null;
-
-    // ---- Explore Custom Views (M48): the saved SQL's rows, in its saved grid or pivot layout ----
-    let explore = null;
-    async function loadExplore(v) {
-        // No automatic refresh for an Explore view: stop the last dashboard's timers.
-        clearInterval(intervalTimer); intervalTimer = null;
-        clearTimeout(gapTimer); gapTimer = null; pending = false;
-        events?.close(); events = null;
-        $('dashboardHost').hidden = true;
-        const host = $('exploreHost');
-        host.hidden = false;
-        explore = explore || IntuiMetraExploreGrid.create(host, { name: () => v.name, noChooser: true });
-        loaded = v.code;
-        loadedKind = 'explore';
-        play.classList.remove('ready', 'pulse');
-        host.classList.add('loading');
-        try {
-            const r = await fetch('/api/explore/data/' + encodeURIComponent(v.code));
-            const d = await r.json();
-            if (!r.ok) throw new Error(d.error || r.statusText);
-            explore.show(d.result, d.layout ? JSON.parse(d.layout) : undefined);
-            showUpdated();
-        } catch (e) {
-            explore.clear();
-            host.textContent = e.message;
-            explore = null;
-        } finally { host.classList.remove('loading'); }
-    }
+    let control = null, loaded = null, cued = null;
 
     const unique = list => [...new Set(list)];
     function fill(select, items, placeholder, selected) {
@@ -68,13 +40,10 @@ window.intuiMetra = (function () {
         $('dashboardHost').hidden = false;
         document.title = v.name + ' \u2014 IntuiMetra';
         if (push) history.pushState({ code }, '', '/view/' + encodeURIComponent(code));
-        if (v.kind === 'explore') { loadExplore(v); return; }
-        $('exploreHost').hidden = true;
         if (!control) return;
-        if (loaded === code && loadedKind === 'dashboard') control.reloadData();
+        if (loaded === code) control.reloadData();
         else control.loadDashboard(code);
         loaded = code;
-        loadedKind = 'dashboard';
         play.classList.remove('ready', 'pulse');
         startAuto();
     }
@@ -232,10 +201,8 @@ window.intuiMetra = (function () {
 
     select(window.intuiMetraCurrent);
     loaded = window.intuiMetraCurrent;   // a direct link opens running
-    loadedKind = loaded ? (views.find(x => x.code === loaded)?.kind ?? 'dashboard') : null;
     updatePlay();
-    if (loadedKind === 'explore') loadExplore(views.find(x => x.code === loaded));
-    else if (loaded) startAuto();
+    if (loaded) startAuto();
     return {
         onBeforeRender: dashboardControl => {
             control = dashboardControl;
@@ -245,8 +212,6 @@ window.intuiMetra = (function () {
         },
         /** The Custom View shown now, or null (IntuiMetra Central asks this for Design). */
         current: () => loaded,
-        /** dashboard or explore: Central's Design opens Explore for an Explore view (M48). */
-        currentKind: () => loadedKind,
         /** Reloads the dashboard (after a seat is granted in Enforce mode). */
         reload: () => control?.refresh(),
     };

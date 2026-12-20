@@ -36,7 +36,6 @@ window.IntuiMetraExploreGrid = (function () {
         opts = opts || {};
         host.classList.add('xg');
         host.innerHTML = '<div class="xg-grid"></div><div class="xg-pivot" hidden><div class="xg-chooser"></div><div class="xg-pivot-grid"></div></div>';
-        if (opts.noChooser) host.classList.add('xg-no-chooser');
         const gridEl = host.querySelector('.xg-grid'), pivotEl = host.querySelector('.xg-pivot');
         let mode = 'grid', fields = [], data = [], grid = null, pivot = null, pivotSource = null;
         let restoring = false;
