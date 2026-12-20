@@ -16,6 +16,7 @@ html, body { height: 100%; margin: 0; font: 13px "Segoe UI", system-ui, sans-ser
 .opt-hint { color: var(--im-muted); font-size: 12px; }
 .opt-field { display: flex; flex-direction: column; gap: 4px; color: var(--im-label); }
 .opt-field select { height: 30px; border: 1px solid var(--im-border); border-radius: 4px; background: var(--im-input-bg); color: var(--im-fg); font: inherit; padding: 0 6px; }
+.opt-check select { height: 28px; border: 1px solid var(--im-border); border-radius: 4px; background: var(--im-input-bg); color: var(--im-fg); font: inherit; padding: 0 6px; }
 .opt-editor { height: 340px; border: 1px solid var(--im-border); border-radius: 4px; }
 .opt-link { align-self: flex-start; border: 0; background: none; padding: 0; color: var(--im-primary); font: inherit; cursor: pointer; text-decoration: underline; }
 .opt-spinner { display: flex; gap: 16px; align-items: flex-start; }

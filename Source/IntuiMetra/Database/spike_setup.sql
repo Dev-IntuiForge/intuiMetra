@@ -565,3 +565,32 @@ BEGIN
     END LOOP;
 END
 $fn$;
+
+-- ---------------------------------------------------------------------------
+-- Users at a glance (2026-12-21): one user table for everyone; the access level
+-- is the IntuiMetra Central flag (ADMIN or DESIGNER = a Central user, VIEWER =
+-- a standard user, browser dashboards only). The view says so in one place, for
+-- Options' Users list, reports and the data scope (M50). No credential column:
+-- only whether a password is set.
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE VIEW metra.v_app_user AS
+SELECT u.id,
+       u.login_name,
+       u.display_name,
+       u.access_level,
+       CASE WHEN u.access_level IN ('ADMIN', 'DESIGNER') THEN 'central' ELSE 'standard' END AS user_kind,
+       u.access_level IN ('ADMIN', 'DESIGNER') AS uses_central,
+       u.site_id,
+       s.site_code,
+       u.brand_id,
+       u.is_active,
+       u.credential IS NOT NULL AS has_password,
+       COALESCE((SELECT array_agg(g.code ORDER BY lower(g.code))
+                 FROM metra.user_group_member m JOIN metra.user_group g ON g.id = m.user_group_id
+                 WHERE m.app_user_id = u.id), '{}') AS group_codes,
+       u.modified_local
+FROM metra.app_user u
+LEFT JOIN core.site s ON s.id = u.site_id;
+
+COMMENT ON VIEW metra.v_app_user IS 'Every user, with user_kind central (Administrator, Designer: IntuiMetra Central) or standard (Viewer: browser dashboards). No credential.';
+GRANT SELECT ON metra.v_app_user TO intuimetra_app;

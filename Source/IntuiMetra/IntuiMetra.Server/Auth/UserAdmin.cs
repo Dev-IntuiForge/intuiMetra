@@ -14,7 +14,7 @@ namespace IntuiMetra.Server.Auth;
 /// </summary>
 public sealed class UserAdmin(ServerSettings settings, UserStore users)
 {
-    public sealed record UserRow(string Id, string Login, string DisplayName, string AccessLevel, string? SiteId, int? BrandId,
+    public sealed record UserRow(string Id, string Login, string DisplayName, string AccessLevel, string UserKind, string? SiteId, int? BrandId,
         bool Active, bool HasPassword, string[] Groups, int OwnsViews);
     public sealed record GroupRow(string Id, string Code, string Name, string? Description, bool Active, string[] Members, int OwnsViews);
     public sealed record Pick(string Id, string Code, string Name);
@@ -52,13 +52,13 @@ public sealed class UserAdmin(ServerSettings settings, UserStore users)
 
         var userRows = new List<UserRow>();
         using (var cmd = new NpgsqlCommand(
-            "SELECT id, login_name, display_name, access_level, site_id, brand_id, is_active, credential IS NOT NULL FROM metra.app_user ORDER BY lower(login_name)", c))
+            "SELECT id, login_name, display_name, access_level, user_kind, site_id, brand_id, is_active, has_password FROM metra.v_app_user ORDER BY lower(login_name)", c))
         using (var r = cmd.ExecuteReader())
             while (r.Read())
             {
                 var id = r.GetString(0);
-                userRows.Add(new UserRow(id, r.GetString(1), r.GetString(2), r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4),
-                    r.IsDBNull(5) ? null : r.GetInt32(5), r.GetBoolean(6), r.GetBoolean(7),
+                userRows.Add(new UserRow(id, r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.IsDBNull(5) ? null : r.GetString(5),
+                    r.IsDBNull(6) ? null : r.GetInt32(6), r.GetBoolean(7), r.GetBoolean(8),
                     members.Where(m => m.User == id).Select(m => m.Group).ToArray(), owns.GetValueOrDefault(("user", id))));
             }
 

@@ -68,6 +68,7 @@
             <h1>Users</h1>
             <p class="opt-note">Who can sign in, and what they can do. <b>Administrators</b> manage everything, including users; <b>designers</b> use IntuiMetra Central to design and manage views; <b>viewers</b> use the web viewer. A user also sees the Custom Views owned by their groups and their location. Changes save straight away.</p>
             <div class="opt-bar"><button type="button" class="opt-button opt-primary" id="addUser">Add user…</button>
+                <label class="opt-check">Show <select id="userKind"><option value="">all users</option><option value="central">IntuiMetra Central users</option><option value="standard">standard users</option></select></label>
                 <label class="opt-check"><input type="checkbox" id="showInactiveUsers"> Show inactive users</label></div>
             <table class="opt-users opt-pick"><thead><tr><th>User</th><th>Name</th><th>Access</th><th>Location</th><th>Groups</th><th>Password</th></tr></thead><tbody id="userList"></tbody></table>
             <p class="opt-hint" id="usersMessage"></p>

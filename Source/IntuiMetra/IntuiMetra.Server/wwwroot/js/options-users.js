@@ -45,7 +45,9 @@
         const sites = Object.fromEntries(dir.sites.map(s => [s.id, s]));
         const groups = Object.fromEntries(dir.groups.map(g => [g.id, g]));
         const all = $('showInactiveUsers').checked;
-        $('userList').replaceChildren(...dir.users.filter(u => all || u.active).map(u => {
+        const kind = $('userKind').value;   // central (Administrator, Designer) or standard (Viewer), from metra.v_app_user
+        const ofKind = dir.users.filter(u => !kind || u.userKind === kind);
+        $('userList').replaceChildren(...ofKind.filter(u => all || u.active).map(u => {
             const tr = document.createElement('tr');
             tr.tabIndex = 0;
             tr.classList.toggle('opt-inactive', !u.active);
@@ -59,8 +61,9 @@
             tr.addEventListener('keydown', e => { if (e.key === 'Enter') openUser(u); });
             return tr;
         }));
-        const inactive = dir.users.filter(u => !u.active).length;
-        $('usersMessage').textContent = `${dir.users.length} user${dir.users.length === 1 ? '' : 's'}` +
+        const inactive = ofKind.filter(u => !u.active).length;
+        const kindName = { central: ' IntuiMetra Central', standard: ' standard' }[kind] || '';
+        $('usersMessage').textContent = `${ofKind.length}${kindName} user${ofKind.length === 1 ? '' : 's'}` +
             (inactive ? `, ${inactive} inactive${all ? '' : ' (hidden)'}` : '') + '. Click a user to change it.';
 
         $('groupList').replaceChildren(...dir.groups.map(g => {
@@ -210,6 +213,7 @@
     $('addUser').addEventListener('click', () => dir && openUser(null));
     $('addGroup').addEventListener('click', () => dir && openGroup(null));
     $('showInactiveUsers').addEventListener('change', () => dir && draw());
+    $('userKind').addEventListener('change', () => dir && draw());
     window.addEventListener('options-section', e => { if (e.detail === 'users' || e.detail === 'groups') ensure(); });
     if (['users', 'groups'].includes(new URLSearchParams(location.search).get('section'))) ensure();
 })();
