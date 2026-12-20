@@ -74,13 +74,13 @@ public static class ManagementApi
 
         // Replace the dashboard with edited XML, after the same checks the designer's save gets
         // plus a load through DevExpress, so a broken dashboard never reaches the designer.
-        api.MapPut("/views/{code}/xml", async (string code, HttpRequest request, CustomViewStore store) =>
+        api.MapPut("/views/{code}/xml", async (string code, HttpRequest request, CustomViewStore store, IntuiMetra.Server.Dashboards.DashboardDataCheck data) =>
         {
             using var reader = new StreamReader(request.Body);
             var text = await reader.ReadToEndAsync();
             if (store.Get(code) is { IsExplore: true } explore)
                 return Results.BadRequest($"{explore.Name} is an Explore view, with SQL rather than dashboard XML");
-            var problem = Validate(text, code, out var doc);
+            var problem = Validate(text, code, out var doc, data);
             if (problem is not null) return Results.UnprocessableEntity(problem);
             try { store.Save(code, doc!); }
             catch (KeyNotFoundException ex) { return Results.NotFound(ex.Message); }
@@ -88,10 +88,10 @@ public static class ManagementApi
         });
 
         // Check only, for the XML editor's Validate button.
-        api.MapPost("/views/{code}/xml/validate", async (string code, HttpRequest request) =>
+        api.MapPost("/views/{code}/xml/validate", async (string code, HttpRequest request, IntuiMetra.Server.Dashboards.DashboardDataCheck data) =>
         {
             using var reader = new StreamReader(request.Body);
-            var problem = Validate(await reader.ReadToEndAsync(), code, out _);
+            var problem = Validate(await reader.ReadToEndAsync(), code, out _, data);
             return problem is null ? Results.Ok() : Results.UnprocessableEntity(problem);
         });
     }
@@ -117,7 +117,10 @@ public static class ManagementApi
         return parts.Length == 0 ? null : string.Join('/', parts);
     }
 
-    internal static XmlProblem? Validate(string text, string code, out XDocument? doc)
+    /// <summary>Checks dashboard XML: well formed, allowed (DashboardPolicy), loads in DevExpress and, given
+    /// <paramref name="data"/>, binds every item's data as the viewer would. Packages pass none: their
+    /// views are created in a transaction a separate connection can't see yet.</summary>
+    internal static XmlProblem? Validate(string text, string code, out XDocument? doc, IntuiMetra.Server.Dashboards.DashboardDataCheck? data = null)
     {
         doc = null;
         try { doc = XDocument.Parse(text, LoadOptions.SetLineInfo); }
@@ -145,6 +148,8 @@ public static class ManagementApi
         {
             return new XmlProblem($"DevExpress could not load it as a dashboard: {ex.Message}", null, null);
         }
+        if (data?.Check(doc) is { Count: > 0 } problems)
+            return new XmlProblem("It loads, but its data doesn't bind: " + string.Join(" · ", problems), null, null);
         return null;
     }
 }

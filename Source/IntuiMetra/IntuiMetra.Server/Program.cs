@@ -63,6 +63,7 @@ builder.Services.AddSingleton<IntuiMetra.Server.Explore.ExploreService>();
 builder.Services.AddSingleton<IntuiMetra.Server.Packages.PackageService>();
 builder.Services.AddSingleton<IntuiMetra.Server.Scope.ScopeService>();
 builder.Services.AddSingleton<IntuiMetra.Server.Auth.SessionStore>();
+builder.Services.AddSingleton<IntuiMetra.Server.Dashboards.DashboardDataCheck>();
 builder.Services.AddHostedService<IntuiMetra.Server.Packages.PackageDropFolder>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddAuthentication(Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme)

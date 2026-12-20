@@ -89,8 +89,16 @@ public sealed class ScopeService(ServerSettings settings, IHttpContextAccessor h
         return b.ConnectionString;
     }
 
-    public string Reporting() => With(settings.ReportingConnection, Current(), AppName());
+    /// <summary>Dashboards and Explore read through it: read-only besides having no write rights.</summary>
+    public string Reporting() => ReadOnly(With(settings.ReportingConnection, Current(), AppName()));
     public string Authoring() => With(settings.AuthoringConnection, Current(), AppName());
+
+    private static string ReadOnly(string connection)
+    {
+        var b = new NpgsqlConnectionStringBuilder(connection);
+        b.Options = ((b.Options ?? "") + " -c default_transaction_read_only=on").Trim();
+        return b.ConnectionString;
+    }
 
     /// <summary>The connection's application name: a signed-in session's id, so signing out can
     /// terminate its connections (SessionStore); each session has its own small pool.</summary>

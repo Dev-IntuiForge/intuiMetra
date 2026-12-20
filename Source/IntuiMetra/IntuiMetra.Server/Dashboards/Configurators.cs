@@ -124,5 +124,7 @@ internal static class LockDown
                 throw new DashboardPolicyException($"Connection '{e.ConnectionName}' is not allowed; dashboards use '{ServerSettings.DashboardConnectionName}' only");
             e.ConnectionParameters = provider.GetDataConnectionParameters(ServerSettings.DashboardConnectionName);
         };
+        // A dashboard's own SQL: IntuiMetra's rule (one query, comments and WITH allowed), not DevExpress's first-line SELECT.
+        configurator.ValidateCustomSqlQuery += (_, e) => DashboardSql.Validate(e);
     }
 }
