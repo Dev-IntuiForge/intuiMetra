@@ -822,3 +822,24 @@ SELECT u.id,
        metra.user_scope_sites(u.id) IS NULL AS sees_all_sites
 FROM metra.app_user u
 LEFT JOIN core.site s ON s.id = u.site_id;
+-- M50: only the value the connection started with counts. SQL in a dashboard or Explore can read its own
+-- token and could set another one it learnt (the public session's, say); RESET goes back to the startup
+-- value (-c intuimetra.scope=…, set by IntuiMetra Server), so a token changed after start gives no rows.
+-- VOLATILE because it runs RESET; policies call it as (SELECT core.scope_sites()), still once per query.
+CREATE OR REPLACE FUNCTION core.scope_sites() RETURNS text[]
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog AS $$
+DECLARE
+    v text := current_setting('intuimetra.scope', true);
+    p text[];
+    r record;
+BEGIN
+    RESET intuimetra.scope;
+    IF current_setting('intuimetra.scope', true) IS DISTINCT FROM v THEN RETURN '{}'; END IF;
+    IF v IS NULL OR v = '' THEN RETURN '{}'; END IF;
+    p := string_to_array(v, '.');
+    IF array_length(p, 1) <> 3 OR p[1] <> 'v1' THEN RETURN '{}'; END IF;
+    IF encode(public.hmac(convert_to('v1.' || p[2], 'UTF8'), (SELECT key FROM core.scope_key WHERE id = 1), 'sha256'), 'hex') <> p[3] THEN RETURN '{}'; END IF;
+    SELECT all_sites, sites INTO r FROM core.scope_set WHERE token = p[2];
+    IF NOT FOUND THEN RETURN '{}'; END IF;
+    RETURN CASE WHEN r.all_sites THEN ARRAY['*'] ELSE r.sites END;
+END $$;

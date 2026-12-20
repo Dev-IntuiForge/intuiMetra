@@ -81,6 +81,11 @@ public sealed class ScopeService(ServerSettings settings, IHttpContextAccessor h
     {
         var b = new NpgsqlConnectionStringBuilder(connection);
         if (!string.IsNullOrEmpty(token)) b.Options = $"-c {ItemKey}={token}";
+        // Npgsql pools by connection string, so each scope has its own pool: keep each small and let
+        // idle connections go after a minute, or a chain of store logins would hold PostgreSQL's
+        // connections (max_connections, 100 by default).
+        b.MaxPoolSize = Math.Min(b.MaxPoolSize, 10);
+        b.ConnectionIdleLifetime = Math.Min(b.ConnectionIdleLifetime, 60);
         return b.ConnectionString;
     }
 

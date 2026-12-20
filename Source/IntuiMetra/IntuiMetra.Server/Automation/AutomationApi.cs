@@ -114,13 +114,18 @@ public static class AutomationApi
         });
 
         // ---- exports: the server queries and builds; the runner (or Central) delivers ----
-        app.MapPost("/api/manage/views/{code}/export", (string code, string? format, long? job, HttpContext http, AutomationStore store,
+        app.MapPost("/api/manage/views/{code}/export", (string code, string? format, long? job, HttpContext http, AutomationStore store, IntuiMetra.Server.Auth.UserStore users,
             IntuiMetra.Server.Scope.ScopeService scope, CustomViewStore views, DesignerConfigurator configurator, ILogger<AutomationStore> log) =>
         {
-            // The data scope (M50): a job's runs use its user's; a job saved before M50 (no user)
-            // runs with every site, as before. Otherwise the signed-in Central user's own.
-            if (job is { } jobId)
+            // The data scope (M50): someone signed in (Central) always gets their own; job is ignored, so
+            // nobody borrows a wider job's scope. With nobody signed in (the runner), a job's runs use the
+            // scope of whoever last saved it, for that job's own views only; a job saved before M50 (no user)
+            // runs with every site, as before. Nobody signed in and no job: no data (ScopeService).
+            if (job is { } jobId && IntuiMetra.Server.Auth.Session.User(http, users) is null)
             {
+                if (store.Job(jobId) is not { } j) return Results.NotFound(new { error = $"Job {jobId} not found" });
+                if (!j.Views.Contains(code, StringComparer.OrdinalIgnoreCase))
+                    return Results.BadRequest(new { error = $"{code} isn't one of {j.Name}'s views" });
                 var runAs = store.RunAs(jobId);
                 http.Items[IntuiMetra.Server.Scope.ScopeService.ItemKey] = runAs is null ? scope.AllSites() : scope.TokenFor(runAs);
             }
