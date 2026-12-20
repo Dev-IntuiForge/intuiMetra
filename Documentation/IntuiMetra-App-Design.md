@@ -456,6 +456,12 @@ Safeguards:
 - **Enforced by the server, not only hidden in Central:** the designer and management APIs refuse saving, deleting, Edit XML and replacing a Custom View whose code lacks `ud_`. `report` views IntuiMetra ships are owned by the setup login, so the author can't replace or drop them (§7.1a).
 - **Export (replaces the `ud_`-view rule in §5.6):** an export offers every `ud_` Custom View and `ud_` view. Choosing a Custom View brings the `ud_` views its SQL uses; a view-only export takes chosen `ud_` views on their own.
 - **Partner content (O-M12):** partners can't lock their content at a customer's site under M49. What's left open is the package format, signing, and whether a site may re-export a partner's content.
+- **A read-only toggle for user defined items (Jeff, 2026-12-21):** any `ud_` Custom View or `ud_` view can be set read-only in Central, and set back. This guards against accidental changes, e.g. a paid addition is locked down, and unlocked when a bug fix is needed, without re-importing the correct version. Unlocking and fixing becomes support maintenance.
+  - **While read-only** it behaves like IntuiMetra's own: open, run and copy only. It stays `ud_`, so it's still exported, and the export carries the setting.
+  - **A package can deliver its items read-only.** A newer version of the package replaces a read-only item without the keep / take / keep-both question, because nobody can have changed it locally.
+  - **Recommended:** only administrators change the setting, and each change is logged (who, when, locked or unlocked).
+  - **Enforced by the database for views too, recommended:** the author login's event trigger checks the setting and refuses `CREATE OR REPLACE` or `DROP` of a read-only view, so an AI agent or a tech in pgAdmin is stopped as well as Central.
+  - Stored as a column on `metra.custom_view` and on `metra.ud_view`.
 - **Not decided:** whether a site can still change the owners (who sees it) of IntuiMetra's own Custom Views. Owners don't change the view itself (§5.1).
 - **Not built:** the spike's Custom View codes have no prefix yet, and its locking checks owners only. Needed: `ud_` codes for new Custom Views; rename the site-made ones (links change); the server-side refusal for the rest; and import creating `ud_` views as `intuimetra_author`.
 
