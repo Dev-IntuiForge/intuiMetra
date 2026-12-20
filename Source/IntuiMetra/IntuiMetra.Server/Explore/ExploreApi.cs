@@ -17,7 +17,12 @@ public static class ExploreApi
 
     public static void Map(WebApplication app)
     {
-        var g = app.MapGroup("/api/explore");   // DesignGate admits Central designers only
+        var g = app.MapGroup("/api/explore");   // PortGate admits Central designers only
+        g.AddEndpointFilter(async (ctx, next) =>
+        {
+            try { return await next(ctx); }
+            catch (BundledViewException ex) { return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status403Forbidden); }
+        });
 
         static string? Me(HttpContext http) => Session.User(http, http.RequestServices.GetRequiredService<UserStore>())?.Id;
         static IResult Do(Func<object?> action)

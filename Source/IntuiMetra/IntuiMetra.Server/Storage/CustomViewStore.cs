@@ -12,6 +12,19 @@ public sealed record CustomViewInfo(string Code, string Name, string? Folder, IR
     public bool IsPublished => Owners.Count == 0;
     /// <summary>An Explore Custom View (M48): SQL and a grid layout, no dashboard XML.</summary>
     public bool IsExplore => Kind == CustomViewKind.Explore;
+    /// <summary>
+    /// User defined (M49, §5.6a): made at the site, by an AI agent, or contracted and delivered in
+    /// a package; its code starts UD_. Any other view came with IntuiMetra: it can be opened, run
+    /// and copied (Save as), and its owners and refresh changed, but not saved over, renamed or deleted.
+    /// </summary>
+    public bool IsUserDefined => Code.StartsWith(CustomViewStore.UserDefinedPrefix, StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>A change refused because the Custom View came with IntuiMetra (M49).</summary>
+public sealed class BundledViewException(CustomViewInfo view)
+    : InvalidOperationException($"\u201C{view.Name}\u201D comes with IntuiMetra, so it can't be changed. Use Save as… to make your own copy.")
+{
+    public CustomViewInfo View { get; } = view;
 }
 
 public static class CustomViewKind
@@ -29,6 +42,17 @@ public sealed record OwnerChoice(string Key, string Name, string Kind);
 
 public sealed class CustomViewStore(ServerSettings settings)
 {
+    /// <summary>The code prefix of user defined Custom Views (M49); codes are upper case.</summary>
+    public const string UserDefinedPrefix = "UD_";
+
+    /// <summary>Throws if the view came with IntuiMetra (M49). Unknown codes pass, for the caller's own not-found answer.</summary>
+    public CustomViewInfo? EnsureUserDefined(string code)
+    {
+        var v = Get(code);
+        if (v is { IsUserDefined: false }) throw new BundledViewException(v);
+        return v;
+    }
+
     private NpgsqlConnection Open()
     {
         var c = new NpgsqlConnection(settings.MetadataConnection);
@@ -93,6 +117,7 @@ public sealed class CustomViewStore(ServerSettings settings)
 
     public void Save(string code, XDocument dashboard)
     {
+        EnsureUserDefined(code);
         using var c = Open();
         using var cmd = new NpgsqlCommand(
             "UPDATE metra.custom_view SET dashboard_xml = @x, modified_local = localtimestamp(0) WHERE code = @c", c);
@@ -114,6 +139,7 @@ public sealed class CustomViewStore(ServerSettings settings)
 
     public void SaveExplore(string code, ExploreContent content)
     {
+        EnsureUserDefined(code);
         using var c = Open();
         using var cmd = new NpgsqlCommand(
             "UPDATE metra.custom_view SET sql_text = @s, layout_json = @l, modified_local = localtimestamp(0) WHERE code = @c AND kind = 'explore'", c);
@@ -181,6 +207,8 @@ public sealed class CustomViewStore(ServerSettings settings)
     public bool UpdateSettings(string code, string name, string? folder, IReadOnlyList<string> owners,
         string refreshMode = "off", int? refreshMinutes = null)
     {
+        // IntuiMetra's own (M49): owners and refresh are the site's choice; name and folder aren't.
+        if (Get(code) is { IsUserDefined: false } own && (own.Name != name || own.Folder != folder)) throw new BundledViewException(own);
         using var c = Open();
         using var tx = c.BeginTransaction();
         using (var cmd = new NpgsqlCommand(
@@ -219,6 +247,7 @@ public sealed class CustomViewStore(ServerSettings settings)
 
     public bool Delete(string code)
     {
+        EnsureUserDefined(code);
         using var c = Open();
         using var cmd = new NpgsqlCommand("DELETE FROM metra.custom_view WHERE code = @c", c);
         cmd.Parameters.AddWithValue("c", code);
@@ -276,9 +305,12 @@ public sealed class CustomViewStore(ServerSettings settings)
 
     private string MakeCode(string name)
     {
+        // Every view made here is user defined (M49): UD_ + the name, e.g. UD_SALES_BY_WEEK.
         var baseCode = new string(name.ToUpperInvariant().Select(ch => char.IsLetterOrDigit(ch) ? ch : '_').ToArray()).Trim('_');
+        if (baseCode.StartsWith(UserDefinedPrefix, StringComparison.Ordinal)) baseCode = baseCode[UserDefinedPrefix.Length..].TrimStart('_');
         if (baseCode.Length == 0) baseCode = "VIEW";
         if (baseCode.Length > 32) baseCode = baseCode[..32];
+        baseCode = UserDefinedPrefix + baseCode;
         var existing = List(false).Select(v => v.Code).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var code = baseCode;
         for (var i = 2; existing.Contains(code); i++) code = $"{baseCode}_{i}";

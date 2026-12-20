@@ -21,6 +21,12 @@ public static class ManagementApi
     public static void Map(WebApplication app)
     {
         var api = app.MapGroup("/api/manage");
+        // IntuiMetra's own Custom Views can't be saved over, renamed or deleted (M49): 403 with the reason.
+        api.AddEndpointFilter(async (ctx, next) =>
+        {
+            try { return await next(ctx); }
+            catch (BundledViewException ex) { return Results.Text(ex.Message, "text/plain", System.Text.Encoding.UTF8, StatusCodes.Status403Forbidden); }
+        });
 
         api.MapGet("/views", (CustomViewStore store) => store.List(publishedOnly: false));
 

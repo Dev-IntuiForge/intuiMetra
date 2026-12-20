@@ -303,7 +303,11 @@
     function showCurrent() {
         $('cvName').textContent = current ? current.name : 'New exploration';
         $('cvName').title = current ? `${current.name} (${current.code})` + (current.folder ? ` in ${current.folder}` : '') : 'Not saved yet';
-        $('cmdDelete').disabled = !current;
+        // IntuiMetra's own Explore views (M49): Save as only.
+        const bundled = !!current && current.isUserDefined === false;
+        $('cmdDelete').disabled = !current || bundled;
+        $('cmdSave').disabled = bundled;
+        $('cmdSave').title = bundled ? 'This Explore view comes with IntuiMetra: use Save as… to keep your changes' : 'Save the SQL and the grid layout (Ctrl+S)';
         document.title = (current ? current.name + ' — ' : '') + 'Explore — IntuiMetra Central';
         if (current) history.replaceState(null, '', '/explore?code=' + encodeURIComponent(current.code));
     }
@@ -335,6 +339,7 @@
 
     async function save() {
         if (!current) return saveAs();
+        if (current.isUserDefined === false) { $('status').textContent = `${current.name} comes with IntuiMetra, so it can't be saved over. Use Save as… to keep your changes.`; return; }
         try {
             await call('PUT', '/api/explore/cv/' + encodeURIComponent(current.code), Object.assign({ name: current.name, folder: current.folder }, content()));
             markClean();

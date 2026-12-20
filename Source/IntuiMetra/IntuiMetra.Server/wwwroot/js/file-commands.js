@@ -27,12 +27,27 @@ window.intuiMetraFile = (function () {
     const undo = () => control.findExtension('undoRedo');
     const isDirty = () => { const u = undo(); return !!(u && u.isChanged && u.isChanged()); };
     const markClean = () => { const u = undo(); if (u && u.isChanged) u.isChanged(false); };
+    // User defined (M49): code UD_…. IntuiMetra's own can be changed here, but only kept by Save as.
+    const userDefined = () => { const v = view(); return !v?.code || !!v.isUserDefined; };
+    const bundledNote = 'comes with IntuiMetra, so it can\'t be saved over. Use Save as… to keep your changes as your own copy.';
+
+    // Leaving IntuiMetra's own view with changes: they can't be saved there, so ask to discard them.
+    async function ensureLeave(go) {
+        if (userDefined()) { const s = saver(); if (s && s.ensureDashboardSaved) s.ensureDashboardSaved(go); else go(); return; }
+        if (!isDirty()) { go(); return; }
+        const choice = await imDialog({
+            title: 'Unsaved changes',
+            body: `<p><strong>${esc(view().name)}</strong> ${bundledNote}</p>`,
+            buttons: [{ text: 'Cancel', value: null }, { text: 'Save as…', value: 'saveas', primary: true }, { text: 'Discard changes', value: 'discard', danger: true }]
+        });
+        if (choice === 'discard') go();
+        else if (choice === 'saveas') saveAs();
+    }
 
     // Leave this view for another page, offering to save design changes first.
     function leaveTo(url) {
         const go = () => { markClean(); location.href = url; };
-        const s = saver();
-        if (s && s.ensureDashboardSaved) s.ensureDashboardSaved(go); else go();
+        ensureLeave(go);
     }
 
     // Close the designer and go back to the viewer, on the view last designed (after Save As,
@@ -40,13 +55,12 @@ window.intuiMetraFile = (function () {
     // own window: closing it shows the view in Central's main window.
     function close() {
         const code = view().code;
-        const s = saver();
         const go = () => {
             markClean();
             if (window.chrome?.webview) window.chrome.webview.postMessage({ command: 'close', code });
             else location.href = `/view/${encodeURIComponent(code)}`;
         };
-        if (s && s.ensureDashboardSaved) s.ensureDashboardSaved(go); else go();
+        ensureLeave(go);
     }
 
     // ---- Owners editor (Settings and Save As) ----
@@ -120,6 +134,14 @@ window.intuiMetraFile = (function () {
             <datalist id="im-cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
             <datalist id="im-subs">${subs.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
             <div class="im-form-label">Owners</div>`;
+        // IntuiMetra's own (M49): its name and category stay; owners and refresh are the site's choice.
+        if (initial.code && initial.isUserDefined === false) {
+            body.querySelectorAll('[name=name], [name=cat], [name=sub]').forEach(i => { i.disabled = true; });
+            const n = document.createElement('p');
+            n.className = 'im-form-note';
+            n.textContent = 'This view comes with IntuiMetra: its name and category stay as they are. Who sees it, and its refresh, are yours to set.';
+            body.insertBefore(n, body.firstChild);
+        }
         const ownersEl = ownersEditor(initial.owners || []);
         body.appendChild(ownersEl);
         // Automatic refresh (M36).
@@ -174,6 +196,7 @@ window.intuiMetraFile = (function () {
     // ---- Commands ----
 
     function save() {
+        if (!userDefined()) { imDialog({ title: 'Save', body: `<p><strong>${esc(view().name)}</strong> ${bundledNote}</p>` }); return; }
         const s = saver();
         if (!isDirty()) { notify('No changes to save.', 'info'); return; }
         s.saveDashboard();
@@ -285,6 +308,6 @@ window.intuiMetraFile = (function () {
                 if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !busy) { e.preventDefault(); save(); }
             });
         },
-        save, saveAs, open, remove, settings, close
+        save, saveAs, open, remove, settings, close, userDefined
     };
 })();

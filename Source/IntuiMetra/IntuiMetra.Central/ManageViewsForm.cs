@@ -72,7 +72,8 @@ public sealed class ManageViewsForm : Form
         menu.Opening += (_, _) =>
         {
             var hasView = Selected is not null;
-            design.Enabled = delete.Enabled = hasView;
+            design.Enabled = hasView;
+            delete.Enabled = hasView && Selected!.IsUserDefined;   // IntuiMetra's own can't be deleted (M49)
             view.Enabled = open.Enabled = hasView && Selected!.IsPublished;
         };
         return menu;

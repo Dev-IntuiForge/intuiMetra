@@ -451,7 +451,7 @@ Safeguards:
 
 - **Contracted content is user defined too.** It arrives in a package as `ud_` and can be edited at the site, like the customer's own. **The onus is on the user not to edit anything custom.** A package update over a local change still shows the keep / take / keep-both choice (§5.6), so a local edit is never silently lost.
 - **The prefix is added transparently** and left off wherever names are shown: the user names a view *Sales by week* and it's saved as `ud_sales_by_week` (a `report` view) or with a `ud_…` code (a Custom View). Titles, captions and the selector show the name without it.
-- **The code and the link carry the prefix,** so a Custom View's kind is known from its code alone (`/view/ud_sales_by_week`).
+- **The code and the link carry the prefix,** so a Custom View's kind is known from its code alone. Custom View codes are upper case: `UD_SALES_BY_WEEK`, link `/view/UD_SALES_BY_WEEK`.
 - **No clash with a product update:** IntuiMetra never ships a `ud_` name, so a later version can't collide with anything a site made or bought. Import refuses a package item whose name lacks `ud_`.
 - **Enforced by the server, not only hidden in Central:** the designer and management APIs refuse saving, deleting, Edit XML and replacing a Custom View whose code lacks `ud_`. `report` views IntuiMetra ships are owned by the setup login, so the author can't replace or drop them (§7.1a).
 - **Export (replaces the `ud_`-view rule in §5.6):** an export offers every `ud_` Custom View and `ud_` view. Choosing a Custom View brings the `ud_` views its SQL uses; a view-only export takes chosen `ud_` views on their own.
@@ -466,8 +466,16 @@ Safeguards:
   - **`ud_` views:** **Save view** replaces it, after asking first (built 2026-12-21: Cancel leaves it unchanged); **Save as view…** saves under a new name, and asks before replacing a different `ud_` view of that name. The server never replaces a view unless asked to (`replace`), AI agents included.
   - **IntuiMetra's own (bundled) views and read-only `ud_` views:** Save view isn't available, and the SQL isn't opened directly (Jeff, 2026-12-21). **Save as my view…** copies it to a `ud_` view first; the copy's SQL then opens in the editor to work on. Built 2026-12-21 for bundled views: right-click a reporting view in Explore's list (the site's own offer *Open in My views*). The copy keeps the view's description; the definition is read with every name schema-qualified.
   - **Not built:** the read-only setting.
-- **Not decided:** whether a site can still change the owners (who sees it) of IntuiMetra's own Custom Views. Owners don't change the view itself (§5.1).
-- **Not built:** the spike's Custom View codes have no prefix yet, and its locking checks owners only. Needed: `ud_` codes for new Custom Views; rename the site-made ones (links change); the server-side refusal for the rest; and import creating `ud_` views as `intuimetra_author`.
+- **Owners and refresh of IntuiMetra's own Custom Views stay the site's choice (recommended, built 2026-12-21):** they say who sees the view and when it refreshes, not what it is. Its name and category can't be changed.
+- **Custom Views, built 2026-12-21:**
+  - **Codes:** every Custom View made in Central gets `UD_` + its name (`MakeCode`): new views, designer Save as, Explore views. `CustomViewInfo.IsUserDefined` is true for a `UD_` code.
+  - **Server:** `CustomViewStore` refuses saving dashboard XML or Explore SQL over IntuiMetra's own, deleting it, and changing its name or category (`BundledViewException`, 403 with the reason from `/api/manage` and `/api/explore`). Owners and refresh are accepted.
+  - **Designer:** for IntuiMetra's own, the bar has Save as…, Open and Settings only (no Save, Delete or Edit XML). Ctrl+S explains that it can't be saved over. Settings greys out the name and category. Leaving with changes offers Save as… or Discard, instead of DevExpress's save prompt.
+  - **Explore:** Save and Delete are disabled for IntuiMetra's own Explore views; Save as… works.
+  - **Manage views (Central):** Delete is disabled for IntuiMetra's own.
+  - **The dev database's two dashboards were made here,** so they were renamed `UD_SALES_BY_STORE` and `UD_BRAND_SALES_WITH_STORE_CHART` (a one-off, not in `spike_setup.sql`); their old links no longer work.
+  - **Tested** in Central with a temporary IntuiMetra dashboard and Explore view: refusals from the APIs; owners change accepted; the designer's bar, Ctrl+S, Settings, Save as (gave a `UD_` copy with the full bar) and leaving with changes (Cancel stays, Discard leaves, nothing saved); Explore's buttons. Manage views' disabled Delete wasn't clicked through.
+  - **Not built:** the read-only setting; import creating `ud_` views as `intuimetra_author` (packages aren't built).
 
 ### 5.7 Themes, custom CSS and the loading image (M38, 2026-12-19)
 

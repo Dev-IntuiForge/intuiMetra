@@ -96,6 +96,12 @@ window.intuiMetraDesigner = (function () {
 
     function fileButtons() {
         const f = window.intuiMetraFile;
+        // IntuiMetra's own views (M49): Save as only; no Save or Delete.
+        if (!f.userDefined()) return [
+            commandButton('saveas', 'Save as: this view comes with IntuiMetra, so save your own copy to change it', icons.saveAs, f.saveAs, 'Save as…'),
+            commandButton('open', 'Open another Custom View', icons.open, f.open),
+            commandButton('settings', 'Settings: owners and refresh (the name and category come with IntuiMetra)', icons.settings, f.settings)
+        ];
         return [
             commandButton('save', 'Save (Ctrl+S): users of this view see the change', icons.save, f.save, 'Save'),
             commandButton('saveas', 'Save as: a new Custom View from this design', icons.saveAs, f.saveAs, 'Save as…'),
@@ -159,7 +165,7 @@ window.intuiMetraDesigner = (function () {
                 const rest = e.items.filter(i => !undo.includes(i) && !(i && i.name === 'undoRedoSeparator'));
                 // File commands and Edit XML sit at the left so a crowded bar never hides them.
                 e.items.splice(0, e.items.length, closeButton(), separator('back', ''), items[0], ...fileButtons(), separator('file', ''),
-                    ...undo, xmlButton(control), ...items.slice(1), ...rest);
+                    ...undo, ...(window.intuiMetraFile.userDefined() ? [xmlButton(control)] : []), ...items.slice(1), ...rest);
             });
         }
     };
