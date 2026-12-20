@@ -911,10 +911,11 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
 - **The administrator's override:** a switch in Central's status bar, *My scope* / *All data*, off at every sign-in, visible while on, and logged (who, when). Browser sessions never get it; on the admin port only.
 - **Cached data:** DevExpress's dashboard data cache is kept per scope (the site list is part of the cache key), so one store is never served another's cached result. Automation runs with the scope of the job's user.
 - **The public PC session** isn't a user, so it has no scope: it sees every location's data in published views. A site that doesn't want that sets *require sign-in* (§7.3a).
-- **Open (O-M20):**
-  - Whether designers in Central get the override, or only administrators.
-  - Identifiers that aren't part of the site hierarchy, e.g. a buyer scoped by product category or vendor: wanted, and filtered the same way?
-  - How the scope is stored (one row per user or group, identifier and value is the natural fit for the checked lists).
+- **Settled (Jeff 2026-12-21, closes O-M20):**
+  - **The override is administrators' only.** An administrator has designer rights as well; a designer has no administrator rights, so a designer in Central is always held to their scope.
+  - **Identifiers above location narrow the data on their own.** Brand *Metra Clothing* with no locations ticked sees all Metra Clothing stores and nothing else; ticking stores then narrows it to those. (As designed above: a blank level doesn't narrow.) The identifiers are the site hierarchy; product-side filters (category, vendor) aren't part of it.
+  - **Storage:** one row per user or group, identifier and value (`metra.data_scope`).
+  - **Editing:** each identifier in Options → Users (and Groups) is an inline drop-down that opens the database's list with check marks, the checked values shown in the closed box.
 
 ## 8. Licensing
 
@@ -1111,10 +1112,9 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M14 | Field captions (M37): merge `metra.custom_field_label` (D80) into `metra.column_caption`? Where a user's language is set, and the language for automated runs. |
 | O-M15 | Automation settings in a Custom View's Settings (M39): which settings, and how *Auto* shows progress and errors while it runs |
 | O-M17 | Active Directory sign-in (§7.3a): Windows (Negotiate) or LDAP, mapping by `DOMAIN\user` or by AD group; needs a domain to test |
-| O-M20 | A user's data scope (M50, §7.3c): the override for designers, identifiers outside the site hierarchy (product category, vendor), and how the scope is stored |
 | O-M16 | The automation runner (M40): can it work on a PC nobody is signed in to? (Task Scheduler's "run whether signed in or not" loses the desktop, printers and Office.) |
 
-Closed: O-M3 (the viewer product name) by M24 and M32; WinForms design by M25 (web only); O-M18 (packaged view names: kept, `ud_` prefix, §5.6) and O-M19 (fixed obfuscated passwords for every login, §7.1) on 2026-12-20.
+Closed: O-M20 (data scope, M50) on 2026-12-21; O-M3 (the viewer product name) by M24 and M32; WinForms design by M25 (web only); O-M18 (packaged view names: kept, `ud_` prefix, §5.6) and O-M19 (fixed obfuscated passwords for every login, §7.1) on 2026-12-20.
 
 ## 10. Suggested build order
 
