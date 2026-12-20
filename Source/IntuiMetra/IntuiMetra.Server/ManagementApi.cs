@@ -117,7 +117,7 @@ public static class ManagementApi
         return parts.Length == 0 ? null : string.Join('/', parts);
     }
 
-    private static XmlProblem? Validate(string text, string code, out XDocument? doc)
+    internal static XmlProblem? Validate(string text, string code, out XDocument? doc)
     {
         doc = null;
         try { doc = XDocument.Parse(text, LoadOptions.SetLineInfo); }

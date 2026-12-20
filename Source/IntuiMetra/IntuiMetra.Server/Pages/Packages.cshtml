@@ -1,0 +1,86 @@
+@page "/packages"
+@* Custom View packages (M34, §5.6): IntuiMetra Central's page for exporting this site's user
+   defined Custom Views and views to a .impkg file, installing one, and seeing what's installed. *@
+@{ ViewData["ImSurface"] = IntuiMetra.Server.Appearance.Surface.Designer; }
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>Packages — IntuiMetra Central</title>
+    <partial name="_DashboardHead" />
+    <link rel="stylesheet" href="/css/dialog.css" asp-append-version="true" />
+    <link rel="stylesheet" href="/css/packages.css" asp-append-version="true" />
+</head>
+<body>
+<div class="pk">
+    <header class="pk-bar">
+        <h1>Packages</h1>
+        <nav class="pk-tabs" role="tablist">
+            <button type="button" role="tab" data-tab="install" aria-selected="true">Install</button>
+            <button type="button" role="tab" data-tab="export" aria-selected="false">Export</button>
+            <button type="button" role="tab" data-tab="installed" aria-selected="false">Installed</button>
+        </nav>
+        <span class="pk-hint" id="hint"></span>
+        <button type="button" class="pk-button" id="close">Close</button>
+    </header>
+
+    <section class="pk-panel" data-tab="install">
+        <div class="pk-row">
+            <label class="pk-button pk-primary pk-file">Choose a package…<input type="file" id="file" accept=".impkg" hidden></label>
+            <span id="fileName" class="pk-muted">A package is a .impkg file, exported from IntuiMetra Central here or at another site.</span>
+        </div>
+        <div id="preview" hidden>
+            <div id="pkgHead" class="pk-head"></div>
+            <div id="problems" class="pk-problems" hidden></div>
+            <table class="pk-table">
+                <thead><tr><th>Item</th><th>Type</th><th>Here</th><th>Install</th><th></th></tr></thead>
+                <tbody id="items"></tbody>
+            </table>
+            <div class="pk-row">
+                <label>New Custom Views are seen by <select id="owners"></select></label>
+                <span class="pk-muted">Explore views read any core table: unless you choose someone here, new ones are yours only.</span>
+            </div>
+            <div class="pk-row">
+                <button type="button" class="pk-button pk-primary" id="install" disabled>Install</button>
+                <span id="installStatus" class="pk-muted"></span>
+            </div>
+            <ul id="result" class="pk-result" hidden></ul>
+        </div>
+    </section>
+
+    <section class="pk-panel" data-tab="export" hidden>
+        <div class="pk-export">
+            <div class="pk-choose">
+                <h2>Custom Views</h2>
+                <div id="exCvs" class="pk-list"></div>
+                <h2>Views</h2>
+                <div id="exViews" class="pk-list"></div>
+            </div>
+            <form class="pk-form im-form" id="exForm" autocomplete="off">
+                <label>Package<select id="exPackage"></select></label>
+                <label>Name<input id="exName" maxlength="100"></label>
+                <div class="im-form-row">
+                    <label>Version<input id="exVersion" placeholder="1.0"></label>
+                    <label>Author is<select id="exKind">
+                        <option value="customer">this business (customer)</option>
+                        <option value="head_office">head office</option>
+                        <option value="partner">a business partner</option>
+                        <option value="intuiforge">IntuiForge</option>
+                    </select></label>
+                </div>
+                <label>Author's name<input id="exAuthor" maxlength="100"></label>
+                <label>Description<textarea id="exDesc" rows="3"></textarea></label>
+                <p class="im-form-note">Only user defined Custom Views and views are offered: IntuiMetra's own are at every site. A Custom View brings the views it uses, and a view the views it reads. Owners stay here; the site that installs chooses its own. <strong>Read-only</strong> delivers an item read-only, so nobody there changes it by accident.</p>
+                <div class="pk-row"><button type="submit" class="pk-button pk-primary" id="exGo">Export…</button><span id="exStatus" class="pk-muted"></span></div>
+            </form>
+        </div>
+    </section>
+
+    <section class="pk-panel" data-tab="installed" hidden>
+        <div id="installedList"></div>
+    </section>
+</div>
+<script src="/js/dialog.js" asp-append-version="true"></script>
+<script src="/js/packages.js" asp-append-version="true"></script>
+</body>
+</html>

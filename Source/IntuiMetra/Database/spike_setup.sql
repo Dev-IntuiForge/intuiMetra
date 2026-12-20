@@ -486,3 +486,82 @@ $fn$;
 DROP EVENT TRIGGER IF EXISTS intuimetra_author_read_only_drop;
 CREATE EVENT TRIGGER intuimetra_author_read_only_drop ON sql_drop
     WHEN TAG IN ('DROP VIEW') EXECUTE FUNCTION metra.author_read_only_drop();
+
+-- M34/M49 (§5.6): Custom View packages. A package is a .impkg file (a zip: manifest.json plus one
+-- file per item) made by Export in Central and installed by Import, or by the server's drop folder.
+-- What this site has exported, so a later export can be a new version of the same package.
+CREATE TABLE IF NOT EXISTS metra.package_export (
+    id             uuid PRIMARY KEY,
+    name           varchar(100) NOT NULL,
+    version        varchar(20) NOT NULL,
+    author_name    varchar(100) NOT NULL,
+    author_kind    varchar(12) NOT NULL CHECK (author_kind IN ('intuiforge', 'partner', 'head_office', 'customer')),
+    description    text,
+    items          text NOT NULL,                        -- what the last version held, for the next export
+    exported_by    varchar(100) NOT NULL,
+    exported_local core.local_ts NOT NULL DEFAULT localtimestamp(0)
+);
+-- What this site has installed: one row per package, the version now installed.
+CREATE TABLE IF NOT EXISTS metra.package_install (
+    id              uuid PRIMARY KEY,
+    name            varchar(100) NOT NULL,
+    version         varchar(20) NOT NULL,
+    author_name     varchar(100) NOT NULL,
+    author_kind     varchar(12) NOT NULL,
+    description     text,
+    installed_by    varchar(100) NOT NULL,               -- a user, or "drop folder"
+    installed_local core.local_ts NOT NULL DEFAULT localtimestamp(0)
+);
+-- Each item a package installed, with a hash of it as installed: unchanged since then means a newer
+-- version replaces it without asking; changed means the site chooses (keep, take, keep both).
+CREATE TABLE IF NOT EXISTS metra.package_item (
+    item_kind       varchar(12) NOT NULL CHECK (item_kind IN ('custom_view', 'view')),
+    item            varchar(63) NOT NULL,                -- Custom View code, or view name without the schema
+    package_id      uuid NOT NULL REFERENCES metra.package_install (id) ON DELETE CASCADE,
+    version         varchar(20) NOT NULL,                -- the package version that installed it
+    content_hash    char(64) NOT NULL,                   -- SHA-256 of the item as installed
+    installed_local core.local_ts NOT NULL DEFAULT localtimestamp(0),
+    PRIMARY KEY (item_kind, item)
+);
+-- A history of installs: every package version, who and when, and what happened to each item.
+CREATE TABLE IF NOT EXISTS metra.package_log (
+    id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    package_id    uuid NOT NULL,
+    name          varchar(100) NOT NULL,
+    version       varchar(20) NOT NULL,
+    installed_by  varchar(100) NOT NULL,
+    result        text NOT NULL,                         -- one line per item
+    logged_local  core.local_ts NOT NULL DEFAULT localtimestamp(0)
+);
+GRANT SELECT, INSERT, UPDATE, DELETE ON metra.package_export, metra.package_install, metra.package_item TO intuimetra_app;
+GRANT SELECT, INSERT ON metra.package_log TO intuimetra_app;
+
+-- Installing a package replaces read-only views it delivered (§5.6a): the server sets this for its
+-- own install transaction. Read-only guards against accidents, not against someone determined.
+CREATE OR REPLACE FUNCTION metra.author_read_only_end() RETURNS event_trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $fn$
+DECLARE r record;
+BEGIN
+    IF session_user <> 'intuimetra_author' OR coalesce(current_setting('intuimetra.package_install', true), '') <> '' THEN RETURN; END IF;
+    FOR r IN SELECT * FROM pg_event_trigger_ddl_commands() LOOP
+        IF r.schema_name = 'report' AND EXISTS (SELECT 1 FROM metra.ud_view u
+                WHERE u.read_only AND 'report.' || u.view_name = r.object_identity) THEN
+            RAISE EXCEPTION '% is read-only. A designer can set it back in Explore.', r.object_identity
+                USING ERRCODE = '42501';
+        END IF;
+    END LOOP;
+END
+$fn$;
+CREATE OR REPLACE FUNCTION metra.author_read_only_drop() RETURNS event_trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $fn$
+DECLARE r record;
+BEGIN
+    IF session_user <> 'intuimetra_author' OR coalesce(current_setting('intuimetra.package_install', true), '') <> '' THEN RETURN; END IF;
+    FOR r IN SELECT * FROM pg_event_trigger_dropped_objects() WHERE object_type = 'view' AND schema_name = 'report' LOOP
+        IF EXISTS (SELECT 1 FROM metra.ud_view u WHERE u.read_only AND u.view_name = r.object_name) THEN
+            RAISE EXCEPTION 'report.% is read-only. A designer can set it back in Explore.', r.object_name
+                USING ERRCODE = '42501';
+        END IF;
+    END LOOP;
+END
+$fn$;

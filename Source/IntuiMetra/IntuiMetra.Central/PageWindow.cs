@@ -41,6 +41,9 @@ public sealed class PageWindow : Form
     public static PageWindow Automation(CentralApi api) =>
         new(api, "Automation", "automation?pc=" + Uri.EscapeDataString(Environment.MachineName));
 
+    /// <summary>Packages (M34): install, export and the installed list.</summary>
+    public static PageWindow Packages(CentralApi api) => new(api, "Packages", "packages");
+
     private async Task StartAsync()
     {
         try

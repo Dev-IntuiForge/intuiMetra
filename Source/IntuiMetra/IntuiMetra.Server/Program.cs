@@ -60,6 +60,8 @@ builder.Services.AddSingleton<IntuiMetra.Server.Auth.UserStore>();
 builder.Services.AddSingleton<IntuiMetra.Server.Auth.UserAdmin>();
 // Explore (M48): SQL run read-only, Explore Custom Views, and the site's report.ud_* views.
 builder.Services.AddSingleton<IntuiMetra.Server.Explore.ExploreService>();
+builder.Services.AddSingleton<IntuiMetra.Server.Packages.PackageService>();
+builder.Services.AddHostedService<IntuiMetra.Server.Packages.PackageDropFolder>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddAuthentication(Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(o =>
@@ -93,6 +95,7 @@ app.UseRouting();
 IntuiMetra.Server.Auth.SessionApi.Map(app);
 IntuiMetra.Server.Auth.UserAdminApi.Map(app);
 IntuiMetra.Server.Explore.ExploreApi.Map(app);
+IntuiMetra.Server.Packages.PackageApi.Map(app);
 IntuiMetra.Server.Licensing.LicenceApi.Map(app);
 
 // Designer endpoint (Central, on the admin port only, §7.2).

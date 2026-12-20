@@ -19,6 +19,7 @@ public sealed class CentralForm : Form
     private readonly string? _startCode;
     private ManageViewsForm? _manage;
     private PageWindow? _automation;
+    private PageWindow? _packages;
     private PageWindow? _explore;
     private string? _exploreCode;
 
@@ -115,6 +116,12 @@ public sealed class CentralForm : Form
                 _exploreCode = code;
                 _explore.FormClosed += (_, _) => _web.CoreWebView2.Reload();   // Explore views may have changed
                 _explore.Show(this);
+                break;
+            case "packages":
+                if (_packages is { IsDisposed: false }) { _packages.Activate(); return; }
+                _packages = PageWindow.Packages(_api);
+                _packages.FormClosed += (_, _) => _web.CoreWebView2.Reload();   // installed Custom Views
+                _packages.Show(this);
                 break;
             case "automation":
                 if (_automation is { IsDisposed: false }) { _automation.Activate(); return; }

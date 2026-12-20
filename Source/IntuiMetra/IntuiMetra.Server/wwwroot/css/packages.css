@@ -1,0 +1,47 @@
+/* Packages (M34, §5.6): install, export and installed, in a Central window. */
+html, body { height: 100%; margin: 0; font: 13px "Segoe UI", system-ui, sans-serif; color: var(--im-fg); background: var(--im-bg); }
+.pk { display: flex; flex-direction: column; height: 100vh; }
+.pk-bar { display: flex; align-items: center; gap: 14px; padding: 8px 14px; border-bottom: 1px solid var(--im-line); }
+.pk-bar h1 { margin: 0; font-size: 18px; font-weight: 300; }
+.pk-tabs { display: flex; gap: 2px; }
+.pk-tabs button { height: 30px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--im-fg); font: inherit; cursor: pointer; }
+.pk-tabs button[aria-selected="true"] { border-bottom-color: var(--im-primary); font-weight: 600; }
+.pk-hint { margin-right: auto; color: var(--im-muted); font-size: 12px; }
+.pk-button { height: 30px; padding: 0 14px; border: 1px solid var(--im-border); border-radius: 4px; background: var(--im-input-bg); color: var(--im-fg); font: inherit; cursor: pointer; display: inline-flex; align-items: center; }
+.pk-button:hover:not(:disabled) { background: var(--im-hover); }
+.pk-button:disabled { opacity: .45; cursor: default; }
+.pk-primary { background: var(--im-primary); border-color: var(--im-primary); color: var(--im-primary-fg); }
+.pk-primary:hover:not(:disabled) { background: var(--im-primary); filter: brightness(1.1); }
+.pk-panel { flex: 1; min-height: 0; overflow: auto; padding: 14px; }
+.pk-row { display: flex; align-items: center; gap: 12px; margin: 10px 0; flex-wrap: wrap; }
+.pk-row select { height: 28px; margin-left: 6px; border: 1px solid var(--im-border); border-radius: 4px; background: var(--im-input-bg); color: var(--im-fg); font: inherit; }
+.pk-muted { color: var(--im-muted); font-size: 12px; }
+.pk-head { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--im-line); border-radius: 6px; background: var(--im-panel); }
+.pk-head h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+.pk-warn { color: #b26a00; }
+.pk-problems { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--im-error); border-radius: 6px; color: var(--im-error); }
+.pk-problems ul { margin: 4px 0 0; padding-left: 18px; }
+.pk-table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+.pk-table th { text-align: left; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--im-muted); padding: 6px 8px; border-bottom: 1px solid var(--im-line); }
+.pk-table td { padding: 6px 8px; border-bottom: 1px solid var(--im-line); vertical-align: top; }
+.pk-table select { height: 26px; border: 1px solid var(--im-border); border-radius: 4px; background: var(--im-input-bg); color: var(--im-fg); font: inherit; }
+.pk-status { display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 11px; background: var(--im-hover); }
+.pk-status.changed, .pk-status.clash { background: #f6e3b4; color: #6b4a00; }
+.pk-status.refused { background: #f4c7c3; color: #7a1a12; }
+.pk-status.new { background: #cfe8d5; color: #1d5b2c; }
+.pk-badge { margin-left: 6px; font-size: 11px; color: var(--im-muted); }
+.pk-result { margin: 8px 0; padding-left: 18px; }
+.pk-export { display: grid; grid-template-columns: 1fr 360px; gap: 18px; }
+.pk-choose h2 { margin: 6px 0 6px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--im-muted); }
+.pk-list { border: 1px solid var(--im-line); border-radius: 6px; margin-bottom: 12px; }
+.pk-item { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; align-items: baseline; padding: 6px 10px; border-bottom: 1px solid var(--im-line); }
+.pk-item:last-child { border-bottom: 0; }
+.pk-item small { grid-column: 2 / 4; color: var(--im-muted); }
+.pk-item.needed { background: var(--im-hover); }
+.pk-item label.ro { font-size: 12px; color: var(--im-muted); white-space: nowrap; }
+.pk-empty { padding: 10px; color: var(--im-muted); }
+.pk-form textarea, .pk-form select { display: block; width: 100%; box-sizing: border-box; margin-top: 3px; padding: 4px 8px; border: 1px solid var(--im-border); border-radius: 4px; font: inherit; color: var(--im-fg); background: var(--im-input-bg); }
+.pk-form select { height: 30px; }
+.pk-installed { margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--im-line); border-radius: 6px; background: var(--im-panel); }
+.pk-installed h2 { margin: 0 0 2px; font-size: 14px; font-weight: 600; }
+.pk-installed pre { margin: 6px 0 0; white-space: pre-wrap; font: 12px "Segoe UI", system-ui, sans-serif; color: var(--im-muted); }

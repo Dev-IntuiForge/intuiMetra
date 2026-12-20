@@ -436,6 +436,19 @@ Safeguards:
   - **Identity:** each view records its author (IntuiForge, a partner, head office, the customer, or an AI agent) and the package version that installed it, as Custom Views do.
   - **Never replaces a shipped view:** a package view with the name of a view IntuiMetra ships is refused.
 - **Superseded in part by M49 (§5.6a, 2026-12-21):** packaged views and Custom Views are user defined (`ud_`) and editable where they land; they're no longer locked. Export takes everything `ud_`.
+- **Built 2026-12-21 (spike):**
+  - **The file:** a `.impkg` zip (`PackageFile`): `manifest.json` (format, a package id that stays the same across versions, name, version such as 1.2.3, author and kind (IntuiForge, partner, head office, customer), description, the items), then `views/ud_x.sql` (the view's SELECT, every name schema-qualified) and `custom-views/UD_X.xml` or `.json` (Explore SQL and grid layout). Views are listed first, in install order. Limits: 20 MB, 500 items. No signing (O-M12 stays open).
+  - **Export** (Central → **Packages** → Export): lists the site's `UD_` Custom Views and `ud_` views. A chosen Custom View brings the `ud_` views its XML or SQL names, and a view brings the views it reads (`pg_depend`), shown as *included*. Each item carries its read-only setting, which can be changed for the export. Every export is recorded (`metra.package_export`), so choosing an earlier package fills in its name, items and the next version; a version must be newer than the last export and than any installed version of the same package.
+  - **Install** (Packages → Install, choose a file): a preview first, changing nothing. Each item is **new**, **unchanged here** (installed by this package and not changed since: replaced, without asking, read-only items included), **installed already**, **changed here** since the package installed it, or **this site's own** (same name, not from this package). The last two default to *keep this site's*; the choice is *take the package's* or, for Custom Views only, *keep both* (the package's gets a new `UD_` code and "(version)" in its name). Views get keep or take only: a second copy under another name would break the package's Custom Views, which name it. An older version than the one installed gets a warning.
+  - **Checked before installing:** the views that would install are created, in order, in one transaction as the author login, then rolled back, so a missing `core` table or column, or a view reading a missing view, is reported and nothing is installed. Explore SQL is run with LIMIT 0 in that transaction; dashboard XML is checked as Edit XML checks it. A view whose columns change is dropped and created; if other views read it, that's allowed only when the package recreates all of them, otherwise it's refused, naming them.
+  - **Owners:** the site chooses who sees new Custom Views (one owner, or none). With none, dashboards are published and Explore views (which can read any `core` table) belong to the user installing. Owners of items being replaced stay as they are.
+  - **Records:** `metra.package_install` (each package and the version installed), `metra.package_item` (which package and version installed each item, and a hash of it as installed, which is how "changed here" is known), `metra.package_log` (each install's result). Read-only changes made by an install go in `metra.read_only_change` as "(package)". The **Installed** tab lists them.
+  - **Read-only items:** the event triggers let the install replace a read-only view (`SET LOCAL intuimetra.package_install`); read-only guards against accidents, not against someone determined.
+  - **The drop folder (import without Central):** `C:\ProgramData\IF\IntuiMetra\Packages\Import` (`IntuiMetra:PackageDropFolder`), checked at start and every minute. With nobody to ask it takes the defaults: anything changed here or the site's own is kept and reported. New Explore views belong to the first active administrator. An older version than the one installed is refused. Each file moves to `Installed` or `Failed` beside it, with a `.log.txt`. It needs no Central licence.
+  - **Not one transaction:** the views are installed first, then the Custom Views and records. If the second part fails, the views stay (re-installing finishes it).
+  - **Server:** `PackageService`, `PackageApi` (`/api/packages`: exportable, export, preview, install, installed; signed-in designers on the admin port, both PortGate lists), `PackageDropFolder`. Central: a **Packages** button on the status bar opens the page `/packages`.
+  - **Tested** with throwaway items: export with dependencies; install on a site without them (owners as above); re-import of the same version; a newer version over a local edit (kept) and over a read-only view (replaced); take, and keep both; an older version (warning in Central, refused by the drop folder); a missing column (refused, nothing installed); a column change with a reader outside the package (refused) and inside it (dropped and recreated); the drop folder with a good, an old and a broken file; the Central page (preview, choices, install, Installed, Export with the earlier package filled in).
+  - **Not built:** owners, captions, automation jobs and agent requirements travel with a package; uninstalling a package; checking a kept Custom View still works with views the package changed (dashboard XML is checked for form, not against the data); signing (O-M12).
 
 ### 5.6a User defined and IntuiMetra's own (M49, decided 2026-12-21)
 
@@ -468,7 +481,7 @@ Safeguards:
     - **Server:** `CustomViewInfo.IsEditable` (user defined and not read-only); `CustomViewStore` refuses saving, deleting and renaming (`LockedViewException`, 403). `ExploreService` refuses replacing and dropping a read-only view; `PUT /api/explore/views/{name}/readonly`; Custom Views through `PUT /api/manage/views/{code}/settings` with `readOnly`.
     - **Database:** two event triggers on the author login (`ddl_command_end` for CREATE VIEW and COMMENT, `sql_drop` for DROP VIEW, SECURITY DEFINER because the author can't read `metra`) refuse changing a read-only view, so an AI agent or pgAdmin is stopped too. Other logins (setup, support as postgres) aren't.
     - **Tested** in Central and as the author in psql: set and unset in Settings (bar, greyed name, rename on unset, refusals of XML, delete and rename while set, the log with the user); Explore's two buttons and their refusals; the database refusing replace, comment and drop, and allowing them again once unset.
-    - **Not built:** packages delivering items read-only (packages aren't built).
+    - **Packages delivering items read-only:** built with packages (§5.6).
 - **Working on a view in Explore (Jeff, 2026-12-21):** a `report` view is worked on in Explore: its SQL is brought into the editor, run and changed there.
   - **`ud_` views:** **Save view** replaces it, after asking first (built 2026-12-21: Cancel leaves it unchanged); **Save as view…** saves under a new name, and asks before replacing a different `ud_` view of that name. The server never replaces a view unless asked to (`replace`), AI agents included.
   - **IntuiMetra's own (bundled) views:** Save view isn't available, and the SQL isn't opened directly (Jeff, 2026-12-21). (A read-only `ud_` view still opens its SQL in My views; only Save view and Delete view are off.) **Save as my view…** copies it to a `ud_` view first; the copy's SQL then opens in the editor to work on. Built 2026-12-21 for bundled views: right-click a reporting view in Explore's list (the site's own offer *Open in My views*). The copy keeps the view's description; the definition is read with every name schema-qualified.
@@ -871,6 +884,23 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
   - Who owns which views is changed in Manage views, not here.
   - Access finer than the three levels, a user's own settings, and Active Directory (O-M17).
 
+### 7.3c A user's locations decide the data they see (M50, decided by Jeff 2026-12-21; not built)
+
+**Jeff (2026-12-21):**
+- A user has a **locations** field listing the locations they can see. The Albany store login sees only Albany; an area manager sees all the locations they manage.
+- It **controls the data they see**, and is integral to how the system works, not only which Custom Views are listed.
+- **No locations is like a Custom View with no owner: public**, so the user sees every location.
+- A user may be in **several user groups**, and sees a Custom View if any of their groups is an owner. Not having it in one group doesn't hide a view another of their groups has.
+
+**What that changes:**
+- **Locations become a list.** Today a user has one location (`app_user.site_id`); it becomes several. None = every location. How it’s stored (a memo field listing them, or a user-and-site table) is open (O-M20).
+- **Seeing Custom Views:** a user sees a view owned by any of their locations. Groups already work as Jeff describes: owners only include, nothing excludes, so a view any of the user's groups owns is visible (`CustomViewStore`’s per-user list checks every group the user is in, §7.3a).
+- **The data (recommended, to decide, O-M20):** the filter has to hold for every query, including Explore SQL, `ud_` views and AI agents, so it belongs in the database, not in each dashboard's SQL.
+  - The server tells PostgreSQL who is asking on each connection it uses for a user (`SET LOCAL intuimetra.sites`, the user's site ids, empty for all).
+  - PostgreSQL row-level security on the `core` tables that carry a site keeps only those rows for the reader and author logins. `report` views are created `security_invoker`, so the policy applies through them.
+  - Automation runs, exports and the agents run as the job's or view's user, with that user's locations.
+- **Open (O-M20):** which tables are filtered and by which column (sales, stock, documents by site; customers and items not at all?); whether a user without locations who is not an administrator should exist; how cached dashboard data (refresh, `data as at`) is kept per set of locations; and what a public PC session sees (all locations, or a setting).
+
 ## 8. Licensing
 
 ### 8.1 The model (M18, decided)
@@ -1066,6 +1096,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M14 | Field captions (M37): merge `metra.custom_field_label` (D80) into `metra.column_caption`? Where a user's language is set, and the language for automated runs. |
 | O-M15 | Automation settings in a Custom View's Settings (M39): which settings, and how *Auto* shows progress and errors while it runs |
 | O-M17 | Active Directory sign-in (§7.3a): Windows (Negotiate) or LDAP, mapping by `DOMAIN\user` or by AD group; needs a domain to test |
+| O-M20 | A user's locations (M50, §7.3c): stored as a memo field or a user-and-site table; whether the data filter is row-level security in the database; which tables and columns are filtered, users without locations, cached data per set of locations, and what the public PC session sees |
 | O-M16 | The automation runner (M40): can it work on a PC nobody is signed in to? (Task Scheduler's "run whether signed in or not" loses the desktop, printers and Office.) |
 
 Closed: O-M3 (the viewer product name) by M24 and M32; WinForms design by M25 (web only); O-M18 (packaged view names: kept, `ud_` prefix, §5.6) and O-M19 (fixed obfuscated passwords for every login, §7.1) on 2026-12-20.

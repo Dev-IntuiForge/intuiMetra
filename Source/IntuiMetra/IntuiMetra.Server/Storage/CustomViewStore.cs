@@ -338,7 +338,7 @@ public sealed class CustomViewStore(ServerSettings settings)
         return list;
     }
 
-    private string MakeCode(string name)
+    public string MakeCode(string name)
     {
         // Every view made here is user defined (M49): UD_ + the name, e.g. UD_SALES_BY_WEEK.
         var baseCode = new string(name.ToUpperInvariant().Select(ch => char.IsLetterOrDigit(ch) ? ch : '_').ToArray()).Trim('_');
