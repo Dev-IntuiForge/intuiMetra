@@ -88,6 +88,8 @@ public sealed class AdminConnection
             var r = await http.GetAsync("api/admin/localkey", ct);
             if (r.StatusCode == HttpStatusCode.Forbidden)
                 throw new InvalidOperationException($"IntuiMetra Server is on another PC: the admin key must be installed here ({KeyFile}).");
+            if (r.StatusCode == HttpStatusCode.NotFound)
+                throw new InvalidOperationException($"{Server} is IntuiMetra Server's browser port. IntuiMetra Central and the automation runner use its admin port (normally {DefaultAdminPort}).");
             r.EnsureSuccessStatusCode();
             _keyFromServer = true;
             return _key = (await r.Content.ReadFromJsonAsync<LocalKey>(ct))?.AdminKey ?? throw new InvalidOperationException("The server gave no admin key.");

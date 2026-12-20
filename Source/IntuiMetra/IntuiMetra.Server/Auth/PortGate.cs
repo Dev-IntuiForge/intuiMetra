@@ -18,6 +18,8 @@ public static class PortGate
     /// <summary>Of those, the ones a person uses in Central's windows: a signed-in designer too.</summary>
     private static readonly string[] Designers = ["/design", "/api/designer", "/explore", "/api/explore", "/options", "/automation"];
     private const string LocalKeyPath = "/api/admin/localkey";
+    /// <summary>Under /api/manage, what stays open without a usable Central licence: applying one.</summary>
+    private const string ApplyLicencePath = "/api/manage/licence";
 
     private static bool Under(PathString path, string[] list) => list.Any(p => path.StartsWithSegments(p, StringComparison.OrdinalIgnoreCase));
 
@@ -42,6 +44,17 @@ public static class PortGate
             return;
         }
         if (!admin.KeyMatches(http)) { await Refuse(http, 401, "The admin key is missing or wrong."); return; }
+
+        // Enforce with no usable Central licence (§8.2a): Central's pages and management refused; sign-in,
+        // the viewer (which shows the licence notice), About and Apply licence stay. The runner checks
+        // the licence itself, so its missed jobs are still recorded.
+        var licences = http.RequestServices.GetRequiredService<IntuiMetra.Server.Licensing.LicenceService>();
+        if (!licences.Allowed(IntuiMetra.Server.Licensing.Product.Central)
+            && (Under(path, Designers) || path.StartsWithSegments("/api/manage", StringComparison.OrdinalIgnoreCase) && !path.StartsWithSegments(ApplyLicencePath, StringComparison.OrdinalIgnoreCase)))
+        {
+            await Refuse(http, 403, "IntuiMetra Central needs a valid IntuiMetra Central licence: " + licences.Status(IntuiMetra.Server.Licensing.Product.Central).Message + ". Apply one in About.");
+            return;
+        }
 
         if (Under(path, Designers))
         {

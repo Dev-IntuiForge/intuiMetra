@@ -20,14 +20,16 @@ public static class Session
 {
     private static readonly ConcurrentDictionary<string, (string Name, DateTime At)> Names = new();
 
-    /// <summary>The signed-in user, re-read so a deactivated user stops at once.</summary>
+    /// <summary>The signed-in user, re-read so a deactivated user stops at once. On the admin port only
+    /// a Central user (ADMIN or DESIGNER) counts as signed in: the cookie is the host's, not the
+    /// port's, so a viewer-level user's browser sign-in must not carry over to Central (M41).</summary>
     public static AppUser? User(HttpContext http, UserStore users)
     {
         if (http.User.Identity?.IsAuthenticated != true) return null;
         var id = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (id is null) return null;
         if (http.Items.TryGetValue("im-user", out var cached)) return cached as AppUser;
-        var u = users.Get(id) is { Active: true } found ? found : null;
+        var u = users.Get(id) is { Active: true } found && (MayUseCentral(found) || !IsCentral(http)) ? found : null;
         http.Items["im-user"] = u;
         return u;
     }

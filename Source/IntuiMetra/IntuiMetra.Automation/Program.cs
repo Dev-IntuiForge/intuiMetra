@@ -17,6 +17,9 @@ internal static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write($"FATAL {e.ExceptionObject}");
         ApplicationConfiguration.Initialize();
         var server = new Uri(args.FirstOrDefault(a => a.StartsWith("http", StringComparison.OrdinalIgnoreCase)) ?? $"https://localhost:{IntuiMetra.Shared.AdminConnection.DefaultAdminPort}/");   // the admin port (M41)
-        Application.Run(new RunnerContext(new RunnerApi(server)));
+        var api = new RunnerApi(server);
+        Log.Write(api.Connection.Problem is { } problem ? $"Cannot reach the admin port: {problem}"
+            : $"Client certificate {api.Connection.Certificate!.Subject} ({api.Connection.Certificate.Thumbprint})");
+        Application.Run(new RunnerContext(api));
     }
 }
