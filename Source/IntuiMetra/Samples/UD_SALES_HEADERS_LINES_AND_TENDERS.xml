@@ -1,0 +1,173 @@
+<Dashboard RequestParameters="false">
+  <Title Text="Sales: header, lines and tenders" />
+  <DataSources>
+    <SqlDataSource Name="Sales rows" ComponentName="sqlDataSource1">
+      <Connection Name="IntuiMetra" FromAppConfig="true" />
+      <Query Type="SelectQuery" Name="Sales rows">
+        <Tables>
+          <Table Name="report.sales_rows" />
+        </Tables>
+        <Columns>
+          <AllColumns Table="report.sales_rows" />
+        </Columns>
+      </Query>
+      <ConnectionOptions CloseConnection="true" />
+    </SqlDataSource>
+  </DataSources>
+  <Items>
+    <ComboBox ComponentName="comboBrand" Name="Brand" DataSource="sqlDataSource1" DataMember="Sales rows" ComboBoxType="Checked">
+      <DataItems>
+        <Dimension DataMember="brand_name" Name="Brand" DefaultId="DataItem0" />
+      </DataItems>
+      <FilterDimensions>
+        <Dimension DefaultId="DataItem0" />
+      </FilterDimensions>
+    </ComboBox>
+    <ComboBox ComponentName="comboSite" Name="Location" DataSource="sqlDataSource1" DataMember="Sales rows" ComboBoxType="Checked">
+      <DataItems>
+        <Dimension DataMember="site_name" Name="Location" DefaultId="DataItem0" />
+      </DataItems>
+      <FilterDimensions>
+        <Dimension DefaultId="DataItem0" />
+      </FilterDimensions>
+    </ComboBox>
+    <Card ComponentName="cardTotals" Name="Totals" DataSource="sqlDataSource1" DataMember="Sales rows">
+      <DataItems>
+        <Measure DataMember="documents" Name="Documents" DefaultId="DataItem0">
+          <NumericFormat FormatType="Number" Precision="0" Unit="Ones" />
+        </Measure>
+        <Measure DataMember="lines" Name="Lines" DefaultId="DataItem1">
+          <NumericFormat FormatType="Number" Precision="0" Unit="Ones" />
+        </Measure>
+        <Measure DataMember="net_sales" Name="Net sales (lines)" DefaultId="DataItem2" />
+        <Measure DataMember="doc_total_wt" Name="Total incl. tax (headers)" DefaultId="DataItem3" />
+        <Measure DataMember="tender_amount" Name="Tendered" DefaultId="DataItem4" />
+      </DataItems>
+      <Card>
+        <ActualValue DefaultId="DataItem0" />
+      </Card>
+      <Card>
+        <ActualValue DefaultId="DataItem1" />
+      </Card>
+      <Card>
+        <ActualValue DefaultId="DataItem2" />
+      </Card>
+      <Card>
+        <ActualValue DefaultId="DataItem3" />
+      </Card>
+      <Card>
+        <ActualValue DefaultId="DataItem4" />
+      </Card>
+    </Card>
+    <Grid ComponentName="gridReconcile" Name="Headers, lines and tenders by location" DataSource="sqlDataSource1" DataMember="Sales rows">
+      <DataItems>
+        <Dimension DataMember="brand_name" Name="Brand" DefaultId="DataItem0" />
+        <Dimension DataMember="site_name" Name="Location" DefaultId="DataItem1" />
+        <Measure DataMember="documents" Name="Documents" DefaultId="DataItem2">
+          <NumericFormat FormatType="Number" Precision="0" Unit="Ones" />
+        </Measure>
+        <Measure DataMember="lines" Name="Lines" DefaultId="DataItem3">
+          <NumericFormat FormatType="Number" Precision="0" Unit="Ones" />
+        </Measure>
+        <Measure DataMember="doc_subtotal" Name="Header subtotal" DefaultId="DataItem4">
+          <NumericFormat FormatType="Currency" Precision="2" Unit="Ones" />
+        </Measure>
+        <Measure DataMember="net_sales" Name="Lines net" DefaultId="DataItem5">
+          <NumericFormat FormatType="Currency" Precision="2" Unit="Ones" />
+        </Measure>
+        <Measure DataMember="doc_total_wt" Name="Header total incl. tax" DefaultId="DataItem7">
+          <NumericFormat FormatType="Currency" Precision="2" Unit="Ones" />
+        </Measure>
+        <Measure DataMember="tender_amount" Name="Tendered" DefaultId="DataItem8">
+          <NumericFormat FormatType="Currency" Precision="2" Unit="Ones" />
+        </Measure>
+        <Measure DataMember="doc_subtotal" Name="Header subtotal" DefaultId="DataItem10">
+          <NumericFormat FormatType="Currency" Precision="2" Unit="Ones" />
+        </Measure>
+        <Measure DataMember="doc_total_wt" Name="Header total incl. tax" DefaultId="DataItem11">
+          <NumericFormat FormatType="Currency" Precision="2" Unit="Ones" />
+        </Measure>
+        <Measure DataMember="net_sales" Name="Lines net" DefaultId="DataItem12">
+          <NumericFormat FormatType="Currency" Precision="2" Unit="Ones" />
+        </Measure>
+        <Measure DataMember="tender_amount" Name="Tendered" DefaultId="DataItem13">
+          <NumericFormat FormatType="Currency" Precision="2" Unit="Ones" />
+        </Measure>
+      </DataItems>
+      <GridColumns>
+        <GridDimensionColumn><Dimension DefaultId="DataItem0" /></GridDimensionColumn>
+        <GridDimensionColumn><Dimension DefaultId="DataItem1" /></GridDimensionColumn>
+        <GridMeasureColumn><Measure DefaultId="DataItem2" /></GridMeasureColumn>
+        <GridMeasureColumn><Measure DefaultId="DataItem3" /></GridMeasureColumn>
+        <GridMeasureColumn><Measure DefaultId="DataItem4" /></GridMeasureColumn>
+        <GridMeasureColumn><Measure DefaultId="DataItem5" /></GridMeasureColumn>
+        <GridDeltaColumn Name="Lines vs header">
+          <ActualValue DefaultId="DataItem12" />
+          <TargetValue DefaultId="DataItem10" />
+          <DeltaOptions ValueType="AbsoluteVariation" />
+        </GridDeltaColumn>
+        <GridMeasureColumn><Measure DefaultId="DataItem7" /></GridMeasureColumn>
+        <GridMeasureColumn><Measure DefaultId="DataItem8" /></GridMeasureColumn>
+        <GridDeltaColumn Name="Tenders vs header">
+          <ActualValue DefaultId="DataItem13" />
+          <TargetValue DefaultId="DataItem11" />
+          <DeltaOptions ValueType="AbsoluteVariation" />
+        </GridDeltaColumn>
+      </GridColumns>
+      <GridOptions />
+      <ColumnFilterOptions />
+    </Grid>
+    <Chart ComponentName="chartCategory" Name="Net sales by category" DataSource="sqlDataSource1" DataMember="Sales rows" FilterString="[DataItem2] = 'LINE'">
+      <DataItems>
+        <Measure DataMember="net_sales" Name="Net sales" DefaultId="DataItem0" />
+        <Dimension DataMember="category_l1_name" Name="Category" DefaultId="DataItem1" />
+        <Dimension DataMember="row_kind" DefaultId="DataItem2" />
+      </DataItems>
+      <HiddenDimensions>
+        <Dimension DefaultId="DataItem2" />
+      </HiddenDimensions>
+      <Arguments>
+        <Argument DefaultId="DataItem1" />
+      </Arguments>
+      <Panes>
+        <Pane Name="Pane 1">
+          <Series>
+            <Simple>
+              <Value DefaultId="DataItem0" />
+            </Simple>
+          </Series>
+        </Pane>
+      </Panes>
+    </Chart>
+    <Pie ComponentName="pieTenders" Name="Tendered by type" DataSource="sqlDataSource1" DataMember="Sales rows" FilterString="[DataItem2] = 'TENDER'" LabelContentType="ArgumentAndPercent">
+      <DataItems>
+        <Measure DataMember="tender_amount" Name="Tendered" DefaultId="DataItem0" />
+        <Dimension DataMember="tender_type" Name="Tender" DefaultId="DataItem1" />
+        <Dimension DataMember="row_kind" DefaultId="DataItem2" />
+      </DataItems>
+      <HiddenDimensions>
+        <Dimension DefaultId="DataItem2" />
+      </HiddenDimensions>
+      <Arguments>
+        <Argument DefaultId="DataItem1" />
+      </Arguments>
+      <Values>
+        <Value DefaultId="DataItem0" />
+      </Values>
+    </Pie>
+  </Items>
+  <LayoutTree>
+    <LayoutGroup Orientation="Vertical">
+      <LayoutGroup Weight="10">
+        <LayoutItem DashboardItem="comboBrand" />
+        <LayoutItem DashboardItem="comboSite" />
+      </LayoutGroup>
+      <LayoutItem DashboardItem="cardTotals" Weight="18" />
+      <LayoutItem DashboardItem="gridReconcile" Weight="32" />
+      <LayoutGroup Weight="40">
+        <LayoutItem DashboardItem="chartCategory" Weight="60" />
+        <LayoutItem DashboardItem="pieTenders" Weight="40" />
+      </LayoutGroup>
+    </LayoutGroup>
+  </LayoutTree>
+</Dashboard>

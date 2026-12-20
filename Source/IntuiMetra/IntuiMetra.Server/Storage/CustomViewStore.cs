@@ -340,7 +340,8 @@ public sealed class CustomViewStore(ServerSettings settings)
     public string MakeCode(string name)
     {
         // Every view made here is user defined (M49): UD_ + the name, e.g. UD_SALES_BY_WEEK.
-        var baseCode = new string(name.ToUpperInvariant().Select(ch => char.IsLetterOrDigit(ch) ? ch : '_').ToArray()).Trim('_');
+        // Each run of other characters (', ' say) becomes one underscore.
+        var baseCode = System.Text.RegularExpressions.Regex.Replace(name.ToUpperInvariant(), @"[^\p{L}\p{Nd}]+", "_").Trim('_');
         if (baseCode.StartsWith(UserDefinedPrefix, StringComparison.Ordinal)) baseCode = baseCode[UserDefinedPrefix.Length..].TrimStart('_');
         if (baseCode.Length == 0) baseCode = "VIEW";
         if (baseCode.Length > 32) baseCode = baseCode[..32];
