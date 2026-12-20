@@ -44,6 +44,8 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<IntuiMetra.Server.
 // Sign-in (M45): the IntuiMetra cookie; the public PC session needs none.
 builder.Services.AddSingleton<IntuiMetra.Server.Auth.UserStore>();
 builder.Services.AddSingleton<IntuiMetra.Server.Auth.UserAdmin>();
+// Explore (M48): SQL run read-only, Explore Custom Views, and the site's report.ud_* views.
+builder.Services.AddSingleton<IntuiMetra.Server.Explore.ExploreService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddAuthentication(Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(o =>
@@ -73,6 +75,7 @@ app.UseRouting();
 app.UseAuthentication();
 IntuiMetra.Server.Auth.SessionApi.Map(app);
 IntuiMetra.Server.Auth.UserAdminApi.Map(app);
+IntuiMetra.Server.Explore.ExploreApi.Map(app);
 IntuiMetra.Server.Licensing.LicenceApi.Map(app);
 
 // Designer endpoint (Central only, in production behind the client certificate, §7.2).

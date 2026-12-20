@@ -11,4 +11,6 @@ copy('devextreme-dist/js/dx.all.js', 'dx.all.js');
 copy('devextreme-dist/css', 'devextreme');                       // dx.light.css + fonts + icons
 copy('@devexpress/analytics-core/dist', 'analytics-core');
 copy('devexpress-dashboard/dist', 'dashboard');
+copy('exceljs/dist/exceljs.min.js', 'exceljs.min.js');          // Explore's Excel export (M48)
+copy('file-saver/dist/FileSaver.min.js', 'FileSaver.min.js');
 console.log('Copied dashboard client files to wwwroot/lib');

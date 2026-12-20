@@ -12,6 +12,9 @@
     <title>@(current is null ? "IntuiMetra" : current.Name + " — IntuiMetra")</title>
     <partial name="_DashboardHead" />
     <link rel="stylesheet" href="/css/viewer.css" asp-append-version="true" />
+    <link rel="stylesheet" href="/css/explore-grid.css" asp-append-version="true" />
+    <script src="/lib/exceljs.min.js"></script>
+    <script src="/lib/FileSaver.min.js"></script>
     <partial name="_SiteCss" />
 </head>
 <body>
@@ -32,11 +35,13 @@
             <img class="placeholder-logo" src="/img/intuimetra-logo.png" alt="IntuiMetra: dashboards, analytics, automation" width="300" height="200">
             <p>@(Model.Blocked ? "Sign in to see your Custom Views." : Model.Views.Count == 0 ? "No Custom Views are published yet." : "Choose a view above, then press ▶.")</p>
         </div>
-        <div class="dashboard" id="dashboardHost" @(current is null ? "hidden" : "")>
+        @* An Explore Custom View (M48) shows its saved SQL's rows in a grid or pivot instead. *@
+        <div class="explore-view" id="exploreHost" hidden></div>
+        <div class="dashboard" id="dashboardHost" @(current is null || current.Kind == "explore" ? "hidden" : "")>
             @(Html.DevExpress().Dashboard("viewer")
                 .ControllerName("ViewerDashboard")
                 .WorkingMode(WorkingMode.ViewerOnly)
-                .InitialDashboardId(current?.Code)
+                .InitialDashboardId(current?.Kind == "dashboard" ? current.Code : null)
                 .OnBeforeRender("intuiMetra.onBeforeRender")
                 .Width("100%")
                 .Height("100%"))
@@ -107,6 +112,7 @@
     </form>
 </dialog>
 <script>window.intuiMetraMinRefreshSeconds = @Model.MinRefreshSeconds; window.intuiMetraViews = @Html.Raw(Model.ViewsJson); window.intuiMetraCurrent = @Html.Raw(current is null ? "null" : $"\"{current.Code}\"");</script>
+<script src="/js/explore-grid.js" asp-append-version="true"></script>
 <script src="/js/viewer.js" asp-append-version="true"></script>
 <script src="/js/licence.js" asp-append-version="true"></script>
 <script src="/js/signin.js" asp-append-version="true"></script>

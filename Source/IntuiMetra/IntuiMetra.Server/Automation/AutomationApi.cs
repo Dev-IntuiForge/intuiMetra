@@ -118,6 +118,7 @@ public static class AutomationApi
             format = (format ?? "pdf").ToLowerInvariant();
             if (!AutomationStore.Formats.Contains(format)) return Results.BadRequest(new { error = "The format must be pdf, xlsx or png." });
             if (views.Get(code) is not { } view) return Results.NotFound(new { error = $"Custom View {code} not found" });
+            if (view.IsExplore) return Results.BadRequest(new { error = $"{view.Name} is an Explore view; automation exports dashboards only for now" });
             if (views.Load(view.Code) is null) return Results.BadRequest(new { error = $"{view.Name} has no saved design" });
             var exporter = new WebDashboardExporter(configurator);
             var size = new Size(1280, 800);

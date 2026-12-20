@@ -11,6 +11,7 @@ public sealed class DesignModel(CustomViewStore store) : PageModel
     public IActionResult OnGet(string code)
     {
         if (store.Get(code) is not { } view) return NotFound();
+        if (view.IsExplore) return Redirect("/explore?code=" + Uri.EscapeDataString(view.Code));   // M48
         View = view;
         return Page();
     }

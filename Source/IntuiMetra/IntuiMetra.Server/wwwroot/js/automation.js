@@ -42,7 +42,7 @@
     }
 
     let views = [];
-    call('GET', '/api/manage/views').then(list => { views = list.map(v => ({ code: v.code, text: v.name + (v.isPublished ? '' : ' (not published)') })); });
+    call('GET', '/api/manage/views').then(list => { views = list.filter(v => v.kind !== 'explore').map(v => ({ code: v.code, text: v.name + (v.isPublished ? '' : ' (not published)') })); });
 
     // ---- the jobs, as Scheduler appointments ----
     const toRequest = a => ({

@@ -58,6 +58,7 @@ public static class ManagementApi
         {
             var view = store.Get(code);
             if (view is null) return Results.NotFound($"Custom View '{code}' does not exist");
+            if (view.IsExplore) return Results.BadRequest($"{view.Name} is an Explore view, with SQL rather than dashboard XML");
             var xml = store.Load(view.Code)
                       ?? new XDocument(new XElement("Dashboard", new XElement("Title", new XAttribute("Text", view.Name))));
             return Results.Text(xml.ToString(), "application/xml");
@@ -69,6 +70,8 @@ public static class ManagementApi
         {
             using var reader = new StreamReader(request.Body);
             var text = await reader.ReadToEndAsync();
+            if (store.Get(code) is { IsExplore: true } explore)
+                return Results.BadRequest($"{explore.Name} is an Explore view, with SQL rather than dashboard XML");
             var problem = Validate(text, code, out var doc);
             if (problem is not null) return Results.UnprocessableEntity(problem);
             try { store.Save(code, doc!); }

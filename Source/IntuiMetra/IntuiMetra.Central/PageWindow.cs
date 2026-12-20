@@ -33,6 +33,10 @@ public sealed class PageWindow : Form
         return new(api, "Options", "options" + (q.Count == 0 ? "" : "?" + string.Join("&", q)));
     }
 
+    /// <summary>Explore (M48): SQL in a grid or pivot; opens an Explore view when given its code.</summary>
+    public static PageWindow Explore(CentralApi api, string? code) =>
+        new(api, "Explore", "explore" + (code is null ? "" : "?code=" + Uri.EscapeDataString(code)));
+
     /// <summary>Automation: jobs on a calendar, runners and runs. New jobs default to this PC.</summary>
     public static PageWindow Automation(CentralApi api) =>
         new(api, "Automation", "automation?pc=" + Uri.EscapeDataString(Environment.MachineName));

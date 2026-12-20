@@ -7,10 +7,21 @@ namespace IntuiMetra.Server.Storage;
 /// to all users. Owners are named entries in metra.owner (users, user groups and locations);
 /// names are unique across all three, so a name alone identifies the owner.</summary>
 public sealed record CustomViewInfo(string Code, string Name, string? Folder, IReadOnlyList<string> Owners, DateTime ModifiedLocal,
-    string RefreshMode = "off", int? RefreshMinutes = null)
+    string RefreshMode = "off", int? RefreshMinutes = null, string Kind = CustomViewKind.Dashboard)
 {
     public bool IsPublished => Owners.Count == 0;
+    /// <summary>An Explore Custom View (M48): SQL and a grid layout, no dashboard XML.</summary>
+    public bool IsExplore => Kind == CustomViewKind.Explore;
 }
+
+public static class CustomViewKind
+{
+    public const string Dashboard = "dashboard";
+    public const string Explore = "explore";
+}
+
+/// <summary>An Explore Custom View's SQL and grid layout (DevExtreme state, as JSON text).</summary>
+public sealed record ExploreContent(string Sql, string? Layout);
 
 /// <summary>Someone or somewhere that can own a Custom View. Key is the unique owner name;
 /// Name describes it; Kind is user, group or location.</summary>
@@ -32,7 +43,7 @@ public sealed class CustomViewStore(ServerSettings settings)
             "SELECT v.code, v.name, v.folder, " +
             "       COALESCE((SELECT array_agg(o.name ORDER BY o.name) FROM metra.custom_view_owner vo " +
             "                 JOIN metra.owner o ON o.id = vo.owner_id WHERE vo.custom_view_code = v.code), '{}'), " +
-            "       v.modified_local, v.refresh_mode, v.refresh_minutes " +
+            "       v.modified_local, v.refresh_mode, v.refresh_minutes, v.kind " +
             "FROM metra.custom_view v " +
             "WHERE (@p = false OR NOT EXISTS (SELECT 1 FROM metra.custom_view_owner o WHERE o.custom_view_code = v.code)) " +
             "ORDER BY v.folder NULLS FIRST, v.name", c);
@@ -41,7 +52,7 @@ public sealed class CustomViewStore(ServerSettings settings)
         var list = new List<CustomViewInfo>();
         while (r.Read())
             list.Add(new CustomViewInfo(r.GetString(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2),
-                r.GetFieldValue<string[]>(3), r.GetDateTime(4), r.GetString(5), r.IsDBNull(6) ? null : r.GetInt16(6)));
+                r.GetFieldValue<string[]>(3), r.GetDateTime(4), r.GetString(5), r.IsDBNull(6) ? null : r.GetInt16(6), r.GetString(7)));
         return list;
     }
 
@@ -89,6 +100,61 @@ public sealed class CustomViewStore(ServerSettings settings)
         cmd.Parameters.AddWithValue("x", dashboard.ToString());
         if (cmd.ExecuteNonQuery() == 0)
             throw new KeyNotFoundException($"Custom View '{code}' does not exist");
+    }
+
+    /// <summary>An Explore Custom View's SQL and layout, or null if it isn't one.</summary>
+    public ExploreContent? LoadExplore(string code)
+    {
+        using var c = Open();
+        using var cmd = new NpgsqlCommand("SELECT sql_text, layout_json FROM metra.custom_view WHERE code = @c AND kind = 'explore'", c);
+        cmd.Parameters.AddWithValue("c", code);
+        using var r = cmd.ExecuteReader();
+        return r.Read() ? new ExploreContent(r.IsDBNull(0) ? "" : r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1)) : null;
+    }
+
+    public void SaveExplore(string code, ExploreContent content)
+    {
+        using var c = Open();
+        using var cmd = new NpgsqlCommand(
+            "UPDATE metra.custom_view SET sql_text = @s, layout_json = @l, modified_local = localtimestamp(0) WHERE code = @c AND kind = 'explore'", c);
+        cmd.Parameters.AddWithValue("c", code);
+        cmd.Parameters.AddWithValue("s", content.Sql);
+        cmd.Parameters.AddWithValue("l", (object?)content.Layout ?? DBNull.Value);
+        if (cmd.ExecuteNonQuery() == 0)
+            throw new KeyNotFoundException($"Explore view '{code}' does not exist");
+    }
+
+    /// <summary>Creates an Explore Custom View (M48). Codes share one name space with dashboards.</summary>
+    public string CreateExplore(string name, string? folder, ExploreContent content, IReadOnlyList<string>? owners = null)
+    {
+        var code = MakeCode(name);
+        using var c = Open();
+        using var tx = c.BeginTransaction();
+        using (var cmd = new NpgsqlCommand(
+            "INSERT INTO metra.custom_view (code, name, folder, kind, sql_text, layout_json) VALUES (@c, @n, @f, 'explore', @s, @l)", c, tx))
+        {
+            cmd.Parameters.AddWithValue("c", code);
+            cmd.Parameters.AddWithValue("n", name);
+            cmd.Parameters.AddWithValue("f", (object?)folder ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("s", content.Sql);
+            cmd.Parameters.AddWithValue("l", (object?)content.Layout ?? DBNull.Value);
+            cmd.ExecuteNonQuery();
+        }
+        WriteOwners(c, tx, code, owners ?? []);
+        tx.Commit();
+        return code;
+    }
+
+    /// <summary>Custom Views whose dashboard XML or Explore SQL names the given report view (M48: before it's changed or dropped).</summary>
+    public IReadOnlyList<CustomViewInfo> UsingReportView(string viewName)
+    {
+        using var c = Open();
+        using var cmd = new NpgsqlCommand(
+            "SELECT code FROM metra.custom_view WHERE dashboard_xml ~* @p OR sql_text ~* @p", c);
+        cmd.Parameters.AddWithValue("p", @"\m(report\.)?" + System.Text.RegularExpressions.Regex.Escape(viewName) + @"\M");
+        var codes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var r = cmd.ExecuteReader()) while (r.Read()) codes.Add(r.GetString(0));
+        return codes.Count == 0 ? [] : List(false).Where(v => codes.Contains(v.Code)).ToList();
     }
 
     /// <summary>Creates a Custom View. The code is the stable identifier used in URLs (§5.5).</summary>
@@ -200,7 +266,7 @@ public sealed class CustomViewStore(ServerSettings settings)
         // "report.sales_daily" matches the XML as report.sales_daily or, in hand-written SQL, sales_daily.
         var patterns = reportViews.Select(v => @"\m(report\.)?" + v["report.".Length..] + @"\M").ToArray();
         using var find = new NpgsqlCommand(
-            "SELECT code, refresh_mode FROM metra.custom_view WHERE dashboard_xml ~* ANY(@p) ORDER BY code", c);
+            "SELECT code, refresh_mode FROM metra.custom_view WHERE dashboard_xml ~* ANY(@p) OR sql_text ~* ANY(@p) ORDER BY code", c);
         find.Parameters.AddWithValue("p", patterns);
         using var fr = find.ExecuteReader();
         var list = new List<(string, string)>();

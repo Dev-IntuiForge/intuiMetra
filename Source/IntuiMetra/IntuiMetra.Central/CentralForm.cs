@@ -19,6 +19,7 @@ public sealed class CentralForm : Form
     private readonly string? _startCode;
     private ManageViewsForm? _manage;
     private PageWindow? _automation;
+    private PageWindow? _explore;
 
     public CentralForm(CentralApi api, string? code)
     {
@@ -105,6 +106,12 @@ public sealed class CentralForm : Form
                 var options = PageWindow.Options(_api, code, command == "users" ? "users" : null);
                 options.FormClosed += (_, _) => _web.CoreWebView2.Reload();   // the new theme, CSS and image
                 options.Show(this);
+                break;
+            case "explore":
+                if (_explore is { IsDisposed: false }) { _explore.Activate(); return; }
+                _explore = PageWindow.Explore(_api, code);
+                _explore.FormClosed += (_, _) => _web.CoreWebView2.Reload();   // Explore views may have changed
+                _explore.Show(this);
                 break;
             case "automation":
                 if (_automation is { IsDisposed: false }) { _automation.Activate(); return; }

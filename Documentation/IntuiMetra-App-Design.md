@@ -231,7 +231,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **Related:** D80 already has `metra.custom_field_label` for custom field captions. Whether that merges into this table is open (O-M14).
 - **Spike:** not built yet.
 
-### 4.9 Explore: SQL analysis without a dashboard (M48, decided 2026-12-20)
+### 4.9 Explore: SQL analysis without a dashboard (M48, decided 2026-12-20, spike built)
 
 **Jeff:** FQ360's Explore let SQL be built and tested in a DevExpress grid (the full product), worked with named or selected SQL, and saved layouts by name. It never took the next step of saving the SQL as a view. Explore is for quick, throwaway analysis, and for proving a view that an AI agent can use later.
 
@@ -252,7 +252,16 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
   - **Who:** users with designer access, in Central; and AI agents, which save views to help themselves later, through the same route.
   - **Each saved view records** who made it (user, or AI agent and on whose behalf) and when, in `metra`.
   - **Changing or dropping a view a Custom View uses** is checked first: PostgreSQL knows about views that depend on views, but not about dashboard XML, so IntuiMetra looks through the Custom Views and warns or refuses.
-- **Not built.**
+- **Spike (built 2026-12-20):**
+  - **The page** (`/explore`, Central's status bar *Explore*; *Design* on an Explore view opens it here): a tool bar (New, Open…, Save, Save as…, Delete; *My views*, Save as view…, Delete view; Close), the views and tables on the left (report views first, then core tables, with columns, types and comments; search; double-click puts a name in the SQL), the SQL in an Ace editor (PostgreSQL highlighting, names and columns offered as you type), and the results below a divider that can be dragged.
+  - **Run** (Ctrl+Enter or F5) runs the selection, or all of it. Up to 1,000, 10,000 or 100,000 rows; the status says how many, how long, and when the limit stopped it. A PostgreSQL error is shown with its hint, and the place it points to is marked in the SQL.
+  - **Results:** a DevExtreme grid (grouping panel, filter row, header filters, search, column chooser, sorting, row count and sums of number columns, group sums) or a pivot (fields chooser; starts with the first text column as rows and the numbers as values). Dates and numbers in the browser's own format. *Export to Excel* exports the grid or the pivot as shown (ExcelJS 4.4 and FileSaver 2.0, both MIT, new npm dependencies copied to `wwwroot/lib`; the installer build must restore them).
+  - **Saved:** an Explore Custom View keeps the SQL and the layout (grid and pivot state, and which one shows) in `metra.custom_view` (`kind` = explore, `sql_text`, `layout_json`). Opening one runs it and puts the layout back; if the columns are the same, running again keeps the layout. A new one is the user's own until they choose otherwise. Unsaved changes are marked and confirmed before New, Open or Close.
+  - **The viewer** lists Explore views with the dashboards and shows the rows in their saved grid or pivot, with Excel export (`/api/explore/data/{code}`: the saved SQL only, for anyone who may see the view).
+  - **Kept out of dashboard paths:** the designer's Open list, Options' preview, XML editing and automation exports skip Explore views; the designer page sends one to Explore.
+  - **The server** (`/api/explore`, signed-in administrators and designers only): the SQL is checked to be one statement (a semicolon outside quotes and comments is refused), wrapped as `SELECT * FROM (…) LIMIT n`, and run as `intuimetra_reader` in a read-only transaction with a 2-minute cancel. Save as view checks the SQL the same way, then runs `CREATE OR REPLACE VIEW report.ud_…` as `intuimetra_author`, with the description as its `COMMENT ON`; if the columns changed it drops and re-creates the view, unless a Custom View or another view uses it. `metra.ud_view` keeps the SQL as typed, the description, who made it and when. AI agents use the same routes, with `madeBy: "ai"`.
+  - **Tested** in a browser and in Central: run, errors marked, grid, pivot, save, reopen with the layout, Save as view, the viewer, Central's Design → Explore, Excel export, close with changes discarded; refusals (a second statement, `metra`, a data-changing `WITH`, replacing a shipped view, dropping a view a Custom View uses, a taken name).
+  - **Not built:** an AI agent in the page (§4.5's tooling isn't built), Explore views in automation, owners and settings after the first save (Save as chooses them), column captions (M37), and paging through more than 100,000 rows.
 
 ## 5. Custom Views
 
@@ -639,7 +648,9 @@ The datastore's defaults apply: no hardcoded passwords (D15), and Windows SSPI f
   - IntuiMetra keeps them obfuscated in its settings and its binaries, not as plain text. The obfuscated values are in the source code, so someone with the repo or a decompiler can recover them: a lock, not a vault, as intended;
   - the PostgreSQL superuser password is separate and isn't built in.
 - **Accepted trade-off:** because the reader reads `core`, anyone with designer access can query any `core` table (customers, costs, every site), without the per-user site limits that the viewer applies.
-- **The dev database** has `intuimetra_reader` reading `report` only, with a short password from pgpass. **Not built:** the `core` grant, `intuimetra_author`, the fixed passwords and their obfuscation.
+- **Built 2026-12-20** (spike_setup.sql and the dev database): the reader's `core` grant (direct, not through `intui_reader`, which can read `metra` and so users' password hashes), `intuimetra_author`, its default grant to the reader, and an event trigger that lets the author create, comment on and drop views only, never tables or functions. Tested as each login: the reader can't create, neither reads `metra`, the author can't replace or drop a shipped view, the reader reads the author's view.
+- **Not built:** the fixed passwords and their obfuscation; the dev logins still use short passwords from pgpass.
+- **Still open from before (M41):** the designer endpoint and `/api/manage` have no server-side sign-in check yet, and the designer's custom SQL now reaches `core` too. Explore's own routes do check.
 
 ### 7.2 The web viewer can never design (M9, decided; enforcement recommended)
 
@@ -999,7 +1010,7 @@ Closed: O-M3 (the viewer product name) by M24 and M32; WinForms design by M25 (w
 9. **Output layers:** map designer, formats (XML, fixed format), delivery (folder, FTP), confirmation, custom steps, dry run. First targets: RP9 ECM, then Shopify and SAP-style files.
 10. **Custom View packages:** export and import in Central, server-side import for canned installs, versions and conflict handling (§5.6).
 11. **AI agent tooling** on top of the validator.
-11a. **Explore (§4.9):** the reader's `core` grant and the author login (§7.1a), the SQL editor and grid, Explore Custom Views, Save as view, then views in packages (§5.6).
+11a. **Explore (§4.9):** *spike built 2026-12-20*: the reader's `core` grant and the author login (§7.1a), the SQL editor and grid, Explore Custom Views, Save as view. Next: views in packages (§5.6), the AI agent in the page.
 12. **Licensing outside IntuiMetra:**
     - **SOLO:** create the IntuiMetra Central product option (floating).
     - **RIQ LicenceServer (riqlicensing):** hold both licences on the fixed server; confirm ClientID allocation works across the network for Central on Citrix (§8.3); re-test the `LicenseServerUrl` path after the offline-first changes.

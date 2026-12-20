@@ -13,8 +13,8 @@ public sealed class DesignerConfigurator : DashboardConfigurator
     {
         SetDashboardStorage(new DesignerStorage(store));
         SetConnectionStringsProvider(new IntuiMetraConnectionProvider(settings));
-        // Custom SQL allowed: it runs as the read-only reporting login, which sees only the
-        // report views, and DevExpress's own validator still accepts SELECT statements only.
+        // Custom SQL allowed: it runs as the read-only reporting login, which reads the report
+        // views and core (M47) and can't write, and DevExpress's own validator accepts SELECT only.
         AllowExecutingCustomSql = true;
         LockDown.Apply(this, settings);
     }
@@ -41,11 +41,14 @@ public sealed class ViewerConfigurator : DashboardConfigurator
 internal sealed class DesignerStorage(CustomViewStore store) : IEditableDashboardStorage
 {
     public IEnumerable<DashboardInfo> GetAvailableDashboardsInfo() =>
-        store.List(false).Select(v => new DashboardInfo { ID = v.Code, Name = v.Name });
+        store.List(false).Where(v => !v.IsExplore).Select(v => new DashboardInfo { ID = v.Code, Name = v.Name });
 
-    public XDocument LoadDashboard(string dashboardID) =>
-        store.Load(dashboardID)
-        ?? EmptyDashboard(store.Get(dashboardID)?.Name ?? dashboardID);
+    public XDocument LoadDashboard(string dashboardID)
+    {
+        if (store.Get(dashboardID) is { IsExplore: true } explore)
+            throw new InvalidOperationException($"{explore.Name} is an Explore view: open it in Explore");
+        return store.Load(dashboardID) ?? EmptyDashboard(store.Get(dashboardID)?.Name ?? dashboardID);
+    }
 
     public void SaveDashboard(string dashboardID, XDocument dashboard)
     {
@@ -66,7 +69,7 @@ internal sealed class DesignerStorage(CustomViewStore store) : IEditableDashboar
 internal sealed class ViewerStorage(CustomViewStore store, Func<IntuiMetra.Server.Auth.AppUser?> user) : IDashboardStorage
 {
     public IEnumerable<DashboardInfo> GetAvailableDashboardsInfo() =>
-        store.VisibleTo(user()).Select(v => new DashboardInfo { ID = v.Code, Name = v.Name });
+        store.VisibleTo(user()).Where(v => !v.IsExplore).Select(v => new DashboardInfo { ID = v.Code, Name = v.Name });
 
     public XDocument LoadDashboard(string dashboardID)
     {

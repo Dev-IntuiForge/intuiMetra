@@ -1,0 +1,72 @@
+@page "/explore"
+@* Explore (M48, §4.9): SQL analysis without a dashboard, in an IntuiMetra Central window. Write
+   SQL, run it (read-only), see the rows in a grid or pivot, save it with its layout as an Explore
+   Custom View, or save proven SQL as one of the site's own views (report.ud_*). *@
+@{ ViewData["ImSurface"] = IntuiMetra.Server.Appearance.Surface.Designer; }
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>Explore — IntuiMetra Central</title>
+    <partial name="_DashboardHead" />
+    <link rel="stylesheet" href="/css/dialog.css" asp-append-version="true" />
+    <link rel="stylesheet" href="/css/explore.css" asp-append-version="true" />
+    <link rel="stylesheet" href="/css/explore-grid.css" asp-append-version="true" />
+    <script src="/lib/exceljs.min.js"></script>
+    <script src="/lib/FileSaver.min.js"></script>
+</head>
+<body>
+<div class="ex">
+    <header class="ex-bar">
+        <span class="ex-title"><img src="/img/intuimetra-mark.png" alt="" width="26" height="21">Explore</span>
+        <span class="ex-name" id="cvName" title="The Explore view open now">New exploration</span>
+        <span class="ex-dirty" id="dirty" title="Not saved" hidden>●</span>
+        <span class="ex-sep"></span>
+        <button type="button" class="ex-btn" id="cmdNew" title="Start a new exploration">New</button>
+        <button type="button" class="ex-btn" id="cmdOpen" title="Open a saved Explore view">Open…</button>
+        <button type="button" class="ex-btn" id="cmdSave" title="Save the SQL and the grid layout (Ctrl+S)">Save</button>
+        <button type="button" class="ex-btn" id="cmdSaveAs" title="Save as a new Explore view">Save as…</button>
+        <button type="button" class="ex-btn" id="cmdDelete" title="Delete this Explore view">Delete</button>
+        <span class="ex-sep"></span>
+        <label class="ex-views-label" for="udViews">My views</label>
+        <div id="udViews" class="ex-views"></div>
+        <button type="button" class="ex-btn" id="cmdSaveView" title="Save the SQL as one of this site's own views, for dashboards and AI agents">Save as view…</button>
+        <button type="button" class="ex-btn" id="cmdDeleteView" title="Delete the view chosen in My views">Delete view</button>
+        <span class="ex-spacer"></span>
+        <button type="button" class="ex-btn" id="cmdClose">Close</button>
+    </header>
+    <aside class="ex-side" aria-label="Views and tables">
+        <div id="catalog"></div>
+        <p class="ex-side-hint">Double-click a name to put it in the SQL.</p>
+    </aside>
+    <main class="ex-main">
+        <div class="ex-editor-bar">
+            <button type="button" class="ex-btn ex-primary" id="cmdRun" title="Run the selected SQL, or all of it (Ctrl+Enter or F5)">
+                <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg> Run
+            </button>
+            <label class="ex-rows">Up to
+                <select id="maxRows"><option>1000</option><option selected>10000</option><option>100000</option></select> rows</label>
+            <span class="ex-status" id="status" aria-live="polite">Read-only: Explore can't change data.</span>
+        </div>
+        <div class="ex-editor" id="editor"></div>
+        <div class="ex-error" id="error" role="alert" hidden></div>
+        <div class="ex-split" id="split" title="Drag to resize"></div>
+        <div class="ex-results-bar">
+            <div class="ex-toggle" role="group" aria-label="Show as">
+                <button type="button" id="modeGrid" aria-pressed="true">Grid</button>
+                <button type="button" id="modePivot" aria-pressed="false">Pivot</button>
+            </div>
+            <button type="button" class="ex-btn" id="cmdExport" title="Export the grid or pivot as shown to Excel">Export to Excel</button>
+            <button type="button" class="ex-btn" id="cmdResetLayout" title="Columns, grouping and filters back to plain">Reset layout</button>
+        </div>
+        <div class="ex-results" id="results"></div>
+        <div class="ex-empty" id="empty">Run a query to see its rows.</div>
+    </main>
+</div>
+<div class="ex-blocked" id="blocked" hidden></div>
+<script src="/js/dialog.js" asp-append-version="true"></script>
+<script src="/js/explore-grid.js" asp-append-version="true"></script>
+<script>window.intuiMetraExploreCode = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Request.Query["code"].ToString()));</script>
+<script src="/js/explore.js" asp-append-version="true"></script>
+</body>
+</html>

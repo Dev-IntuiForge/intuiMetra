@@ -10,7 +10,7 @@ public sealed class OptionsModel(CustomViewStore store) : PageModel
 
     public void OnGet(string? view)
     {
-        var published = store.List(publishedOnly: true);
+        var published = store.List(publishedOnly: true).Where(v => !v.IsExplore).ToList();
         PreviewCode = published.FirstOrDefault(v => string.Equals(v.Code, view, StringComparison.OrdinalIgnoreCase))?.Code
                       ?? published.FirstOrDefault()?.Code;
     }

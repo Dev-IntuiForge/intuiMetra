@@ -130,3 +130,8 @@ dialog.about::backdrop { background: var(--im-backdrop); }
 .sb-licence { font-weight: 600; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb-licence[data-level="bad"] { color: var(--im-error); }
 .sb-licence[data-level="warn"] { color: var(--im-warn); }
+
+/* Explore Custom Views (M48) in the viewer: the grid fills the content area. */
+.explore-view { height: 100%; box-sizing: border-box; padding: 8px; }
+.explore-view[hidden] { display: none; }
+.explore-view.loading { opacity: .5; }
