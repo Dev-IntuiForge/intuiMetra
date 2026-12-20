@@ -466,7 +466,7 @@ Safeguards:
   - **`ud_` views:** **Save view** replaces it, after asking first (built 2026-12-21: Cancel leaves it unchanged); **Save as view…** saves under a new name, and asks before replacing a different `ud_` view of that name. The server never replaces a view unless asked to (`replace`), AI agents included.
   - **IntuiMetra's own (bundled) views and read-only `ud_` views:** Save view isn't available, and the SQL isn't opened directly (Jeff, 2026-12-21). **Save as my view…** copies it to a `ud_` view first; the copy's SQL then opens in the editor to work on. Built 2026-12-21 for bundled views: right-click a reporting view in Explore's list (the site's own offer *Open in My views*). The copy keeps the view's description; the definition is read with every name schema-qualified.
   - **Not built:** the read-only setting.
-- **Owners and refresh of IntuiMetra's own Custom Views stay the site's choice (recommended, built 2026-12-21):** they say who sees the view and when it refreshes, not what it is. Its name and category can't be changed.
+- **Owners and refresh of IntuiMetra's own Custom Views stay the site's choice (decided, Jeff 2026-12-21; built):** they say who sees the view and when it refreshes, not what it is. Its name and category can't be changed.
 - **Custom Views, built 2026-12-21:**
   - **Codes:** every Custom View made in Central gets `UD_` + its name (`MakeCode`): new views, designer Save as, Explore views. `CustomViewInfo.IsUserDefined` is true for a `UD_` code.
   - **Server:** `CustomViewStore` refuses saving dashboard XML or Explore SQL over IntuiMetra's own, deleting it, and changing its name or category (`BundledViewException`, 403 with the reason from `/api/manage` and `/api/explore`). Owners and refresh are accepted.
