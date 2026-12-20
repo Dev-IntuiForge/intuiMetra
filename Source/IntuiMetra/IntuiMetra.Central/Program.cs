@@ -18,15 +18,22 @@ internal static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write($"FATAL {e.ExceptionObject}");
         ApplicationConfiguration.Initialize();
 
-        var server = new Uri(args.FirstOrDefault(a => a.StartsWith("http", StringComparison.OrdinalIgnoreCase)) ?? "https://localhost:7055/");
+        var server = new Uri(args.FirstOrDefault(a => a.StartsWith("http", StringComparison.OrdinalIgnoreCase)) ?? $"https://localhost:{IntuiMetra.Shared.AdminConnection.DefaultAdminPort}/");   // the admin port (M41)
         var design = args.SkipWhile(a => a != "--design").Skip(1).FirstOrDefault();
         var view = args.SkipWhile(a => a != "--view").Skip(1).FirstOrDefault();
         Log.Write($"Start: server {server}{(design is null ? "" : $", design {design}")}");
 
         var api = new CentralApi(server);
+        if (api.Connection.Problem is { } problem)
+        {
+            Log.Write($"Start refused: {problem}");
+            MessageBox.Show(problem, "IntuiMetra Central", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        Log.Write($"Client certificate {api.Connection.Certificate!.Subject} ({api.Connection.Certificate.Thumbprint})");
         Application.Run(args.Contains("--options") ? PageWindow.Options(api, view)
                       : args.Contains("--automation") ? PageWindow.Automation(api)
-                      : args.Contains("--manage") ? new ManageViewsForm(api, code => Process.Start(new ProcessStartInfo(api.ViewerUrl(code).ToString()) { UseShellExecute = true }))
+                      : args.Contains("--manage") ? new ManageViewsForm(api, async code => Process.Start(new ProcessStartInfo((await api.BrowserViewerUrlAsync(code)).ToString()) { UseShellExecute = true }))
                       : design is not null ? new DesignerForm(api, design, design)
                       : new CentralForm(api, view));
     }

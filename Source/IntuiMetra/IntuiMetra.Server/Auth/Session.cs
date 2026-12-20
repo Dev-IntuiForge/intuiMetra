@@ -18,7 +18,6 @@ public sealed record Viewer(AppUser? User, string PcName)
 
 public static class Session
 {
-    public const string CentralAgent = "IntuiMetraCentral";
     private static readonly ConcurrentDictionary<string, (string Name, DateTime At)> Names = new();
 
     /// <summary>The signed-in user, re-read so a deactivated user stops at once.</summary>
@@ -35,9 +34,9 @@ public static class Session
 
     public static async Task<Viewer> CurrentAsync(HttpContext http, UserStore users) => new(User(http, users), await PcNameAsync(http));
 
-    /// <summary>IntuiMetra Central marks its requests (its WebView2 user agent). Until the admin port
-    /// and client certificate (M41) a browser could copy the mark.</summary>
-    public static bool IsCentral(HttpContext http) => http.Request.Headers.UserAgent.ToString().Contains(CentralAgent, StringComparison.Ordinal);
+/// <summary>IntuiMetra Central: the request came in on the admin port, with its client certificate
+    /// and the admin key (M41, PortGate).</summary>
+    public static bool IsCentral(HttpContext http) => http.RequestServices.GetRequiredService<AdminPort>().Is(http);
 
     /// <summary>
     /// Whether this page must have a signed-in user (M45). Central always (only ADMIN and DESIGNER

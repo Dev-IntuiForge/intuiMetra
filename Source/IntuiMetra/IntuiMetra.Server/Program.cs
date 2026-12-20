@@ -1,9 +1,9 @@
 // IntuiMetra Server — spike (design note M2–M4, M33).
-// One Kestrel process: the viewer-only web viewer and selector for browsers, plus the
-// designer endpoint and the management API for IntuiMetra Central. Both dashboard
-// endpoints use the same backend: Custom View storage in metra.custom_view and the
-// single `IntuiMetra` connection. Licences come from the Licence Server (M44). The spike has
-// no sign-in or client certificate yet; those come after the design loop is proven.
+// One Kestrel process, two ports (M41, §7.2): the main port serves the viewer to browsers; the
+// admin port serves IntuiMetra Central and the automation runner (designer, Explore, management
+// API), behind a client certificate and the admin key. Both dashboard endpoints use the same
+// backend: Custom View storage in metra.custom_view and the single `IntuiMetra` connection.
+// Licences come from the Licence Server (M44).
 using DevExpress.AspNetCore;
 using DevExpress.DashboardAspNetCore;
 using IntuiMetra.Server;
@@ -17,7 +17,21 @@ var port     = builder.Configuration.GetValue("IntuiMetra:Port", 7055);
 var certPath = builder.Configuration["IntuiMetra:CertPath"] ?? ServerCertificate.DefaultCertPath;
 var keyPath  = builder.Configuration["IntuiMetra:KeyPath"]  ?? ServerCertificate.DefaultKeyPath;
 var cert     = ServerCertificate.Load(certPath, keyPath);
-builder.WebHost.ConfigureKestrel(k => k.ListenAnyIP(port, l => l.UseHttps(cert)));
+// The admin port needs a client certificate issued for IntuiMetra Central (M41).
+using var startupLog = LoggerFactory.Create(b => b.AddConsole());
+var adminPort = new IntuiMetra.Server.Auth.AdminPort(builder.Configuration, startupLog.CreateLogger("IntuiMetra.Server.Auth.AdminPort"));
+builder.Services.AddSingleton(adminPort);
+builder.WebHost.ConfigureKestrel(k =>
+{
+    k.ListenAnyIP(port, l => l.UseHttps(cert));
+    k.ListenAnyIP(adminPort.Port, l => l.UseHttps(new Microsoft.AspNetCore.Server.Kestrel.Https.HttpsConnectionAdapterOptions
+    {
+        ServerCertificate = cert,
+        ClientCertificateMode = Microsoft.AspNetCore.Server.Kestrel.Https.ClientCertificateMode.RequireCertificate,
+        CheckCertificateRevocation = false,
+        ClientCertificateValidation = (c, _, _) => adminPort.Validate(c),
+    }));
+});
 
 builder.Services.AddDevExpressControls();
 builder.Services.AddControllersWithViews();
@@ -69,18 +83,19 @@ DevExpress.Security.Resources.AccessSettings.DataResources.TrySetRules(
 
 var app = builder.Build();
 
+app.UseAuthentication();
+// Main port: the viewer only. Admin port: the admin key on every request; Central's pages need a
+// signed-in designer (M41, M9, M48). Before static files, so the admin port serves nothing without the key.
+IntuiMetra.Server.Auth.PortGate.Use(app);
 app.UseDevExpressControls();
 app.UseStaticFiles();
 app.UseRouting();
-app.UseAuthentication();
-// Designer and Explore: IntuiMetra Central with a signed-in designer only (M9, M48).
-IntuiMetra.Server.Auth.DesignGate.Use(app);
 IntuiMetra.Server.Auth.SessionApi.Map(app);
 IntuiMetra.Server.Auth.UserAdminApi.Map(app);
 IntuiMetra.Server.Explore.ExploreApi.Map(app);
 IntuiMetra.Server.Licensing.LicenceApi.Map(app);
 
-// Designer endpoint (Central only, in production behind the client certificate, §7.2).
+// Designer endpoint (Central, on the admin port only, §7.2).
 app.MapDashboardRoute("api/designer", "DesignerDashboard");
 // Viewer endpoint (browsers): restricted controller, read-only storage.
 app.MapDashboardRoute("api/viewer", "ViewerDashboard");

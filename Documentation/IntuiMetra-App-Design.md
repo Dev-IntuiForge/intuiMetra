@@ -335,7 +335,7 @@ An **automation job** is a schedule, an ordered list of Custom Views, parameter 
     - Saving a job restarts its schedule, so a run that is due but not yet started (in its 15 minutes) is dropped, neither run nor missed.
     - A job set in the hour skipped when daylight saving starts (02:00–02:59 on the last Sunday of September) is recorded as missed that night instead of running at 03:00.
     - A run left *running* by a runner that stopped mid-run never times out.
-  - **Not built:** the admin port and key (§7.2), alerts to IntuiPortal through IFAgent, printing, email, FTP and Office delivery, steps and maps (M12, M29), parameter values, *run now* from the Automation page (it's in the tray), starting at sign-in (the installer's job; the spike writes no Run key), IFAgent restarting the runner, and running with nobody signed in (O-M16). Ical.Net (5.2.4, from nuget.org, MIT) is a new third-party dependency, outside the DevExpress offline packages; the installer build must restore it.
+  - **Not built:** alerts to IntuiPortal through IFAgent, printing, email, FTP and Office delivery, steps and maps (M12, M29), parameter values, *run now* from the Automation page (it's in the tray), starting at sign-in (the installer's job; the spike writes no Run key), IFAgent restarting the runner, and running with nobody signed in (O-M16). Ical.Net (5.2.4, from nuget.org, MIT) is a new third-party dependency, outside the DevExpress offline packages; the installer build must restore it. (The runner uses the admin port since 2026-12-20, §7.2b.)
 
 ### 5.3 Pre- and post-process steps (M29)
 
@@ -651,8 +651,8 @@ The datastore's defaults apply: no hardcoded passwords (D15), and Windows SSPI f
 - **Built 2026-12-20** (spike_setup.sql and the dev database): the reader's `core` grant (direct, not through `intui_reader`, which can read `metra` and so users' password hashes), `intuimetra_author`, its default grant to the reader, and an event trigger that lets the author create, comment on and drop views only, never tables or functions. Tested as each login: the reader can't create, neither reads `metra`, the author can't replace or drop a shipped view, the reader reads the author's view.
 - **Functions in `core`:** with USAGE on `core`, both logins could call any `core` function granted to PUBLIC. `core.ensure_month_partition` is SECURITY DEFINER (it makes partitions as its owner), so EXECUTE is revoked from PUBLIC and granted to `intui_loader` only; tested as both logins. The rest run with the caller's rights, so they can't write for these logins. The datastore's own roles script (`Schema/intuiforge_v0_roles.sql`) should do the same.
 - **Not built:** the fixed passwords and their obfuscation; the dev logins still use short passwords from pgpass.
-- **The designer and Explore are gated (2026-12-20):** `/design`, `/api/designer`, `/explore` and `/api/explore` answer only IntuiMetra Central with a signed-in administrator or designer (`DesignGate`). A browser gets a page pointing it to the viewer (API: 403); Central signed out gets 401. Central is still recognised by its WebView2 mark until the admin port and client certificate (M41) make that firm. Tested: browser and viewer-level users refused, Central's designer window, Explore and Options' designer preview work.
-- **Still open (M41):** `/api/manage` has no server-side sign-in check yet (the automation runner calls it with no user session).
+- **The designer and Explore are gated (2026-12-20):** they answer only on the admin port, with a signed-in administrator or designer (§7.2b). The first version recognised Central by its WebView2 user-agent mark; the admin port replaced that the same day.
+- **`/api/manage`** is on the admin port only, behind the certificate and key; Central's own code and the runner call it with no user (§7.2b).
 
 ### 7.2 The web viewer can never design (M9, decided; enforcement recommended)
 
@@ -664,7 +664,7 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
    - **The admin port** (e.g. 7056) serves IntuiMetra Central and the automation runner: the designer endpoint, the management API, Options and appearance saving, *Apply licence*, runner registration and heartbeats.
    - Admin endpoints check the port they were reached on, so they don't exist on the main port. A firewall can then open the main port to the network or VPN and keep the admin port to Central PCs.
    - On the admin port, Central and the runner present the installer's **client certificate** (WebView2 too) as well as the admin key; ordinary browsers have neither.
-   - **The spike** still serves everything on 7055 with no key; splitting the ports comes with sign-in.
+   - **Built 2026-12-20:** see §7.2b.
 4. **Designer permission and a Central seat.** The user needs the right access level (`metra.app_user.access_level` ADMIN/DESIGNER) **and** a seat on the IntuiMetra Central licence (§8). With no Central licence, the designer endpoint and the management API refuse everything except package import by the server itself (§5.6).
 
 ### 7.2a The database connection and SSL (M42, decided 2026-12-20)
@@ -686,6 +686,30 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
   - **The cost is small:** a TLS handshake when a connection opens; connections are pooled.
 - **The installer** sets up the server certificate, `ssl = on` and the `pg_hba.conf` lines when it installs PostgreSQL (§8.4), and the client certificates.
 - **Not built:** the spike's connections are in `appsettings.json` (localhost:5433, pgpass for passwords), and the development PostgreSQL has SSL off.
+
+### 7.2b The admin port (M41, built 2026-12-20)
+
+**Jeff:** "Implement M41." The admin port replaces Central's user-agent mark as the way the server knows Central.
+
+| | **Main port** (7055, `IntuiMetra:Port`) | **Admin port** (7056, `IntuiMetra:AdminPort`) |
+|---|---|---|
+| TLS | Server certificate only | Client certificate **required** (Kestrel), checked against `IntuiMetra:ClientCa` |
+| Every request | – | `X-Admin-Key` (the admin key) |
+| Serves | The viewer: `/`, `/view/*`, `/api/viewer`, session, seats, about, events, appearance CSS | Everything, the viewer included |
+| Central's routes | **Not found** (404): `/design`, `/api/designer`, `/explore`, `/api/explore`, `/options`, `/automation`, `/api/manage`, `/api/automation`, `/api/admin` | Served; the pages and Explore/designer APIs also need a signed-in ADMIN or DESIGNER |
+| Sign-in | Every active user, as a viewer | Only ADMIN and DESIGNER; the blank first-setup admin password only here |
+| Seat | Viewer seat | Central seat (one per user, viewing included); the runner takes none |
+
+- **The client certificate** must be issued to `CN=IntuiMetra Central` with the client-authentication usage, by the CA in `IntuiMetra:ClientCa` (default `C:\ProgramData\IF\SSL\rootCaIFcrt.pem`, the IntuiForge root). The name stops another IntuiForge client certificate (a PostgreSQL client, M42) opening the admin port. The server trusts that CA for this alone, not through the Windows store. Central and the runner take it from the Windows user's personal store (then the PC's), as WebView2 must.
+- **The admin key** is kept as HermesServer keeps its own: DPAPI for the machine in `C:\ProgramData\IF\IntuiMetra\secrets.dat`, made when missing. Central and the runner read `%ProgramData%\IF\IntuiMetra\admin.key` if the installer put one there (PCs other than the server); otherwise they ask the server (`/api/admin/localkey`, which answers only on the server's own PC, on the admin port). Central's WebView2 adds the key to every request to the server (pages, frames, XHR, events) and picks the certificate without showing a picker.
+- **Central and the runner** default to `https://localhost:7056/`. *Open in browser* (Manage views) opens the main port, which the server reports in `/api/about` (`ports`).
+- **Code:** `Auth/AdminPort.cs`, `Auth/PortGate.cs` (replaces `DesignGate`), `Shared/AdminConnection.cs` (linked into Central and the runner), `IntuiMetra.Central/WebViewSetup.cs`.
+- **Development:** a development CA and client certificate in `%LOCALAPPDATA%\IntuiForge\IntuiMetra Dev CA` (made with OpenSSL; the CA is in no Windows trust store); `appsettings.Development.json` points `IntuiMetra:ClientCa` at it; the client certificate is imported into the developer's personal store.
+- **Tested (2026-12-20):** main port: viewer works, every Central route 404. Admin port: no certificate or one with another name refused in the handshake; certificate without or with a wrong key 401; a viewer-level user refused at sign-in (and signed in on the main port); blank admin password refused once an admin has one; designer pages 401 signed out, 200 signed in. Central: main window, designer, Explore (run), Options' designer preview frame, Automation page, events stream and Manage views all work. The runner registers and checks the licence on the admin port.
+- **Not built:**
+  - **Issuing the client certificate:** IFSSLCertificate (riqlicensing) issues server certificates only; it needs a client certificate option (`CN=IntuiMetra Central`, client authentication, signed by the IntuiForge root, PFX into the user's or PC's store) for the installer, and the installer must put `admin.key` on Central PCs other than the server.
+  - **Enforce on the admin port:** with no Central licence, Central users and the runner should be refused there (§8.2a).
+  - The firewall rules for the two ports (the installer's job).
 
 ### 7.3 Users, sign-in and HTTPS
 
@@ -727,9 +751,9 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
   - Central always signs in, and only **Designer or Administrator** users may.
   - Central's own buttons (Design, Manage views, Automation, Options) and Apply licence appear once signed in.
   - Central's seat is `Central:{login}`.
-  - Central marks its requests (`IntuiMetraCentral` in its WebView2 user agent). A browser could copy the mark until the admin port and client certificate arrive (M41).
+  - Central is recognised by the admin port: its client certificate and the admin key (M41, §7.2a). Its WebView2 user-agent mark is kept, but nothing trusts it now.
   - **A new installation (Jeff, 2026-12-20: "distribute the db with an admin user and no password"):** the database ships with an `admin` user (Administrator) and no password: spike_setup.sql adds it when the database has no administrator at all, so a rerun after admin has been renamed adds nobody. In Central, an active administrator with no password signs in with the password left blank, **only until some administrator has a password**, so an administrator row added later without one isn't an open door. A browser never can, and nor can a designer.
-    - **Risk until then:** anyone who can reach the server, with Central's user-agent mark, can sign in as admin. Set admin's password straight after installing; the admin port (M41) closes this. The status bar then shows `{name} (no password yet)` and the sign-in screen says to set one in Users…. An earlier version, where Central opened unsigned during a "first setup" and later where the administrator chose a password on the sign-in screen, was replaced the same day.
+    - **Risk until then:** anyone who can reach the admin port with Central's client certificate and the admin key can sign in as admin. Set admin's password straight after installing. The status bar then shows `{name} (no password yet)` and the sign-in screen says to set one in Users…. An earlier version, where Central opened unsigned during a "first setup" and later where the administrator chose a password on the sign-in screen, was replaced the same day. Before the admin port (M41) a browser that copied Central's user-agent mark could do it too.
   - **Renaming users:** an administrator renames any user in Options → Users (§7.3b), including `admin` itself (Jeff: "presumably the admin user can change its login name also?"). The owner name changes with it (owner names are unique across users, groups and locations). The signed-in session follows the user's id, so it carries on under the new name; the seat held under the old name is released after about 3 minutes. Nothing else stores the login name.
   - **Who manages users:** the users list, Set password, Rename and the sign-in option answer only a signed-in administrator. Others get 403, and Options says to sign in as an administrator.
   - **Users…** on Central's sign-in screen (administrators) opens Options at **Users**.
@@ -756,7 +780,7 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
   - The test view, test users and test passwords were removed afterwards. Jeff has set `admin`'s password on the dev database.
 - **Addresses:** `https://localhost:7055` on the server; `https://DELPHIDEV:7055` from other PCs. The IntuiForge certificate covers the PC name, `.local` and its addresses; the port must be open in the firewall.
 - **Not built:**
-  - Server-side checks on the rest of Central's management API and designer endpoint (they arrive with the admin port, M41).
+  - ~~Server-side checks on the rest of Central's management API and designer endpoint~~: built with the admin port (M41, §7.2a).
   - Lockout after failed attempts, and rate limiting.
   - Password rules beyond the length.
   - Users choosing their own password.
@@ -855,7 +879,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
   - The server checks that the site's IntuiMetra Central licence is **valid**: activated and not expired. (The Licence Server reports expiry and whether the licence is stored; whether a licence suspended in SOLO is reported isn't checked yet, §8.2b.) The runner runs no job unless it is; a due job is recorded as *missed* with the licence as the reason, and an alert goes to IntuiPortal (M40).
   - It takes **no seat**: automation is included in the Central licence, so a running job never stops a Central user signing in.
 - **No Central licence (a view-only install, §2):** the admin port refuses Central users and the runner; the main port, and the server's own package import (§5.6), still work.
-- **Built with sign-in and the Licence Server connection** (§7.3, §8); the spike serves everything on one port with no sign-in.
+- **Built 2026-12-20** (§7.2a): the admin port, the users offered at sign-in, and the seat by port. **Not built:** with no Central licence in Enforce mode, the admin port still lets Central users and the runner in (the runner's own licence check stops its jobs); refusing them there is still to do.
 
 ### 8.2b The Licence Server connection (M44, built 2026-12-20)
 
@@ -874,13 +898,13 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 - **Own client, not RIQ.Shared.Conferment:** a thin HTTP client in IntuiMetra.Server (`Licensing/`) with copies of the few shapes it reads. The shared client keeps one seat per instance, accepts any certificate and lives in another repository. IntuiMetra checks the Licence Server's certificate normally (the IntuiForge root is trusted on the PC).
 - **Which licence is which comes from SOLO, not the user:** Apply licence activates the licence, validates it, and reads the product and option names (*IntuiMetra* / *User* or *Central User*, §8.5). Anything else is refused. The result is recorded in the Licence Server's allocation table as ProviderId `INTUIMETRA`, ProviderType `Viewer` or `Central` (HermesServer's pattern), so IntuiMetra stores no licence ID or password itself. The Licence Server's document doesn't carry the SOLO product or option IDs (493672, 41604, 41606), so matching is on the names; renaming the options in SOLO would break it.
 - **Apply licence is in Central only, and works only on the Licence Server's PC:** the button is in Central's About (licence ID and activation password). The admin key comes from `/admin/localkey`, which the Licence Server gives only to its own PC; that fits the fixed server (§8.3). The password goes to the Licence Server and nowhere else: not logged, not stored by IntuiMetra.
-  - **Not protected yet:** `/api/manage/licence/apply` is on the main port with no check, like the rest of `/api/manage`, so a browser that can reach the server could call it (the server fetches the admin key for it). The admin port and key (M41, §7.2) close this.
+  - **Protected (2026-12-20):** `/api/manage/licence/apply` is on the admin port only, behind the client certificate and the admin key (§7.2a).
   - **The password isn't checked for a licence already on the Licence Server:** `/admin/activate` answers "already activated" without it.
   - **Caution:** a licence ID not yet on the Licence Server is activated on SOLO *before* IntuiMetra can see what it is. Applying the wrong licence ID uses an activation of that licence.
 - **Seats (until sign-in, §7.3):** the page asks for a seat when it opens and sends a heartbeat every minute. The server heartbeats each seat to the Licence Server at half its interval and releases a seat once its pages have been quiet for 3 minutes. Closing a page sends nothing: every tab in a browser shares the device's seat, so closing one tab mustn't release it. If the Licence Server drops a seat (a restart, a revoke), the server forgets it and the page's next heartbeat asks again.
   - **Viewer ClientID:** `Viewer:{device token}`, the device-token cookie of §8.2 (`im_device`, HTTPS-only, two years). The user part is added with sign-in.
   - **Central ClientID:** `Central:{DOMAIN\user}`, which Central tells the page.
-  - **Both can be faked** by a determined user until sign-in and the admin port (M41) arrive.
+  - **Central's seat** is taken only on the admin port (M41, §7.2a): a browser can't ask for a Central seat. The device token can still be faked by a determined user.
 - **The key icon (replaced 2026-12-20 by the sign-in button, M45; licence details are in About):** green valid; amber expiring soon, or the Licence Server can't be reached but the licence was valid within the grace period; red not applied, not valid, no seat, or unreachable with no recent valid check. The tooltip gives the state and the seats in use (e.g. "3 of 5 seats in use"). Clicking it opens About, whose licence cards now show the real state, licence ID, seats, expiry and the Licence Server address.
 - **The licence notice on the status bar (Jeff, 2026-12-20: "a Central licence may not be applied… needs communicating?"):** when something is wrong, a notice in red (amber for a warning) follows the user's name; clicking it opens About. Central always opens, because the licence is applied from its About.
   - No Central licence applied: *No IntuiMetra Central licence: apply it in About*. No viewer licence (browser): *No IntuiMetra licence: it is applied in IntuiMetra Central*.
@@ -917,7 +941,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
   - The Licence Server revoked a silent seat after two missed heartbeats (about 10 minutes).
 - **Seats after a forced stop:** a forced stop of IntuiMetra Server can't release its seats, so they stay in use until the Licence Server revokes them, up to about 10 minutes later (§8.7 #3). A normal stop releases them.
 - **Not tested yet:** the full §8.7 plan with real seats, and grace running out after 24 hours.
-- **Not built:** Enforce doesn't yet guard the designer endpoint or the management API (`/api/designer`, `/api/manage/*`, §8.7 #7); that comes with the admin port (M41).
+- **Not built:** Enforce doesn't yet guard the designer endpoint or the management API (`/api/designer`, `/api/manage/*`, §8.7 #7). Both are on the admin port now (§7.2a), which needs Central's certificate and key but doesn't yet check the Central licence.
 
 ### 8.3 Split installs and Citrix (M23)
 

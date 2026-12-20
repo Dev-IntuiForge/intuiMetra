@@ -156,10 +156,11 @@ public sealed class ManageViewsForm : Form
         _view(v.Code);
     }
 
-    private void OpenInBrowser()
+    private async void OpenInBrowser()
     {
         if (Selected is { } v)
-            Process.Start(new ProcessStartInfo(_api.ViewerUrl(v.Code).ToString()) { UseShellExecute = true });
+            await Run("Opening in the browser", async () =>
+                Process.Start(new ProcessStartInfo((await _api.BrowserViewerUrlAsync(v.Code)).ToString()) { UseShellExecute = true }));
     }
 
     private async Task Run(string what, Func<Task> action)

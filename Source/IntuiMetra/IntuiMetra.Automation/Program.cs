@@ -16,7 +16,7 @@ internal static class Program
         Application.ThreadException += (_, e) => Log.Write($"ERROR {e.Exception}");
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write($"FATAL {e.ExceptionObject}");
         ApplicationConfiguration.Initialize();
-        var server = new Uri(args.FirstOrDefault(a => a.StartsWith("http", StringComparison.OrdinalIgnoreCase)) ?? "https://localhost:7055/");
+        var server = new Uri(args.FirstOrDefault(a => a.StartsWith("http", StringComparison.OrdinalIgnoreCase)) ?? $"https://localhost:{IntuiMetra.Shared.AdminConnection.DefaultAdminPort}/");   // the admin port (M41)
         Application.Run(new RunnerContext(new RunnerApi(server)));
     }
 }

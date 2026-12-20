@@ -94,11 +94,12 @@ public static class LicenceApi
 
     /// <summary>Who holds the seat (§8.2): a viewer is its device, plus the user once signed in
     /// (the public PC session is the device alone); Central is its signed-in user (its Windows
-    /// user only before any user has a password).</summary>
+    /// user only before any user has a password). The port decides which (M41): the admin port
+    /// takes a Central seat, for viewing too; the main port a viewer seat, whatever the page asks.</summary>
     private static (Product, string, string)? Holder(SeatRequest req, HttpContext http, IntuiMetra.Server.Auth.UserStore users)
     {
         var device = DeviceToken(http);
-        if (string.Equals(req.Product, "central", StringComparison.OrdinalIgnoreCase))
+        if (IntuiMetra.Server.Auth.Session.IsCentral(http))
             return IntuiMetra.Server.Auth.Session.User(http, users) is { } signedIn ? (Product.Central, $"Central:{signedIn.Login}", device)
                  : req.User is { Length: > 0 } u ? (Product.Central, $"Central:{u.Trim()}", device) : null;
         return (Product.Viewer, ViewerClientId(http, IntuiMetra.Server.Auth.Session.User(http, users)?.Login), device);

@@ -47,7 +47,7 @@ public sealed class PageWindow : Form
         {
             var env = await CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(Log.Folder, "WebView2"));
             await _web.EnsureCoreWebView2Async(env);
-            _web.CoreWebView2.Settings.UserAgent += " IntuiMetraCentral/1";   // Central's mark (M45)
+            await WebViewSetup.ApplyAsync(_web.CoreWebView2, _api);   // admin port (M41)
             _web.CoreWebView2.WebMessageReceived += (_, e) => { if (e.WebMessageAsJson.Contains("\"close\"")) Close(); };
             var url = new Uri(_api.Server, _path);
             Log.Write($"{Text}: opening {url}");

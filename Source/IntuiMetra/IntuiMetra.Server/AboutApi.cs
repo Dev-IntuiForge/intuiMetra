@@ -15,7 +15,7 @@ public static class AboutApi
 
     public static void Map(WebApplication app)
     {
-        app.MapGet("/api/about", (ServerSettings settings, LicenceService licences, LicenceServerClient ls) =>
+        app.MapGet("/api/about", (ServerSettings settings, LicenceService licences, LicenceServerClient ls, IntuiMetra.Server.Auth.AdminPort admin) =>
         {
             var asm = typeof(AboutApi).Assembly;
             var version = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
@@ -27,6 +27,7 @@ public static class AboutApi
                 Product = "IntuiMetra",
                 Version = version + " (spike)",
                 Server = Environment.MachineName,
+                Ports = new { Main = admin.MainPort, Admin = admin.Port },
                 Database = $"{db.Database} on {db.Host}:{db.Port}",
                 DevExpress = dx is null ? "?" : $"{dx.Major}.{dx.Minor}.{dx.Build}",
                 LicenceServer = ls.App.GetLeftPart(UriPartial.Authority),

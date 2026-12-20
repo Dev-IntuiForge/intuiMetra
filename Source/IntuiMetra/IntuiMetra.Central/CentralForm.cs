@@ -47,9 +47,8 @@ public sealed class CentralForm : Form
         {
             var env = await CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(Log.Folder, "WebView2"));
             await _web.EnsureCoreWebView2Async(env);
-            // Central marks its requests (M45): it must always sign in, and the server lets it
-            // in before any user has a password. Until the admin port (M41) a browser could copy it.
-            _web.CoreWebView2.Settings.UserAgent += " IntuiMetraCentral/1";
+            // The admin port (M41): client certificate and admin key.
+            await WebViewSetup.ApplyAsync(_web.CoreWebView2, _api);
             // The Windows user holds Central's seat only before any user has a password (M44, M45).
             await _web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
                 $"window.intuiMetraCentralUser = {System.Text.Json.JsonSerializer.Serialize(Environment.UserDomainName + "\\" + Environment.UserName)};");

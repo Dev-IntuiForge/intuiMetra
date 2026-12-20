@@ -20,7 +20,10 @@ public sealed record About(string Version, LicenceInfo[] Licences);
 /// credentials: the server works out what's due and builds the exports.</summary>
 public sealed class RunnerApi(Uri server)
 {
-    private readonly HttpClient _http = new() { BaseAddress = server, Timeout = TimeSpan.FromMinutes(5) };
+    public IntuiMetra.Shared.AdminConnection Connection { get; } = new(server);
+    private HttpClient? _client;
+    // The admin port (M41): Central's client certificate and the admin key; the runner takes no seat.
+    private HttpClient _http => _client ??= Connection.CreateClient(TimeSpan.FromMinutes(5));
 
     public Uri Server => server;
 

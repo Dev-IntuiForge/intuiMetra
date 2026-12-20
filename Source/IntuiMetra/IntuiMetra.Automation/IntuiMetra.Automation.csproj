@@ -11,6 +11,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The admin port's certificate and key (M41), shared with IntuiMetra Central. -->
+    <Compile Include="..\Shared\AdminConnection.cs" Link="Shared\AdminConnection.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <EmbeddedResource Include="..\IntuiMetra.Central\intuimetra.ico" LogicalName="IntuiMetra.Automation.intuimetra.ico" />
   </ItemGroup>
 

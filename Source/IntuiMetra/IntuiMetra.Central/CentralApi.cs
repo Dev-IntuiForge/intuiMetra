@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using IntuiMetra.Shared;
 
 namespace IntuiMetra.Central;
 
@@ -13,12 +14,24 @@ public sealed record AppearanceInfo(string ViewerTheme, string DesignerTheme, st
 /// <summary>Custom: the site has its own loading image; otherwise the IntuiMetra spinner.</summary>
 public sealed record SpinnerInfo(bool Custom, string Url);
 
-/// <summary>Calls IntuiMetra Server's management API (/api/manage).</summary>
+/// <summary>Calls IntuiMetra Server's management API (/api/manage) on the admin port (M41).</summary>
 public sealed class CentralApi(Uri server)
 {
-    private readonly HttpClient _http = new() { BaseAddress = server };
+    public AdminConnection Connection { get; } = new(server);
+    private HttpClient? _client;
+    private HttpClient _http => _client ??= Connection.CreateClient();
 
     public Uri Server => server;
+
+    /// <summary>A Custom View for a browser: on the server's main port, since browsers can't use the admin port.</summary>
+    public async Task<Uri> BrowserViewerUrlAsync(string code)
+    {
+        var about = await _http.GetFromJsonAsync<AboutPorts>("api/about");
+        var b = new UriBuilder(server) { Port = about?.Ports?.Main ?? 7055 };
+        return new(b.Uri, $"view/{Uri.EscapeDataString(code)}");
+    }
+    private sealed record Ports(int Main, int Admin);
+    private sealed record AboutPorts(Ports? Ports);
     public Uri DesignerUrl(string code) => new(server, $"design/{Uri.EscapeDataString(code)}");
     public Uri ViewerUrl(string code) => new(server, $"view/{Uri.EscapeDataString(code)}");
 
