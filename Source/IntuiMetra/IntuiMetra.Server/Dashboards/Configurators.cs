@@ -13,7 +13,7 @@ public sealed class DesignerConfigurator : DashboardConfigurator
     {
         SetDashboardStorage(new DesignerStorage(store));
         // The data scope (M50) is part of the cache key: one scope is never served another's data.
-        DataSourceCacheKeyCreated += (_, e) => e.Key.CustomData["intuimetra-scope"] = scope.Current();
+        DataSourceCacheKeyCreated += (_, e) => e.Key.CustomData["intuimetra-scope"] = scope.Current() + "|" + scope.AppName();
         SetConnectionStringsProvider(new IntuiMetraConnectionProvider(settings, scope));
         // Custom SQL allowed: it runs as the read-only reporting login, which reads the report
         // views and core (M47) and can't write, and DevExpress's own validator accepts SELECT only.
@@ -33,7 +33,7 @@ public sealed class ViewerConfigurator : DashboardConfigurator
         DataSourceCacheKeyCreated += (_, e) =>
         {
             e.Key.CustomData["intuimetra-data"] = versions.Get(e.Key.DashboardId).ToString();
-            e.Key.CustomData["intuimetra-scope"] = scope.Current();   // M50
+            e.Key.CustomData["intuimetra-scope"] = scope.Current() + "|" + scope.AppName();   // M50: per scope and session
         };
         // Each request sees only the views its user may see (M45); the public PC session sees published ones.
         SetDashboardStorage(new ViewerStorage(store, () => http.HttpContext is { } c ? IntuiMetra.Server.Auth.Session.User(c, users) : null));

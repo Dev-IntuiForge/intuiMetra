@@ -53,6 +53,8 @@
     $('signinCancel').addEventListener('click', () => dlg.close());
     $('signinOut').addEventListener('click', async () => {
         await fetch('/api/session/signout', { method: 'POST' });
+        // In IntuiMetra Central the session's other windows (designers, Explore, Options…) close too (M50).
+        window.chrome?.webview?.postMessage({ command: 'signedout' });
         location.reload();
     });
     form.addEventListener('submit', async e => {

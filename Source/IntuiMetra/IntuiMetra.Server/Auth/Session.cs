@@ -29,7 +29,10 @@ public static class Session
         var id = http.User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (id is null) return null;
         if (http.Items.TryGetValue("im-user", out var cached)) return cached as AppUser;
-        var u = users.Get(id) is { Active: true } found && (MayUseCentral(found) || !IsCentral(http)) ? found : null;
+        // A signed-out session stops everywhere at once, copies of its cookie included (M50).
+        var sid = SessionId(http);
+        var u = sid is not null && http.RequestServices.GetRequiredService<SessionStore>().IsOpen(sid)
+            && users.Get(id) is { Active: true } found && (MayUseCentral(found) || !IsCentral(http)) ? found : null;
         http.Items["im-user"] = u;
         return u;
     }
@@ -75,9 +78,14 @@ public static class Session
         return name;
     }
 
-    public static ClaimsPrincipal Principal(AppUser u) => new(new ClaimsIdentity(
+    /// <summary>The sign-in session the cookie names (M50); null when signed out.</summary>
+    public static string? SessionId(HttpContext http) =>
+        http.User.Identity?.IsAuthenticated == true ? http.User.FindFirstValue(SessionStore.Claim) : null;
+
+    public static ClaimsPrincipal Principal(AppUser u, string sessionId) => new(new ClaimsIdentity(
     [
         new Claim(ClaimTypes.NameIdentifier, u.Id),
+        new Claim(SessionStore.Claim, sessionId),
         new Claim(ClaimTypes.Name, u.Login),
     ], "IntuiMetra"));
 }

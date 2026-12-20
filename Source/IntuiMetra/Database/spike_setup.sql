@@ -843,3 +843,51 @@ BEGIN
     IF NOT FOUND THEN RETURN '{}'; END IF;
     RETURN CASE WHEN r.all_sites THEN ARRAY['*'] ELSE r.sites END;
 END $$;
+
+-- ============================================================================================
+-- M50: sign-out ends everything (Jeff 2026-12-21: "once signed out, any active connections
+-- should be terminated"). Each sign-in is a row; the auth cookie names it, and a closed row
+-- signs that cookie out everywhere at once. Database connections opened for a session carry
+-- its id in application_name, so signing out terminates them, running queries included.
+-- ============================================================================================
+CREATE TABLE IF NOT EXISTS metra.app_session (
+    id              text PRIMARY KEY,
+    app_user_id     core.id_t NOT NULL,
+    login_name      text NOT NULL,
+    pc_name         text,
+    central         boolean NOT NULL DEFAULT false,
+    started_local   timestamp NOT NULL DEFAULT localtimestamp,
+    ended_local     timestamp,
+    ended_how       text
+);
+CREATE INDEX IF NOT EXISTS app_session_open ON metra.app_session (app_user_id) WHERE ended_local IS NULL;
+GRANT SELECT, INSERT, UPDATE ON metra.app_session TO intuimetra_app;
+
+-- Only this role may end other logins' connections, and only through the function below.
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'intuimetra_signal') THEN CREATE ROLE intuimetra_signal NOLOGIN; END IF;
+END $$;
+GRANT pg_signal_backend, pg_read_all_stats TO intuimetra_signal;
+
+-- plpgsql with the filter in the loop's query, so termination can never be applied to a row the
+-- filter would drop (in plain SQL the planner may evaluate pg_terminate_backend first).
+CREATE OR REPLACE FUNCTION metra.end_session_connections(p_session text) RETURNS integer
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog AS $$
+DECLARE
+    b record;
+    n integer := 0;
+BEGIN
+    IF p_session IS NULL OR p_session = '' THEN RETURN 0; END IF;
+    FOR b IN SELECT pid FROM pg_stat_activity
+             WHERE backend_type = 'client backend'
+               AND usename IN ('intuimetra_reader', 'intuimetra_author')
+               AND application_name = 'IntuiMetra s:' || p_session
+               AND pid <> pg_backend_pid()
+    LOOP
+        IF pg_terminate_backend(b.pid) THEN n := n + 1; END IF;
+    END LOOP;
+    RETURN n;
+END $$;
+ALTER FUNCTION metra.end_session_connections(text) OWNER TO intuimetra_signal;
+REVOKE ALL ON FUNCTION metra.end_session_connections(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION metra.end_session_connections(text) TO intuimetra_app;

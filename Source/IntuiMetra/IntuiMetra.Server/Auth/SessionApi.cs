@@ -41,7 +41,7 @@ public static class SessionApi
             });
         });
 
-        app.MapPost("/api/session/signin", async (SignInRequest req, HttpContext http, UserStore users, LicenceService licences, IntuiMetra.Server.Scope.ScopeService scope, ILogger<UserStore> log) =>
+        app.MapPost("/api/session/signin", async (SignInRequest req, HttpContext http, UserStore users, LicenceService licences, IntuiMetra.Server.Scope.ScopeService scope, SessionStore sessions, ILogger<UserStore> log) =>
         {
             var (user, ok) = users.Check(req.Login ?? "", req.Password ?? "");
             // A new installation's admin has no password: Central signs in with it blank, then sets one
@@ -56,7 +56,10 @@ public static class SessionApi
             if (Session.IsCentral(http) && !Session.MayUseCentral(user))
                 return Results.Json(new { error = $"{user.DisplayName} can't use IntuiMetra Central (it needs Designer or Administrator access)." }, statusCode: 403);
             scope.ClearOverride(user.Id);   // All data is off at every sign-in (M50)
-            await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, Session.Principal(user));
+            // Signing in again ends the session this browser had (and its connections).
+            if (Session.SessionId(http) is { } previous) sessions.End(previous, "signed in again");
+            var sid = sessions.Start(user, await Session.PcNameAsync(http), Session.IsCentral(http));
+            await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, Session.Principal(user, sid));
             // The device's public seat goes now; the page takes the user's seat on its next heartbeat.
             await licences.ReleaseAsync(Product.Viewer, LicenceApi.ViewerClientId(http, null));
             log.LogInformation("Signed in: {Login} on {Pc}", user.Login, await Session.PcNameAsync(http));
@@ -85,13 +88,15 @@ public static class SessionApi
             return Results.Ok(new { allData = req.AllData });
         });
 
-        app.MapPost("/api/session/signout", async (HttpContext http, UserStore users, LicenceService licences, IntuiMetra.Server.Scope.ScopeService scope) =>
+        app.MapPost("/api/session/signout", async (HttpContext http, UserStore users, LicenceService licences, IntuiMetra.Server.Scope.ScopeService scope, SessionStore sessions) =>
         {
             if (Session.User(http, users) is { } u)
             {
                 await licences.ReleaseAsync(Product.Viewer, LicenceApi.ViewerClientId(http, u.Login));
                 scope.ClearOverride(u.Id);
             }
+            // Signing out ends the session everywhere and terminates its database connections (M50).
+            if (Session.SessionId(http) is { } sid) sessions.End(sid, "signed out");
             await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return Results.NoContent();
         });

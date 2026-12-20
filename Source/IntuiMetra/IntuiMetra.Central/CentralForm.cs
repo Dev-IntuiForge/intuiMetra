@@ -82,6 +82,11 @@ public sealed class CentralForm : Form
         Log.Write($"Central option: {command}{(code is null ? "" : " " + code)}");
         switch (command)
         {
+            case "signedout":
+                // The server ended the session and its connections (M50); the windows opened in it go too.
+                // Not inside WebView2's own event: closing disposes controls.
+                BeginInvoke(() => { foreach (var f in OwnedForms) f.Close(); });
+                break;
             case "design":
                 if (code is null)
                 {

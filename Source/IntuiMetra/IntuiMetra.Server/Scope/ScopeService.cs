@@ -76,10 +76,10 @@ public sealed class ScopeService(ServerSettings settings, IHttpContextAccessor h
     /// <summary>After users, groups or scopes change.</summary>
     public void Invalidate() => _tokens.Clear();
 
-    /// <summary>A connection string that carries the token (none: the database shows no rows).</summary>
-    public static string With(string connection, string token)
+    /// <summary>A connection string that carries the token (none: the database shows no rows) and an application name.</summary>
+    public static string With(string connection, string token, string appName = "IntuiMetra")
     {
-        var b = new NpgsqlConnectionStringBuilder(connection);
+        var b = new NpgsqlConnectionStringBuilder(connection) { ApplicationName = appName };
         if (!string.IsNullOrEmpty(token)) b.Options = $"-c {ItemKey}={token}";
         // Npgsql pools by connection string, so each scope has its own pool: keep each small and let
         // idle connections go after a minute, or a chain of store logins would hold PostgreSQL's
@@ -89,8 +89,14 @@ public sealed class ScopeService(ServerSettings settings, IHttpContextAccessor h
         return b.ConnectionString;
     }
 
-    public string Reporting() => With(settings.ReportingConnection, Current());
-    public string Authoring() => With(settings.AuthoringConnection, Current());
+    public string Reporting() => With(settings.ReportingConnection, Current(), AppName());
+    public string Authoring() => With(settings.AuthoringConnection, Current(), AppName());
+
+    /// <summary>The connection's application name: a signed-in session's id, so signing out can
+    /// terminate its connections (SessionStore); each session has its own small pool.</summary>
+    public string AppName() =>
+        http.HttpContext is { } ctx && !ctx.Items.ContainsKey(ItemKey) && Session.SessionId(ctx) is { } sid && Session.User(ctx, users) is not null
+            ? SessionStore.AppName(sid) : "IntuiMetra";
 
     // ---- the administrator's override (Central only) ----
 
