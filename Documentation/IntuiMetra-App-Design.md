@@ -1,6 +1,6 @@
 # IntuiMetra — application design note
 
-**Status:** draft for review. First written 2026-12-13, revised 2026-12-20.
+**Status:** draft for review. First written 2026-12-13, revised 2026-12-21.
 **Scope:** the IntuiMetra application layer on the `intuiforge` PostgreSQL datastore: designing dashboards, Custom Views, data agents, automation, the web viewer, security and licensing.
 **Companion documents:**
 - `RP8Datastore-NET8-Conversion-Analysis.md`: the datastore and its decisions D1–D82.
@@ -135,7 +135,7 @@ FQ360 assembled SQL from macro snippets that allowed for different source databa
   - a calendar (one row per date with fiscal year, period, week and 4-5-4 position) is business data shared with IntuiPOS, so it's a `core` table, filled by the loaders or a generator;
   - named relative date ranges (today, week to date, month to date, last week, same period last year) are a `report` view or function worked out from `current_date` and the calendar, never stored rows that go stale;
   - date ranges administrators define themselves are app settings in `metra`, turned into dates by a `report` view.
-- **Views saved from Explore or by an AI agent** go in `report` with the `ud_` (user defined) prefix (M48, §4.9). Views IntuiMetra ships or a package installs are locked (§7.1a, §5.6).
+- **Views saved from Explore or by an AI agent** go in `report` with the `ud_` (user defined) prefix (M48, §4.9). Views IntuiMetra ships are locked; packaged views are `ud_` and editable (M49, §5.6a, §7.1a).
 
 ### 4.3 How data sources are written
 
@@ -248,7 +248,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **Save as view:**
   - SQL that has proved right is saved as a `report` view, with a description that becomes its `COMMENT ON` (D80). From then on dashboards bind to it as a data source and AI agents find it in the catalog.
   - **Only one `CREATE VIEW` statement over `report` and `core`** is accepted, nothing else. The server runs it as `intuimetra_author` (§7.1a).
-  - **Every user-created view is saved with the prefix `ud_` (user defined), added transparently** (Jeff, 2026-12-20): the user names it *sales_by_week* and it's saved as `report.ud_sales_by_week`. AI agents' views get the same prefix. The view dropdown on Explore's top row lists only `ud_` views owned by `intuimetra_author` (the site's own), with the prefix left off ("sales_by_week"). Views IntuiMetra ships or a package installs never appear there to be edited, and are locked anyway (§7.1a).
+  - **Every user-created view is saved with the prefix `ud_` (user defined), added transparently** (Jeff, 2026-12-20): the user names it *sales_by_week* and it's saved as `report.ud_sales_by_week`. AI agents' views get the same prefix. The view dropdown on Explore's top row lists the `ud_` views, with the prefix left off ("sales_by_week"). Views IntuiMetra ships never appear there to be edited, and are locked anyway (§7.1a). Since M49 (§5.6a), packaged views are `ud_` and editable too, and Custom Views use the same prefix.
   - Shipped and packaged views can still be read: selected from in SQL, and found by an AI agent through the catalog and comments.
   - **Who:** users with designer access, in Central; and AI agents, which save views to help themselves later, through the same route.
   - **Each saved view records** who made it (user, or AI agent and on whose behalf) and when, in `metra`.
@@ -435,6 +435,29 @@ Safeguards:
   - **Names stay as they are,** so the Custom Views' SQL needs no rewriting. A head office `ud_` view keeps its name at the sites, but Explore's dropdown lists only `ud_` views owned by `intuimetra_author`, so the packaged copy is locked and doesn't show there. A clash with a site's own view of the same name gets the same keep / take / keep-both choice as Custom Views.
   - **Identity:** each view records its author (IntuiForge, a partner, head office, the customer, or an AI agent) and the package version that installed it, as Custom Views do.
   - **Never replaces a shipped view:** a package view with the name of a view IntuiMetra ships is refused.
+- **Superseded in part by M49 (§5.6a, 2026-12-21):** packaged views and Custom Views are user defined (`ud_`) and editable where they land; they're no longer locked. Export takes everything `ud_`.
+
+### 5.6a User defined and IntuiMetra's own (M49, decided 2026-12-21)
+
+**Decided (Jeff, 2026-12-21):** the `ud_` (user defined) prefix marks everything that isn't IntuiMetra's own, for **Custom Views as well as `report` views**. It says what Central may edit and what an export takes.
+
+- **Two kinds, told apart by the prefix:**
+
+  | | IntuiMetra's own | User defined (`ud_`) |
+  |---|---|---|
+  | What | Custom Views and `report` views the IntuiMetra product ships (installer, setup, product updates) | Everything else: made at the site, by an AI agent, or contracted (IntuiForge's paid customisation, a business partner, head office) and delivered as a package |
+  | In Central | Read-only: open, run, copy (Save as gives a `ud_` copy) | Editable and deletable |
+  | Export | Never (every site has it) | Yes |
+
+- **Contracted content is user defined too.** It arrives in a package as `ud_` and can be edited at the site, like the customer's own. **The onus is on the user not to edit anything custom.** A package update over a local change still shows the keep / take / keep-both choice (§5.6), so a local edit is never silently lost.
+- **The prefix is added transparently** and left off wherever names are shown: the user names a view *Sales by week* and it's saved as `ud_sales_by_week` (a `report` view) or with a `ud_…` code (a Custom View). Titles, captions and the selector show the name without it.
+- **The code and the link carry the prefix,** so a Custom View's kind is known from its code alone (`/view/ud_sales_by_week`).
+- **No clash with a product update:** IntuiMetra never ships a `ud_` name, so a later version can't collide with anything a site made or bought. Import refuses a package item whose name lacks `ud_`.
+- **Enforced by the server, not only hidden in Central:** the designer and management APIs refuse saving, deleting, Edit XML and replacing a Custom View whose code lacks `ud_`. `report` views IntuiMetra ships are owned by the setup login, so the author can't replace or drop them (§7.1a).
+- **Export (replaces the `ud_`-view rule in §5.6):** an export offers every `ud_` Custom View and `ud_` view. Choosing a Custom View brings the `ud_` views its SQL uses; a view-only export takes chosen `ud_` views on their own.
+- **Partner content (O-M12):** partners can't lock their content at a customer's site under M49. What's left open is the package format, signing, and whether a site may re-export a partner's content.
+- **Not decided:** whether a site can still change the owners (who sees it) of IntuiMetra's own Custom Views. Owners don't change the view itself (§5.1).
+- **Not built:** the spike's Custom View codes have no prefix yet, and its locking checks owners only. Needed: `ud_` codes for new Custom Views; rename the site-made ones (links change); the server-side refusal for the rest; and import creating `ud_` views as `intuimetra_author`.
 
 ### 5.7 Themes, custom CSS and the loading image (M38, 2026-12-19)
 
@@ -642,7 +665,7 @@ The datastore's defaults apply: no hardcoded passwords (D15), and Windows SSPI f
 - **Neither login writes table data,** and neither can create anything outside `report`. `intuimetra_reader` can create nothing at all (its session-only temp tables aside).
 - **A default privilege** gives `intuimetra_reader` SELECT on every view `intuimetra_author` creates, so a saved view can be used straight away.
 - **Views run with their owner's rights,** so a view the author saves can read only what the author can.
-- **Locked views:** views IntuiMetra ships, and views a package installs (§5.6), are owned by the setup login. The author can't replace or drop them, because PostgreSQL lets only a view's owner do that. Ownership is the lock; the `ud_` prefix (§4.9) is only what Explore lists and what an export takes.
+- **Locked views:** views IntuiMetra ships are owned by the setup login. The author can't replace or drop them, because PostgreSQL lets only a view's owner do that. Ownership is the lock. Views a package installs are user defined (`ud_`), owned by the author and editable (M49, §5.6a).
 - **Passwords:**
   - each login has its own fixed, long password, the same at every site and never published to customers; the app and loader logins are the same (closes O-M19, §7.1). A site that needs different passwords sets its own;
   - IntuiMetra keeps them obfuscated in its settings and its binaries, not as plain text. The obfuscated values are in the source code, so someone with the repo or a decompiler can recover them: a lock, not a vault, as intended;
@@ -1015,7 +1038,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M9 | RP9 ECM: what it leaves to confirm an import; the target schemas the RP9 agent publishes |
 | O-M10 | Cross-reference table and matching rules per target (e.g. Shopify customer → RP9 customer) |
 | O-M11 | `sync` additions: per-entity run counts, output runs, sent log |
-| O-M12 | Custom View packages: file format, signing, and whether partners can protect their content from copying or editing |
+| O-M12 | Custom View packages: file format, signing, and whether a site may re-export a partner's content (partners can't lock it at the site, M49) |
 | O-M14 | Field captions (M37): merge `metra.custom_field_label` (D80) into `metra.column_caption`? Where a user's language is set, and the language for automated runs. |
 | O-M15 | Automation settings in a Custom View's Settings (M39): which settings, and how *Auto* shows progress and errors while it runs |
 | O-M17 | Active Directory sign-in (§7.3a): Windows (Negotiate) or LDAP, mapping by `DOMAIN\user` or by AD group; needs a domain to test |
