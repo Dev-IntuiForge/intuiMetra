@@ -891,3 +891,138 @@ END $$;
 ALTER FUNCTION metra.end_session_connections(text) OWNER TO intuimetra_signal;
 REVOKE ALL ON FUNCTION metra.end_session_connections(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION metra.end_session_connections(text) TO intuimetra_app;
+
+-- ============================================================================================
+-- M50: the header's location on every line, tender, discount and tax row (Jeff 2026-12-21).
+-- The scope filter becomes a plain column test an index can serve, instead of a header lookup
+-- per row. Every store-level identifier (corporation, company, country, brand, region, sector,
+-- channel, location type) is resolved to locations before the token is issued, so site_id is
+-- all the filter needs. Orders and transfers also carry their second location, so both ends
+-- still see them. Triggers fill the columns from the header (whatever a loader sends), and a
+-- header that moves location takes its rows with it.
+-- ============================================================================================
+DO $$
+DECLARE t text;
+BEGIN
+    FOREACH t IN ARRAY ARRAY['sales_document_line', 'sales_tender', 'sales_line_discount', 'sales_line_tax',
+        'order_document_line', 'transfer_document_line', 'receipt_document_line', 'adjustment_document_line',
+        'price_change_document_line', 'stock_balance_document_line'] LOOP
+        EXECUTE format('ALTER TABLE core.%I ADD COLUMN IF NOT EXISTS site_id core.id_t', t);
+    END LOOP;
+END $$;
+ALTER TABLE core.order_document_line ADD COLUMN IF NOT EXISTS counterpart_site_id core.id_t;
+ALTER TABLE core.transfer_document_line ADD COLUMN IF NOT EXISTS in_site_id core.id_t;
+
+-- A line row's locations from its header. TG_ARGV[0] = the header table; TG_ARGV[1] = a second
+-- location column with the same name on both (order counterpart, transfer in-site), or none.
+CREATE OR REPLACE FUNCTION core.line_site_from_header() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+    s text;
+    s2 text;
+BEGIN
+    IF TG_NARGS > 1 THEN
+        EXECUTE format('SELECT site_id, %I FROM core.%I WHERE id = $1', TG_ARGV[1], TG_ARGV[0]) INTO s, s2 USING NEW.document_id;
+        NEW := jsonb_populate_record(NEW, jsonb_build_object('site_id', s, TG_ARGV[1], s2));
+    ELSE
+        EXECUTE format('SELECT site_id FROM core.%I WHERE id = $1', TG_ARGV[0]) INTO s USING NEW.document_id;
+        NEW.site_id := s;
+    END IF;
+    RETURN NEW;
+END $$;
+
+-- Discounts and taxes hang off a sales line: its location.
+CREATE OR REPLACE FUNCTION core.line_site_from_sales_line() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    SELECT l.site_id INTO NEW.site_id FROM core.sales_document_line l WHERE l.id = NEW.line_id;
+    RETURN NEW;
+END $$;
+
+-- A header (or sales line) that changes location takes its rows with it. TG_ARGV = child tables.
+-- The update names site_id so that the child's own triggers fire (UPDATE OF fires only for columns
+-- the statement names): its BEFORE trigger reads the new value, and a sales line passes it on.
+CREATE OR REPLACE FUNCTION core.header_site_to_lines() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE t text;
+BEGIN
+    FOREACH t IN ARRAY TG_ARGV LOOP
+        IF t IN ('sales_line_discount', 'sales_line_tax') THEN
+            EXECUTE format('UPDATE core.%I SET site_id = site_id WHERE line_id = $1', t) USING NEW.id;
+        ELSE
+            EXECUTE format('UPDATE core.%I SET site_id = site_id WHERE document_id = $1', t) USING NEW.id;
+        END IF;
+    END LOOP;
+    RETURN NULL;
+END $$;
+
+DO $$
+DECLARE r record;
+BEGIN
+    FOR r IN SELECT * FROM (VALUES
+        ('sales_document_line', 'sales_document', NULL),
+        ('sales_tender', 'sales_document', NULL),
+        ('order_document_line', 'order_document', 'counterpart_site_id'),
+        ('transfer_document_line', 'transfer_document', 'in_site_id'),
+        ('receipt_document_line', 'receipt_document', NULL),
+        ('adjustment_document_line', 'adjustment_document', NULL),
+        ('price_change_document_line', 'price_change_document', NULL),
+        ('stock_balance_document_line', 'stock_balance_document', NULL)) v(child, header, second) LOOP
+        EXECUTE format('DROP TRIGGER IF EXISTS trg_line_site ON core.%I', r.child);
+        EXECUTE format('CREATE TRIGGER trg_line_site BEFORE INSERT OR UPDATE OF document_id, site_id%s ON core.%I FOR EACH ROW EXECUTE FUNCTION core.line_site_from_header(%L%s)',
+            CASE WHEN r.second IS NULL THEN '' ELSE ', ' || r.second END, r.child, r.header,
+            CASE WHEN r.second IS NULL THEN '' ELSE format(', %L', r.second) END);
+    END LOOP;
+    FOR r IN SELECT * FROM (VALUES ('sales_line_discount'), ('sales_line_tax')) v(child) LOOP
+        EXECUTE format('DROP TRIGGER IF EXISTS trg_line_site ON core.%I', r.child);
+        EXECUTE format('CREATE TRIGGER trg_line_site BEFORE INSERT OR UPDATE OF line_id, site_id ON core.%I FOR EACH ROW EXECUTE FUNCTION core.line_site_from_sales_line()', r.child);
+    END LOOP;
+    FOR r IN SELECT * FROM (VALUES
+        ('sales_document', 'site_id', ARRAY['sales_document_line', 'sales_tender']),
+        ('order_document', 'site_id, counterpart_site_id', ARRAY['order_document_line']),
+        ('transfer_document', 'site_id, in_site_id', ARRAY['transfer_document_line']),
+        ('receipt_document', 'site_id', ARRAY['receipt_document_line']),
+        ('adjustment_document', 'site_id', ARRAY['adjustment_document_line']),
+        ('price_change_document', 'site_id', ARRAY['price_change_document_line']),
+        ('stock_balance_document', 'site_id', ARRAY['stock_balance_document_line']),
+        ('sales_document_line', 'site_id', ARRAY['sales_line_discount', 'sales_line_tax'])) v(header, cols, children) LOOP
+        EXECUTE format('DROP TRIGGER IF EXISTS trg_site_to_lines ON core.%I', r.header);
+        EXECUTE format('CREATE TRIGGER trg_site_to_lines AFTER UPDATE OF %s ON core.%I FOR EACH ROW WHEN (%s) EXECUTE FUNCTION core.header_site_to_lines(%s)',
+            r.cols, r.header,
+            (SELECT string_agg(format('OLD.%1$I IS DISTINCT FROM NEW.%1$I', c), ' OR ') FROM unnest(string_to_array(replace(r.cols, ' ', ''), ',')) c),
+            (SELECT string_agg(quote_literal(c), ', ') FROM unnest(r.children) c));
+    END LOOP;
+END $$;
+
+-- Fill what's there (the triggers do it: touching the key re-reads the header), sales lines before
+-- their discounts and taxes. Then every row must have its location, and each gets an index.
+UPDATE core.sales_document_line SET document_id = document_id WHERE site_id IS NULL;
+UPDATE core.sales_tender SET document_id = document_id WHERE site_id IS NULL;
+UPDATE core.sales_line_discount SET line_id = line_id WHERE site_id IS NULL;
+UPDATE core.sales_line_tax SET line_id = line_id WHERE site_id IS NULL;
+UPDATE core.order_document_line SET document_id = document_id WHERE site_id IS NULL;
+UPDATE core.transfer_document_line SET document_id = document_id WHERE site_id IS NULL;
+UPDATE core.receipt_document_line SET document_id = document_id WHERE site_id IS NULL;
+UPDATE core.adjustment_document_line SET document_id = document_id WHERE site_id IS NULL;
+UPDATE core.price_change_document_line SET document_id = document_id WHERE site_id IS NULL;
+UPDATE core.stock_balance_document_line SET document_id = document_id WHERE site_id IS NULL;
+DO $$
+DECLARE t text;
+BEGIN
+    FOREACH t IN ARRAY ARRAY['sales_document_line', 'sales_tender', 'sales_line_discount', 'sales_line_tax',
+        'order_document_line', 'transfer_document_line', 'receipt_document_line', 'adjustment_document_line',
+        'price_change_document_line', 'stock_balance_document_line'] LOOP
+        EXECUTE format('ALTER TABLE core.%I ALTER COLUMN site_id SET NOT NULL', t);
+        EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON core.%I (site_id)', t || '_site', t);
+    END LOOP;
+END $$;
+ALTER TABLE core.transfer_document_line ALTER COLUMN in_site_id SET NOT NULL;
+CREATE INDEX IF NOT EXISTS transfer_document_line_in_site ON core.transfer_document_line (in_site_id);
+CREATE INDEX IF NOT EXISTS order_document_line_counterpart_site ON core.order_document_line (counterpart_site_id);
+
+-- The scope filter on the row's own columns (replaces the header lookups above).
+SELECT core.apply_scope_policy(('core.' || t)::regclass, core.scope_expr(ARRAY['site_id']))
+FROM unnest(ARRAY['sales_document_line', 'sales_tender', 'sales_line_discount', 'sales_line_tax', 'receipt_document_line',
+    'adjustment_document_line', 'price_change_document_line', 'stock_balance_document_line']) t;
+SELECT core.apply_scope_policy('core.order_document_line', core.scope_expr(ARRAY['site_id', 'counterpart_site_id']));
+SELECT core.apply_scope_policy('core.transfer_document_line', core.scope_expr(ARRAY['site_id', 'in_site_id']));
