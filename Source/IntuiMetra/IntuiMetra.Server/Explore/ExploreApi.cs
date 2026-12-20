@@ -12,6 +12,7 @@ public static class ExploreApi
 {
     public sealed record RunRequest(string? Sql, int? MaxRows);
     public sealed record ViewRequest(string? Name, string? Sql, string? Description, bool Replace = false, string? MadeBy = "user");
+    public sealed record CopyRequest(string? Source, string? Name, string? Description);
     public sealed record ExploreRequest(string? Name, string? Folder, string? Sql, string? Layout, string[]? Owners = null);
 
     public static void Map(WebApplication app)
@@ -35,6 +36,9 @@ public static class ExploreApi
         g.MapGet("/views", (ExploreService x) => Results.Ok(x.UdViews()));
         g.MapPut("/views", (ViewRequest req, HttpContext http, ExploreService x) => Do(() =>
             x.SaveView(req.Name, req.Sql, req.Description, req.Replace, req.MadeBy == "ai" ? "ai" : "user", Me(http))));
+        // Save as for a view IntuiMetra ships (M49): copied to a ud_ view, never saved over.
+        g.MapPost("/views/copy", (CopyRequest req, HttpContext http, ExploreService x) => Do(() =>
+            x.CopyView(req.Source, req.Name, req.Description, Me(http))));
         g.MapDelete("/views/{name}", (string name, HttpContext http, ExploreService x) => Do(() => { x.DropView(name, Me(http)); return null; }));
 
         // Explore Custom Views: the SQL and grid layout, in the same list, folders and owners as dashboards.

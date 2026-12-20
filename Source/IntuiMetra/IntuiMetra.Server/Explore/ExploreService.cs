@@ -254,6 +254,39 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
         return UdViews().First(v => v.ViewName == view);
     }
 
+    /// <summary>
+    /// Save as for a view that isn't the site's own, e.g. one IntuiMetra ships (M49, §5.6a): it can't
+    /// be saved over, only copied to report.ud_name, whose SQL can then be worked on in Explore. The
+    /// definition is read with an empty search path, so every name in it is schema-qualified.
+    /// </summary>
+    public UdView CopyView(string? source, string? name, string? description, string? userId)
+    {
+        var src = (source ?? "").Trim();
+        if (src.StartsWith("report.", StringComparison.OrdinalIgnoreCase)) src = src["report.".Length..];
+        if (!Regex.IsMatch(src, "^[a-z_][a-z0-9_]{0,62}$")) throw new Problem("No such view.", 404);
+        string def; string? comment; string owner;
+        using (var c = new NpgsqlConnection(settings.ReportingConnection))
+        {
+            c.Open();
+            using var tx = c.BeginTransaction();
+            Exec(c, tx, "SET LOCAL search_path = pg_catalog");
+            using var cmd = new NpgsqlCommand("""
+                SELECT pg_catalog.pg_get_viewdef(c.oid, true), pg_catalog.obj_description(c.oid, 'pg_class'), pg_catalog.pg_get_userbyid(c.relowner)
+                FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = 'report' AND c.relkind = 'v' AND c.relname = @v
+                """, c, tx);
+            cmd.Parameters.AddWithValue("v", src);
+            using var r = cmd.ExecuteReader();
+            if (!r.Read()) throw new Problem("No such view.", 404);
+            def = r.GetString(0); comment = r.IsDBNull(1) ? null : r.GetString(1); owner = r.GetString(2);
+        }
+        if (owner == "intuimetra_author" && src.StartsWith(Prefix, StringComparison.Ordinal))
+            throw new Problem("That's one of this site's own views: choose it in My views, and use Save as view… there.");
+        var saved = SaveView(name, def.Trim().TrimEnd(';').Trim(), string.IsNullOrWhiteSpace(description) ? comment : description, false, "user", userId);
+        log.LogInformation("Explore: {User} copied report.{Source} to report.{View}", userId, src, saved.ViewName);
+        return saved;
+    }
+
     /// <summary>Drops one of the site's own views, unless a Custom View or another view uses it.</summary>
     public void DropView(string? name, string? userId)
     {

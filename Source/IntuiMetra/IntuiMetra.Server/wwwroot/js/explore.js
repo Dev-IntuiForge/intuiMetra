@@ -145,6 +145,25 @@
                 el.append(span);
             },
         });
+        // Right-click a report view: the site's own opens in My views; any other (IntuiMetra's own,
+        // M49) can only be copied with Save as my view…, whose SQL then opens for work.
+        const menuEl = document.createElement('div');
+        document.body.append(menuEl);
+        const menu = new DevExpress.ui.dxContextMenu(menuEl, {
+            items: [], onItemClick: e => e.itemData.action(),
+        });
+        catalog.option('onItemContextMenu', e => {
+            const it = e.itemData;
+            if (it.schema !== 'report' || it.column) return;
+            e.event.preventDefault();
+            const ud = it.own && it.text.startsWith('ud_') ? it.text.slice(3) : null;
+            menu.option('items', ud
+                ? [{ text: 'Open in My views', action: () => udBox.option('value', ud) }]
+                : [{ text: 'Save as my view…', action: () => copyView(it) }]);
+            menu.option('target', e.itemElement);
+            menu.option('position', { of: e.event });
+            menu.show();
+        });
         $('catalog').addEventListener('dblclick', e => {
             const li = e.target.closest('.dx-treeview-node');
             const key = li?.dataset.itemId;
@@ -208,6 +227,35 @@
         $('status').textContent = `Saved as report.${currentView.viewName}.`;
         loadCatalog();
     });
+
+    // Save as for a view IntuiMetra ships: it's copied to a ud_ view first, then its SQL opens here.
+    async function copyView(item) {
+        const body = document.createElement('div');
+        body.className = 'im-form';
+        body.innerHTML = `<p class="im-form-note"><strong>${esc(item.text)}</strong> comes with IntuiMetra, so it can't be changed. Save a copy as one of this site's own views; its SQL then opens here to work on.</p>
+            <label>Name<span class="ex-prefixed"><span>ud_</span><input id="vName" autocomplete="off" spellcheck="false" autofocus></span></label>
+            <label>Description<textarea id="vDesc" rows="3"></textarea></label>`;
+        body.querySelector('#vName').value = item.text;
+        body.querySelector('#vDesc').value = item.comment ?? '';
+        let saved = null;
+        const ok = await imDialog({
+            title: 'Save as my view', body, wide: true,
+            buttons: [{ text: 'Cancel', value: null }, { text: 'Save copy', value: true, primary: true }],
+            validate: async () => {
+                const name = body.querySelector('#vName').value.trim();
+                if (!name) return 'Give the view a name.';
+                try {
+                    saved = await call('POST', '/api/explore/views/copy', { source: item.text, name, description: body.querySelector('#vDesc').value });
+                    return null;
+                } catch (e) { return e.message + (e.data?.hint ? ' ' + e.data.hint : ''); }
+            },
+        });
+        if (!ok || !saved) return;
+        await loadViews();
+        loadCatalog();
+        udBox.option('value', saved.name);   // opens its SQL (asks first if the editor has changes)
+        $('status').textContent = `Copied ${item.text} to report.${saved.viewName}.` + (currentView?.name === saved.name ? ' Run it, change it, then Save view.' : '');
+    }
 
     // Save view: replaces the view chosen in My views, after asking. Save as view is for a new name.
     $('cmdUpdateView').addEventListener('click', async () => {

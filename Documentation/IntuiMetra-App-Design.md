@@ -464,8 +464,8 @@ Safeguards:
   - Stored as a column on `metra.custom_view` and on `metra.ud_view`.
 - **Working on a view in Explore (Jeff, 2026-12-21):** a `report` view is worked on in Explore: its SQL is brought into the editor, run and changed there.
   - **`ud_` views:** **Save view** replaces it, after asking first (built 2026-12-21: Cancel leaves it unchanged); **Save as view…** saves under a new name, and asks before replacing a different `ud_` view of that name. The server never replaces a view unless asked to (`replace`), AI agents included.
-  - **IntuiMetra's own (bundled) views and read-only `ud_` views:** Save view isn't available; only Save as view…, which makes a `ud_` copy.
-  - **Not built:** bringing a bundled view's SQL into the editor (My views lists `ud_` views only), and the read-only setting.
+  - **IntuiMetra's own (bundled) views and read-only `ud_` views:** Save view isn't available, and the SQL isn't opened directly (Jeff, 2026-12-21). **Save as my view…** copies it to a `ud_` view first; the copy's SQL then opens in the editor to work on. Built 2026-12-21 for bundled views: right-click a reporting view in Explore's list (the site's own offer *Open in My views*). The copy keeps the view's description; the definition is read with every name schema-qualified.
+  - **Not built:** the read-only setting.
 - **Not decided:** whether a site can still change the owners (who sees it) of IntuiMetra's own Custom Views. Owners don't change the view itself (§5.1).
 - **Not built:** the spike's Custom View codes have no prefix yet, and its locking checks owners only. Needed: `ud_` codes for new Custom Views; rename the site-made ones (links change); the server-side refusal for the rest; and import creating `ud_` views as `intuimetra_author`.
 
