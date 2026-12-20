@@ -16,6 +16,10 @@ window.intuiMetra = (function () {
     // ---- Explore Custom Views (M48): the saved SQL's rows, in its saved grid or pivot layout ----
     let explore = null;
     async function loadExplore(v) {
+        // No automatic refresh for an Explore view: stop the last dashboard's timers.
+        clearInterval(intervalTimer); intervalTimer = null;
+        clearTimeout(gapTimer); gapTimer = null; pending = false;
+        events?.close(); events = null;
         $('dashboardHost').hidden = true;
         const host = $('exploreHost');
         host.hidden = false;

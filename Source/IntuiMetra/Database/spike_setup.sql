@@ -386,6 +386,12 @@ GRANT EXECUTE ON FUNCTION report.on_hand_rows() TO intuimetra_author;
 ALTER DEFAULT PRIVILEGES FOR ROLE intuimetra_author IN SCHEMA report GRANT SELECT ON TABLES TO intuimetra_reader;
 -- Views IntuiMetra ships stay owned by the setup login, so the author can't replace or drop them.
 
+-- With USAGE on core, the two logins could call core functions granted to PUBLIC (the default).
+-- ensure_month_partition is SECURITY DEFINER and creates partitions as its owner: only the loader
+-- needs it. The other core functions run with the caller's rights, so they can't write for these logins.
+REVOKE EXECUTE ON FUNCTION core.ensure_month_partition(regclass, date) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION core.ensure_month_partition(regclass, date) TO intui_loader;
+
 -- CREATE on report would also let the author make tables and functions; only views are allowed.
 CREATE OR REPLACE FUNCTION metra.author_views_only() RETURNS event_trigger
 LANGUAGE plpgsql AS $fn$
