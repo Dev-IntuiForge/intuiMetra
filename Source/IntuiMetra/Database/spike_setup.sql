@@ -3,7 +3,7 @@
 -- Run once against the sample database `intuiforge` (PostgreSQL 18, port 5433) as a
 -- superuser, with the two login passwords passed as psql variables:
 --   psql -h localhost -p 5433 -U postgres -d intuiforge
---        -v app_pw=... -v reader_pw=... -f spike_setup.sql
+--        -v app_pw=... -v reader_pw=... -v author_pw=... -f spike_setup.sql
 -- Re-runnable. Spike only: the real Custom View tables come with O-M2.
 -- =============================================================================
 
@@ -212,9 +212,9 @@ GRANT SELECT ON metra.app_user, metra.user_group, metra.user_group_member TO int
 GRANT USAGE ON SCHEMA core TO intuimetra_app;
 GRANT SELECT ON core.site TO intuimetra_app;
 
--- Dashboard role (the `IntuiMetra` connection, M6a): the reporting views and nothing else.
--- Views run with their owner's rights, so the role needs no access to core.
-REVOKE ALL ON SCHEMA core, metra, sync, stage, pos FROM intuimetra_reader;
+-- Dashboard role (the `IntuiMetra` connection, M6a): the reporting views, and core read-only
+-- (M47, section at the end). Never metra, sync, stage or pos: metra holds users' password hashes.
+REVOKE ALL ON SCHEMA metra, sync, stage, pos FROM intuimetra_reader;
 GRANT USAGE ON SCHEMA report TO intuimetra_reader;
 GRANT SELECT ON ALL TABLES IN SCHEMA report TO intuimetra_reader;
 GRANT EXECUTE ON FUNCTION report.on_hand_rows() TO intuimetra_reader;
@@ -362,3 +362,63 @@ GRANT INSERT, UPDATE, DELETE ON metra.app_user, metra.user_group TO intuimetra_a
 GRANT INSERT, DELETE ON metra.user_group_member TO intuimetra_app;
 GRANT INSERT, UPDATE, DELETE ON metra.owner TO intuimetra_app;
 GRANT SELECT ON core.brand, metra.custom_view_owner TO intuimetra_app;
+
+-- M47 (§7.1a): the reader reads core as well as report; the author login saves views (M48,
+-- Explore's Save as view, and AI agents) as report.ud_*. Both get their rights directly, never
+-- through intui_reader, which can read metra (users' password hashes). Neither writes data.
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'intuimetra_author') THEN
+        CREATE ROLE intuimetra_author LOGIN;
+    END IF;
+END $$;
+ALTER ROLE intuimetra_author PASSWORD :'author_pw';
+GRANT CONNECT ON DATABASE intuiforge TO intuimetra_author;
+REVOKE ALL ON SCHEMA metra, sync, stage, pos FROM intuimetra_author;
+
+GRANT USAGE ON SCHEMA core TO intuimetra_reader, intuimetra_author;
+GRANT SELECT ON ALL TABLES IN SCHEMA core TO intuimetra_reader, intuimetra_author;
+ALTER DEFAULT PRIVILEGES FOR ROLE intui_owner IN SCHEMA core GRANT SELECT ON TABLES TO intuimetra_reader, intuimetra_author;
+
+GRANT USAGE, CREATE ON SCHEMA report TO intuimetra_author;
+GRANT SELECT ON ALL TABLES IN SCHEMA report TO intuimetra_author;
+GRANT EXECUTE ON FUNCTION report.on_hand_rows() TO intuimetra_author;
+-- A view the author saves can be used by dashboards straight away.
+ALTER DEFAULT PRIVILEGES FOR ROLE intuimetra_author IN SCHEMA report GRANT SELECT ON TABLES TO intuimetra_reader;
+-- Views IntuiMetra ships stay owned by the setup login, so the author can't replace or drop them.
+
+-- CREATE on report would also let the author make tables and functions; only views are allowed.
+CREATE OR REPLACE FUNCTION metra.author_views_only() RETURNS event_trigger
+LANGUAGE plpgsql AS $fn$
+BEGIN
+    IF session_user = 'intuimetra_author' AND tg_tag NOT IN ('CREATE VIEW', 'DROP VIEW', 'COMMENT') THEN
+        RAISE EXCEPTION 'intuimetra_author may only create, comment on and drop views (%)', tg_tag;
+    END IF;
+END
+$fn$;
+DROP EVENT TRIGGER IF EXISTS intuimetra_author_views_only;
+CREATE EVENT TRIGGER intuimetra_author_views_only ON ddl_command_start EXECUTE FUNCTION metra.author_views_only();
+
+-- M48 (§4.9): Explore Custom Views keep their SQL and grid layout instead of dashboard XML.
+ALTER TABLE metra.custom_view
+    ADD COLUMN IF NOT EXISTS kind        varchar(10) NOT NULL DEFAULT 'dashboard',
+    ADD COLUMN IF NOT EXISTS sql_text    text,
+    ADD COLUMN IF NOT EXISTS layout_json text;
+ALTER TABLE metra.custom_view DROP CONSTRAINT IF EXISTS custom_view_kind_ck;
+ALTER TABLE metra.custom_view ADD CONSTRAINT custom_view_kind_ck CHECK (kind IN ('dashboard', 'explore'));
+COMMENT ON COLUMN metra.custom_view.kind IS 'dashboard (dashboard_xml) or explore (sql_text and layout_json, M48).';
+
+-- The site's own report.ud_* views: the SQL as typed (pg_get_viewdef gives PostgreSQL's rewrite),
+-- the description (also the view's COMMENT ON) and who made it.
+CREATE TABLE IF NOT EXISTS metra.ud_view (
+    view_name      varchar(63) PRIMARY KEY,            -- without the schema, e.g. ud_sales_by_week
+    sql_text       text NOT NULL,
+    description    text,
+    made_by        varchar(10) NOT NULL DEFAULT 'user' CHECK (made_by IN ('user', 'ai')),
+    created_by     core.id_t,
+    created_local  core.local_ts NOT NULL DEFAULT localtimestamp(0),
+    modified_by    core.id_t,
+    modified_local core.local_ts NOT NULL DEFAULT localtimestamp(0)
+);
+COMMENT ON TABLE metra.ud_view IS
+    'User-defined reporting views (M48): report.ud_* saved from Explore or by an AI agent, owned by intuimetra_author.';
+GRANT SELECT, INSERT, UPDATE, DELETE ON metra.ud_view TO intuimetra_app;
