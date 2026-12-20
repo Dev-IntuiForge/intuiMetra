@@ -135,7 +135,7 @@ FQ360 assembled SQL from macro snippets that allowed for different source databa
   - a calendar (one row per date with fiscal year, period, week and 4-5-4 position) is business data shared with IntuiPOS, so it's a `core` table, filled by the loaders or a generator;
   - named relative date ranges (today, week to date, month to date, last week, same period last year) are a `report` view or function worked out from `current_date` and the calendar, never stored rows that go stale;
   - date ranges administrators define themselves are app settings in `metra`, turned into dates by a `report` view.
-- **Views saved from Explore or by an AI agent** go in `report` with the `my_` prefix (M48, §4.9). Views IntuiMetra ships or a package installs are locked (§7.1a, §5.6).
+- **Views saved from Explore or by an AI agent** go in `report` with the `ud_` (user defined) prefix (M48, §4.9). Views IntuiMetra ships or a package installs are locked (§7.1a, §5.6).
 
 ### 4.3 How data sources are written
 
@@ -247,7 +247,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **Save as view:**
   - SQL that has proved right is saved as a `report` view, with a description that becomes its `COMMENT ON` (D80). From then on dashboards bind to it as a data source and AI agents find it in the catalog.
   - **Only one `CREATE VIEW` statement over `report` and `core`** is accepted, nothing else. The server runs it as `intuimetra_author` (§7.1a).
-  - **Saved views have a fixed prefix, `my_`** (e.g. `report.my_sales_by_week`). The view dropdown on Explore's top row lists only `my_` views owned by `intuimetra_author` (the site's own), with the prefix left off ("sales_by_week"). Views IntuiMetra ships or a package installs never appear there to be edited, and are locked anyway (§7.1a).
+  - **Every user-created view is saved with the prefix `ud_` (user defined), added transparently** (Jeff, 2026-12-20): the user names it *sales_by_week* and it's saved as `report.ud_sales_by_week`. AI agents' views get the same prefix. The view dropdown on Explore's top row lists only `ud_` views owned by `intuimetra_author` (the site's own), with the prefix left off ("sales_by_week"). Views IntuiMetra ships or a package installs never appear there to be edited, and are locked anyway (§7.1a).
   - Shipped and packaged views can still be read: selected from in SQL, and found by an AI agent through the catalog and comments.
   - **Who:** users with designer access, in Central; and AI agents, which save views to help themselves later, through the same route.
   - **Each saved view records** who made it (user, or AI agent and on whose behalf) and when, in `metra`.
@@ -422,7 +422,8 @@ Safeguards:
   - **Explore Custom Views travel like dashboards** (SQL and grid layout).
   - **Dependencies:** export follows view-on-view dependencies (`pg_depend`) and the views each Custom View's SQL names, and includes any that aren't shipped with IntuiMetra, in an order that installs cleanly. Import reports a missing `core` table or column before installing anything.
   - **Packaged views are locked where they land:** the server-side import creates them as the setup owner, not as `intuimetra_author`, so the receiving site can't replace or drop them from Central or an AI agent (§7.1a). Only a newer version of the package changes them.
-  - **Names stay as they are,** so the Custom Views' SQL needs no rewriting. A head office `my_` view keeps its name at the sites, but Explore's dropdown lists only `my_` views owned by `intuimetra_author`, so the packaged copy doesn't show there. A clash with a site's own view of the same name gets the same keep / take / keep-both choice as Custom Views. Whether packaged views should be renamed on export (e.g. a head office or partner prefix) is open (O-M18).
+  - **Exporting (decided 2026-12-20, closes O-M18):** an export takes `ud_` views, and the Custom Views to go with them are highlighted (selected) for export. A selected Custom View brings the `ud_` views its SQL uses, and a view-only export takes chosen `ud_` views on their own.
+  - **Names stay as they are,** so the Custom Views' SQL needs no rewriting. A head office `ud_` view keeps its name at the sites, but Explore's dropdown lists only `ud_` views owned by `intuimetra_author`, so the packaged copy is locked and doesn't show there. A clash with a site's own view of the same name gets the same keep / take / keep-both choice as Custom Views.
   - **Identity:** each view records its author (IntuiForge, a partner, head office, the customer, or an AI agent) and the package version that installed it, as Custom Views do.
   - **Never replaces a shipped view:** a package view with the name of a view IntuiMetra ships is refused.
 
@@ -618,7 +619,7 @@ The datastore's defaults apply: no hardcoded passwords (D15), and Windows SSPI f
   - Machine-bound encryption (DPAPI) can't do this: a Comet backup restored to a different machine can't decrypt it. Comet backups still matter, but recovery doesn't depend on them.
   - If the licence password changes, IntuiMetra re-encrypts the stored copy. The database password doesn't change.
 - **A "Reset database credential" action**, administrators only, generates a new password and applies it with `ALTER ROLE`.
-- **Superseded for the reader and author logins by M47 (§7.1a):** they use fixed passwords, the same at every site. Whether M15 still applies to the app's own login (`intuimetra_app`, which writes `metra`) and the loader logins is open (O-M19).
+- **Superseded by M47 (decided 2026-12-20, closes O-M19):** every IntuiMetra login (reader, author, the app's own `intuimetra_app`, which writes `metra`, and the loader logins) has a fixed, obfuscated password, the same at every site. Each login has its own, and a site that needs different ones sets them (write-only, §7.2a); the reset action above stays for that. See §7.1a.
 
 ### 7.1a The reader and author logins (M47, decided 2026-12-20)
 
@@ -632,9 +633,9 @@ The datastore's defaults apply: no hardcoded passwords (D15), and Windows SSPI f
 - **Neither login writes table data,** and neither can create anything outside `report`. `intuimetra_reader` can create nothing at all (its session-only temp tables aside).
 - **A default privilege** gives `intuimetra_reader` SELECT on every view `intuimetra_author` creates, so a saved view can be used straight away.
 - **Views run with their owner's rights,** so a view the author saves can read only what the author can.
-- **Locked views:** views IntuiMetra ships, and views a package installs (§5.6), are owned by the setup login. The author can't replace or drop them, because PostgreSQL lets only a view's owner do that. Ownership is the lock; the `my_` prefix (§4.9) is only what Explore lists.
+- **Locked views:** views IntuiMetra ships, and views a package installs (§5.6), are owned by the setup login. The author can't replace or drop them, because PostgreSQL lets only a view's owner do that. Ownership is the lock; the `ud_` prefix (§4.9) is only what Explore lists and what an export takes.
 - **Passwords:**
-  - each login has one fixed, long password, the same at every site and never published to customers;
+  - each login has its own fixed, long password, the same at every site and never published to customers; the app and loader logins are the same (closes O-M19, §7.1). A site that needs different passwords sets its own;
   - IntuiMetra keeps them obfuscated in its settings and its binaries, not as plain text. The obfuscated values are in the source code, so someone with the repo or a decompiler can recover them: a lock, not a vault, as intended;
   - the PostgreSQL superuser password is separate and isn't built in.
 - **Accepted trade-off:** because the reader reads `core`, anyone with designer access can query any `core` table (customers, costs, every site), without the per-user site limits that the viewer applies.
@@ -981,11 +982,9 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M14 | Field captions (M37): merge `metra.custom_field_label` (D80) into `metra.column_caption`? Where a user's language is set, and the language for automated runs. |
 | O-M15 | Automation settings in a Custom View's Settings (M39): which settings, and how *Auto* shows progress and errors while it runs |
 | O-M17 | Active Directory sign-in (§7.3a): Windows (Negotiate) or LDAP, mapping by `DOMAIN\user` or by AD group; needs a domain to test |
-| O-M18 | Packaged `report` views (§5.6): keep their names at the receiving site (current plan), or rename on export with a head office or partner prefix |
-| O-M19 | The app's own login (`intuimetra_app`) and the loader logins: a password generated at install (M15), or fixed like the reader and author (M47) |
 | O-M16 | The automation runner (M40): can it work on a PC nobody is signed in to? (Task Scheduler's "run whether signed in or not" loses the desktop, printers and Office.) |
 
-Closed: O-M3 (the viewer product name) by M24 and M32; WinForms design by M25 (web only).
+Closed: O-M3 (the viewer product name) by M24 and M32; WinForms design by M25 (web only); O-M18 (packaged view names: kept, `ud_` prefix, §5.6) and O-M19 (fixed obfuscated passwords for every login, §7.1) on 2026-12-20.
 
 ## 10. Suggested build order
 
