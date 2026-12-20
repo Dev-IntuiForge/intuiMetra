@@ -87,7 +87,7 @@ public sealed class CustomViewStore(ServerSettings settings)
     /// <summary>
     /// The views someone may see (M45): published views (no owners) for everyone, including the
     /// public PC session (<paramref name="user"/> null); a signed-in user also sees views owned
-    /// by them, their groups or their location; an administrator sees every view.
+    /// by them, their groups or a location in their data scope (M50); an administrator sees every view.
     /// </summary>
     public IReadOnlyList<CustomViewInfo> VisibleTo(IntuiMetra.Server.Auth.AppUser? user)
     {
@@ -97,10 +97,9 @@ public sealed class CustomViewStore(ServerSettings settings)
         using var cmd = new NpgsqlCommand(
             "SELECT DISTINCT vo.custom_view_code FROM metra.custom_view_owner vo JOIN metra.owner o ON o.id = vo.owner_id " +
             "WHERE (o.owner_type = 'user' AND o.ref_id = @u) " +
-            "   OR (o.owner_type = 'location' AND o.ref_id = @s) " +
+            "   OR (o.owner_type = 'location' AND o.ref_id = ANY(metra.user_scope_sites(@u))) " +
             "   OR (o.owner_type = 'group' AND EXISTS (SELECT 1 FROM metra.user_group_member m WHERE m.app_user_id = @u AND m.user_group_id = o.ref_id))", c);
         cmd.Parameters.AddWithValue("u", user.Id);
-        cmd.Parameters.AddWithValue("s", (object?)user.SiteId ?? DBNull.Value);
         var owned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using (var r = cmd.ExecuteReader()) while (r.Read()) owned.Add(r.GetString(0));
         return List(false).Where(v => v.IsPublished || owned.Contains(v.Code)).ToList();

@@ -80,14 +80,24 @@ public sealed class AutomationStore(ServerSettings settings)
         return null;
     }
 
-    public long SaveJob(long? id, JobRequest j)
+    /// <summary>The user whose data scope a job's runs use (M50); null for a job saved before M50.</summary>
+    public string? RunAs(long id)
+    {
+        using var c = Open();
+        using var cmd = new NpgsqlCommand("SELECT run_as_user_id FROM metra.automation_job WHERE id = @id", c);
+        cmd.Parameters.AddWithValue("id", id);
+        return cmd.ExecuteScalar() as string;
+    }
+
+    public long SaveJob(long? id, JobRequest j, string? userId = null)
     {
         using var c = Open();
         using var cmd = new NpgsqlCommand(id is null
-            ? "INSERT INTO metra.automation_job (name, runner_pc, start_local, end_local, rrule, recurrence_exception, enabled, views, format, output_folder) " +
-              "VALUES (@n, @pc, @s, @e, @r, @x, @en, @v, @f, @o) RETURNING id"
+            ? "INSERT INTO metra.automation_job (name, runner_pc, start_local, end_local, rrule, recurrence_exception, enabled, views, format, output_folder, run_as_user_id) " +
+              "VALUES (@n, @pc, @s, @e, @r, @x, @en, @v, @f, @o, @ru) RETURNING id"
             : "UPDATE metra.automation_job SET name=@n, runner_pc=@pc, start_local=@s, end_local=@e, rrule=@r, recurrence_exception=@x, enabled=@en, " +
-              "views=@v, format=@f, output_folder=@o, modified_local=now() WHERE id=@id RETURNING id", c);
+              "views=@v, format=@f, output_folder=@o, run_as_user_id=COALESCE(@ru, run_as_user_id), modified_local=now() WHERE id=@id RETURNING id", c);
+        cmd.Parameters.AddWithValue("ru", (object?)userId ?? DBNull.Value);
         var start = Local(j.StartLocal);
         var end = Local(j.EndLocal) is var e && e > start ? e : start.AddMinutes(30);
         cmd.Parameters.AddWithValue("id", (object?)id ?? DBNull.Value);

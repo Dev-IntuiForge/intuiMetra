@@ -594,3 +594,231 @@ LEFT JOIN core.site s ON s.id = u.site_id;
 
 COMMENT ON VIEW metra.v_app_user IS 'Every user, with user_kind central (Administrator, Designer: IntuiMetra Central) or standard (Viewer: browser dashboards). No credential.';
 GRANT SELECT ON metra.v_app_user TO intuimetra_app;
+
+-- ===========================================================================
+-- M50 (2026-12-21): a user's data scope. Users and groups carry a scope over the
+-- site hierarchy (corporation, subsidiary, country, brand, region, sector, channel,
+-- site type, site). Within an identifier any checked value; across identifiers all
+-- of them; a principal with no rows doesn't narrow. A user sees the union of the
+-- sites of their own scope and their active groups' scopes; with none anywhere,
+-- every site. PostgreSQL enforces it for the reader and author logins: the server
+-- puts a signed scope token in the connection (intuimetra.scope), which only the
+-- app login can issue, so SQL typed in Explore or a dashboard can't widen it.
+-- ===========================================================================
+CREATE EXTENSION IF NOT EXISTS pgcrypto SCHEMA public;
+
+CREATE TABLE IF NOT EXISTS metra.data_scope (
+    principal_type varchar(5)  NOT NULL CHECK (principal_type IN ('user', 'group')),
+    principal_id   core.id_t   NOT NULL,
+    identifier     varchar(20) NOT NULL CHECK (identifier IN ('corporation', 'subsidiary', 'country', 'brand', 'region', 'sector', 'channel', 'site_type', 'site')),
+    value          varchar(40) NOT NULL,
+    PRIMARY KEY (principal_type, principal_id, identifier, value)
+);
+COMMENT ON TABLE metra.data_scope IS 'M50: which data a user or group sees, one row per identifier and checked value. Values are core ids (site ids, brand ids...).';
+GRANT SELECT, INSERT, DELETE ON metra.data_scope TO intuimetra_app;
+-- The single location a user had before M50 becomes their site scope.
+INSERT INTO metra.data_scope (principal_type, principal_id, identifier, value)
+SELECT 'user', id, 'site', site_id FROM metra.app_user WHERE site_id IS NOT NULL
+ON CONFLICT DO NOTHING;
+
+-- The sites one user's or group's own scope covers (none if it has no scope rows).
+CREATE OR REPLACE FUNCTION metra.principal_sites(p_type text, p_id text)
+RETURNS SETOF text LANGUAGE sql STABLE SET search_path = pg_catalog AS $$
+    WITH sc AS (SELECT identifier, value FROM metra.data_scope WHERE principal_type = p_type AND principal_id = p_id)
+    SELECT s.id::text FROM core.site s
+    WHERE EXISTS (SELECT 1 FROM sc)
+      AND (NOT EXISTS (SELECT 1 FROM sc WHERE identifier = 'corporation') OR s.corporation_id::text IN (SELECT value FROM sc WHERE identifier = 'corporation'))
+      AND (NOT EXISTS (SELECT 1 FROM sc WHERE identifier = 'subsidiary')  OR s.subsidiary_id::text  IN (SELECT value FROM sc WHERE identifier = 'subsidiary'))
+      AND (NOT EXISTS (SELECT 1 FROM sc WHERE identifier = 'country')     OR s.country_id::text     IN (SELECT value FROM sc WHERE identifier = 'country'))
+      AND (NOT EXISTS (SELECT 1 FROM sc WHERE identifier = 'brand')       OR s.brand_id::text       IN (SELECT value FROM sc WHERE identifier = 'brand'))
+      AND (NOT EXISTS (SELECT 1 FROM sc WHERE identifier = 'region')      OR s.region_id::text      IN (SELECT value FROM sc WHERE identifier = 'region'))
+      AND (NOT EXISTS (SELECT 1 FROM sc WHERE identifier = 'sector')      OR s.sector_id::text      IN (SELECT value FROM sc WHERE identifier = 'sector'))
+      AND (NOT EXISTS (SELECT 1 FROM sc WHERE identifier = 'channel')     OR s.channel_id::text     IN (SELECT value FROM sc WHERE identifier = 'channel'))
+      AND (NOT EXISTS (SELECT 1 FROM sc WHERE identifier = 'site_type')   OR s.site_type_id::text   IN (SELECT value FROM sc WHERE identifier = 'site_type'))
+      AND (NOT EXISTS (SELECT 1 FROM sc WHERE identifier = 'site')        OR s.id::text             IN (SELECT value FROM sc WHERE identifier = 'site'))
+$$;
+
+-- A user's sites: their own scope's plus their active groups' scopes. NULL = every site
+-- (nobody in the chain has a scope). A group with no scope adds nothing.
+CREATE OR REPLACE FUNCTION metra.user_scope_sites(p_user text)
+RETURNS text[] LANGUAGE sql STABLE SET search_path = pg_catalog AS $$
+    WITH p AS (
+        SELECT 'user'::text AS t, p_user AS id
+        UNION ALL
+        SELECT 'group', m.user_group_id::text
+        FROM metra.user_group_member m JOIN metra.user_group g ON g.id = m.user_group_id AND g.is_active
+        WHERE m.app_user_id = p_user),
+    scoped AS (SELECT p.t, p.id FROM p WHERE EXISTS (SELECT 1 FROM metra.data_scope d WHERE d.principal_type = p.t AND d.principal_id = p.id))
+    SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM scoped) THEN NULL
+                ELSE COALESCE((SELECT array_agg(DISTINCT x ORDER BY x) FROM scoped, metra.principal_sites(scoped.t, scoped.id) AS x), '{}') END
+$$;
+GRANT EXECUTE ON FUNCTION metra.principal_sites(text, text), metra.user_scope_sites(text) TO intuimetra_app;
+
+-- Signing: a key nobody but the owner can read, and the site sets the server has issued.
+CREATE TABLE IF NOT EXISTS core.scope_key (id int PRIMARY KEY CHECK (id = 1), key bytea NOT NULL);
+CREATE TABLE IF NOT EXISTS core.scope_set (token char(64) PRIMARY KEY, all_sites boolean NOT NULL, sites text[] NOT NULL,
+                                           issued_local timestamp NOT NULL DEFAULT localtimestamp(0));
+ALTER TABLE core.scope_key OWNER TO intui_owner;
+ALTER TABLE core.scope_set OWNER TO intui_owner;
+REVOKE ALL ON core.scope_key, core.scope_set FROM PUBLIC, intui_reader, intui_loader, intuimetra_reader, intuimetra_author, intuimetra_app;
+INSERT INTO core.scope_key (id, key) VALUES (1, public.gen_random_bytes(32)) ON CONFLICT DO NOTHING;
+
+-- Issue a scope token for a site set (NULL = every site). For the app login only.
+CREATE OR REPLACE FUNCTION core.scope_issue(p_sites text[])
+RETURNS text LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog AS $$
+DECLARE
+    v_all  boolean := p_sites IS NULL;
+    v_list text[]  := CASE WHEN p_sites IS NULL THEN '{}'::text[] ELSE ARRAY(SELECT DISTINCT x FROM unnest(p_sites) x ORDER BY x) END;
+    v_tok  text    := encode(sha256(convert_to(CASE WHEN v_all THEN '*' ELSE array_to_string(v_list, ',') END, 'UTF8')), 'hex');
+BEGIN
+    INSERT INTO core.scope_set (token, all_sites, sites) VALUES (v_tok, v_all, v_list) ON CONFLICT (token) DO NOTHING;
+    RETURN 'v1.' || v_tok || '.' || encode(public.hmac(convert_to('v1.' || v_tok, 'UTF8'), (SELECT key FROM core.scope_key WHERE id = 1), 'sha256'), 'hex');
+END $$;
+ALTER FUNCTION core.scope_issue(text[]) OWNER TO intui_owner;
+REVOKE ALL ON FUNCTION core.scope_issue(text[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION core.scope_issue(text[]) TO intuimetra_app;
+
+-- The connection's sites, from its signed token: '{*}' for every site, '{}' for none (no
+-- token, a forged one, or an empty scope). Fails closed.
+CREATE OR REPLACE FUNCTION core.scope_sites()
+RETURNS text[] LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
+DECLARE
+    v text := current_setting('intuimetra.scope', true);
+    p text[];
+    r record;
+BEGIN
+    IF v IS NULL OR v = '' THEN RETURN '{}'; END IF;
+    p := string_to_array(v, '.');
+    IF array_length(p, 1) <> 3 OR p[1] <> 'v1' THEN RETURN '{}'; END IF;
+    IF encode(public.hmac(convert_to('v1.' || p[2], 'UTF8'), (SELECT key FROM core.scope_key WHERE id = 1), 'sha256'), 'hex') <> p[3] THEN RETURN '{}'; END IF;
+    SELECT all_sites, sites INTO r FROM core.scope_set WHERE token = p[2];
+    IF NOT FOUND THEN RETURN '{}'; END IF;
+    RETURN CASE WHEN r.all_sites THEN ARRAY['*'] ELSE r.sites END;
+END $$;
+ALTER FUNCTION core.scope_sites() OWNER TO intui_owner;
+
+-- Policies. intuimetra_open lets every other login (loader, app, intui_reader) through as
+-- before; intuimetra_scope is restrictive, for the reader and author logins only. The scope
+-- is read once per query ((SELECT ...) is an InitPlan), not once per row.
+CREATE OR REPLACE FUNCTION core.scope_expr(p_cols text[])
+RETURNS text LANGUAGE sql IMMUTABLE AS $$
+    SELECT '(''*''::text = ANY ((SELECT core.scope_sites())::text[]) OR '
+        || string_agg(format('%I::text = ANY ((SELECT core.scope_sites())::text[])', c), ' OR ') || ')'
+    FROM unnest(p_cols) c
+$$;
+
+CREATE OR REPLACE FUNCTION core.apply_scope_policy(p_table regclass, p_using text)
+RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+    EXECUTE format('ALTER TABLE %s ENABLE ROW LEVEL SECURITY', p_table);
+    EXECUTE format('DROP POLICY IF EXISTS intuimetra_open ON %s', p_table);
+    EXECUTE format('DROP POLICY IF EXISTS intuimetra_scope ON %s', p_table);
+    EXECUTE format('CREATE POLICY intuimetra_open ON %s FOR ALL TO PUBLIC USING (true) WITH CHECK (true)', p_table);
+    EXECUTE format('CREATE POLICY intuimetra_scope ON %s AS RESTRICTIVE FOR SELECT TO intuimetra_reader, intuimetra_author USING (%s)', p_table, p_using);
+    -- A partitioned table's policy doesn't cover a query naming a partition: give each the same.
+    PERFORM core.apply_scope_policy(i.inhrelid::regclass, p_using) FROM pg_inherits i WHERE i.inhparent = p_table;
+END $$;
+
+DO $$
+DECLARE t text;
+BEGIN
+    -- One site.
+    FOREACH t IN ARRAY ARRAY['adjustment_document', 'document_sequence', 'price_change_document', 'receipt_document', 'sales_document',
+                             'site_snapshot_state', 'stock_balance_document', 'stock_position', 'stock_snapshot_daily', 'stock_snapshot_dirty',
+                             'stock_snapshot_monthly', 'workstation'] LOOP
+        PERFORM core.apply_scope_policy(('core.' || t)::regclass, core.scope_expr(ARRAY['site_id']));
+    END LOOP;
+    -- Two sites: seen from either end (Jeff: related data, e.g. transfers in and out).
+    PERFORM core.apply_scope_policy('core.order_document', core.scope_expr(ARRAY['site_id', 'counterpart_site_id']));
+    PERFORM core.apply_scope_policy('core.transfer_document', core.scope_expr(ARRAY['site_id', 'in_site_id']));
+    PERFORM core.apply_scope_policy('core.stock_movement', core.scope_expr(ARRAY['site_id', 'counterpart_site_id']));
+    -- Prices for every site (no site) stay visible.
+    PERFORM core.apply_scope_policy('core.product_price', '(site_id IS NULL OR ' || core.scope_expr(ARRAY['site_id']) || ')');
+    -- Lines follow their header, whose own policy applies inside (interim: copying site_id onto
+    -- the lines is the recommended, faster form, for the data agents).
+    FOREACH t IN ARRAY ARRAY['adjustment_document', 'order_document', 'price_change_document', 'receipt_document', 'sales_document',
+                             'stock_balance_document', 'transfer_document'] LOOP
+        PERFORM core.apply_scope_policy(('core.' || t || '_line')::regclass,
+            format('EXISTS (SELECT 1 FROM core.%I h WHERE h.id = document_id)', t));
+    END LOOP;
+    PERFORM core.apply_scope_policy('core.sales_tender', 'EXISTS (SELECT 1 FROM core.sales_document h WHERE h.id = document_id)');
+    PERFORM core.apply_scope_policy('core.sales_line_discount', 'EXISTS (SELECT 1 FROM core.sales_document_line l WHERE l.id = line_id)');
+    PERFORM core.apply_scope_policy('core.sales_line_tax', 'EXISTS (SELECT 1 FROM core.sales_document_line l WHERE l.id = line_id)');
+END $$;
+
+-- New monthly partitions get their parent's policies.
+CREATE OR REPLACE FUNCTION core.ensure_month_partition(parent regclass, month_start date)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'core', 'pg_temp' AS $function$
+DECLARE
+    from_d  date := date_trunc('month', month_start)::date;
+    to_d    date := (date_trunc('month', month_start) + interval '1 month')::date;
+    nsp     text;
+    rel     text;
+    child   text;
+    pol     record;
+BEGIN
+    SELECT n.nspname, c.relname INTO nsp, rel
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.oid = parent;
+    child := format('%s_%s', rel, to_char(from_d, 'YYYYMM'));
+    IF to_regclass(format('%I.%I', nsp, child)) IS NULL THEN
+        EXECUTE format('CREATE TABLE %I.%I PARTITION OF %s FOR VALUES FROM (%L) TO (%L)', nsp, child, parent, from_d, to_d);
+        -- M50: the parent's row-level security, so a query naming the partition is filtered too.
+        IF (SELECT relrowsecurity FROM pg_class WHERE oid = parent) THEN
+            EXECUTE format('ALTER TABLE %I.%I ENABLE ROW LEVEL SECURITY', nsp, child);
+            FOR pol IN SELECT * FROM pg_policies WHERE schemaname = nsp AND tablename = rel LOOP
+                EXECUTE format('CREATE POLICY %I ON %I.%I AS %s FOR %s TO %s USING (%s)%s', pol.policyname, nsp, child, pol.permissive, pol.cmd,
+                    (SELECT string_agg(quote_ident(r), ', ') FROM unnest(pol.roles) r), pol.qual,
+                    CASE WHEN pol.with_check IS NOT NULL THEN format(' WITH CHECK (%s)', pol.with_check) ELSE '' END);
+            END LOOP;
+        END IF;
+    END IF;
+END $function$;
+
+-- Views read with the caller's rights, so the policies apply through them (a view otherwise
+-- runs as its owner, and the owners here bypass row-level security).
+DO $$
+DECLARE v record;
+BEGIN
+    FOR v IN SELECT n.nspname, c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE n.nspname IN ('core', 'report') AND c.relkind = 'v' AND c.relname NOT LIKE 'ud\_%' LOOP
+        EXECUTE format('ALTER VIEW %I.%I SET (security_invoker = true)', v.nspname, v.relname);
+    END LOOP;
+END $$;
+-- report.on_hand_rows ran as its owner (before M47 the reader couldn't read core); now as the caller.
+ALTER FUNCTION report.on_hand_rows() SECURITY INVOKER;
+GRANT EXECUTE ON FUNCTION report.on_hand_rows() TO intuimetra_reader, intuimetra_author;
+
+-- Who switched an administrator's override on or off in Central (compliance first).
+CREATE TABLE IF NOT EXISTS metra.scope_override_log (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    app_user_id core.id_t NOT NULL,
+    login_name varchar(100) NOT NULL,
+    all_data boolean NOT NULL,
+    logged_local timestamp NOT NULL DEFAULT localtimestamp(0)
+);
+GRANT SELECT, INSERT ON metra.scope_override_log TO intuimetra_app;
+-- Automation jobs run with their user's scope.
+ALTER TABLE metra.automation_job ADD COLUMN IF NOT EXISTS run_as_user_id core.id_t;
+-- Options → Users lists the scope identifiers' values, and finds this PC's location by workstation.
+GRANT SELECT ON core.corporation, core.subsidiary, core.country, core.brand, core.region, core.channel, core.site_type, core.site, core.workstation TO intuimetra_app;
+-- M50: the users view shows each user's data scope as resolved (their own and their groups'); NULL = every site.
+CREATE OR REPLACE VIEW metra.v_app_user AS
+SELECT u.id,
+       u.login_name,
+       u.display_name,
+       u.access_level,
+       CASE WHEN u.access_level IN ('ADMIN', 'DESIGNER') THEN 'central' ELSE 'standard' END AS user_kind,
+       u.access_level IN ('ADMIN', 'DESIGNER') AS uses_central,
+       u.site_id,
+       s.site_code,
+       u.brand_id,
+       u.is_active,
+       u.credential IS NOT NULL AS has_password,
+       COALESCE((SELECT array_agg(g.code ORDER BY lower(g.code))
+                 FROM metra.user_group_member m JOIN metra.user_group g ON g.id = m.user_group_id
+                 WHERE m.app_user_id = u.id), '{}') AS group_codes,
+       u.modified_local,
+       (SELECT array_agg(st.site_code ORDER BY st.site_code) FROM core.site st WHERE st.id = ANY(metra.user_scope_sites(u.id))) AS scope_site_codes,
+       metra.user_scope_sites(u.id) IS NULL AS sees_all_sites
+FROM metra.app_user u
+LEFT JOIN core.site s ON s.id = u.site_id;

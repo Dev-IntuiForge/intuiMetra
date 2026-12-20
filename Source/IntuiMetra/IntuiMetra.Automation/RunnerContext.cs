@@ -122,7 +122,7 @@ public sealed class RunnerContext : ApplicationContext
             var stamp = (occurrence ?? DateTime.Now).ToString("yyyy-MM-dd HHmm");
             foreach (var code in job.Views)
             {
-                var bytes = await _api.ExportAsync(code, job.Format);
+                var bytes = await _api.ExportAsync(code, job.Format, job.Id);
                 var path = Path.Combine(folder, $"{Safe(code)} {stamp}.{job.Format}");
                 await File.WriteAllBytesAsync(path, bytes);
                 files.Add(path);

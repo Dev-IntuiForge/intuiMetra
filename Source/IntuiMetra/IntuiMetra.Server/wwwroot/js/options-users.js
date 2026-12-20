@@ -54,7 +54,11 @@
             cell(tr, u.login + (u.id === dir.me ? ' (you)' : ''));
             cell(tr, u.displayName);
             cell(tr, levelName(u.accessLevel) + (u.active ? '' : ' (inactive)'));
-            cell(tr, u.siteId ? sites[u.siteId]?.code ?? '?' : '');
+            // The data the user sees (M50): their own and their groups' scopes. Everything is a
+            // mistake for an operational user, so it's flagged, not refused.
+            if (u.scopeSites == null) cell(tr, 'All locations', u.active && u.accessLevel !== 'ADMIN' ? 'opt-warn' : '').title =
+                u.accessLevel === 'ADMIN' ? 'Administrators see everything in Central only when they switch All data on.' : 'No data scope: this user sees every location. Usually a mistake for a store or area user.';
+            else cell(tr, !u.scopeSites.length ? 'Nothing' : u.scopeSites.length <= 3 ? siteCodes(u.scopeSites).join(', ') : `${u.scopeSites.length} locations`, u.scopeSites.length ? '' : 'opt-warn').title = siteCodes(u.scopeSites).join(', ');
             cell(tr, u.groups.map(g => groups[g]?.code).filter(Boolean).join(', '));
             cell(tr, u.hasPassword ? 'Set' : 'None', u.hasPassword ? '' : 'opt-warn');
             tr.addEventListener('click', () => openUser(u));
@@ -74,12 +78,105 @@
             cell(tr, g.name + (g.active ? '' : ' (inactive)'));
             cell(tr, String(g.members.length));
             cell(tr, String(g.ownsViews));
+            cell(tr, Object.keys(g.scope).length ? describe(sitesOf(Object.fromEntries(Object.entries(g.scope).map(([k, v]) => [k, new Set(v)])))).replace(/^Covers /, '').replace(/\.$/, '') : '');
             tr.addEventListener('click', () => openGroup(g));
             tr.addEventListener('keydown', e => { if (e.key === 'Enter') openGroup(g); });
             return tr;
         }));
         $('groupsMessage').textContent = dir.groups.length ? 'Click a group to change it or its members.' : 'No groups yet.';
     }
+
+    // ---- data scope (M50): one inline drop-down per identifier, the list with check marks ----
+    // Relations a location brings with it when checked (the hierarchy, D68).
+    const RELATED = ['corporation', 'subsidiary', 'country', 'brand', 'region', 'sector'];
+
+    function scopeEditor(box, scope, summary) {
+        const state = Object.fromEntries(dir.identifiers.map(i => [i.key, new Set(scope?.[i.key] ?? [])]));
+        const boxes = {};
+        const label = i => {
+            const picked = i.values.filter(v => state[i.key].has(v.id));
+            boxes[i.key].textContent = picked.length ? picked.map(v => v.code).join(', ') : 'Any';
+            boxes[i.key].classList.toggle('empty', !picked.length);
+            boxes[i.key].title = picked.map(v => `${v.code}: ${v.name}`).join('\n');
+        };
+        const refresh = () => { dir.identifiers.forEach(label); summary.textContent = describe(sitesOf(state)); };
+        box.replaceChildren(...dir.identifiers.map(i => {
+            const row = document.createElement('div');
+            row.className = 'opt-scope-row';
+            const name = document.createElement('span');
+            name.textContent = i.caption;
+            const dd = document.createElement('div');
+            dd.className = 'opt-dd';
+            const b = document.createElement('button');
+            b.type = 'button'; b.className = 'opt-dd-box'; b.setAttribute('aria-haspopup', 'listbox'); b.setAttribute('aria-label', i.caption);
+            boxes[i.key] = b;
+            const panel = document.createElement('div');
+            panel.className = 'opt-dd-panel'; panel.hidden = true;
+            const filter = document.createElement('input');
+            filter.type = 'search'; filter.placeholder = 'Filter'; filter.className = 'opt-dd-filter';
+            panel.append(...(i.values.length > 8 ? [filter] : []), ...i.values.map(v => {
+                const l = document.createElement('label');
+                const c = document.createElement('input');
+                c.type = 'checkbox'; c.value = v.id; c.checked = state[i.key].has(v.id);
+                c.addEventListener('change', () => {
+                    if (c.checked) state[i.key].add(v.id); else state[i.key].delete(v.id);
+                    // Checking a location checks its related identifiers (Jeff: the default), and those of
+                    // every location already checked: across identifiers all must match, so one location's
+                    // sector alone would drop the others.
+                    if (i.key === 'site' && c.checked) state.site.forEach(relate);
+                    refresh();
+                });
+                l.dataset.text = `${v.code} ${v.name}`.toLowerCase();
+                l.append(c, `${v.code}: ${v.name}`);
+                return l;
+            }));
+            if (!i.values.length) panel.append('None in the datastore.');
+            filter.addEventListener('input', () => panel.querySelectorAll('label').forEach(l => { l.hidden = !l.dataset.text.includes(filter.value.toLowerCase()); }));
+            b.addEventListener('click', () => {
+                const open = panel.hidden;
+                box.querySelectorAll('.opt-dd-panel').forEach(p => { p.hidden = true; });
+                panel.hidden = !open;
+                if (open) panel.querySelectorAll('input').forEach(x => { x.checked = x.type === 'checkbox' ? state[i.key].has(x.value) : x.checked; });
+                if (open && i.values.length > 8) filter.focus();
+            });
+            dd.append(b, panel);
+            row.append(name, dd);
+            return row;
+        }));
+        function relate(siteId) {
+            const s = dir.scopeSites.find(x => x.id === siteId);
+            for (const k of RELATED) if (s?.related[k] != null && state[k]) state[k].add(s.related[k]);
+        }
+        refresh();
+        return {
+            value: () => Object.fromEntries(Object.entries(state).filter(([, v]) => v.size).map(([k, v]) => [k, [...v]])),
+            seed: siteId => { state.site.add(siteId); relate(siteId); refresh(); },
+        };
+    }
+    // Close an open drop-down on a click elsewhere or Escape (Escape would otherwise close the dialog).
+    document.addEventListener('click', e => { if (!e.target.closest('.opt-dd')) document.querySelectorAll('.opt-dd-panel').forEach(p => { p.hidden = true; }); });
+    document.addEventListener('keydown', e => {
+        const open = [...document.querySelectorAll('.opt-dd-panel')].find(p => !p.hidden);
+        if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); open.hidden = true; open.previousSibling.focus(); }
+    }, true);
+
+    // The sites one scope covers (as metra.principal_sites): any checked value within an identifier,
+    // every identifier given. null = no scope.
+    function sitesOf(state) {
+        const keys = Object.keys(state).filter(k => state[k].size);
+        if (!keys.length) return null;
+        return dir.scopeSites.filter(s => keys.every(k => k === 'site' ? state.site.has(s.id) : state[k].has(s.related[k]))).map(s => s.id);
+    }
+    function siteCodes(ids) {
+        const code = Object.fromEntries(dir.sites.map(s => [s.id, s.code]));
+        return ids.map(id => code[id] ?? '?');
+    }
+    function describe(ids) {
+        if (ids == null) return 'No scope of its own.';
+        if (!ids.length) return 'Matches no location: nothing to see.';
+        return `Covers ${ids.length} location${ids.length === 1 ? '' : 's'}: ${siteCodes(ids).join(', ')}.`;
+    }
+    let userScope = null, groupScope = null;
 
     function checks(box, items, chosen) {
         box.replaceChildren(...items.map(i => {
@@ -108,8 +205,9 @@
         $('uName').value = u?.displayName ?? '';
         $('uLevel').value = u?.accessLevel ?? 'VIEWER';
         $('uLevel').disabled = me;
-        options($('uSite'), dir.sites, u?.siteId, '(none)');
-        options($('uBrand'), dir.brands, u?.brandId != null ? String(u.brandId) : '', '(any)');
+        userScope = scopeEditor($('uScope'), u?.scope, $('uScopeSummary'));
+        // A new user starts at this PC's location with its related identifiers checked (Jeff).
+        if (isNew && dir.hereSiteId) userScope.seed(dir.hereSiteId);
         $('uActive').checked = u?.active ?? true;
         $('uActive').disabled = me;
         checks($('uGroups'), dir.groups.map(g => ({ id: g.id, label: `${g.code} (${g.name})` })), u?.groups ?? []);
@@ -128,8 +226,7 @@
         e.preventDefault();
         const body = {
             login: $('uLogin').value, displayName: $('uName').value, accessLevel: $('uLevel').value,
-            siteId: $('uSite').value || null, brandId: $('uBrand').value ? Number($('uBrand').value) : null,
-            active: $('uActive').checked, groups: checked($('uGroups')),
+            active: $('uActive').checked, groups: checked($('uGroups')), scope: userScope.value(),
             password: editing ? null : $('uPassword').value || null,
         };
         try {
@@ -184,6 +281,7 @@
         $('gActive').checked = g?.active ?? true;
         checks($('gMembers'), dir.users.filter(u => u.active || g?.members.includes(u.id))
             .map(u => ({ id: u.id, label: `${u.login} (${u.displayName})` })), g?.members ?? []);
+        groupScope = scopeEditor($('gScope'), g?.scope, $('gScopeSummary'));
         $('groupDelete').hidden = !g;
         $('groupError').textContent = '';
         $('groupDialog').showModal();
@@ -191,7 +289,7 @@
     }
     $('groupForm').addEventListener('submit', async e => {
         e.preventDefault();
-        const body = { code: $('gCode').value, name: $('gName').value, description: $('gDesc').value || null, active: $('gActive').checked, members: checked($('gMembers')) };
+        const body = { code: $('gCode').value, name: $('gName').value, description: $('gDesc').value || null, active: $('gActive').checked, members: checked($('gMembers')), scope: groupScope.value() };
         try {
             await send(editing ? 'PUT' : 'POST', editing ? `${api}/groups/${encodeURIComponent(editing.id)}` : `${api}/groups`, body);
             $('groupDialog').close();

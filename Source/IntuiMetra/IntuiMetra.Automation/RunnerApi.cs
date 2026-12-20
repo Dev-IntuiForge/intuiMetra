@@ -42,9 +42,10 @@ public sealed class RunnerApi(Uri server)
         await Read<object>(await _http.PutAsJsonAsync($"api/automation/runs/{runId}", new { status = ok ? "success" : "failed", message, files }));
 
     /// <summary>The server builds the view's export; the runner saves (delivers) it.</summary>
-    public async Task<byte[]> ExportAsync(string code, string format)
+    public async Task<byte[]> ExportAsync(string code, string format, long jobId)
     {
-        var r = await _http.PostAsync($"api/manage/views/{Uri.EscapeDataString(code)}/export?format={format}", null);
+        // The job id lets the server use the job's user's data scope (M50).
+        var r = await _http.PostAsync($"api/manage/views/{Uri.EscapeDataString(code)}/export?format={format}&job={jobId}", null);
         if (!r.IsSuccessStatusCode) throw new InvalidOperationException(await Problem(r));
         return await r.Content.ReadAsByteArrayAsync();
     }

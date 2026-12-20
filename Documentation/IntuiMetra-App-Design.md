@@ -884,7 +884,7 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
   - Who owns which views is changed in Manage views, not here.
   - Access finer than the three levels, a user's own settings, and Active Directory (O-M17).
 
-### 7.3c A user's data scope (M50, decided by Jeff 2026-12-21; not built)
+### 7.3c A user's data scope (M50, decided by Jeff 2026-12-21; built)
 
 **Jeff (2026-12-21):**
 - A user has a **locations** field listing the locations they can see. The Albany store login sees only Albany; an area manager sees all the locations they manage.
@@ -917,6 +917,20 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
   - **Storage:** one row per user or group, identifier and value (`metra.data_scope`).
   - **One user table for everyone (Jeff 2026-12-21):** IntuiMetra Central users and standard users are both in `metra.app_user`; **the access level is the flag**: Administrator or Designer = a Central user (signs in to Central, takes a Central seat), Viewer = a standard user (browser dashboards only). No separate column. **`metra.v_app_user`** says it in one place (Jeff: a view in the schema): every user with `user_kind` *central* or *standard* (and `uses_central`), location code, groups and whether a password is set, never the credential. Built 2026-12-21: Options → Users reads it, with a *Show all users / IntuiMetra Central users / standard users* filter beside *Show inactive users* (tested in Central).
   - **Editing:** each identifier in Options → Users (and Groups) is an inline drop-down that opens the database's list with check marks, the checked values shown in the closed box.
+- **Built 2026-12-21 (spike):**
+  - **Database** (`spike_setup.sql`, applied to the dev database):
+    - `metra.data_scope` (user or group, identifier, value). Users' old single location (`app_user.site_id`) became their `site` scope (Albany and Albany_Manager on the dev database).
+    - `metra.principal_sites` and `metra.user_scope_sites` resolve a scope to sites (NULL = every site), so the rule lives in one place.
+    - **The scope token:** the server asks the database (`core.scope_issue`, app login only) for a token for the user's site set and puts it in each reader or author connection (`intuimetra.scope`, a connection option). The token is an HMAC with a key only the owner can read (`core.scope_key`) over a reference to the issued set (`core.scope_set`), so it stays short whatever the number of sites. `core.scope_sites()` checks it; no token, a forged one, or `set_config` from SQL typed in Explore or a dashboard gives no rows (fails closed).
+    - **Row-level security** on 32 tables, partitions included: `intuimetra_scope` (restrictive, reader and author logins) and `intuimetra_open` (every other login as before: the loader, the app, `intui_reader`). One-site tables by `site_id`; orders, transfers and stock movements from either end; prices without a site stay visible; lines, tenders, discounts and taxes through their header (interim, see above). The scope is read once per query, not per row. `ensure_month_partition` gives new partitions their parent's policies.
+    - Every `core` and `report` view IntuiMetra ships is `security_invoker`, and `report.on_hand_rows` runs as the caller, so nothing reads around the policies. `ud_` views belong to the author login, which the policy covers.
+    - `metra.v_app_user` shows each user's resolved scope (`scope_site_codes`, `sees_all_sites`).
+  - **Server:** `ScopeService` works out the request's token: the signed-in user's scope; every site for the public PC session (a browser on the main port) and for an administrator with All data on in Central; **no data** with nobody signed in on the admin port. Dashboards (viewer and designer), the designer's data wizard, exports and Explore all connect with it; the dashboard data cache is kept per token. Changes in Options → Users take effect at once.
+  - **Automation:** a job runs with the scope of whoever last saved it (`automation_job.run_as_user_id`); the runner sends the job with each export. Jobs saved before M50 have no user and run with every site, as before.
+  - **Options → Users and Groups:** a *Data scope* with one inline drop-down per identifier (Corporation, Company, Country, Brand, Region, Sector, Channel, Location type, Location), the list with check marks and a filter, the checked codes shown in the closed box, and what it covers below. Ticking a location ticks the hierarchy above it (corporation to sector) for every ticked location. A new user starts at this PC's location when a workstation has the PC's name. The users list shows *Sees data of* (codes, a count, or *All locations*, flagged for an active non-administrator); the groups list shows what each group adds. Values not in the lists are refused.
+  - **The override:** a *My data / All data* switch on Central's status bar for administrators, amber while on, off at every sign-in, each switch logged (`metra.scope_override_log`). Designers and browsers are refused.
+  - **Tested:** as the reader in psql (each table, a partition by name, `core` and `report` views, `on_hand`, a `ud_` view, a transfer seen from both ends but not a third store, no token, a forged token, `set_config`, the loader unaffected); through the server with throwaway users: a store, an area by region, a brand, own scope plus a group's, a group with no scope (sees all), each in Explore, the dashboard export and the browser viewer; the cache (a store user after an administrator); the administrator's own scope, All data on and off again at sign-in, refused for a designer and on the main port; jobs with and without a user; the Users and Groups dialogs in Central.
+  - **Not built:** copying `site_id` onto line tables (the data agents); checking a kept dashboard still works for a narrower scope; a scope on the Automation page showing whose scope a job uses; logging the override going off at sign-in.
 
 ## 8. Licensing
 

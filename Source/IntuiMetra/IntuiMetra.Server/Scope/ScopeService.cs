@@ -1,0 +1,109 @@
+using System.Collections.Concurrent;
+using IntuiMetra.Server.Auth;
+using Npgsql;
+
+namespace IntuiMetra.Server.Scope;
+
+/// <summary>
+/// A user's data scope (M50, §7.3c). PostgreSQL filters the reader's and author's rows by the
+/// signed token in each connection (<c>intuimetra.scope</c>); this service works out whose request
+/// it is, which sites they see, and has the database issue the token (only the app login can).
+/// <list type="bullet">
+/// <item>Signed in: the user's own scope plus their groups' (<c>metra.user_scope_sites</c>); none anywhere = every site.</item>
+/// <item>An administrator in IntuiMetra Central who switched the override on: every site (compliance first, off at sign-in, logged).</item>
+/// <item>The public PC session (no user, a browser on the main port): every site, in published views (§7.3a; sites that mind require sign-in). Nobody signed in on the admin port: no data.</item>
+/// <item>No request (drop folder, packages' checks): no token, so no rows.</item>
+/// </list>
+/// </summary>
+public sealed class ScopeService(ServerSettings settings, IHttpContextAccessor http, UserStore users, ILogger<ScopeService> log)
+{
+    /// <summary>Set by code that works for someone other than the request's user (an automation job).</summary>
+    public const string ItemKey = "intuimetra.scope";
+
+    private readonly ConcurrentDictionary<string, (string Token, DateTime Until)> _tokens = new();
+    private readonly ConcurrentDictionary<string, bool> _override = new(StringComparer.Ordinal);
+    private static readonly TimeSpan Keep = TimeSpan.FromMinutes(1);
+
+    /// <summary>The token for the current request (empty: no data).</summary>
+    public string Current()
+    {
+        if (http.HttpContext is not { } ctx) return "";
+        if (ctx.Items.TryGetValue(ItemKey, out var set) && set is string given) return given;
+        var user = Session.User(ctx, users);
+        // The public PC session is a browser on the main port. On the admin port (Central, the runner)
+        // nobody signed in means no data: a runner's export names its job (whose user's scope applies).
+        if (user is null) return Session.IsCentral(ctx) ? "" : TokenForSites(null, "public");
+        if (user.IsAdmin && Session.IsCentral(ctx) && _override.ContainsKey(user.Id)) return TokenForSites(null, "all");
+        return TokenFor(user.Id);
+    }
+
+    /// <summary>The token for a user's own scope (no override).</summary>
+    public string TokenFor(string userId) =>
+        Cached("user:" + userId, () => TokenForSitesUncached(Sites(userId)));
+
+    /// <summary>The token for every site.</summary>
+    public string AllSites() => TokenForSites(null, "all");
+
+    /// <summary>The sites a user sees, or null for every site.</summary>
+    public string[]? Sites(string userId)
+    {
+        using var c = new NpgsqlConnection(settings.MetadataConnection);
+        c.Open();
+        using var cmd = new NpgsqlCommand("SELECT metra.user_scope_sites(@u)", c);
+        cmd.Parameters.AddWithValue("u", userId);
+        return cmd.ExecuteScalar() as string[];
+    }
+
+    private string TokenForSites(string[]? sites, string key) => Cached(key, () => TokenForSitesUncached(sites));
+
+    private string TokenForSitesUncached(string[]? sites)
+    {
+        using var c = new NpgsqlConnection(settings.MetadataConnection);
+        c.Open();
+        using var cmd = new NpgsqlCommand("SELECT core.scope_issue(@s)", c);
+        cmd.Parameters.Add(new NpgsqlParameter("s", NpgsqlTypes.NpgsqlDbType.Array | NpgsqlTypes.NpgsqlDbType.Text) { Value = (object?)sites ?? DBNull.Value });
+        return (string)cmd.ExecuteScalar()!;
+    }
+
+    private string Cached(string key, Func<string> make)
+    {
+        if (_tokens.TryGetValue(key, out var t) && t.Until > DateTime.UtcNow) return t.Token;
+        var token = make();
+        _tokens[key] = (token, DateTime.UtcNow + Keep);
+        return token;
+    }
+
+    /// <summary>After users, groups or scopes change.</summary>
+    public void Invalidate() => _tokens.Clear();
+
+    /// <summary>A connection string that carries the token (none: the database shows no rows).</summary>
+    public static string With(string connection, string token)
+    {
+        var b = new NpgsqlConnectionStringBuilder(connection);
+        if (!string.IsNullOrEmpty(token)) b.Options = $"-c {ItemKey}={token}";
+        return b.ConnectionString;
+    }
+
+    public string Reporting() => With(settings.ReportingConnection, Current());
+    public string Authoring() => With(settings.AuthoringConnection, Current());
+
+    // ---- the administrator's override (Central only) ----
+
+    public bool OverrideOn(string userId) => _override.ContainsKey(userId);
+
+    public void SetOverride(AppUser user, bool on)
+    {
+        if (on) _override[user.Id] = true; else _override.TryRemove(user.Id, out _);
+        using var c = new NpgsqlConnection(settings.MetadataConnection);
+        c.Open();
+        using var cmd = new NpgsqlCommand("INSERT INTO metra.scope_override_log (app_user_id, login_name, all_data) VALUES (@u, @l, @a)", c);
+        cmd.Parameters.AddWithValue("u", user.Id);
+        cmd.Parameters.AddWithValue("l", user.Login);
+        cmd.Parameters.AddWithValue("a", on);
+        cmd.ExecuteNonQuery();
+        log.LogInformation("Scope: {User} switched All data {State}", user.Login, on ? "on" : "off");
+    }
+
+    /// <summary>Off at every sign-in and sign-out.</summary>
+    public void ClearOverride(string? userId) { if (userId is not null) _override.TryRemove(userId, out _); }
+}

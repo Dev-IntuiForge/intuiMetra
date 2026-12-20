@@ -16,6 +16,7 @@ namespace IntuiMetra.Server.Auth;
 /// </summary>
 public static class SessionApi
 {
+    public sealed record ScopeOverride(bool AllData);
     public sealed record SignInRequest(string? Login, string? Password, string? Confirm = null);
     public sealed record RequireRequest(bool Required);
     public sealed record PasswordRequest(string? Password);
@@ -40,7 +41,7 @@ public static class SessionApi
             });
         });
 
-        app.MapPost("/api/session/signin", async (SignInRequest req, HttpContext http, UserStore users, LicenceService licences, ILogger<UserStore> log) =>
+        app.MapPost("/api/session/signin", async (SignInRequest req, HttpContext http, UserStore users, LicenceService licences, IntuiMetra.Server.Scope.ScopeService scope, ILogger<UserStore> log) =>
         {
             var (user, ok) = users.Check(req.Login ?? "", req.Password ?? "");
             // A new installation's admin has no password: Central signs in with it blank, then sets one
@@ -54,6 +55,7 @@ public static class SessionApi
             }
             if (Session.IsCentral(http) && !Session.MayUseCentral(user))
                 return Results.Json(new { error = $"{user.DisplayName} can't use IntuiMetra Central (it needs Designer or Administrator access)." }, statusCode: 403);
+            scope.ClearOverride(user.Id);   // All data is off at every sign-in (M50)
             await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, Session.Principal(user));
             // The device's public seat goes now; the page takes the user's seat on its next heartbeat.
             await licences.ReleaseAsync(Product.Viewer, LicenceApi.ViewerClientId(http, null));
@@ -61,10 +63,35 @@ public static class SessionApi
             return Results.Ok(new { name = user.DisplayName });
         });
 
-        app.MapPost("/api/session/signout", async (HttpContext http, UserStore users, LicenceService licences) =>
+        // The administrator's override (M50): Central only, administrators only. Compliance first:
+        // off at sign-in, visible on the status bar while on, every switch logged.
+        app.MapGet("/api/session/scope", (HttpContext http, UserStore users, IntuiMetra.Server.Scope.ScopeService scope) =>
+        {
+            var u = Session.User(http, users);
+            var sites = u is null ? null : scope.Sites(u.Id);
+            return Results.Ok(new
+            {
+                canOverride = u is { IsAdmin: true } && Session.IsCentral(http),
+                allData = u is not null && Session.IsCentral(http) && u.IsAdmin && scope.OverrideOn(u.Id),
+                restricted = sites is not null,
+                siteCount = sites?.Length,
+            });
+        });
+        app.MapPut("/api/session/scope", (ScopeOverride req, HttpContext http, UserStore users, IntuiMetra.Server.Scope.ScopeService scope) =>
+        {
+            if (!Session.IsCentral(http) || Session.User(http, users) is not { IsAdmin: true } u)
+                return Results.Json(new { error = "Only an administrator, in IntuiMetra Central, can see all data." }, statusCode: 403);
+            scope.SetOverride(u, req.AllData);
+            return Results.Ok(new { allData = req.AllData });
+        });
+
+        app.MapPost("/api/session/signout", async (HttpContext http, UserStore users, LicenceService licences, IntuiMetra.Server.Scope.ScopeService scope) =>
         {
             if (Session.User(http, users) is { } u)
+            {
                 await licences.ReleaseAsync(Product.Viewer, LicenceApi.ViewerClientId(http, u.Login));
+                scope.ClearOverride(u.Id);
+            }
             await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return Results.NoContent();
         });

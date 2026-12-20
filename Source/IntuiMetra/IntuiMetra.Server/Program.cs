@@ -61,6 +61,7 @@ builder.Services.AddSingleton<IntuiMetra.Server.Auth.UserAdmin>();
 // Explore (M48): SQL run read-only, Explore Custom Views, and the site's report.ud_* views.
 builder.Services.AddSingleton<IntuiMetra.Server.Explore.ExploreService>();
 builder.Services.AddSingleton<IntuiMetra.Server.Packages.PackageService>();
+builder.Services.AddSingleton<IntuiMetra.Server.Scope.ScopeService>();
 builder.Services.AddHostedService<IntuiMetra.Server.Packages.PackageDropFolder>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddAuthentication(Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationDefaults.AuthenticationScheme)

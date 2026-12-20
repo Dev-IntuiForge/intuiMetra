@@ -32,13 +32,14 @@ public static class AutomationApi
             var now = DateTime.Now;
             return store.Jobs().Select(j => new { job = j, next = j.Next(now) });
         });
-        manage.MapPost("/jobs", (JobRequest req, AutomationStore store) =>
+        // A job runs with the data scope of whoever last saved it (M50).
+        manage.MapPost("/jobs", (JobRequest req, HttpContext http, IntuiMetra.Server.Auth.UserStore users, AutomationStore store) =>
             AutomationStore.Validate(req) is { } problem ? Results.BadRequest(new { error = problem })
-            : Results.Ok(store.Job(store.SaveJob(null, req))));
-        manage.MapPut("/jobs/{id:long}", (long id, JobRequest req, AutomationStore store) =>
+            : Results.Ok(store.Job(store.SaveJob(null, req, IntuiMetra.Server.Auth.Session.User(http, users)?.Id))));
+        manage.MapPut("/jobs/{id:long}", (long id, JobRequest req, HttpContext http, IntuiMetra.Server.Auth.UserStore users, AutomationStore store) =>
             AutomationStore.Validate(req) is { } problem ? Results.BadRequest(new { error = problem })
             : store.Job(id) is null ? Results.NotFound()
-            : Results.Ok(store.Job(store.SaveJob(id, req))));
+            : Results.Ok(store.Job(store.SaveJob(id, req, IntuiMetra.Server.Auth.Session.User(http, users)?.Id))));
         manage.MapDelete("/jobs/{id:long}", (long id, AutomationStore store) =>
             store.DeleteJob(id) ? Results.NoContent() : Results.NotFound());
 
@@ -113,8 +114,16 @@ public static class AutomationApi
         });
 
         // ---- exports: the server queries and builds; the runner (or Central) delivers ----
-        app.MapPost("/api/manage/views/{code}/export", (string code, string? format, CustomViewStore views, DesignerConfigurator configurator, ILogger<AutomationStore> log) =>
+        app.MapPost("/api/manage/views/{code}/export", (string code, string? format, long? job, HttpContext http, AutomationStore store,
+            IntuiMetra.Server.Scope.ScopeService scope, CustomViewStore views, DesignerConfigurator configurator, ILogger<AutomationStore> log) =>
         {
+            // The data scope (M50): a job's runs use its user's; a job saved before M50 (no user)
+            // runs with every site, as before. Otherwise the signed-in Central user's own.
+            if (job is { } jobId)
+            {
+                var runAs = store.RunAs(jobId);
+                http.Items[IntuiMetra.Server.Scope.ScopeService.ItemKey] = runAs is null ? scope.AllSites() : scope.TokenFor(runAs);
+            }
             format = (format ?? "pdf").ToLowerInvariant();
             if (!AutomationStore.Formats.Contains(format)) return Results.BadRequest(new { error = "The format must be pdf, xlsx or png." });
             if (views.Get(code) is not { } view) return Results.NotFound(new { error = $"Custom View {code} not found" });

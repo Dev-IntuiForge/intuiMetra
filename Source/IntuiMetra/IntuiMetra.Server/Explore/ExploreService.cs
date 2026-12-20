@@ -10,7 +10,7 @@ namespace IntuiMetra.Server.Explore;
 /// Explore (M48, §4.9): runs SQL read-only as the dashboard login, lists what it can read, and
 /// saves the site's own views as report.ud_* through the author login (M47, §7.1a).
 /// </summary>
-public sealed class ExploreService(ServerSettings settings, CustomViewStore views, ILogger<ExploreService> log)
+public sealed class ExploreService(ServerSettings settings, CustomViewStore views, IntuiMetra.Server.Scope.ScopeService scope, ILogger<ExploreService> log)
 {
     public const string Prefix = "ud_";
     public const int DefaultRows = 10_000, MaxRows = 100_000;
@@ -41,7 +41,7 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
         if (SqlText.CheckSingle(sql, out var body) is { } bad) throw new Problem(bad);
         var limit = Math.Clamp(maxRows ?? DefaultRows, 0, MaxRows);   // 0: check the query and its columns only
         var watch = Stopwatch.StartNew();
-        using var c = new NpgsqlConnection(settings.ReportingConnection);
+        using var c = new NpgsqlConnection(scope.Reporting());
         c.Open();
         using var tx = c.BeginTransaction();
         using (var ro = new NpgsqlCommand("SET TRANSACTION READ ONLY", c, tx)) ro.ExecuteNonQuery();
@@ -113,7 +113,7 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
     /// <summary>The report views and core tables the dashboard login can read, with columns and comments.</summary>
     public IReadOnlyList<CatalogObject> Catalog()
     {
-        using var c = new NpgsqlConnection(settings.ReportingConnection);
+        using var c = new NpgsqlConnection(scope.Reporting());
         c.Open();
         using var cmd = new NpgsqlCommand("""
             SELECT n.nspname, c.relname,
@@ -155,7 +155,7 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
     public IReadOnlyList<UdView> UdViews()
     {
         var own = new List<(string View, string Def, string? Comment)>();
-        using (var c = new NpgsqlConnection(settings.ReportingConnection))
+        using (var c = new NpgsqlConnection(scope.Reporting()))
         {
             c.Open();
             using var cmd = new NpgsqlCommand("""
@@ -203,7 +203,7 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
         EnsureNotReadOnly(view);
         Run(body, 0);   // checks it as a query, as the dashboards will read it
 
-        using var c = new NpgsqlConnection(settings.AuthoringConnection);
+        using var c = new NpgsqlConnection(scope.Authoring());
         c.Open();
         using var tx = c.BeginTransaction();
         var exists = Scalar<bool>(c, tx,
@@ -266,7 +266,7 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
         if (src.StartsWith("report.", StringComparison.OrdinalIgnoreCase)) src = src["report.".Length..];
         if (!Regex.IsMatch(src, "^[a-z_][a-z0-9_]{0,62}$")) throw new Problem("No such view.", 404);
         string def; string? comment; string owner;
-        using (var c = new NpgsqlConnection(settings.ReportingConnection))
+        using (var c = new NpgsqlConnection(scope.Reporting()))
         {
             c.Open();
             using var tx = c.BeginTransaction();
@@ -295,7 +295,7 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
         EnsureNotReadOnly(view);
         if (views.UsingReportView(view) is { Count: > 0 } users)
             throw new Problem($"{Names(users)} use{(users.Count == 1 ? "s" : "")} it. Change or delete {(users.Count == 1 ? "that view" : "those views")} first.", 409);
-        using (var c = new NpgsqlConnection(settings.AuthoringConnection))
+        using (var c = new NpgsqlConnection(scope.Authoring()))
         {
             c.Open();
             try { Exec(c, null, $"DROP VIEW report.{view}"); }

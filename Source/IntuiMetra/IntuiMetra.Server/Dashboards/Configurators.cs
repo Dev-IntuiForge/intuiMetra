@@ -9,14 +9,16 @@ namespace IntuiMetra.Server.Dashboards;
 /// <summary>Designer: edits Custom View drafts; one connection, no custom SQL.</summary>
 public sealed class DesignerConfigurator : DashboardConfigurator
 {
-    public DesignerConfigurator(CustomViewStore store, ServerSettings settings)
+    public DesignerConfigurator(CustomViewStore store, ServerSettings settings, IntuiMetra.Server.Scope.ScopeService scope)
     {
         SetDashboardStorage(new DesignerStorage(store));
-        SetConnectionStringsProvider(new IntuiMetraConnectionProvider(settings));
+        // The data scope (M50) is part of the cache key: one scope is never served another's data.
+        DataSourceCacheKeyCreated += (_, e) => e.Key.CustomData["intuimetra-scope"] = scope.Current();
+        SetConnectionStringsProvider(new IntuiMetraConnectionProvider(settings, scope));
         // Custom SQL allowed: it runs as the read-only reporting login, which reads the report
         // views and core (M47) and can't write, and DevExpress's own validator accepts SELECT only.
         AllowExecutingCustomSql = true;
-        LockDown.Apply(this, settings);
+        LockDown.Apply(this, settings, scope);
     }
 }
 
@@ -24,17 +26,20 @@ public sealed class DesignerConfigurator : DashboardConfigurator
 public sealed class ViewerConfigurator : DashboardConfigurator
 {
     public ViewerConfigurator(CustomViewStore store, ServerSettings settings, IntuiMetra.Server.Refresh.DataVersions versions,
-        IHttpContextAccessor http, IntuiMetra.Server.Auth.UserStore users)
+        IHttpContextAccessor http, IntuiMetra.Server.Auth.UserStore users, IntuiMetra.Server.Scope.ScopeService scope)
     {
         // The view's data version is part of the cache key (M36): after an agent changes its
         // data, the next request makes a new cache record; other views' caches are untouched.
         DataSourceCacheKeyCreated += (_, e) =>
+        {
             e.Key.CustomData["intuimetra-data"] = versions.Get(e.Key.DashboardId).ToString();
+            e.Key.CustomData["intuimetra-scope"] = scope.Current();   // M50
+        };
         // Each request sees only the views its user may see (M45); the public PC session sees published ones.
         SetDashboardStorage(new ViewerStorage(store, () => http.HttpContext is { } c ? IntuiMetra.Server.Auth.Session.User(c, users) : null));
-        SetConnectionStringsProvider(new IntuiMetraConnectionProvider(settings));
+        SetConnectionStringsProvider(new IntuiMetraConnectionProvider(settings, scope));
         AllowExecutingCustomSql = true;
-        LockDown.Apply(this, settings);
+        LockDown.Apply(this, settings, scope);
     }
 }
 
@@ -88,7 +93,7 @@ internal sealed class ViewerStorage(CustomViewStore store, Func<IntuiMetra.Serve
 /// Resolves only the connection named <c>IntuiMetra</c> (M6a). The connection string never
 /// leaves the server; the designer's wizard only sees the name.
 /// </summary>
-internal sealed class IntuiMetraConnectionProvider(ServerSettings settings) : IDataSourceWizardConnectionStringsProvider
+internal sealed class IntuiMetraConnectionProvider(ServerSettings settings, IntuiMetra.Server.Scope.ScopeService scope) : IDataSourceWizardConnectionStringsProvider
 {
     public Dictionary<string, string> GetConnectionDescriptions() =>
         new() { [ServerSettings.DashboardConnectionName] = "IntuiMetra reporting views" };
@@ -98,7 +103,8 @@ internal sealed class IntuiMetraConnectionProvider(ServerSettings settings) : ID
         if (!string.Equals(name, ServerSettings.DashboardConnectionName, StringComparison.OrdinalIgnoreCase))
             return null;
         // Passed through as-is, so a connection string without a password lets Npgsql read pgpass.conf.
-        return new CustomStringConnectionParameters($"XpoProvider=Postgres;{settings.ReportingConnection}");
+        // Carries the request's signed data scope (M50): PostgreSQL shows only the user's sites.
+        return new CustomStringConnectionParameters($"XpoProvider=Postgres;{scope.Reporting()}");
     }
 }
 
@@ -109,9 +115,9 @@ internal sealed class IntuiMetraConnectionProvider(ServerSettings settings) : ID
 /// </summary>
 internal static class LockDown
 {
-    public static void Apply(DashboardConfigurator configurator, ServerSettings settings)
+    public static void Apply(DashboardConfigurator configurator, ServerSettings settings, IntuiMetra.Server.Scope.ScopeService scope)
     {
-        var provider = new IntuiMetraConnectionProvider(settings);
+        var provider = new IntuiMetraConnectionProvider(settings, scope);
         configurator.ConfigureDataConnection += (_, e) =>
         {
             if (!string.Equals(e.ConnectionName, ServerSettings.DashboardConnectionName, StringComparison.OrdinalIgnoreCase))

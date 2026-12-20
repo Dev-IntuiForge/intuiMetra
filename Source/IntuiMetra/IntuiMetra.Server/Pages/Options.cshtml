@@ -70,14 +70,14 @@
             <div class="opt-bar"><button type="button" class="opt-button opt-primary" id="addUser">Add user…</button>
                 <label class="opt-check">Show <select id="userKind"><option value="">all users</option><option value="central">IntuiMetra Central users</option><option value="standard">standard users</option></select></label>
                 <label class="opt-check"><input type="checkbox" id="showInactiveUsers"> Show inactive users</label></div>
-            <table class="opt-users opt-pick"><thead><tr><th>User</th><th>Name</th><th>Access</th><th>Location</th><th>Groups</th><th>Password</th></tr></thead><tbody id="userList"></tbody></table>
+            <table class="opt-users opt-pick"><thead><tr><th>User</th><th>Name</th><th>Access</th><th>Sees data of</th><th>Groups</th><th>Password</th></tr></thead><tbody id="userList"></tbody></table>
             <p class="opt-hint" id="usersMessage"></p>
         </section>
         <section data-section="groups" hidden>
             <h1>Groups</h1>
             <p class="opt-note">Groups own Custom Views together: every member sees the views their groups own. A group's code is its name as an owner, so it can't match a user or a location. Changes save straight away.</p>
             <div class="opt-bar"><button type="button" class="opt-button opt-primary" id="addGroup">Add group…</button></div>
-            <table class="opt-users opt-pick"><thead><tr><th>Code</th><th>Name</th><th>Members</th><th>Views owned</th></tr></thead><tbody id="groupList"></tbody></table>
+            <table class="opt-users opt-pick"><thead><tr><th>Code</th><th>Name</th><th>Members</th><th>Views owned</th><th>Data scope</th></tr></thead><tbody id="groupList"></tbody></table>
             <p class="opt-hint" id="groupsMessage"></p>
         </section>
     </main>
@@ -94,11 +94,11 @@
                 <label class="opt-field">User name<input id="uLogin" required maxlength="40" autocomplete="off" spellcheck="false"></label>
                 <label class="opt-field">Name<input id="uName" required maxlength="100" autocomplete="off"></label>
                 <label class="opt-field">Access<select id="uLevel"><option value="VIEWER">Viewer</option><option value="DESIGNER">Designer</option><option value="ADMIN">Administrator</option></select></label>
-                <label class="opt-field">Location <span class="opt-hint">the user also sees views their location owns</span><select id="uSite"></select></label>
-                <label class="opt-field">Brand<select id="uBrand"></select></label>
                 <label class="opt-check"><input type="checkbox" id="uActive"> Active <span class="opt-hint">an inactive user can't sign in</span></label>
             </div>
             <div class="opt-field">Groups<div class="opt-checks" id="uGroups"></div></div>
+            <div class="opt-field">Data scope <span class="opt-hint">which locations' data this user sees, with their groups' scopes. Blank sees everything.</span>
+                <div class="opt-scope" id="uScope"></div><p class="opt-hint" id="uScopeSummary"></p></div>
             <div class="opt-field" id="uPasswordNew">Password <span class="opt-hint">at least 8 characters; leave blank to set one later</span><input id="uPassword" type="password" autocomplete="new-password"></div>
             <div class="opt-field" id="uPasswordEdit">Password <span id="uPasswordState" class="opt-hint"></span>
                 <div><input id="uPassword2" type="password" autocomplete="new-password" placeholder="New password"> <button type="button" class="opt-button" id="uSetPassword">Set</button> <button type="button" class="opt-button" id="uClearPassword">Remove</button></div></div>
@@ -121,6 +121,8 @@
             <label class="opt-field">Description<input id="gDesc" autocomplete="off"></label>
             <label class="opt-check"><input type="checkbox" id="gActive"> Active</label>
             <div class="opt-field">Members<div class="opt-checks" id="gMembers"></div></div>
+            <div class="opt-field">Data scope <span class="opt-hint">adds these locations' data for its members. Blank adds nothing.</span>
+                <div class="opt-scope" id="gScope"></div><p class="opt-hint" id="gScopeSummary"></p></div>
             <p class="opt-error" id="groupError" role="alert"></p>
             <div class="opt-dialog-foot">
                 <button type="button" class="opt-button" id="groupDelete">Delete…</button>

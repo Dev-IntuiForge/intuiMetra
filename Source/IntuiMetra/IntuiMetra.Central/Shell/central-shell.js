@@ -95,6 +95,42 @@
         sep.className = 'sb-sep';
         group.append(sep);
         right.prepend(group);
+        addScopeSwitch(group);
+    }
+
+    // The administrator's override (M50): compliance first, so an administrator sees their own data
+    // scope until they switch All data on. It's off at every sign-in, stays visible while on, and the
+    // server logs each switch. Only Central offers it; a browser never can.
+    async function addScopeSwitch(group) {
+        let s;
+        try { s = await (await fetch('/api/session/scope')).json(); } catch { return; }
+        if (!s.canOverride || group.querySelector('.sb-scope')) return;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'sb-cmd sb-scope';
+        const draw = on => {
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+            b.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="'
+                + (on ? 'M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5l-8-3Zm-1 14-4-4 1.4-1.4 2.6 2.6 5.6-5.6L18 9l-7 7Z'
+                      : 'M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5l-8-3Zm0 2.2 6 2.2V11c0 4-2.6 7.7-6 8.9C8.6 18.7 6 15 6 11V6.4l6-2.2Z')
+                + '"/></svg><span></span>';
+            b.querySelector('span').textContent = on ? 'All data' : 'My data';
+            b.title = on ? 'Showing every location\'s data (administrator override). Click to go back to your own data scope.'
+                : s.restricted ? `Showing your data scope (${s.siteCount} location${s.siteCount === 1 ? '' : 's'}). Click to see all data.`
+                : 'Your data scope covers every location. Click to switch the override on anyway.';
+            b.style.background = on ? '#b26a00' : '';
+            b.style.color = on ? '#fff' : '';
+            b.style.borderRadius = '4px';
+        };
+        draw(s.allData);
+        b.addEventListener('click', async () => {
+            const on = b.getAttribute('aria-pressed') !== 'true';
+            const r = await fetch('/api/session/scope', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ allData: on }) });
+            if (!r.ok) { alert((await r.json().catch(() => ({}))).error || r.statusText); return; }
+            draw(on);
+            location.reload();   // the view's data again, with the new scope
+        });
+        group.insertBefore(b, group.querySelector('.sb-sep'));
     }
     // Central's options appear once a user is signed in (M45), or before anyone has a password,
     // so Options can set the first ones. The page tells us who is signed in (signin.js).
