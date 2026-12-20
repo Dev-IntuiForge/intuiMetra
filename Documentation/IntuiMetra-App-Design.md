@@ -459,7 +459,7 @@ Safeguards:
 - **A read-only toggle for user defined items (Jeff, 2026-12-21):** any `ud_` Custom View or `ud_` view can be set read-only in Central, and set back. This guards against accidental changes, e.g. a paid addition is locked down, and unlocked when a bug fix is needed, without re-importing the correct version. Unlocking and fixing becomes support maintenance.
   - **While read-only** it behaves like IntuiMetra's own: open, run and copy only. It stays `ud_`, so it's still exported, and the export carries the setting.
   - **A package can deliver its items read-only.** A newer version of the package replaces a read-only item without the keep / take / keep-both question, because nobody can have changed it locally.
-  - **Recommended:** only administrators change the setting, and each change is logged (who, when, locked or unlocked).
+  - **A designer setting (Jeff, 2026-12-21):** users with designer access (designers and administrators) switch it, in the item's Settings in Central. Each change is logged (who, when, locked or unlocked).
   - **Enforced by the database for views too, recommended:** the author login's event trigger checks the setting and refuses `CREATE OR REPLACE` or `DROP` of a read-only view, so an AI agent or a tech in pgAdmin is stopped as well as Central.
   - Stored as a column on `metra.custom_view` and on `metra.ud_view`.
 - **Not decided:** whether a site can still change the owners (who sees it) of IntuiMetra's own Custom Views. Owners don't change the view itself (§5.1).
