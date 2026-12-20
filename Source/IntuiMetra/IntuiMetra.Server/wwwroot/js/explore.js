@@ -10,6 +10,7 @@
     let session = null;
     let current = null;          // the open Explore Custom View: { code, name, folder, owners }
     let currentView = null;      // the ud_ view chosen in My views: { name, description, sql }
+    const setView = v => { currentView = v; document.getElementById('cmdUpdateView').disabled = !v; };
     let lastRun = null;          // { sql, result }
     let dirty = false;
     let errorMarker = null;
@@ -162,7 +163,7 @@
             if (e.value === (currentView?.name ?? null)) return;
             const v = udViews.find(x => x.name === e.value) || null;
             if (v && dirty && !(await confirmDiscard())) { udBox.option('value', currentView?.name ?? null); return; }
-            currentView = v;
+            setView(v);
             if (v) {
                 editor.setValue(v.sql + '\n', -1);
                 markClean();
@@ -193,10 +194,10 @@
                 const name = body.querySelector('#vName').value.trim();
                 if (!name) return 'Give the view a name.';
                 const taken = udViews.some(v => v.name === name.toLowerCase().replace(/[\s-]+/g, '_').replace(/^ud_/, ''));
-                if (taken && !replace) { replace = true; return `There's already a view called ${name}. Press Save view again to replace it.`; }
+                if (taken && !replace) { replace = true; return `There's already a view called ${name}. Press Save view again to replace it, or change the name.`; }
                 try {
                     const v = await call('PUT', '/api/explore/views', { name, sql, description: body.querySelector('#vDesc').value, replace });
-                    currentView = v;
+                    setView(v);
                     return null;
                 } catch (e) { replace = false; return e.message + (e.data?.hint ? ' ' + e.data.hint : ''); }
             },
@@ -205,6 +206,32 @@
         await loadViews();
         udBox.option('value', currentView.name);
         $('status').textContent = `Saved as report.${currentView.viewName}.`;
+        loadCatalog();
+    });
+
+    // Save view: replaces the view chosen in My views, after asking. Save as view is for a new name.
+    $('cmdUpdateView').addEventListener('click', async () => {
+        if (!currentView) { $('status').textContent = 'Choose a view in My views first.'; return; }
+        const v = currentView;
+        const selected = editor.getSelectedText();
+        const sql = (selected.trim() ? selected : editor.getValue()).trim();
+        if (!sql) { $('status').textContent = 'There\'s no SQL to save.'; return; }
+        const ok = await imDialog({
+            title: 'Save view',
+            body: `<p>Replace the view <strong>${esc(v.name)}</strong> (report.${esc(v.viewName)}) with ${selected.trim() ? 'the selected SQL' : 'the SQL in the editor'}?</p>
+                <p class="im-form-note">Dashboards and other views that use it see the change straight away. IntuiMetra refuses if its columns change while a Custom View or another view uses it. To keep the old one, use Save as view… with a new name.</p>`,
+            buttons: [{ text: 'Cancel', value: null }, { text: 'Replace', value: true, primary: true }],
+            validate: async () => {
+                try {
+                    setView(await call('PUT', '/api/explore/views', { name: v.name, sql, description: v.description, replace: true }));
+                    return null;
+                } catch (e) { return e.message + (e.data?.hint ? ' ' + e.data.hint : ''); }
+            },
+        });
+        if (!ok) return;
+        await loadViews();
+        udBox.option('value', currentView.name);
+        $('status').textContent = `Saved report.${currentView.viewName}.`;
         loadCatalog();
     });
 
@@ -217,7 +244,7 @@
             validate: async () => { try { await call('DELETE', '/api/explore/views/' + encodeURIComponent(v.name)); return null; } catch (e) { return e.message; } },
         });
         if (!ok) return;
-        currentView = null;
+        setView(null);
         await loadViews();
         udBox.option('value', null);
         $('status').textContent = `Deleted ${v.name}.`;
@@ -236,7 +263,7 @@
     async function open(code) {
         const r = await call('GET', '/api/explore/cv/' + encodeURIComponent(code));
         current = r.view;
-        currentView = null;
+        setView(null);
         udBox.option('value', null);
         editor.setValue((r.sql || '') + '\n', -1);
         lastRun = null;
@@ -311,7 +338,7 @@
 
     $('cmdNew').addEventListener('click', async () => {
         if (dirty && !(await confirmDiscard())) return;
-        current = null; currentView = null; lastRun = null; pendingLayout = null;
+        current = null; setView(null); lastRun = null; pendingLayout = null;
         udBox.option('value', null);
         editor.setValue('', -1);
         results.clear();
