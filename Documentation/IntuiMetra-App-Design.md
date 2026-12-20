@@ -111,7 +111,7 @@ Only the last cause comes from version drift. The rest come from **designing in 
 
 - **M6 (decided):** PostgreSQL is the schema everything is pre-processed into, so dashboards use **one connection**.
 - **M6a (recommended):** the connection is named `IntuiMetra` and resolved by the shared backend's connection provider. The validator rejects any other name, and no dashboard stores connection parameters.
-- **The dashboard login role** is a member of `intui_reader` and can only read the reporting views. That limits what a dashboard can reach, including SQL written by an AI agent.
+- **The dashboard login** is `intuimetra_reader`: it reads the `report` views and the `core` tables, and can't write or create anything (M47, §7.1a). The database enforces that for every dashboard and Explore query, including SQL written by an AI agent. Saving a view uses a second login, `intuimetra_author`.
 
 ### 4.2 Views replace FQ360's SQL macros
 
@@ -124,9 +124,18 @@ FQ360 assembled SQL from macro snippets that allowed for different source databa
 |---|---|
 | Agent schemas and `stage` | Rows as a source holds them, loaded by data agents (e.g. `shopify` customers and orders, §6.2) |
 | `core` | The canonical datastore schema (D-decisions) |
-| Reporting views | Named for what they answer (sales by site and day, on hand…). Grain and units stated. Materialized where heavy. May combine `core` and agent schemas |
+| Reporting views (`report`) | Named for what they answer (sales by site and day, on hand…). Grain and units stated. Materialized where heavy. May combine `core` and agent schemas |
 
 **Every reporting view and column gets a `COMMENT ON`** describing meaning, units and grain, so people and AI agents read the semantic layer straight from the catalog (D80).
+
+**Where things go (M47, decided 2026-12-20):**
+- **Views written for dashboards and analysis go in `report`, not `core`.** `report` holds views only; the data stays in `core`. A view in one schema reads tables in another in the same database at no cost, and runs with its owner's rights. The `core.v_*` views are plumbing that loaders and IntuiPOS share; `report` views build on them.
+- **The `report` views are the documented layer,** listed first for designers and AI agents. Dashboards can also bind to `core` tables and join them to views in the visual query builder, since the dashboard login reads both (§7.1a).
+- **Helper data:**
+  - a calendar (one row per date with fiscal year, period, week and 4-5-4 position) is business data shared with IntuiPOS, so it's a `core` table, filled by the loaders or a generator;
+  - named relative date ranges (today, week to date, month to date, last week, same period last year) are a `report` view or function worked out from `current_date` and the calendar, never stored rows that go stale;
+  - date ranges administrators define themselves are app settings in `metra`, turned into dates by a `report` view.
+- **Views saved from Explore or by an AI agent** go in `report` with the `my_` prefix (M48, §4.9). Views IntuiMetra ships or a package installs are locked (§7.1a, §5.6).
 
 ### 4.3 How data sources are written
 
@@ -134,7 +143,7 @@ FQ360 assembled SQL from macro snippets that allowed for different source databa
 - **Schema note:** `metra.data_source.sql_text` (D53) stored SQL separately. Whether `metra.data_source` and `metra.dashboard_data_source` stay is open (O-M1).
 - **Data-source policy, enforced in the shared backend:**
   - only the `IntuiMetra` connection;
-  - queries over reporting views. Custom SQL is allowed (spike, 2026-12-19): it runs as the read-only reporting login, which sees only the reporting views, so the database enforces the limit, and DevExpress accepts SELECT statements only. Stored procedures are refused;
+  - queries over the `report` views and `core` tables. Custom SQL is allowed (spike, 2026-12-19): it runs as the read-only dashboard login, which can't write or create anything, so the database enforces the limit, and DevExpress accepts SELECT statements only. Stored procedures are refused. Anyone with designer access can therefore read any `core` table, without the per-user site limits (accepted, M47);
   - no connection details inside a dashboard, and no JSON, OLAP, Excel, object or federation sources;
   - no local file paths;
   - only registered functions;
@@ -221,6 +230,29 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **The user's language:** from the user's setting, else the site default. The spike can start with the default language only.
 - **Related:** D80 already has `metra.custom_field_label` for custom field captions. Whether that merges into this table is open (O-M14).
 - **Spike:** not built yet.
+
+### 4.9 Explore: SQL analysis without a dashboard (M48, decided 2026-12-20)
+
+**Jeff:** FQ360's Explore let SQL be built and tested in a DevExpress grid (the full product), worked with named or selected SQL, and saved layouts by name. It never took the next step of saving the SQL as a view. Explore is for quick, throwaway analysis, and for proving a view that an AI agent can use later.
+
+- **What it is:** analysis that isn't a dashboard. A user writes SQL, runs it, gets help from an AI agent if they want, and saves it for later use. It's built from scratch, not from FQ360 code.
+- **The screen:**
+  - an SQL editor; **Run** runs the whole text, or only the selected part;
+  - a full DevExpress grid underneath: grouping, filters, totals, a pivot and Excel export (§6.6);
+  - an AI agent (optional, §4.5) can write or fix the SQL, read the views' comments and captions, and run its query to check the result.
+- **Runs read-only:** Explore's queries run as `intuimetra_reader` (§7.1a), so Explore can't change data, whatever the SQL says. The same row limits and timeouts as dashboards apply.
+- **Saved Explores are Custom Views:**
+  - **Save** stores the SQL and the grid layout (columns, grouping, filters, pivot) as a Custom View of a new kind, *Explore*. It sits in the same folders, owners, permissions and packages as dashboards (§5.1, §5.6). FQ360's named SQL and named layouts become named Custom Views.
+  - **Open, copy, Save as** work as they do for dashboards; opening one and changing it doesn't change the saved one until it's saved.
+- **Save as view:**
+  - SQL that has proved right is saved as a `report` view, with a description that becomes its `COMMENT ON` (D80). From then on dashboards bind to it as a data source and AI agents find it in the catalog.
+  - **Only one `CREATE VIEW` statement over `report` and `core`** is accepted, nothing else. The server runs it as `intuimetra_author` (§7.1a).
+  - **Saved views have a fixed prefix, `my_`** (e.g. `report.my_sales_by_week`). The view dropdown on Explore's top row lists only `my_` views owned by `intuimetra_author` (the site's own), with the prefix left off ("sales_by_week"). Views IntuiMetra ships or a package installs never appear there to be edited, and are locked anyway (§7.1a).
+  - Shipped and packaged views can still be read: selected from in SQL, and found by an AI agent through the catalog and comments.
+  - **Who:** users with designer access, in Central; and AI agents, which save views to help themselves later, through the same route.
+  - **Each saved view records** who made it (user, or AI agent and on whose behalf) and when, in `metra`.
+  - **Changing or dropping a view a Custom View uses** is checked first: PostgreSQL knows about views that depend on views, but not about dashboard XML, so IntuiMetra looks through the Custom Views and warns or refuses.
+- **Not built.**
 
 ## 5. Custom Views
 
@@ -385,6 +417,14 @@ Safeguards:
 - **Ownership on import:** the importer chooses the owners (none = published).
 - **Partner content:** whether partners can protect their package content from being copied or edited is open (O-M12).
 - **Import without Central:** canned installs receive packages through a server-side import, e.g. done by the installer or by IntuiForge support, so a customer without Central can still be updated.
+- **Views in packages (2026-12-20, with M47 and M48):** packages have two jobs, **reproducing a head office setup at other sites** and **distributing custom content** (IntuiForge, partners). Both carry `report` views as well as Custom Views:
+  - **A package can hold views only,** with no Custom View: e.g. views proved in Explore at head office (§4.9), sent to every site.
+  - **Explore Custom Views travel like dashboards** (SQL and grid layout).
+  - **Dependencies:** export follows view-on-view dependencies (`pg_depend`) and the views each Custom View's SQL names, and includes any that aren't shipped with IntuiMetra, in an order that installs cleanly. Import reports a missing `core` table or column before installing anything.
+  - **Packaged views are locked where they land:** the server-side import creates them as the setup owner, not as `intuimetra_author`, so the receiving site can't replace or drop them from Central or an AI agent (§7.1a). Only a newer version of the package changes them.
+  - **Names stay as they are,** so the Custom Views' SQL needs no rewriting. A head office `my_` view keeps its name at the sites, but Explore's dropdown lists only `my_` views owned by `intuimetra_author`, so the packaged copy doesn't show there. A clash with a site's own view of the same name gets the same keep / take / keep-both choice as Custom Views. Whether packaged views should be renamed on export (e.g. a head office or partner prefix) is open (O-M18).
+  - **Identity:** each view records its author (IntuiForge, a partner, head office, the customer, or an AI agent) and the package version that installed it, as Custom Views do.
+  - **Never replaces a shipped view:** a package view with the name of a view IntuiMetra ships is refused.
 
 ### 5.7 Themes, custom CSS and the loading image (M38, 2026-12-19)
 
@@ -578,6 +618,27 @@ The datastore's defaults apply: no hardcoded passwords (D15), and Windows SSPI f
   - Machine-bound encryption (DPAPI) can't do this: a Comet backup restored to a different machine can't decrypt it. Comet backups still matter, but recovery doesn't depend on them.
   - If the licence password changes, IntuiMetra re-encrypts the stored copy. The database password doesn't change.
 - **A "Reset database credential" action**, administrators only, generates a new password and applies it with `ALTER ROLE`.
+- **Superseded for the reader and author logins by M47 (§7.1a):** they use fixed passwords, the same at every site. Whether M15 still applies to the app's own login (`intuimetra_app`, which writes `metra`) and the loader logins is open (O-M19).
+
+### 7.1a The reader and author logins (M47, decided 2026-12-20)
+
+**Jeff:** the original RP8 datastore used a fixed, long PostgreSQL password, changed from the default to protect access and to make sure only FlexQuery V5 could get in. An AI agent may want to save views to help itself later, so it needs access, and a user should be able to do the same from inside Central. So the password can be the same for all sites: a tech can get in through pgAdmin, and IntuiMetra obfuscates the passwords. It's a locked door rather than an unlocked one: a lock won't stop a serious burglar, but casual users are put off or never know to look.
+
+| Login | `core` | `report` | Used by |
+|---|---|---|---|
+| `intuimetra_reader` | read | read | Dashboards, Custom SQL and Explore at run time (§4.3, §4.9) |
+| `intuimetra_author` | read | read; create, replace and drop its own views | Save as view in Central's Explore, AI agents saving views, techs in pgAdmin |
+
+- **Neither login writes table data,** and neither can create anything outside `report`. `intuimetra_reader` can create nothing at all (its session-only temp tables aside).
+- **A default privilege** gives `intuimetra_reader` SELECT on every view `intuimetra_author` creates, so a saved view can be used straight away.
+- **Views run with their owner's rights,** so a view the author saves can read only what the author can.
+- **Locked views:** views IntuiMetra ships, and views a package installs (§5.6), are owned by the setup login. The author can't replace or drop them, because PostgreSQL lets only a view's owner do that. Ownership is the lock; the `my_` prefix (§4.9) is only what Explore lists.
+- **Passwords:**
+  - each login has one fixed, long password, the same at every site and never published to customers;
+  - IntuiMetra keeps them obfuscated in its settings and its binaries, not as plain text. The obfuscated values are in the source code, so someone with the repo or a decompiler can recover them: a lock, not a vault, as intended;
+  - the PostgreSQL superuser password is separate and isn't built in.
+- **Accepted trade-off:** because the reader reads `core`, anyone with designer access can query any `core` table (customers, costs, every site), without the per-user site limits that the viewer applies.
+- **The dev database** has `intuimetra_reader` reading `report` only, with a short password from pgpass. **Not built:** the `core` grant, `intuimetra_author`, the fixed passwords and their obfuscation.
 
 ### 7.2 The web viewer can never design (M9, decided; enforcement recommended)
 
@@ -920,6 +981,8 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M14 | Field captions (M37): merge `metra.custom_field_label` (D80) into `metra.column_caption`? Where a user's language is set, and the language for automated runs. |
 | O-M15 | Automation settings in a Custom View's Settings (M39): which settings, and how *Auto* shows progress and errors while it runs |
 | O-M17 | Active Directory sign-in (§7.3a): Windows (Negotiate) or LDAP, mapping by `DOMAIN\user` or by AD group; needs a domain to test |
+| O-M18 | Packaged `report` views (§5.6): keep their names at the receiving site (current plan), or rename on export with a head office or partner prefix |
+| O-M19 | The app's own login (`intuimetra_app`) and the loader logins: a password generated at install (M15), or fixed like the reader and author (M47) |
 | O-M16 | The automation runner (M40): can it work on a PC nobody is signed in to? (Task Scheduler's "run whether signed in or not" loses the desktop, printers and Office.) |
 
 Closed: O-M3 (the viewer product name) by M24 and M32; WinForms design by M25 (web only).
@@ -937,6 +1000,7 @@ Closed: O-M3 (the viewer product name) by M24 and M32; WinForms design by M25 (w
 9. **Output layers:** map designer, formats (XML, fixed format), delivery (folder, FTP), confirmation, custom steps, dry run. First targets: RP9 ECM, then Shopify and SAP-style files.
 10. **Custom View packages:** export and import in Central, server-side import for canned installs, versions and conflict handling (§5.6).
 11. **AI agent tooling** on top of the validator.
+11a. **Explore (§4.9):** the reader's `core` grant and the author login (§7.1a), the SQL editor and grid, Explore Custom Views, Save as view, then views in packages (§5.6).
 12. **Licensing outside IntuiMetra:**
     - **SOLO:** create the IntuiMetra Central product option (floating).
     - **RIQ LicenceServer (riqlicensing):** hold both licences on the fixed server; confirm ClientID allocation works across the network for Central on Citrix (§8.3); re-test the `LicenseServerUrl` path after the offline-first changes.
