@@ -461,11 +461,17 @@ Safeguards:
   - **A package can deliver its items read-only.** A newer version of the package replaces a read-only item without the keep / take / keep-both question, because nobody can have changed it locally.
   - **A designer setting (Jeff, 2026-12-21):** users with designer access (designers and administrators) switch it, in the item's Settings in Central. Each change is logged (who, when, locked or unlocked).
   - **Enforced by the database for views too, recommended:** the author login's event trigger checks the setting and refuses `CREATE OR REPLACE` or `DROP` of a read-only view, so an AI agent or a tech in pgAdmin is stopped as well as Central.
-  - Stored as a column on `metra.custom_view` and on `metra.ud_view`.
+  - Stored as `read_only` on `metra.custom_view` and on `metra.ud_view`; every change goes in `metra.read_only_change` (item, on or off, the signed-in user, when).
+  - **Built 2026-12-21:**
+    - **Custom Views:** *Read-only* in the designer's Settings (user defined views only). While set, the bar is Save as…, Open and *Read-only* (Settings), as for IntuiMetra's own, and the name and category are greyed out; unticking allows a rename in the same save. Changing it with unsaved design changes is refused. In Explore, a *Read-only* button beside Delete does the same for the open Explore view. Manage views' Delete is disabled.
+    - **Views:** a *Read-only* button beside My views; a read-only view shows "(read-only)" there, its SQL still opens and runs, and Save view and Delete view are disabled. Save as view… under a new name works.
+    - **Server:** `CustomViewInfo.IsEditable` (user defined and not read-only); `CustomViewStore` refuses saving, deleting and renaming (`LockedViewException`, 403). `ExploreService` refuses replacing and dropping a read-only view; `PUT /api/explore/views/{name}/readonly`; Custom Views through `PUT /api/manage/views/{code}/settings` with `readOnly`.
+    - **Database:** two event triggers on the author login (`ddl_command_end` for CREATE VIEW and COMMENT, `sql_drop` for DROP VIEW, SECURITY DEFINER because the author can't read `metra`) refuse changing a read-only view, so an AI agent or pgAdmin is stopped too. Other logins (setup, support as postgres) aren't.
+    - **Tested** in Central and as the author in psql: set and unset in Settings (bar, greyed name, rename on unset, refusals of XML, delete and rename while set, the log with the user); Explore's two buttons and their refusals; the database refusing replace, comment and drop, and allowing them again once unset.
+    - **Not built:** packages delivering items read-only (packages aren't built).
 - **Working on a view in Explore (Jeff, 2026-12-21):** a `report` view is worked on in Explore: its SQL is brought into the editor, run and changed there.
   - **`ud_` views:** **Save view** replaces it, after asking first (built 2026-12-21: Cancel leaves it unchanged); **Save as view…** saves under a new name, and asks before replacing a different `ud_` view of that name. The server never replaces a view unless asked to (`replace`), AI agents included.
-  - **IntuiMetra's own (bundled) views and read-only `ud_` views:** Save view isn't available, and the SQL isn't opened directly (Jeff, 2026-12-21). **Save as my view…** copies it to a `ud_` view first; the copy's SQL then opens in the editor to work on. Built 2026-12-21 for bundled views: right-click a reporting view in Explore's list (the site's own offer *Open in My views*). The copy keeps the view's description; the definition is read with every name schema-qualified.
-  - **Not built:** the read-only setting.
+  - **IntuiMetra's own (bundled) views:** Save view isn't available, and the SQL isn't opened directly (Jeff, 2026-12-21). (A read-only `ud_` view still opens its SQL in My views; only Save view and Delete view are off.) **Save as my view…** copies it to a `ud_` view first; the copy's SQL then opens in the editor to work on. Built 2026-12-21 for bundled views: right-click a reporting view in Explore's list (the site's own offer *Open in My views*). The copy keeps the view's description; the definition is read with every name schema-qualified.
 - **Owners and refresh of IntuiMetra's own Custom Views stay the site's choice (decided, Jeff 2026-12-21; built):** they say who sees the view and when it refreshes, not what it is. Its name and category can't be changed.
 - **Custom Views, built 2026-12-21:**
   - **Codes:** every Custom View made in Central gets `UD_` + its name (`MakeCode`): new views, designer Save as, Explore views. `CustomViewInfo.IsUserDefined` is true for a `UD_` code.
@@ -475,7 +481,7 @@ Safeguards:
   - **Manage views (Central):** Delete is disabled for IntuiMetra's own.
   - **The dev database's two dashboards were made here,** so they were renamed `UD_SALES_BY_STORE` and `UD_BRAND_SALES_WITH_STORE_CHART` (a one-off, not in `spike_setup.sql`); their old links no longer work.
   - **Tested** in Central with a temporary IntuiMetra dashboard and Explore view: refusals from the APIs; owners change accepted; the designer's bar, Ctrl+S, Settings, Save as (gave a `UD_` copy with the full bar) and leaving with changes (Cancel stays, Discard leaves, nothing saved); Explore's buttons. Manage views' disabled Delete wasn't clicked through.
-  - **Not built:** the read-only setting; import creating `ud_` views as `intuimetra_author` (packages aren't built).
+  - **Not built:** import creating `ud_` views as `intuimetra_author` (packages aren't built).
 
 ### 5.7 Themes, custom CSS and the loading image (M38, 2026-12-19)
 

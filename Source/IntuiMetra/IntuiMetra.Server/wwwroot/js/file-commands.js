@@ -27,17 +27,20 @@ window.intuiMetraFile = (function () {
     const undo = () => control.findExtension('undoRedo');
     const isDirty = () => { const u = undo(); return !!(u && u.isChanged && u.isChanged()); };
     const markClean = () => { const u = undo(); if (u && u.isChanged) u.isChanged(false); };
-    // User defined (M49): code UD_…. IntuiMetra's own can be changed here, but only kept by Save as.
-    const userDefined = () => { const v = view(); return !v?.code || !!v.isUserDefined; };
-    const bundledNote = 'comes with IntuiMetra, so it can\'t be saved over. Use Save as… to keep your changes as your own copy.';
+    // Editable (M49): user defined (code UD_…) and not set read-only. IntuiMetra's own and read-only
+    // views can be changed here, but only kept by Save as.
+    const editable = () => { const v = view(); return !v?.code || v.isEditable !== false; };
+    const lockedNote = () => view().isUserDefined
+        ? 'is set read-only, so it can\'t be saved over. A designer can set it back in Settings, or use Save as… to keep your changes as a copy.'
+        : 'comes with IntuiMetra, so it can\'t be saved over. Use Save as… to keep your changes as your own copy.';
 
     // Leaving IntuiMetra's own view with changes: they can't be saved there, so ask to discard them.
     async function ensureLeave(go) {
-        if (userDefined()) { const s = saver(); if (s && s.ensureDashboardSaved) s.ensureDashboardSaved(go); else go(); return; }
+        if (editable()) { const s = saver(); if (s && s.ensureDashboardSaved) s.ensureDashboardSaved(go); else go(); return; }
         if (!isDirty()) { go(); return; }
         const choice = await imDialog({
             title: 'Unsaved changes',
-            body: `<p><strong>${esc(view().name)}</strong> ${bundledNote}</p>`,
+            body: `<p><strong>${esc(view().name)}</strong> ${lockedNote()}</p>`,
             buttons: [{ text: 'Cancel', value: null }, { text: 'Save as…', value: 'saveas', primary: true }, { text: 'Discard changes', value: 'discard', danger: true }]
         });
         if (choice === 'discard') go();
@@ -142,6 +145,19 @@ window.intuiMetraFile = (function () {
             n.textContent = 'This view comes with IntuiMetra: its name and category stay as they are. Who sees it, and its refresh, are yours to set.';
             body.insertBefore(n, body.firstChild);
         }
+        // Read-only (M49): a designer's setting on a user defined view; while set, the name and category stay.
+        let readOnlyBox = null;
+        if (initial.code && initial.isUserDefined) {
+            const ro = document.createElement('label');
+            ro.className = 'im-check';
+            ro.innerHTML = `<input type="checkbox" name="readOnly"> <span>Read-only <span class="im-form-note">open, run and copy only, so nobody changes it by accident; untick to change it again</span></span>`;
+            body.insertBefore(ro, body.querySelector('.im-form-label'));
+            readOnlyBox = ro.querySelector('input');
+            readOnlyBox.checked = !!initial.readOnly;
+            const lockNames = () => body.querySelectorAll('[name=name], [name=cat], [name=sub]').forEach(i => { i.disabled = readOnlyBox.checked && !!initial.readOnly; });
+            readOnlyBox.addEventListener('change', lockNames);
+            lockNames();
+        }
         const ownersEl = ownersEditor(initial.owners || []);
         body.appendChild(ownersEl);
         // Automatic refresh (M36).
@@ -177,7 +193,8 @@ window.intuiMetraFile = (function () {
             folder: joinFolder(body.querySelector('[name=cat]').value, body.querySelector('[name=sub]').value) || null,
             owners: ownersEl.value(),
             refreshMode: body.querySelector('[name=refresh]').value,
-            refreshMinutes: body.querySelector('[name=refresh]').value === 'interval' ? Number(body.querySelector('[name=minutes]').value) : null
+            refreshMinutes: body.querySelector('[name=refresh]').value === 'interval' ? Number(body.querySelector('[name=minutes]').value) : null,
+            ...(readOnlyBox ? { readOnly: readOnlyBox.checked } : {})
         });
         const ok = await imDialog({
             title, body, wide: true,
@@ -186,6 +203,8 @@ window.intuiMetraFile = (function () {
                 const r = read();
                 if (!r.name) return 'A name is required.';
                 if (r.refreshMode === 'interval' && !(r.refreshMinutes >= 1 && r.refreshMinutes <= 1440)) return 'Refresh every 1 to 1440 minutes.';
+                if (readOnlyBox && r.readOnly !== !!initial.readOnly && initial.code === view()?.code && isDirty())
+                    return 'The design has unsaved changes: save them or undo them before changing Read-only.';
                 return null;
             }
         });
@@ -196,7 +215,7 @@ window.intuiMetraFile = (function () {
     // ---- Commands ----
 
     function save() {
-        if (!userDefined()) { imDialog({ title: 'Save', body: `<p><strong>${esc(view().name)}</strong> ${bundledNote}</p>` }); return; }
+        if (!editable()) { imDialog({ title: 'Save', body: `<p><strong>${esc(view().name)}</strong> ${lockedNote()}</p>` }); return; }
         const s = saver();
         if (!isDirty()) { notify('No changes to save.', 'info'); return; }
         s.saveDashboard();
@@ -295,8 +314,10 @@ window.intuiMetraFile = (function () {
         if (!form) return;
         try { await send('PUT', `${api}/views/${encodeURIComponent(v.code)}/settings`, form); }
         catch (e) { await imDialog({ title: 'Settings', body: esc(e.message) }); return; }
+        const changedReadOnly = 'readOnly' in form && form.readOnly !== !!v.readOnly;
         Object.assign(v, form);
         document.title = `Design: ${v.name} — IntuiMetra Central`;
+        if (changedReadOnly) { markClean(); location.reload(); return; }   // the bar changes with it
         notify(form.owners.length ? 'Settings saved.' : 'Settings saved. The view is published to everyone.');
     }
 
@@ -308,6 +329,6 @@ window.intuiMetraFile = (function () {
                 if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !busy) { e.preventDefault(); save(); }
             });
         },
-        save, saveAs, open, remove, settings, close, userDefined
+        save, saveAs, open, remove, settings, close, editable
     };
 })();

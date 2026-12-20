@@ -15,7 +15,8 @@ public static class ManagementApi
     /// <summary>Owners by their unique owner name (users, groups, locations). None = published.</summary>
     public sealed record CreateRequest(string Name, string? Folder, string[]? Owners = null);
     /// <summary>RefreshMode: off, changes (when its data changes, M36) or interval (every RefreshMinutes).</summary>
-    public sealed record SettingsRequest(string Name, string? Folder, string[]? Owners, string? RefreshMode = "off", int? RefreshMinutes = null);
+    /// <summary>ReadOnly (M49): a designer's setting on a user defined view; null leaves it as it is.</summary>
+    public sealed record SettingsRequest(string Name, string? Folder, string[]? Owners, string? RefreshMode = "off", int? RefreshMinutes = null, bool? ReadOnly = null);
     public sealed record XmlProblem(string Message, int? Line, int? Column);
 
     public static void Map(WebApplication app)
@@ -25,7 +26,7 @@ public static class ManagementApi
         api.AddEndpointFilter(async (ctx, next) =>
         {
             try { return await next(ctx); }
-            catch (BundledViewException ex) { return Results.Text(ex.Message, "text/plain", System.Text.Encoding.UTF8, StatusCodes.Status403Forbidden); }
+            catch (LockedViewException ex) { return Results.Text(ex.Message, "text/plain", System.Text.Encoding.UTF8, StatusCodes.Status403Forbidden); }
         });
 
         api.MapGet("/views", (CustomViewStore store) => store.List(publishedOnly: false));
@@ -44,7 +45,7 @@ public static class ManagementApi
         api.MapGet("/owners", (CustomViewStore store) => store.Owners());
 
         // The designer's Settings: name, folder (Category/Subcategory) and owner.
-        api.MapPut("/views/{code}/settings", (string code, SettingsRequest req, CustomViewStore store) =>
+        api.MapPut("/views/{code}/settings", (string code, SettingsRequest req, HttpContext http, CustomViewStore store, IntuiMetra.Server.Auth.UserStore users) =>
         {
             if (string.IsNullOrWhiteSpace(req.Name)) return Results.BadRequest("A name is required");
             if (CheckOwners(req.Owners, store, out var owners) is { } bad) return bad;
@@ -52,7 +53,8 @@ public static class ManagementApi
             if (mode is not ("off" or "changes" or "interval")) return Results.BadRequest("Refresh must be off, changes or interval");
             if (mode == "interval" && req.RefreshMinutes is not (>= 1 and <= 1440))
                 return Results.BadRequest("Refresh every 1 to 1440 minutes");
-            return store.UpdateSettings(code, req.Name.Trim(), NormaliseFolder(req.Folder), owners, mode, req.RefreshMinutes)
+            var me = IntuiMetra.Server.Auth.Session.User(http, users);
+            return store.UpdateSettings(code, req.Name.Trim(), NormaliseFolder(req.Folder), owners, mode, req.RefreshMinutes, req.ReadOnly, me?.Id, me?.Login)
                 ? Results.Ok() : Results.NotFound($"Custom View '{code}' does not exist");
         });
 

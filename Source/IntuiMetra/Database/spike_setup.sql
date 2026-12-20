@@ -428,3 +428,61 @@ CREATE TABLE IF NOT EXISTS metra.ud_view (
 COMMENT ON TABLE metra.ud_view IS
     'User-defined reporting views (M48): report.ud_* saved from Explore or by an AI agent, owned by intuimetra_author.';
 GRANT SELECT, INSERT, UPDATE, DELETE ON metra.ud_view TO intuimetra_app;
+
+-- M49 (§5.6a): a designer can set a user defined Custom View or view read-only, and set it back.
+-- While read-only it can be opened, run and copied (Save as), not saved over or deleted.
+ALTER TABLE metra.custom_view ADD COLUMN IF NOT EXISTS read_only boolean NOT NULL DEFAULT false;
+COMMENT ON COLUMN metra.custom_view.read_only IS 'Set read-only by a designer (M49): Save as only until set back.';
+ALTER TABLE metra.ud_view ADD COLUMN IF NOT EXISTS read_only boolean NOT NULL DEFAULT false;
+COMMENT ON COLUMN metra.ud_view.read_only IS 'Set read-only by a designer (M49): the author login can''t replace, comment on or drop the view.';
+
+-- Every change of the setting: who, when, on or off.
+CREATE TABLE IF NOT EXISTS metra.read_only_change (
+    id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    item_kind     varchar(12) NOT NULL CHECK (item_kind IN ('custom_view', 'view')),
+    item          varchar(63) NOT NULL,                -- Custom View code, or view name without the schema
+    read_only     boolean NOT NULL,
+    changed_by    core.id_t,                           -- the signed-in user, when there is one
+    changed_by_name varchar(100) NOT NULL,
+    changed_local core.local_ts NOT NULL DEFAULT localtimestamp(0)
+);
+COMMENT ON TABLE metra.read_only_change IS 'Each time a designer set a Custom View or view read-only or back (M49).';
+GRANT SELECT, INSERT ON metra.read_only_change TO intuimetra_app;
+
+-- The database keeps a read-only view as it is, whoever uses the author login: Central, an AI
+-- agent or a tech in pgAdmin. Raising here undoes the statement. SECURITY DEFINER: the author
+-- can't read metra.
+CREATE OR REPLACE FUNCTION metra.author_read_only_end() RETURNS event_trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $fn$
+DECLARE r record;
+BEGIN
+    IF session_user <> 'intuimetra_author' THEN RETURN; END IF;
+    FOR r IN SELECT * FROM pg_event_trigger_ddl_commands() LOOP
+        IF r.schema_name = 'report' AND EXISTS (SELECT 1 FROM metra.ud_view u
+                WHERE u.read_only AND 'report.' || u.view_name = r.object_identity) THEN
+            RAISE EXCEPTION '% is read-only. A designer can set it back in Explore.', r.object_identity
+                USING ERRCODE = '42501';
+        END IF;
+    END LOOP;
+END
+$fn$;
+DROP EVENT TRIGGER IF EXISTS intuimetra_author_read_only_end;
+CREATE EVENT TRIGGER intuimetra_author_read_only_end ON ddl_command_end
+    WHEN TAG IN ('CREATE VIEW', 'COMMENT') EXECUTE FUNCTION metra.author_read_only_end();
+
+CREATE OR REPLACE FUNCTION metra.author_read_only_drop() RETURNS event_trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $fn$
+DECLARE r record;
+BEGIN
+    IF session_user <> 'intuimetra_author' THEN RETURN; END IF;
+    FOR r IN SELECT * FROM pg_event_trigger_dropped_objects() WHERE object_type = 'view' AND schema_name = 'report' LOOP
+        IF EXISTS (SELECT 1 FROM metra.ud_view u WHERE u.read_only AND u.view_name = r.object_name) THEN
+            RAISE EXCEPTION 'report.% is read-only. A designer can set it back in Explore.', r.object_name
+                USING ERRCODE = '42501';
+        END IF;
+    END LOOP;
+END
+$fn$;
+DROP EVENT TRIGGER IF EXISTS intuimetra_author_read_only_drop;
+CREATE EVENT TRIGGER intuimetra_author_read_only_drop ON sql_drop
+    WHEN TAG IN ('DROP VIEW') EXECUTE FUNCTION metra.author_read_only_drop();

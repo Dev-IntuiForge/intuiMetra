@@ -4,7 +4,7 @@ using IntuiMetra.Shared;
 namespace IntuiMetra.Central;
 
 /// <summary>Owners: unique owner names of users, groups and locations. None = published to everyone (M11).</summary>
-public sealed record CustomViewInfo(string Code, string Name, string? Folder, string[] Owners, bool IsPublished, DateTime ModifiedLocal, bool IsUserDefined = true);
+public sealed record CustomViewInfo(string Code, string Name, string? Folder, string[] Owners, bool IsPublished, DateTime ModifiedLocal, bool IsUserDefined = true, bool IsEditable = true);
 
 public sealed record ThemeInfo(string Id, string Label, bool Dark)
 {

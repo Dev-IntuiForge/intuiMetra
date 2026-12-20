@@ -12,6 +12,7 @@ public static class ExploreApi
 {
     public sealed record RunRequest(string? Sql, int? MaxRows);
     public sealed record ViewRequest(string? Name, string? Sql, string? Description, bool Replace = false, string? MadeBy = "user");
+    public sealed record ReadOnlyRequest(bool ReadOnly);
     public sealed record CopyRequest(string? Source, string? Name, string? Description);
     public sealed record ExploreRequest(string? Name, string? Folder, string? Sql, string? Layout, string[]? Owners = null);
 
@@ -21,7 +22,7 @@ public static class ExploreApi
         g.AddEndpointFilter(async (ctx, next) =>
         {
             try { return await next(ctx); }
-            catch (BundledViewException ex) { return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status403Forbidden); }
+            catch (LockedViewException ex) { return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status403Forbidden); }
         });
 
         static string? Me(HttpContext http) => Session.User(http, http.RequestServices.GetRequiredService<UserStore>())?.Id;
@@ -44,6 +45,12 @@ public static class ExploreApi
         // Save as for a view IntuiMetra ships (M49): copied to a ud_ view, never saved over.
         g.MapPost("/views/copy", (CopyRequest req, HttpContext http, ExploreService x) => Do(() =>
             x.CopyView(req.Source, req.Name, req.Description, Me(http))));
+        // A designer's read-only setting on one of the site's own views (M49).
+        g.MapPut("/views/{name}/readonly", (string name, ReadOnlyRequest req, HttpContext http, ExploreService x, UserStore users) => Do(() =>
+        {
+            var me = Session.User(http, users);
+            return x.SetViewReadOnly(name, req.ReadOnly, me?.Id, me?.Login);
+        }));
         g.MapDelete("/views/{name}", (string name, HttpContext http, ExploreService x) => Do(() => { x.DropView(name, Me(http)); return null; }));
 
         // Explore Custom Views: the SQL and grid layout, in the same list, folders and owners as dashboards.

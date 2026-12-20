@@ -23,3 +23,6 @@
 .im-form-label { color: var(--im-label); margin-bottom: 4px; }
 .im-form-note { color: var(--im-muted); font-size: 12px; }
 .im-form code { font: 12px Consolas, monospace; background: var(--im-hover); padding: 1px 4px; border-radius: 3px; }
+/* A checkbox line in a form (M49's Read-only). */
+.im-form label.im-check { display: flex; align-items: baseline; gap: 8px; }
+.im-form label.im-check input { display: inline; width: auto; height: auto; margin: 0; }

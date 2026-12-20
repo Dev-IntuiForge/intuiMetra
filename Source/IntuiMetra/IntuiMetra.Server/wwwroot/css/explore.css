@@ -53,3 +53,5 @@ html[data-im-tone="dark"] .ex-node .ex-own { color: #8fb4ff; }
 .ex-prefixed input { margin-top: 0 !important; border-radius: 0 4px 4px 0 !important; }
 .im-open-row.sel { background: var(--im-primary); color: var(--im-primary-fg); }
 .im-open-row.sel small { color: inherit; }
+/* Read-only toggles (M49): pressed while the view is read-only. */
+.ex-btn[aria-pressed="true"] { background: var(--im-hover); border-color: var(--im-fg); font-weight: 600; }

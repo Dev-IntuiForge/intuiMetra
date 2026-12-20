@@ -7,7 +7,7 @@ namespace IntuiMetra.Server.Storage;
 /// to all users. Owners are named entries in metra.owner (users, user groups and locations);
 /// names are unique across all three, so a name alone identifies the owner.</summary>
 public sealed record CustomViewInfo(string Code, string Name, string? Folder, IReadOnlyList<string> Owners, DateTime ModifiedLocal,
-    string RefreshMode = "off", int? RefreshMinutes = null, string Kind = CustomViewKind.Dashboard)
+    string RefreshMode = "off", int? RefreshMinutes = null, string Kind = CustomViewKind.Dashboard, bool ReadOnly = false)
 {
     public bool IsPublished => Owners.Count == 0;
     /// <summary>An Explore Custom View (M48): SQL and a grid layout, no dashboard XML.</summary>
@@ -18,11 +18,15 @@ public sealed record CustomViewInfo(string Code, string Name, string? Folder, IR
     /// and copied (Save as), and its owners and refresh changed, but not saved over, renamed or deleted.
     /// </summary>
     public bool IsUserDefined => Code.StartsWith(CustomViewStore.UserDefinedPrefix, StringComparison.OrdinalIgnoreCase);
+    /// <summary>Can be saved over, renamed and deleted: user defined and not set read-only (M49).</summary>
+    public bool IsEditable => IsUserDefined && !ReadOnly;
 }
 
-/// <summary>A change refused because the Custom View came with IntuiMetra (M49).</summary>
-public sealed class BundledViewException(CustomViewInfo view)
-    : InvalidOperationException($"\u201C{view.Name}\u201D comes with IntuiMetra, so it can't be changed. Use Save as… to make your own copy.")
+/// <summary>A change refused because the Custom View came with IntuiMetra, or is set read-only (M49).</summary>
+public sealed class LockedViewException(CustomViewInfo view)
+    : InvalidOperationException(view.IsUserDefined
+        ? $"\u201C{view.Name}\u201D is set read-only. A designer can set it back in its Settings, or use Save as… to make a copy."
+        : $"\u201C{view.Name}\u201D comes with IntuiMetra, so it can't be changed. Use Save as… to make your own copy.")
 {
     public CustomViewInfo View { get; } = view;
 }
@@ -45,11 +49,11 @@ public sealed class CustomViewStore(ServerSettings settings)
     /// <summary>The code prefix of user defined Custom Views (M49); codes are upper case.</summary>
     public const string UserDefinedPrefix = "UD_";
 
-    /// <summary>Throws if the view came with IntuiMetra (M49). Unknown codes pass, for the caller's own not-found answer.</summary>
-    public CustomViewInfo? EnsureUserDefined(string code)
+    /// <summary>Throws if the view came with IntuiMetra or is set read-only (M49). Unknown codes pass, for the caller's own not-found answer.</summary>
+    public CustomViewInfo? EnsureEditable(string code)
     {
         var v = Get(code);
-        if (v is { IsUserDefined: false }) throw new BundledViewException(v);
+        if (v is { IsEditable: false }) throw new LockedViewException(v);
         return v;
     }
 
@@ -67,7 +71,7 @@ public sealed class CustomViewStore(ServerSettings settings)
             "SELECT v.code, v.name, v.folder, " +
             "       COALESCE((SELECT array_agg(o.name ORDER BY o.name) FROM metra.custom_view_owner vo " +
             "                 JOIN metra.owner o ON o.id = vo.owner_id WHERE vo.custom_view_code = v.code), '{}'), " +
-            "       v.modified_local, v.refresh_mode, v.refresh_minutes, v.kind " +
+            "       v.modified_local, v.refresh_mode, v.refresh_minutes, v.kind, v.read_only " +
             "FROM metra.custom_view v " +
             "WHERE (@p = false OR NOT EXISTS (SELECT 1 FROM metra.custom_view_owner o WHERE o.custom_view_code = v.code)) " +
             "ORDER BY v.folder NULLS FIRST, v.name", c);
@@ -76,7 +80,7 @@ public sealed class CustomViewStore(ServerSettings settings)
         var list = new List<CustomViewInfo>();
         while (r.Read())
             list.Add(new CustomViewInfo(r.GetString(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2),
-                r.GetFieldValue<string[]>(3), r.GetDateTime(4), r.GetString(5), r.IsDBNull(6) ? null : r.GetInt16(6), r.GetString(7)));
+                r.GetFieldValue<string[]>(3), r.GetDateTime(4), r.GetString(5), r.IsDBNull(6) ? null : r.GetInt16(6), r.GetString(7), r.GetBoolean(8)));
         return list;
     }
 
@@ -117,7 +121,7 @@ public sealed class CustomViewStore(ServerSettings settings)
 
     public void Save(string code, XDocument dashboard)
     {
-        EnsureUserDefined(code);
+        EnsureEditable(code);
         using var c = Open();
         using var cmd = new NpgsqlCommand(
             "UPDATE metra.custom_view SET dashboard_xml = @x, modified_local = localtimestamp(0) WHERE code = @c", c);
@@ -139,7 +143,7 @@ public sealed class CustomViewStore(ServerSettings settings)
 
     public void SaveExplore(string code, ExploreContent content)
     {
-        EnsureUserDefined(code);
+        EnsureEditable(code);
         using var c = Open();
         using var cmd = new NpgsqlCommand(
             "UPDATE metra.custom_view SET sql_text = @s, layout_json = @l, modified_local = localtimestamp(0) WHERE code = @c AND kind = 'explore'", c);
@@ -205,12 +209,30 @@ public sealed class CustomViewStore(ServerSettings settings)
 
     /// <summary>Name, folder, owners and automatic refresh. The code never changes, so links keep working.</summary>
     public bool UpdateSettings(string code, string name, string? folder, IReadOnlyList<string> owners,
-        string refreshMode = "off", int? refreshMinutes = null)
+        string refreshMode = "off", int? refreshMinutes = null, bool? readOnly = null, string? userId = null, string? userName = null)
     {
-        // IntuiMetra's own (M49): owners and refresh are the site's choice; name and folder aren't.
-        if (Get(code) is { IsUserDefined: false } own && (own.Name != name || own.Folder != folder)) throw new BundledViewException(own);
+        // IntuiMetra's own, and a read-only view staying read-only (M49): owners and refresh are the
+        // site's choice; name and folder aren't. Setting read-only back allows a rename at the same time.
+        var current = Get(code);
+        if (current is not null)
+        {
+            if (readOnly is not null && readOnly != current.ReadOnly && !current.IsUserDefined)
+                throw new LockedViewException(current);
+            var lockedAfter = !current.IsUserDefined || (current.ReadOnly && (readOnly ?? true));
+            if (lockedAfter && (current.Name != name || current.Folder != folder)) throw new LockedViewException(current);
+        }
         using var c = Open();
         using var tx = c.BeginTransaction();
+        if (current is not null && readOnly is { } ro && ro != current.ReadOnly)
+        {
+            using (var set = new NpgsqlCommand("UPDATE metra.custom_view SET read_only = @r WHERE code = @c", c, tx))
+            {
+                set.Parameters.AddWithValue("r", ro);
+                set.Parameters.AddWithValue("c", code);
+                set.ExecuteNonQuery();
+            }
+            LogReadOnly(c, tx, "custom_view", current.Code, ro, userId, userName);
+        }
         using (var cmd = new NpgsqlCommand(
             "UPDATE metra.custom_view SET name = @n, folder = @f, refresh_mode = @rm, refresh_minutes = @rmin, " +
             "modified_local = localtimestamp(0) WHERE code = @c", c, tx))
@@ -225,6 +247,19 @@ public sealed class CustomViewStore(ServerSettings settings)
         WriteOwners(c, tx, code, owners);
         tx.Commit();
         return true;
+    }
+
+    /// <summary>Records a change of the read-only setting (M49): who, when, on or off.</summary>
+    public static void LogReadOnly(NpgsqlConnection c, NpgsqlTransaction? tx, string kind, string item, bool readOnly, string? userId, string? userName)
+    {
+        using var log = new NpgsqlCommand(
+            "INSERT INTO metra.read_only_change (item_kind, item, read_only, changed_by, changed_by_name) VALUES (@k, @i, @r, @u, @n)", c, tx);
+        log.Parameters.AddWithValue("k", kind);
+        log.Parameters.AddWithValue("i", item);
+        log.Parameters.AddWithValue("r", readOnly);
+        log.Parameters.AddWithValue("u", (object?)userId ?? DBNull.Value);
+        log.Parameters.AddWithValue("n", string.IsNullOrWhiteSpace(userName) ? "IntuiMetra Central" : userName);
+        log.ExecuteNonQuery();
     }
 
     private static void WriteOwners(NpgsqlConnection c, NpgsqlTransaction tx, string code, IReadOnlyList<string> owners)
@@ -247,7 +282,7 @@ public sealed class CustomViewStore(ServerSettings settings)
 
     public bool Delete(string code)
     {
-        EnsureUserDefined(code);
+        EnsureEditable(code);
         using var c = Open();
         using var cmd = new NpgsqlCommand("DELETE FROM metra.custom_view WHERE code = @c", c);
         cmd.Parameters.AddWithValue("c", code);

@@ -149,7 +149,7 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
 
     // ---- the site's own views: report.ud_* ----
 
-    public sealed record UdView(string Name, string ViewName, string? Description, string Sql, string MadeBy, DateTime? ModifiedLocal);
+    public sealed record UdView(string Name, string ViewName, string? Description, string Sql, string MadeBy, DateTime? ModifiedLocal, bool ReadOnly = false);
 
     /// <summary>The site's own views (owned by the author login), name shown without the prefix.</summary>
     public IReadOnlyList<UdView> UdViews()
@@ -168,16 +168,16 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
             using var r = cmd.ExecuteReader();
             while (r.Read()) own.Add((r.GetString(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2)));
         }
-        var saved = new Dictionary<string, (string Sql, string MadeBy, DateTime Modified)>();
+        var saved = new Dictionary<string, (string Sql, string MadeBy, DateTime Modified, bool ReadOnly)>();
         using (var c = new NpgsqlConnection(settings.MetadataConnection))
         {
             c.Open();
-            using var cmd = new NpgsqlCommand("SELECT view_name, sql_text, made_by, modified_local FROM metra.ud_view", c);
+            using var cmd = new NpgsqlCommand("SELECT view_name, sql_text, made_by, modified_local, read_only FROM metra.ud_view", c);
             using var r = cmd.ExecuteReader();
-            while (r.Read()) saved[r.GetString(0)] = (r.GetString(1), r.GetString(2), r.GetDateTime(3));
+            while (r.Read()) saved[r.GetString(0)] = (r.GetString(1), r.GetString(2), r.GetDateTime(3), r.GetBoolean(4));
         }
         return own.Select(v => saved.TryGetValue(v.View, out var s)
-                ? new UdView(v.View[Prefix.Length..], v.View, v.Comment, s.Sql, s.MadeBy, s.Modified)
+                ? new UdView(v.View[Prefix.Length..], v.View, v.Comment, s.Sql, s.MadeBy, s.Modified, s.ReadOnly)
                 : new UdView(v.View[Prefix.Length..], v.View, v.Comment, v.Def.Trim(), "user", null))
             .ToList();
     }
@@ -200,6 +200,7 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
     {
         var view = ViewName(name) ?? throw new Problem("A view name starts with a letter and has only letters, digits and underscores (up to 60).");
         if (SqlText.CheckSingle(sql, out var body) is { } bad) throw new Problem(bad);
+        EnsureNotReadOnly(view);
         Run(body, 0);   // checks it as a query, as the dashboards will read it
 
         using var c = new NpgsqlConnection(settings.AuthoringConnection);
@@ -227,7 +228,7 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
         }
         catch (PostgresException pg) when (pg.SqlState == "42501")
         {
-            throw new Problem($"{view} belongs to IntuiMetra or a package, so it can't be changed here.", 403);
+            throw new Problem(pg.MessageText.Contains("read-only") ? pg.MessageText : $"{view} comes with IntuiMetra, so it can't be changed. Use Save as my view… to copy it.", 403);
         }
         catch (Exception ex) { throw Translate(ex, $"CREATE OR REPLACE VIEW report.{view} AS\n".Length); }
         var comment = string.IsNullOrWhiteSpace(description) ? "NULL" : "'" + description.Trim().Replace("'", "''") + "'";
@@ -291,6 +292,7 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
     public void DropView(string? name, string? userId)
     {
         var view = ViewName(name) ?? throw new Problem("No such view.", 404);
+        EnsureNotReadOnly(view);
         if (views.UsingReportView(view) is { Count: > 0 } users)
             throw new Problem($"{Names(users)} use{(users.Count == 1 ? "s" : "")} it. Change or delete {(users.Count == 1 ? "that view" : "those views")} first.", 409);
         using (var c = new NpgsqlConnection(settings.AuthoringConnection))
@@ -298,7 +300,7 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
             c.Open();
             try { Exec(c, null, $"DROP VIEW report.{view}"); }
             catch (PostgresException pg) when (pg.SqlState == "42P01") { throw new Problem("No such view.", 404); }
-            catch (PostgresException pg) when (pg.SqlState == "42501") { throw new Problem($"{view} belongs to IntuiMetra or a package, so it can't be deleted here.", 403); }
+            catch (PostgresException pg) when (pg.SqlState == "42501") { throw new Problem(pg.MessageText.Contains("read-only") ? pg.MessageText : $"{view} comes with IntuiMetra, so it can't be deleted.", 403); }
             catch (PostgresException pg) when (pg.SqlState == "2BP01") { throw new Problem($"Other views use it: {pg.Detail ?? pg.MessageText}", 409); }
         }
         using (var m = new NpgsqlConnection(settings.MetadataConnection))
@@ -309,6 +311,50 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
             del.ExecuteNonQuery();
         }
         log.LogInformation("Explore: {User} dropped view report.{View}", userId, view);
+    }
+
+    /// <summary>Refuses a change to a view a designer set read-only (M49). The database refuses it too.</summary>
+    private void EnsureNotReadOnly(string view)
+    {
+        using var m = new NpgsqlConnection(settings.MetadataConnection);
+        m.Open();
+        using var cmd = new NpgsqlCommand("SELECT read_only FROM metra.ud_view WHERE view_name = @v", m);
+        cmd.Parameters.AddWithValue("v", view);
+        if (cmd.ExecuteScalar() is true)
+            throw new Problem($"{view[Prefix.Length..]} is set read-only. Set it back first (Read-only, beside My views), or save under a new name.", 403);
+    }
+
+    /// <summary>
+    /// A designer sets one of the site's own views read-only, or back (M49). Logged. A view made
+    /// outside Explore (no metra.ud_view row yet) gets one, with PostgreSQL's text of its SQL.
+    /// </summary>
+    public UdView SetViewReadOnly(string? name, bool readOnly, string? userId, string? userName)
+    {
+        var view = ViewName(name) ?? throw new Problem("No such view.", 404);
+        var own = UdViews().FirstOrDefault(v => v.ViewName == view) ?? throw new Problem("No such view of this site's own.", 404);
+        if (own.ReadOnly == readOnly) return own;
+        using (var m = new NpgsqlConnection(settings.MetadataConnection))
+        {
+            m.Open();
+            using var tx = m.BeginTransaction();
+            using (var up = new NpgsqlCommand("""
+                INSERT INTO metra.ud_view (view_name, sql_text, description, read_only, created_by, modified_by)
+                VALUES (@v, @s, @d, @r, @u, @u)
+                ON CONFLICT (view_name) DO UPDATE SET read_only = EXCLUDED.read_only
+                """, m, tx))
+            {
+                up.Parameters.AddWithValue("v", view);
+                up.Parameters.AddWithValue("s", own.Sql);
+                up.Parameters.AddWithValue("d", (object?)own.Description ?? DBNull.Value);
+                up.Parameters.AddWithValue("r", readOnly);
+                up.Parameters.AddWithValue("u", (object?)userId ?? DBNull.Value);
+                up.ExecuteNonQuery();
+            }
+            CustomViewStore.LogReadOnly(m, tx, "view", view, readOnly, userId, userName);
+            tx.Commit();
+        }
+        log.LogInformation("Explore: {User} set report.{View} {State}", userName, view, readOnly ? "read-only" : "editable");
+        return UdViews().First(v => v.ViewName == view);
     }
 
     private static string Names(IReadOnlyList<CustomViewInfo> list) =>

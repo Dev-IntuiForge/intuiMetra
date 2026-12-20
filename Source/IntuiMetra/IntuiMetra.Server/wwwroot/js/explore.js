@@ -10,7 +10,15 @@
     let session = null;
     let current = null;          // the open Explore Custom View: { code, name, folder, owners }
     let currentView = null;      // the ud_ view chosen in My views: { name, description, sql }
-    const setView = v => { currentView = v; document.getElementById('cmdUpdateView').disabled = !v; };
+    // The view chosen in My views; a read-only one (M49) can be run and saved under a new name only.
+    const setView = v => {
+        currentView = v;
+        const ro = !!v?.readOnly, b = id => document.getElementById(id);
+        b('cmdUpdateView').disabled = !v || ro;
+        b('cmdDeleteView').disabled = !v || ro;
+        b('cmdViewReadOnly').disabled = !v;
+        b('cmdViewReadOnly').setAttribute('aria-pressed', ro ? 'true' : 'false');
+    };
     let lastRun = null;          // { sql, result }
     let dirty = false;
     let errorMarker = null;
@@ -19,8 +27,9 @@
         const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
         if (r.status === 204) return null;
         const text = await r.text();
-        const data = text ? JSON.parse(text) : null;
-        if (!r.ok) { const e = new Error(data?.error || r.statusText); e.data = data; e.status = r.status; throw e; }
+        let data = null;
+        try { data = text ? JSON.parse(text) : null; } catch { data = text; }   // /api/manage answers refusals as text
+        if (!r.ok) { const e = new Error(data?.error || (typeof data === 'string' && data) || r.statusText); e.data = data; e.status = r.status; throw e; }
         return data;
     }
 
@@ -175,10 +184,12 @@
 
     // ---- My views: the site's own report.ud_* ----
     let udViews = [];
+    let quietBox = false;   // set while the box is redrawn, so the editor isn't reloaded
     const udBox = new DevExpress.ui.dxSelectBox($('udViews'), {
-        items: [], displayExpr: 'name', valueExpr: 'name', placeholder: 'Choose a view…', searchEnabled: true, width: 220,
+        items: [], displayExpr: v => v ? v.name + (v.readOnly ? ' (read-only)' : '') : '', valueExpr: 'name', placeholder: 'Choose a view…', searchEnabled: true, width: 220,
         showClearButton: true,
         onValueChanged: async e => {
+            if (quietBox) return;
             if (e.value === (currentView?.name ?? null)) return;
             const v = udViews.find(x => x.name === e.value) || null;
             if (v && dirty && !(await confirmDiscard())) { udBox.option('value', currentView?.name ?? null); return; }
@@ -283,6 +294,19 @@
         loadCatalog();
     });
 
+    // A designer's Read-only setting on the chosen view (M49). The database keeps it as it is too.
+    $('cmdViewReadOnly').addEventListener('click', async () => {
+        if (!currentView) return;
+        const to = !currentView.readOnly;
+        try {
+            const v = await call('PUT', '/api/explore/views/' + encodeURIComponent(currentView.name) + '/readonly', { readOnly: to });
+            await loadViews();
+            setView(udViews.find(x => x.name === v.name) || v);
+            quietBox = true; udBox.option('value', null); udBox.option('value', v.name); quietBox = false;   // redraws "(read-only)"
+            $('status').textContent = to ? `${v.name} is read-only: it can be run and saved under a new name, not changed or deleted.` : `${v.name} can be changed again.`;
+        } catch (e) { $('status').textContent = e.message; }
+    });
+
     $('cmdDeleteView').addEventListener('click', async () => {
         if (!currentView) { $('status').textContent = 'Choose a view in My views first.'; return; }
         const v = currentView;
@@ -304,10 +328,15 @@
         $('cvName').textContent = current ? current.name : 'New exploration';
         $('cvName').title = current ? `${current.name} (${current.code})` + (current.folder ? ` in ${current.folder}` : '') : 'Not saved yet';
         // IntuiMetra's own Explore views (M49): Save as only.
-        const bundled = !!current && current.isUserDefined === false;
-        $('cmdDelete').disabled = !current || bundled;
-        $('cmdSave').disabled = bundled;
-        $('cmdSave').title = bundled ? 'This Explore view comes with IntuiMetra: use Save as… to keep your changes' : 'Save the SQL and the grid layout (Ctrl+S)';
+        // IntuiMetra's own and read-only Explore views (M49): Save as only.
+        const locked = !!current && current.isEditable === false;
+        $('cmdDelete').disabled = !current || locked;
+        $('cmdSave').disabled = locked;
+        $('cmdSave').title = !locked ? 'Save the SQL and the grid layout (Ctrl+S)'
+            : current.isUserDefined ? 'This Explore view is set read-only: use Save as… to keep your changes, or set it back with Read-only'
+            : 'This Explore view comes with IntuiMetra: use Save as… to keep your changes';
+        $('cmdCvReadOnly').disabled = !current || !current.isUserDefined;
+        $('cmdCvReadOnly').setAttribute('aria-pressed', current?.readOnly ? 'true' : 'false');
         document.title = (current ? current.name + ' — ' : '') + 'Explore — IntuiMetra Central';
         if (current) history.replaceState(null, '', '/explore?code=' + encodeURIComponent(current.code));
     }
@@ -339,7 +368,11 @@
 
     async function save() {
         if (!current) return saveAs();
-        if (current.isUserDefined === false) { $('status').textContent = `${current.name} comes with IntuiMetra, so it can't be saved over. Use Save as… to keep your changes.`; return; }
+        if (current.isEditable === false) {
+            $('status').textContent = current.isUserDefined ? `${current.name} is set read-only. Use Save as… to keep your changes, or set it back with Read-only.`
+                : `${current.name} comes with IntuiMetra, so it can't be saved over. Use Save as… to keep your changes.`;
+            return;
+        }
         try {
             await call('PUT', '/api/explore/cv/' + encodeURIComponent(current.code), Object.assign({ name: current.name, folder: current.folder }, content()));
             markClean();
@@ -435,6 +468,21 @@
             buttons: [{ text: 'Cancel', value: null }, { text: 'Open', value: true, primary: true }],
             validate: async () => chosen ? null : 'Choose a view.' });
         if (ok && chosen) await open(chosen).catch(e => showError(e, 0));
+    });
+
+    // A designer's Read-only setting on the open Explore view (M49), through its Custom View settings.
+    $('cmdCvReadOnly').addEventListener('click', async () => {
+        if (!current?.isUserDefined) return;
+        const to = !current.readOnly;
+        if (dirty) { $('status').textContent = 'Save or discard the changes before changing Read-only.'; return; }
+        try {
+            await call('PUT', '/api/manage/views/' + encodeURIComponent(current.code) + '/settings', {
+                name: current.name, folder: current.folder, owners: current.owners,
+                refreshMode: current.refreshMode, refreshMinutes: current.refreshMinutes, readOnly: to });
+            current = (await call('GET', '/api/explore/cv/' + encodeURIComponent(current.code))).view;
+            showCurrent();
+            $('status').textContent = to ? `${current.name} is read-only: it can be run and copied with Save as…, not saved over or deleted.` : `${current.name} can be changed again.`;
+        } catch (e) { $('status').textContent = e.message; }
     });
 
     $('cmdDelete').addEventListener('click', async () => {
