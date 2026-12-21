@@ -580,6 +580,20 @@ Safeguards:
   - **Manage views** is the former main list. **Options** is a web page (`/options`) in a Central window: sections on the left (*Appearance: Viewer, Designer, Loading image*; *Printing, Automation, Users* shown as later), the Ace editor for CSS, and a live preview: theme changes reload it with `?theme=`, CSS shows as you type. It replaces the M38 WinForms Options window.
   - Not built: sign-in and the user menu, the personal theme, *Auto*, Apply licence (it says the Licence Server connection isn't built yet), the admin port (§7.2).
 
+### 5.9 Buying and replenishment add-on (M52, Jeff 2026-12-21; decided, not built)
+
+**Jeff:** planning, open-to-buy and purchase order production sound like an add-on module for Central; replenishment in general, since that includes warehouse supply to stores; treat purchase orders to suppliers as different from replenishment from the warehouse; designed to assist the process, not provide everything necessary, which is still an ERP job; Retail Pro (8, 9, Prism) has auto min/max, so IntuiMetra only works with min/max ordering and replenishment. Written up in the product proposal's first draft (`Source/IntuiMetra/Documentation`, §24).
+
+- **A licensed Central add-on that proposes; a person approves; the retail system (or ERP) keeps the documents.** IntuiMetra never becomes a second place where orders live. It writes to its own schema with its own login (plans, proposals, policies); the reporting logins stay read-only.
+- **Min/max is the basis.** Retail Pro sets minimums and maximums (its auto min/max calculates them); IntuiMetra reads them (`core.stock_position.min_qty`/`max_qty`), orders and replenishes against them, and flags ones that look wrong. It doesn't calculate them.
+- **Two separate functions, plus optional planning:**
+  - **Warehouse and store replenishment** (stock the business owns): store needs from the warehouse, new-season distribution with a reserve held back to follow sell-through, store-to-store rebalancing, shortfalls shared by a stated rule. Output: a Retail Pro **transfer order** from the warehouse listing the stores; Retail Pro sends it to those stores, and fulfilment and receiving stay in Retail Pro.
+  - **Supplier purchasing:** suggested orders from min/max against on hand and on order, rounded to pack sizes, with lead time; new-season orders that keep each store's planned share whether delivered to the stores or to the warehouse (then that share becomes the transfer order); an ordering policy per supplier (stores or head office raise, consolidated or not, who approves). Output: a draft **purchase order** in Retail Pro.
+  - **Planning and open-to-buy (optional):** plans by month, department and store with re-forecasts; an order counts against its destination store's budget even when delivered to the warehouse. Plain sales targets stay in core Central (Business Pulse needs them everywhere).
+- **Setups:** single store (supplier orders only); small group (plus rebalancing); mid-range with the warehouse as a Retail Pro location (transfer orders, two-stage: gains most); ERP or third-party warehouse (store replenishment is a PO to the warehouse as a vendor; needs that warehouse's available stock from an agent; supplier buying is the ERP's).
+- **Left to an ERP:** supplier invoices and matching, warehouse operations (picking, put-away, labour, carriers), landed cost and inter-company pricing, EDI, min/max calculation, statistical forecasting and supply-chain optimisation.
+- **Data:** held — warehouses as locations, min/max, orders on suppliers or other locations with dates, transfers with order links, ETA and verification, lead times, costs, sizes, seasons. Needed — pack sizes and order minimums, store delivery days, each transfer order's store lines, a vendor flag for warehouses (so supplier dashboards leave them out and their orders count as replenishment), ordering policies, plans, external warehouse availability, and output agents for transfer orders and purchase orders.
+
 ## 6. Data agents, maps and pipelines
 
 ### 6.1 Data agents (M26, decided)
