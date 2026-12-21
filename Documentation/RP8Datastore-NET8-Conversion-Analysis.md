@@ -316,7 +316,7 @@ Custom columns (D61) hold values. They can't hold a hierarchy someone maintains,
 | D80 | Structure for AI-written SQL | **An AI agent may generate SQL for DevExpress dashboard data sources; executing the SQL is the dashboard's domain.** | (1) `COMMENT ON` the key tables and columns (sign rule, stock_date rule, `doc_line_*` reconciliation only), so the rules are in the catalog the agent reads. (2) Reporting views as the stable contract: `v_sales_line`, `v_stock_movement_style`, `v_on_hand`, `v_order_outstanding`, `v_document_header` (replaces the polymorphic `document_id` join), `v_brand_inventory`. (3) `metra.metric`: vetted measure definitions (SQL expression, grain, description) the agent reuses. (4) `metra.data_source` descriptions double as worked examples. (5) `core.calendar_day` for period joins instead of date arithmetic. (6) Custom field captions (`metra.custom_field_label`) read before custom columns. (7) Standard parameter names stay O33. |
 | D81 | Where line rounding happens (refines D60, D79) | **The Retail Pro agents follow the Retail Pro rules; no rounding decision sits in the database itself. It could be an option that IntuiMetra applies to line summaries as well, so the RP data agents need not pre-process that part.** | `source_system.round_lines_in_db` (default on) and `money_decimals` (2). A BEFORE INSERT/UPDATE trigger on every core table with `doc_line_*` columns fills each NULL `line_<x>` from `doc_line_<x>` rounded half away from zero, and sets `line_ext_tax` by rounded subtraction. A value the agent supplies is kept, so an agent may still round itself; on UPDATE a changed `doc_line_<x>` re-rounds `line_<x>` unless the statement also set it. Agents can therefore send only the unrounded document values. |
 | D82 | Which agent is built first (Jeff, 2026-12-13) | **The RP9 agent is built first, then RP8.** | RP8 came first only because the legacy RP8 Datastore was the foundation for the approach, which doesn't define the build. Two RP9 clients are interested in dashboards now, and two RP8 clients may be. Prism follows RP9 closely: its schema is nearly the same (D10). |
-| D83 | Store allocations on PO and TO items; order types (Jeff, 2026-12-21; restores a level D12 dropped) | **A PO or TO is a header, its inventory items, and store allocations under every item, even for a single store: the item's order qty equals the sum of its allocations. Single store, multi-store, drop ship and marked for are PO/TO types on the header,** as in Retail Pro (RP9 `PO.PO_TYPE`), not per allocation and not derived. Marked-for allocations are carried into a transfer order, and from the TO into picking/packing slips the warehouse uses to prepare shipments. | The RP8 datastore work and RP9 have this level (`PO_QTY`: per item per store `ORD_QTY`, `RCVD_QTY`; `TORD_QTY`: `ORD_QTY`, `SENT_QTY`), but the schema draft followed D12's summary and left it out. Proposed: `core.order_line_allocation` (`order_line_id` → `order_document_line`, `dest_site_id`, `ordered_qty`, `fulfilled_qty` = received for a PO or sent for a TO, `cancelled_qty`, generated `outstanding_qty`, `from_allocation_id` from a TO allocation to the PO allocation it came from, plus source keys and load columns; unique (`order_line_id`, `dest_site_id`)); the PO/TO types added to `core.order_type` and mapped from the source; ship-to, bill-to and marked-for stores on `order_document` as Retail Pro holds them. `site_id` copied from the header by trigger; data scope on `site_id, dest_site_id`. Allocations that don't sum to the item qty are a Data Health finding, not a load failure. Picking/packing slips: advice documents linked to their TO (an order type to add), no stock effect; the transfer slip is the shipment. Not yet in the schema draft. |
+| D83 | Store allocations on PO and TO items; order types (Jeff, 2026-12-21; restores a level D12 dropped) | **A PO or TO is a header, its inventory items, and store allocations under every item, even for a single store: the item's order qty equals the sum of its allocations. Drop ship and marked for are PO types on the header,** as in Retail Pro (`PO_TYPE` 0 Drop Ship, 1 Marked For, 2 Multi-Sub Drop Ship, 3 Multi-Sub Marked For; TO `TO_TYPE` 0 Single, 1 Multi-Sub). Retail Pro's single/multi is subsidiaries; multi-store is read from the allocations. Field mapping for RP8, RP9 and Prism: §"Retail Pro PO and TO fields" under the order documents section. Marked-for allocations are carried into a transfer order, and from the TO into picking/packing slips the warehouse uses to prepare shipments. | The RP8 datastore work and RP9 have this level (`PO_QTY`: per item per store `ORD_QTY`, `RCVD_QTY`; `TORD_QTY`: `ORD_QTY`, `SENT_QTY`), but the schema draft followed D12's summary and left it out. Proposed: `core.order_line_allocation` (`order_line_id` → `order_document_line`, `dest_site_id`, `ordered_qty`, `fulfilled_qty` = received for a PO or sent for a TO, `cancelled_qty`, generated `outstanding_qty`, `from_allocation_id` from a TO allocation to the PO allocation it came from, plus source keys and load columns; unique (`order_line_id`, `dest_site_id`)); the PO/TO types added to `core.order_type` and mapped from the source; ship-to, bill-to and marked-for stores on `order_document` as Retail Pro holds them. `site_id` copied from the header by trigger; data scope on `site_id, dest_site_id`. Allocations that don't sum to the item qty are a Data Health finding, not a load failure. Picking/packing slips: advice documents linked to their TO (an order type to add), no stock effect; the transfer slip is the shipment. Not yet in the schema draft. |
 
 ---
 
@@ -624,7 +624,65 @@ A sales line with no stock effect (a fee, a non-inventory item) has a line but n
 POs, SOs, TOs, pending receipts and ASNs never move stock, so they write **no** movement rows.
 - **Header:** `order_type` (`PO`, `SALES_ORDER`, `TRANSFER_ORDER`, `PENDING_RECEIPT`, `ASN`), number, store, counterparty (vendor, customer or store), dates, status.
 - **Lines:** variant, ordered qty, received/fulfilled qty, outstanding qty, cost/price.
-- **Store allocations (D83):** under every line, the qty per store (ordered, received or sent), even for a single store; the PO/TO type (single store, multi-store, drop ship, marked for) is on the header.
+- **Store allocations (D83):** under every line, the qty per store (ordered, and received for a PO or sent for a TO), even for a single store. The PO/TO type (drop ship or marked for; single or multi-subsidiary) is on the header. Whether an order is multi-store is read from its allocations (more than one store), not from the type.
+
+#### Retail Pro PO and TO fields (D83, checked 2026-12-21)
+
+Checked against the RP9 schema (`Documentation/CMS 20261104 0758.sql`: `PO`, `PO_ITEM`, `PO_QTY`, `TORD`, `TORD_ITEM`, `TORD_QTY` and their column comments), Prism's object models and data service schema (PrismSDK `Prism.Model.PurchaseOrder`, `POQuantity`, `TransferOrder`, `TOrdQty`; RP8toPrism `RPSODS/rpsods.sql`), and RP8's field list (RP8toPrism `RProV8TableSchema/POs.txt`, `TOs.txt`).
+
+**The type fields.** In Retail Pro, "single" and "multi" mean subsidiaries, not stores.
+
+| Field | Values | RP8 | RP9 | Prism |
+|---|---|---|---|---|
+| PO type | 0 Drop Ship, 1 Marked For, 2 Multi-Sub Drop Ship, 3 Multi-Sub Marked For | `fidPOType` (enum; values to confirm from an RP8 database) | `PO.PO_TYPE` | `po.po_type` |
+| TO type | 0 Single subsidiary, 1 Multi-Sub | none found (RP8 TOs have no type field) | `TORD.TO_TYPE` | `TransferOrder.ToType` |
+| Multi-store | more than one store allocation on the order | per-store qty on each item | count of `PO_QTY` / `TORD_QTY` stores | count of `POQuantity` / `TOrdQty` stores; `auto_po_config.multi_store` is an auto-PO option, not a PO field |
+
+**Header stores.**
+
+| Meaning | RP8 | RP9 | Prism | Datastore (`order_document`) |
+|---|---|---|---|---|
+| Store raising the PO, or the TO's origin (transfer from) | Store/Station; TO `fidTOTransferFrom` | `PO.STORE_NO`; `TORD.STORE_NO` | `store_sid` | `site_id` |
+| Ship-to (where a PO is delivered; the warehouse on a marked-for PO) | `fidPOShipTo` | `PO.SHIPTO_STORE_NO` | `shipto_store_sid` | `ship_to_site_id` (to add) |
+| Bill-to | `fidPOBillTo` | `PO.BILLTO_STORE_NO` | `billto_store_sid` | `bill_to_site_id` (to add) |
+| Marked-for (single-store marked-for PO) | `fidPOMarkedFor` | `PO.MARKEDFOR_STORE_NO` | `markedfor_store_sid` | `marked_for_site_id` (to add) |
+
+RP9 stores are numbered within a subsidiary (`SBS_NO` + `STORE_NO`), Prism's by SID, RP8's by store number; the agent resolves each to one `core.site`.
+
+**Allocations: quantity per item per store.**
+
+| Meaning | RP8 | RP9 | Prism | Datastore |
+|---|---|---|---|---|
+| PO qty for a store | store on order (`fidStrOrd`), with case qty | `PO_QTY.ORD_QTY` by (`PO_SID`, `ITEM_POS`, `SBS_NO`, `STORE_NO`) | `POQuantity.ord_qty` by `po_item_sid`, `sbs_sid`, `store_sid` | `order_line_allocation.ordered_qty` |
+| PO qty received for a store | store received (`fidStrRcvd`) | `PO_QTY.RCVD_QTY` | `POQuantity.rcvd_qty` | `fulfilled_qty` |
+| TO qty for a store | per-store qty on the TO item; totals `fidTOItmTotalQty`, `fidTOItmTotalQtySent` | `TORD_QTY.ORD_QTY` | `TOrdQty.ord_qty` | `ordered_qty` |
+| TO qty sent to a store | as above | `TORD_QTY.SENT_QTY` | `TOrdQty.sent_qty` | `fulfilled_qty` |
+
+- **Signs on TO quantities (Prism documents this; RP9 to confirm on data):** a positive `ORD_QTY` is the qty assigned to that store; a negative one is the item's ordered qty, held on the origin's row. `SENT_QTY` follows the same rule. The agent loads positive rows as allocations and uses the negative row as the line's ordered (or sent) qty. Summing raw TO quantity rows would cancel to zero, which would break TO reporting.
+- **Multi-subsidiary lines:** `PO_ITEM.SRC_SBS_NO` / `TORD_ITEM.SRC_SBS_NO` records which subsidiary an item was pulled from on a multi-sub PO or TO. Kept on the line.
+
+**Other header fields that matter for PO and TO reporting.**
+
+| Meaning | RP9 | Prism | Datastore |
+|---|---|---|---|
+| Status | `PO.STATUS` | 0 Pending, 1 Completed, 2 WIP | `order_status` (mapped) |
+| Approval | `APPROV_STATUS` (Approved, Rejected, Waiting for approval, On hold), `APPROVBY_ID`, `APPROV_DATE` | same | approval status, by, date (to add) |
+| Pending PO; held; active; verified | `PENDING_PO`, `HELD`, `ACTIVE`, `VERIFIED` | same | flags (to add) |
+| Raised from a sales order | `FROM_SO`, `SO_SID` | same | link to the SO's `order_document` (to add) |
+| Reference PO | `REF_PO_SID` | same | link (to add) |
+| Season | `SEASON_ID` | `season_sid` | `season_id` (to add) |
+| Dates | `CREATED_DATE`, `SHIPPING_DATE`, `CANCEL_DATE`, `SENT_DATE`, `SUBMITTED_DATE` | same | `business_date`, `ship_date`, `cancel_date`; sent and submitted (to add) |
+| Reason; carrier | `DOC_REASON_ID`; `CARRIER` | `po_reason_sid` | `reason_id`; carrier (to add) |
+| TO source document | `TORD.REF_DOC_TYPE` + `REF_DOC_NO` (3 = PO, 7 = voucher, i.e. a receipt) | `RefDocType` + `RefDocSid`/`RefDocNo` (1 Invoice, 2 TO, 3 PO, … 7 Voucher, 13 ASN) | link to the source PO or receipt (to add) |
+| TO activation | `TORD.ACTIVATE_DATE` | same | (to add) |
+
+**For marked-for flows:** a marked-for PO is delivered to its ship-to store (the warehouse) and received there. The TO that distributes it refers back to the PO (`REF_DOC_TYPE` 3) or to the receipt voucher (7). Storing that reference lets reporting follow a store's quantity from PO allocation to TO allocation, the transfer slip and the store's receipt.
+
+**Datastore changes this needs (D83, not yet in the schema draft):**
+- `core.order_type`: PO and TO types as rows with attributes, so a report can group by either delivery (drop ship, marked for) or subsidiary span (single, multi), and keep the source's value.
+- `order_document`: ship-to, bill-to and marked-for sites; approval status, by and date; pending, held, active and verified flags; season; sent and submitted dates; carrier; activation date; links to the source sales order, reference PO and (for a TO) source document.
+- `order_document_line`: source subsidiary.
+- `core.order_line_allocation`: as in D83, with the sign rule applied by the agent.
 
 SO deposits are recorded as `sales_tender` rows that point at the order. When stock actually moves, the receipt, slip or sale appears in the stock audit and its own document tables.
 
