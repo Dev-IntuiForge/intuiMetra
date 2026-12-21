@@ -109,14 +109,24 @@ const views = [
   },
   {
     name: 'report.order_rows', table: 'core.order_document',
-    comment: 'Orders (purchase, sales, transfer) for dashboards: a HEADER row per document (line 0, header totals once) and LINE rows.',
+    comment: 'Orders (purchase, sales, transfer) for dashboards: a HEADER row per document (line 0, header totals once), LINE rows, and ALLOCATION rows (qty per store under each PO / TO line, D83).',
     context: [...employee, ['order_type', 'text', 'ot.code'], ['order_status', 'text', 'h.order_status'],
       ['vendor_code', 'text', 've.vendor_code'], ['vendor_name', 'text', 've.name'], ['customer_code', 'text', 'cu.customer_code'],
       ['customer_name', 'text', "coalesce(nullif(cu.company_name, ''), nullif(trim(concat_ws(' ', cu.first_name, cu.last_name)), ''))"],
       ['counterpart_site_code', 'text', 'cs.site_code'], ['counterpart_site_name', 'text', 'cs.site_name'],
-      ['expected_date', 'date', 'h.expected_date'], ['ship_date', 'date', 'h.ship_date'], ['cancel_date', 'date', 'h.cancel_date'], ['currency_code', 'text', 'cur.code']],
+      ['expected_date', 'date', 'h.expected_date'], ['ship_date', 'date', 'h.ship_date'], ['cancel_date', 'date', 'h.cancel_date'], ['currency_code', 'text', 'cur.code'],
+      // D83: PO / TO type attributes, the header's stores, approval. Multi-store from all the allocations (a count only).
+      ['order_delivery', 'text', 'ot.delivery'], ['subsidiary_span', 'text', 'ot.subsidiary_span'],
+      ['multi_store', 'text', "CASE WHEN core.order_store_count(h.id) > 1 THEN 'Yes' ELSE 'No' END"],
+      ['ship_to_site_code', 'text', 'sts.site_code'], ['ship_to_site_name', 'text', 'sts.site_name'],
+      ['marked_for_site_code', 'text', 'mfs.site_code'], ['marked_for_site_name', 'text', 'mfs.site_name'],
+      ['approval_status', 'text', 'h.approval_status'], ['is_held', 'text', "CASE WHEN h.is_held THEN 'Yes' ELSE 'No' END"],
+      ['is_pending', 'text', "CASE WHEN h.is_pending THEN 'Yes' ELSE 'No' END"], ['season_code', 'text', 'sn.code'], ['season_name', 'text', 'sn.name'],
+      ['sent_date', 'date', 'h.sent_date'], ['ref_doc_type', 'text', 'h.ref_doc_type'], ['ref_doc_no', 'text', 'h.ref_doc_no']],
     joins: ['LEFT JOIN core.order_type ot ON ot.id = h.order_type_id', 'LEFT JOIN core.vendor ve ON ve.id = h.vendor_id', 'LEFT JOIN core.customer cu ON cu.id = h.customer_id',
-      'LEFT JOIN core.v_site_context cs ON cs.site_id = h.counterpart_site_id', 'LEFT JOIN core.currency cur ON cur.id = h.currency_id'],
+      'LEFT JOIN core.v_site_context cs ON cs.site_id = h.counterpart_site_id', 'LEFT JOIN core.currency cur ON cur.id = h.currency_id',
+      'LEFT JOIN core.v_site_context sts ON sts.site_id = h.ship_to_site_id', 'LEFT JOIN core.v_site_context mfs ON mfs.site_id = h.marked_for_site_id',
+      'LEFT JOIN core.season sn ON sn.id = h.season_id'],
     kinds: {
       HEADER: { from: '', row: 'h.id', line: '0', cols: [['documents', 'int', '1'], ['doc_total_qty', 'num', 'h.total_qty'], ['doc_subtotal', 'num', 'h.subtotal'],
         ['doc_line_subtotal', 'num', 'h.line_subtotal'], ['doc_subtotal_diff', 'num', 'h.subtotal_diff'], ['doc_total_cost', 'num', 'h.total_cost'], ['doc_deposit_total', 'num', 'h.deposit_total']] },
@@ -125,6 +135,14 @@ const views = [
         ['lines', 'int', '1'], ['ordered_units', 'num', 'l.ordered_qty'], ['fulfilled_units', 'num', 'l.fulfilled_qty'], ['cancelled_units', 'num', 'l.cancelled_qty'],
         ['outstanding_units', 'num', 'l.outstanding_qty'], ['unit_cost', 'num', 'l.line_cost'], ['unit_price', 'num', 'l.line_price'],
         ['ordered_ext_cost', 'num', 'l.ordered_qty * l.line_cost'], ['outstanding_ext_cost', 'num', 'l.outstanding_qty * l.line_cost']] },
+      // D83: one row per store allocation, under its line; the line's item identifiers plus the store's.
+      ALLOCATION: { from: `JOIN core.order_document_line l ON l.document_id = h.id JOIN core.order_line_allocation al ON al.line_id = l.id ${itemJoin} JOIN core.v_site_context das ON das.site_id = al.dest_site_id`,
+        row: 'al.id', line: 'l.line_no', cols: [
+        ...itemCols.map(c => c[0].startsWith('vendor') ? ['item_' + c[0], c[1], c[2]] : c), ['line_expected_date', 'date', 'l.expected_date'],
+        ...siteCols('das', 'alloc_').filter(c => /site_(id|code|name)$|company_name|brand_name|region_name|sector_name|site_type_code/.test(c[0])),
+        ['allocations', 'int', '1'], ['alloc_ordered_units', 'num', 'al.ordered_qty'], ['alloc_fulfilled_units', 'num', 'al.fulfilled_qty'],
+        ['alloc_cancelled_units', 'num', 'al.cancelled_qty'], ['alloc_outstanding_units', 'num', 'al.outstanding_qty'],
+        ['alloc_ordered_ext_cost', 'num', 'al.ordered_qty * l.line_cost'], ['alloc_outstanding_ext_cost', 'num', 'al.outstanding_qty * l.line_cost']] },
     },
   },
   {

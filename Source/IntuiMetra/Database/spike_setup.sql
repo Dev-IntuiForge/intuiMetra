@@ -1076,4 +1076,120 @@ LEFT JOIN core.product_category p2 ON p2.id = p1.parent_id
 LEFT JOIN core.vendor ve ON ve.id = coalesce(v.vendor_id, sy.vendor_id);
 GRANT SELECT ON core.v_site_context, core.v_variant_context TO intuimetra_reader, intuimetra_author, intui_reader;
 
+-- ============================================================================================
+-- D83: purchase and transfer orders as Retail Pro holds them (Jeff 2026-12-21). PO / TO types
+-- (drop ship or marked for; one subsidiary or several), the header's stores, approval and links,
+-- the source subsidiary per line, and store allocations under every line, even for a single
+-- store. Multi-store is read from the allocations. Same columns as the schema draft.
+-- ============================================================================================
+ALTER TABLE core.order_type
+    ADD COLUMN IF NOT EXISTS delivery varchar(20) CHECK (delivery IN ('DROP_SHIP','MARKED_FOR')),
+    ADD COLUMN IF NOT EXISTS subsidiary_span varchar(10) CHECK (subsidiary_span IN ('SINGLE','MULTI'));
+INSERT INTO core.order_type (code, name, applies_to, delivery, subsidiary_span, sort_order, is_system) VALUES
+    ('PO_DROP_SHIP',            'Drop ship PO',                    'PURCHASE_ORDER', 'DROP_SHIP',  'SINGLE', 70, true),
+    ('PO_MARKED_FOR',           'Marked for PO',                   'PURCHASE_ORDER', 'MARKED_FOR', 'SINGLE', 71, true),
+    ('PO_MULTI_SUB_DROP_SHIP',  'Multi-subsidiary drop ship PO',   'PURCHASE_ORDER', 'DROP_SHIP',  'MULTI',  72, true),
+    ('PO_MULTI_SUB_MARKED_FOR', 'Multi-subsidiary marked for PO',  'PURCHASE_ORDER', 'MARKED_FOR', 'MULTI',  73, true),
+    ('TO_SINGLE_SUB',           'Transfer order',                  'TRANSFER_ORDER', NULL,         'SINGLE', 80, true),
+    ('TO_MULTI_SUB',            'Multi-subsidiary transfer order', 'TRANSFER_ORDER', NULL,         'MULTI',  81, true)
+ON CONFLICT (code) DO NOTHING;
+
+ALTER TABLE core.order_document
+    ADD COLUMN IF NOT EXISTS ship_to_site_id    core.id_t REFERENCES core.site,
+    ADD COLUMN IF NOT EXISTS bill_to_site_id    core.id_t REFERENCES core.site,
+    ADD COLUMN IF NOT EXISTS marked_for_site_id core.id_t REFERENCES core.site,
+    ADD COLUMN IF NOT EXISTS approval_status    varchar(20) CHECK (approval_status IN ('APPROVED','REJECTED','WAITING','ON_HOLD')),
+    ADD COLUMN IF NOT EXISTS approved_by        core.id_t REFERENCES core.employee,
+    ADD COLUMN IF NOT EXISTS approved_local     core.local_ts,
+    ADD COLUMN IF NOT EXISTS is_pending         boolean NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS is_held            boolean NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS is_active          boolean NOT NULL DEFAULT true,
+    ADD COLUMN IF NOT EXISTS is_verified        boolean NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS season_id          int REFERENCES core.season,
+    ADD COLUMN IF NOT EXISTS reason_id          int REFERENCES core.reason_code,
+    ADD COLUMN IF NOT EXISTS sent_date          date,
+    ADD COLUMN IF NOT EXISTS submitted_date     date,
+    ADD COLUMN IF NOT EXISTS activate_date      date,
+    ADD COLUMN IF NOT EXISTS carrier            varchar(100),
+    ADD COLUMN IF NOT EXISTS sales_order_id     core.id_t REFERENCES core.order_document,
+    ADD COLUMN IF NOT EXISTS ref_order_id       core.id_t REFERENCES core.order_document,
+    ADD COLUMN IF NOT EXISTS ref_receipt_id     core.id_t REFERENCES core.receipt_document,
+    ADD COLUMN IF NOT EXISTS ref_doc_type       varchar(20),
+    ADD COLUMN IF NOT EXISTS ref_doc_no         core.code_t;
+ALTER TABLE core.order_document_line ADD COLUMN IF NOT EXISTS source_subsidiary_id int REFERENCES core.subsidiary;
+
+-- Created as the schema owner so the default grants apply (as for every core table).
+SET ROLE intui_owner;
+CREATE TABLE IF NOT EXISTS core.order_line_allocation (
+    id                  core.id_t PRIMARY KEY,
+    line_id             core.id_t NOT NULL REFERENCES core.order_document_line ON DELETE CASCADE,
+    document_id         core.id_t NOT NULL,
+    source_system_id    int NOT NULL REFERENCES core.source_system,
+    site_id             core.id_t NOT NULL,
+    dest_site_id        core.id_t NOT NULL REFERENCES core.site,
+    ordered_qty         core.qty_t NOT NULL,
+    fulfilled_qty       core.qty_t NOT NULL DEFAULT 0,
+    cancelled_qty       core.qty_t NOT NULL DEFAULT 0,
+    outstanding_qty     core.qty_t GENERATED ALWAYS AS (ordered_qty - fulfilled_qty - cancelled_qty) STORED,
+    from_allocation_id  core.id_t REFERENCES core.order_line_allocation ON DELETE SET NULL,
+    extra               jsonb,
+    UNIQUE (line_id, dest_site_id)
+);
+RESET ROLE;
+GRANT SELECT, INSERT, UPDATE ON core.order_line_allocation TO intui_pos;   -- as the other order tables
+CREATE INDEX IF NOT EXISTS ix_order_line_allocation_doc ON core.order_line_allocation (document_id, dest_site_id);
+CREATE INDEX IF NOT EXISTS ix_order_line_allocation_dest ON core.order_line_allocation (dest_site_id);
+CREATE INDEX IF NOT EXISTS order_line_allocation_site ON core.order_line_allocation (site_id);
+
+-- An allocation's order and location from its line; a line that changes location takes its
+-- allocations with it (header_site_to_lines handles line_id children).
+CREATE OR REPLACE FUNCTION core.allocation_site_from_line() RETURNS trigger
+LANGUAGE plpgsql AS $
+BEGIN
+    SELECT l.document_id, l.site_id INTO NEW.document_id, NEW.site_id FROM core.order_document_line l WHERE l.id = NEW.line_id;
+    RETURN NEW;
+END $;
+DROP TRIGGER IF EXISTS trg_line_site ON core.order_line_allocation;
+CREATE TRIGGER trg_line_site BEFORE INSERT OR UPDATE OF line_id, document_id, site_id ON core.order_line_allocation
+    FOR EACH ROW EXECUTE FUNCTION core.allocation_site_from_line();
+
+CREATE OR REPLACE FUNCTION core.header_site_to_lines() RETURNS trigger
+LANGUAGE plpgsql AS $
+DECLARE t text;
+BEGIN
+    FOREACH t IN ARRAY TG_ARGV LOOP
+        IF t IN ('sales_line_discount', 'sales_line_tax', 'order_line_allocation') THEN
+            EXECUTE format('UPDATE core.%I SET site_id = site_id WHERE line_id = $1', t) USING NEW.id;
+        ELSE
+            EXECUTE format('UPDATE core.%I SET site_id = site_id WHERE document_id = $1', t) USING NEW.id;
+        END IF;
+    END LOOP;
+    RETURN NULL;
+END $;
+DROP TRIGGER IF EXISTS trg_site_to_lines ON core.order_document_line;
+CREATE TRIGGER trg_site_to_lines AFTER UPDATE OF site_id ON core.order_document_line FOR EACH ROW
+    WHEN (OLD.site_id IS DISTINCT FROM NEW.site_id) EXECUTE FUNCTION core.header_site_to_lines('order_line_allocation');
+
+-- How many stores an order allocates to, whatever the reader's scope: a store on a multi-store
+-- PO sees that it is multi-store (the count only, not the other stores).
+CREATE OR REPLACE FUNCTION core.order_store_count(p_document_id core.id_t) RETURNS int
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $
+    SELECT count(DISTINCT a.dest_site_id)::int FROM core.order_line_allocation a WHERE a.document_id = p_document_id
+$;
+REVOKE ALL ON FUNCTION core.order_store_count(core.id_t) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION core.order_store_count(core.id_t) TO intuimetra_reader, intuimetra_author, intui_reader;
+
+-- Who sees an order (M50, seen from either end): the raising location, the counterpart, the
+-- ship-to and marked-for locations, and every store with an allocation on it. A line is seen
+-- by its own locations or when its order is; an allocation by the raising location or its own
+-- store only (its policy must not read the header: the header's reads it).
+SELECT core.apply_scope_policy('core.order_line_allocation', core.scope_expr(ARRAY['site_id', 'dest_site_id']));
+SELECT core.apply_scope_policy('core.order_document',
+    '(' || core.scope_expr(ARRAY['site_id', 'counterpart_site_id', 'ship_to_site_id', 'marked_for_site_id'])
+    || ' OR EXISTS (SELECT 1 FROM core.order_line_allocation a WHERE a.document_id = order_document.id AND '
+    || replace(core.scope_expr(ARRAY['dest_site_id']), 'dest_site_id', 'a.dest_site_id') || '))');
+SELECT core.apply_scope_policy('core.order_document_line',
+    '(' || core.scope_expr(ARRAY['site_id', 'counterpart_site_id'])
+    || ' OR EXISTS (SELECT 1 FROM core.order_document h WHERE h.id = order_document_line.document_id))');
+
 \ir document_rows.sql
