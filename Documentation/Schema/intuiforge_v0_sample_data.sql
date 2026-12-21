@@ -33,6 +33,8 @@
 --   * Tax: STANDARD code; NZ area 15 %, AU area 10 % (core.site_tax_rate).
 --   * Orders (D78): Albany PO placed 11-30 for 10 each of two items, 6 received 12-07
 --     (core.v_order_outstanding shows 4 outstanding); Hamilton layaway 12-08, open.
+--   * Purchase and transfer orders as Retail Pro holds them (D83: types, header stores, store
+--     allocations): run intuiforge_v0_sample_orders.sql after this file.
 --   * Prism (PON, MEL) lines are loaded with unrounded doc_line_* values only; the
 --     database rounds line_* (D81). Movement money is signed (sales negative);
 --     core.v_sales_line shows them positive.

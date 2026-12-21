@@ -638,6 +638,7 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
                 """, c, tx);
             Params(up);
             up.ExecuteNonQuery();
+            store.DashboardChanged(code);   // viewers mustn't keep the replaced dashboard's cached data
             if (before != i.ReadOnly) CustomViewStore.LogReadOnly(c, tx, "custom_view", code, i.ReadOnly, userId, user + " (package)");
         }
         else

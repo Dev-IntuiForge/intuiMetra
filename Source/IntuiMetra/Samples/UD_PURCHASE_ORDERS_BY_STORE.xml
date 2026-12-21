@@ -1,0 +1,214 @@
+<Dashboard RequestParameters="false">
+  <Title Text="Purchase and transfer orders by store" />
+  <DataSources>
+    <SqlDataSource Name="Order rows" ComponentName="sqlDataSource1">
+      <Connection Name="IntuiMetra" FromAppConfig="true" />
+      <Query Type="SelectQuery" Name="Order rows">
+        <Tables>
+          <Table Name="report.order_rows" />
+        </Tables>
+        <Columns>
+          <AllColumns Table="report.order_rows" />
+        </Columns>
+      </Query>
+      <ConnectionOptions CloseConnection="true" />
+    </SqlDataSource>
+  </DataSources>
+  <Items>
+    <ComboBox ComponentName="comboDocType" Name="Document" DataSource="sqlDataSource1" DataMember="Order rows" ComboBoxType="Checked">
+      <DataItems>
+        <Dimension DataMember="document_type" Name="Document" DefaultId="DataItem0" />
+      </DataItems>
+      <FilterDimensions>
+        <Dimension DefaultId="DataItem0" />
+      </FilterDimensions>
+    </ComboBox>
+    <ComboBox ComponentName="comboOrderType" Name="Order type" DataSource="sqlDataSource1" DataMember="Order rows" ComboBoxType="Checked">
+      <DataItems>
+        <Dimension DataMember="order_type_name" Name="Order type" DefaultId="DataItem0" />
+      </DataItems>
+      <FilterDimensions>
+        <Dimension DefaultId="DataItem0" />
+      </FilterDimensions>
+    </ComboBox>
+    <ComboBox ComponentName="comboVendor" Name="Vendor" DataSource="sqlDataSource1" DataMember="Order rows" ComboBoxType="Checked">
+      <DataItems>
+        <Dimension DataMember="vendor_name" Name="Vendor" DefaultId="DataItem0" />
+      </DataItems>
+      <FilterDimensions>
+        <Dimension DefaultId="DataItem0" />
+      </FilterDimensions>
+    </ComboBox>
+    <Card ComponentName="cardTotals" Name="Totals" DataSource="sqlDataSource1" DataMember="Order rows">
+      <DataItems>
+        <Measure DataMember="documents" Name="Orders" DefaultId="DataItem0">
+          <NumericFormat FormatType="Number" Precision="0" Unit="Ones" />
+        </Measure>
+        <Measure DataMember="alloc_ordered_units" Name="Allocated units" DefaultId="DataItem1">
+          <NumericFormat FormatType="Number" Precision="0" Unit="Ones" />
+        </Measure>
+        <Measure DataMember="alloc_fulfilled_units" Name="Received or sent" DefaultId="DataItem2">
+          <NumericFormat FormatType="Number" Precision="0" Unit="Ones" />
+        </Measure>
+        <Measure DataMember="alloc_outstanding_units" Name="Outstanding units" DefaultId="DataItem3">
+          <NumericFormat FormatType="Number" Precision="0" Unit="Ones" />
+        </Measure>
+        <Measure DataMember="alloc_outstanding_ext_cost" Name="Outstanding cost" DefaultId="DataItem4">
+          <NumericFormat FormatType="Currency" Precision="2" Unit="Ones" />
+        </Measure>
+      </DataItems>
+      <Card>
+        <ActualValue DefaultId="DataItem0" />
+      </Card>
+      <Card>
+        <ActualValue DefaultId="DataItem1" />
+      </Card>
+      <Card>
+        <ActualValue DefaultId="DataItem2" />
+      </Card>
+      <Card>
+        <ActualValue DefaultId="DataItem3" />
+      </Card>
+      <Card>
+        <ActualValue DefaultId="DataItem4" />
+      </Card>
+    </Card>
+    <Grid ComponentName="gridOrders" Name="Orders: header, lines and store allocations" DataSource="sqlDataSource1" DataMember="Order rows">
+      <DataItems>
+        <Dimension DataMember="document_no" Name="Order" DefaultId="DataItem0" />
+        <Dimension DataMember="order_type_name" Name="Type" DefaultId="DataItem1" />
+        <Dimension DataMember="vendor_name" Name="Vendor" DefaultId="DataItem2" />
+        <Dimension DataMember="approval_status" Name="Approval" DefaultId="DataItem3" />
+        <Dimension DataMember="multi_store" Name="Multi-store" DefaultId="DataItem4" />
+        <Dimension DataMember="ship_to_site_code" Name="Ship to" DefaultId="DataItem5" />
+        <Dimension DataMember="expected_date" Name="Expected" DateTimeGroupInterval="DayMonthYear" DefaultId="DataItem6" />
+        <Measure DataMember="doc_total_qty" Name="Header qty" DefaultId="DataItem7">
+          <NumericFormat FormatType="Number" Precision="0" Unit="Ones" />
+        </Measure>
+        <Measure DataMember="ordered_units" Name="Line qty" DefaultId="DataItem8">
+          <NumericFormat FormatType="Number" Precision="0" Unit="Ones" />
+        </Measure>
+        <Measure DataMember="alloc_ordered_units" Name="Allocated" DefaultId="DataItem9">
+          <NumericFormat FormatType="Number" Precision="0" Unit="Ones" />
+        </Measure>
+        <Measure DataMember="alloc_fulfilled_units" Name="Received or sent" DefaultId="DataItem10">
+          <NumericFormat FormatType="Number" Precision="0" Unit="Ones" />
+        </Measure>
+        <Measure DataMember="alloc_outstanding_units" Name="Outstanding" DefaultId="DataItem11">
+          <NumericFormat FormatType="Number" Precision="0" Unit="Ones" />
+        </Measure>
+        <Measure DataMember="ordered_units" Name="Line qty" DefaultId="DataItem12">
+          <NumericFormat FormatType="Number" Precision="0" Unit="Ones" />
+        </Measure>
+        <Measure DataMember="doc_total_qty" Name="Header qty" DefaultId="DataItem13">
+          <NumericFormat FormatType="Number" Precision="0" Unit="Ones" />
+        </Measure>
+        <Measure DataMember="alloc_ordered_units" Name="Allocated" DefaultId="DataItem14">
+          <NumericFormat FormatType="Number" Precision="0" Unit="Ones" />
+        </Measure>
+        <Measure DataMember="ordered_units" Name="Line qty" DefaultId="DataItem15">
+          <NumericFormat FormatType="Number" Precision="0" Unit="Ones" />
+        </Measure>
+      </DataItems>
+      <GridColumns>
+        <GridDimensionColumn><Dimension DefaultId="DataItem0" /></GridDimensionColumn>
+        <GridDimensionColumn><Dimension DefaultId="DataItem1" /></GridDimensionColumn>
+        <GridDimensionColumn><Dimension DefaultId="DataItem2" /></GridDimensionColumn>
+        <GridDimensionColumn><Dimension DefaultId="DataItem3" /></GridDimensionColumn>
+        <GridDimensionColumn><Dimension DefaultId="DataItem4" /></GridDimensionColumn>
+        <GridDimensionColumn><Dimension DefaultId="DataItem5" /></GridDimensionColumn>
+        <GridDimensionColumn><Dimension DefaultId="DataItem6" /></GridDimensionColumn>
+        <GridMeasureColumn><Measure DefaultId="DataItem7" /></GridMeasureColumn>
+        <GridMeasureColumn><Measure DefaultId="DataItem8" /></GridMeasureColumn>
+        <GridDeltaColumn Name="Lines vs header">
+          <ActualValue DefaultId="DataItem12" />
+          <TargetValue DefaultId="DataItem13" />
+          <DeltaOptions ValueType="AbsoluteVariation" />
+        </GridDeltaColumn>
+        <GridMeasureColumn><Measure DefaultId="DataItem9" /></GridMeasureColumn>
+        <GridDeltaColumn Name="Allocated vs lines">
+          <ActualValue DefaultId="DataItem14" />
+          <TargetValue DefaultId="DataItem15" />
+          <DeltaOptions ValueType="AbsoluteVariation" />
+        </GridDeltaColumn>
+        <GridMeasureColumn><Measure DefaultId="DataItem10" /></GridMeasureColumn>
+        <GridMeasureColumn><Measure DefaultId="DataItem11" /></GridMeasureColumn>
+      </GridColumns>
+      <GridOptions />
+      <ColumnFilterOptions />
+    </Grid>
+    <Grid ComponentName="gridStores" Name="By store and order type" DataSource="sqlDataSource1" DataMember="Order rows" FilterString="[DataItem6] = 'ALLOCATION'">
+      <DataItems>
+        <Dimension DataMember="alloc_site_name" Name="Store" DefaultId="DataItem0" />
+        <Dimension DataMember="order_type_name" Name="Order type" DefaultId="DataItem1" />
+        <Measure DataMember="alloc_ordered_units" Name="Allocated" DefaultId="DataItem2">
+          <NumericFormat FormatType="Number" Precision="0" Unit="Ones" />
+        </Measure>
+        <Measure DataMember="alloc_fulfilled_units" Name="Received or sent" DefaultId="DataItem3">
+          <NumericFormat FormatType="Number" Precision="0" Unit="Ones" />
+        </Measure>
+        <Measure DataMember="alloc_outstanding_units" Name="Outstanding" DefaultId="DataItem4">
+          <NumericFormat FormatType="Number" Precision="0" Unit="Ones" />
+        </Measure>
+        <Measure DataMember="alloc_outstanding_ext_cost" Name="Outstanding cost" DefaultId="DataItem5">
+          <NumericFormat FormatType="Currency" Precision="2" Unit="Ones" />
+        </Measure>
+        <Dimension DataMember="row_kind" DefaultId="DataItem6" />
+      </DataItems>
+      <HiddenDimensions>
+        <Dimension DefaultId="DataItem6" />
+      </HiddenDimensions>
+      <GridColumns>
+        <GridDimensionColumn><Dimension DefaultId="DataItem0" /></GridDimensionColumn>
+        <GridDimensionColumn><Dimension DefaultId="DataItem1" /></GridDimensionColumn>
+        <GridMeasureColumn><Measure DefaultId="DataItem2" /></GridMeasureColumn>
+        <GridMeasureColumn><Measure DefaultId="DataItem3" /></GridMeasureColumn>
+        <GridMeasureColumn><Measure DefaultId="DataItem4" /></GridMeasureColumn>
+        <GridMeasureColumn><Measure DefaultId="DataItem5" /></GridMeasureColumn>
+      </GridColumns>
+      <GridOptions />
+      <ColumnFilterOptions />
+    </Grid>
+    <Chart ComponentName="chartOutstanding" Name="Outstanding units by store" DataSource="sqlDataSource1" DataMember="Order rows" FilterString="[DataItem3] = 'ALLOCATION'">
+      <DataItems>
+        <Measure DataMember="alloc_outstanding_units" Name="Outstanding" DefaultId="DataItem0" />
+        <Dimension DataMember="alloc_site_name" Name="Store" DefaultId="DataItem1" />
+        <Dimension DataMember="document_type" Name="Document" DefaultId="DataItem2" />
+        <Dimension DataMember="row_kind" DefaultId="DataItem3" />
+      </DataItems>
+      <HiddenDimensions>
+        <Dimension DefaultId="DataItem3" />
+      </HiddenDimensions>
+      <SeriesDimensions>
+        <SeriesDimension DefaultId="DataItem2" />
+      </SeriesDimensions>
+      <Arguments>
+        <Argument DefaultId="DataItem1" />
+      </Arguments>
+      <Panes>
+        <Pane Name="Pane 1">
+          <Series>
+            <Simple SeriesType="StackedBar">
+              <Value DefaultId="DataItem0" />
+            </Simple>
+          </Series>
+        </Pane>
+      </Panes>
+    </Chart>
+  </Items>
+  <LayoutTree>
+    <LayoutGroup Orientation="Vertical">
+      <LayoutGroup Weight="10">
+        <LayoutItem DashboardItem="comboDocType" />
+        <LayoutItem DashboardItem="comboOrderType" />
+        <LayoutItem DashboardItem="comboVendor" />
+      </LayoutGroup>
+      <LayoutItem DashboardItem="cardTotals" Weight="16" />
+      <LayoutItem DashboardItem="gridOrders" Weight="34" />
+      <LayoutGroup Weight="40">
+        <LayoutItem DashboardItem="gridStores" Weight="50" />
+        <LayoutItem DashboardItem="chartOutstanding" Weight="50" />
+      </LayoutGroup>
+    </LayoutGroup>
+  </LayoutTree>
+</Dashboard>

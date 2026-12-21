@@ -110,7 +110,7 @@ const views = [
   {
     name: 'report.order_rows', table: 'core.order_document',
     comment: 'Orders (purchase, sales, transfer) for dashboards: a HEADER row per document (line 0, header totals once), LINE rows, and ALLOCATION rows (qty per store under each PO / TO line, D83).',
-    context: [...employee, ['order_type', 'text', 'ot.code'], ['order_status', 'text', 'h.order_status'],
+    context: [...employee, ['order_type', 'text', 'ot.code'], ['order_type_name', 'text', 'ot.name'], ['order_status', 'text', 'h.order_status'],
       ['vendor_code', 'text', 've.vendor_code'], ['vendor_name', 'text', 've.name'], ['customer_code', 'text', 'cu.customer_code'],
       ['customer_name', 'text', "coalesce(nullif(cu.company_name, ''), nullif(trim(concat_ws(' ', cu.first_name, cu.last_name)), ''))"],
       ['counterpart_site_code', 'text', 'cs.site_code'], ['counterpart_site_name', 'text', 'cs.site_name'],

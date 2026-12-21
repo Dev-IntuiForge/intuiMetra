@@ -44,7 +44,7 @@ public sealed record ExploreContent(string Sql, string? Layout);
 /// Name describes it; Kind is user, group or location.</summary>
 public sealed record OwnerChoice(string Key, string Name, string Kind);
 
-public sealed class CustomViewStore(ServerSettings settings)
+public sealed class CustomViewStore(ServerSettings settings, IntuiMetra.Server.Refresh.DataVersions versions)
 {
     /// <summary>The code prefix of user defined Custom Views (M49); codes are upper case.</summary>
     public const string UserDefinedPrefix = "UD_";
@@ -128,7 +128,14 @@ public sealed class CustomViewStore(ServerSettings settings)
         cmd.Parameters.AddWithValue("x", dashboard.ToString());
         if (cmd.ExecuteNonQuery() == 0)
             throw new KeyNotFoundException($"Custom View '{code}' does not exist");
+        DashboardChanged(code);
     }
+
+    /// <summary>
+    /// A view's dashboard was replaced: its viewers' cached data is dropped (a new data version in
+    /// the cache key, M36), since the new dashboard may read columns or SQL the cache doesn't have.
+    /// </summary>
+    public void DashboardChanged(string code) => versions.Bump(code);
 
     /// <summary>An Explore Custom View's SQL and layout, or null if it isn't one.</summary>
     public ExploreContent? LoadExplore(string code)
