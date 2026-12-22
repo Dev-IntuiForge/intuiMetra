@@ -104,6 +104,7 @@ LEFT JOIN core.workstation ws ON ws.id = h.workstation_id
 LEFT JOIN core.customer cu ON cu.id = h.customer_id
 LEFT JOIN core.employee ca ON ca.id = h.cashier_id
 LEFT JOIN core.currency cur ON cur.id = h.currency_id
+WHERE dt.doc_class = 'SALES'
 UNION ALL
 SELECT 'LINE'::text AS row_kind,
        l.id::text AS row_id,
@@ -208,6 +209,7 @@ LEFT JOIN core.customer cu ON cu.id = h.customer_id
 LEFT JOIN core.employee ca ON ca.id = h.cashier_id
 LEFT JOIN core.currency cur ON cur.id = h.currency_id
 JOIN core.sales_document_line l ON l.document_id = h.id AND l.counts_as_sale LEFT JOIN core.v_variant_context vc ON vc.variant_id = l.variant_id LEFT JOIN core.employee le ON le.id = l.employee_id LEFT JOIN core.reason_code rr ON rr.id = l.return_reason_id LEFT JOIN core.reason_code dr ON dr.id = l.discount_reason_id
+WHERE dt.doc_class = 'SALES'
 UNION ALL
 SELECT 'TENDER'::text AS row_kind,
        t.id::text AS row_id,
@@ -311,9 +313,238 @@ LEFT JOIN core.workstation ws ON ws.id = h.workstation_id
 LEFT JOIN core.customer cu ON cu.id = h.customer_id
 LEFT JOIN core.employee ca ON ca.id = h.cashier_id
 LEFT JOIN core.currency cur ON cur.id = h.currency_id
-JOIN core.sales_tender t ON t.document_id = h.id LEFT JOIN core.tender_type tt ON tt.id = t.tender_type_id LEFT JOIN core.card_brand cb ON cb.id = t.card_brand_id LEFT JOIN core.currency tc ON tc.id = t.currency_id;
-COMMENT ON VIEW report.sales_rows IS 'Sales documents for dashboards: a HEADER row per document (line 0, header totals once), LINE rows, TENDER rows; every row has the document identifiers, each measure one row kind only.';
+JOIN core.sales_tender t ON t.document_id = h.id LEFT JOIN core.tender_type tt ON tt.id = t.tender_type_id LEFT JOIN core.card_brand cb ON cb.id = t.card_brand_id LEFT JOIN core.currency tc ON tc.id = t.currency_id
+WHERE dt.doc_class = 'SALES';
+COMMENT ON VIEW report.sales_rows IS 'Sales documents for dashboards: a HEADER row per document (line 0, header totals once), LINE rows, TENDER rows; every row has the document identifiers, each measure one row kind only. Till events (cash drops, abandoned receipts...) are in report.till_event_rows.';
 GRANT SELECT ON report.sales_rows TO intuimetra_reader, intuimetra_author, intui_reader;
+
+DROP VIEW IF EXISTS report.till_event_rows;
+CREATE VIEW report.till_event_rows WITH (security_invoker = true) AS
+SELECT 'HEADER'::text AS row_kind,
+       h.id::text AS row_id,
+       0::integer AS line_no,
+       h.id::text AS document_id,
+       h.document_no::text AS document_no,
+       dt.code::text AS document_type,
+       ds.code::text AS document_status,
+       h.business_date::date AS business_date,
+       h.business_time::time(0) without time zone AS business_time,
+       h.occurred_local::timestamp without time zone AS occurred_local,
+       s.site_id::text AS site_id,
+       s.site_code::text AS site_code,
+       s.site_name::text AS site_name,
+       s.corporation_code::text AS corporation_code,
+       s.corporation_name::text AS corporation_name,
+       s.company_code::text AS company_code,
+       s.company_name::text AS company_name,
+       s.country_code::text AS country_code,
+       s.country_name::text AS country_name,
+       s.brand_code::text AS brand_code,
+       s.brand_name::text AS brand_name,
+       s.region_code::text AS region_code,
+       s.region_name::text AS region_name,
+       s.sector_code::text AS sector_code,
+       s.sector_name::text AS sector_name,
+       s.channel_code::text AS channel_code,
+       s.channel_name::text AS channel_name,
+       s.site_type_code::text AS site_type_code,
+       s.site_type_name::text AS site_type_name,
+       em.employee_code::text AS employee_code,
+       em.name::text AS employee_name,
+       dt.name::text AS event_type,
+       h.till_code::text AS till_code,
+       h.drawer_no::integer AS drawer_no,
+       ca.employee_code::text AS cashier_code,
+       ca.name::text AS cashier_name,
+       coalesce(rc.name, h.extra->>'reason')::text AS reason,
+       h.notes::text AS notes,
+       h.extra->>'event_code'::text AS source_event_code,
+       1::integer AS events,
+       h.item_count::numeric AS doc_item_count,
+       h.subtotal_wt::numeric AS doc_item_value_wt,
+       NULL::text AS sku,
+       NULL::text AS upc,
+       NULL::text AS item_description,
+       NULL::text AS style_code,
+       NULL::text AS style_description,
+       NULL::text AS size,
+       NULL::text AS attribute,
+       NULL::text AS category_l1_code,
+       NULL::text AS category_l1_name,
+       NULL::text AS category_l2_code,
+       NULL::text AS category_l2_name,
+       NULL::text AS category_l3_code,
+       NULL::text AS category_l3_name,
+       NULL::text AS vendor_code,
+       NULL::text AS vendor_name,
+       NULL::integer AS lines,
+       NULL::numeric AS units,
+       NULL::numeric AS unit_price_wt,
+       NULL::numeric AS value_wt,
+       NULL::text AS tender_type,
+       NULL::integer AS tenders,
+       NULL::numeric AS tender_amount,
+       NULL::numeric AS drawer_change
+FROM core.sales_document h
+JOIN core.v_site_context s ON s.site_id = h.site_id
+LEFT JOIN core.document_type dt ON dt.id = h.document_type_id
+LEFT JOIN core.document_status ds ON ds.id = h.status_id
+LEFT JOIN core.employee em ON em.id = h.employee_id
+LEFT JOIN core.employee ca ON ca.id = h.cashier_id
+LEFT JOIN core.reason_code rc ON rc.id = h.reason_id
+WHERE dt.doc_class = 'TILL_EVENT'
+UNION ALL
+SELECT 'LINE'::text AS row_kind,
+       l.id::text AS row_id,
+       l.line_no::integer AS line_no,
+       h.id::text AS document_id,
+       h.document_no::text AS document_no,
+       dt.code::text AS document_type,
+       ds.code::text AS document_status,
+       h.business_date::date AS business_date,
+       h.business_time::time(0) without time zone AS business_time,
+       h.occurred_local::timestamp without time zone AS occurred_local,
+       s.site_id::text AS site_id,
+       s.site_code::text AS site_code,
+       s.site_name::text AS site_name,
+       s.corporation_code::text AS corporation_code,
+       s.corporation_name::text AS corporation_name,
+       s.company_code::text AS company_code,
+       s.company_name::text AS company_name,
+       s.country_code::text AS country_code,
+       s.country_name::text AS country_name,
+       s.brand_code::text AS brand_code,
+       s.brand_name::text AS brand_name,
+       s.region_code::text AS region_code,
+       s.region_name::text AS region_name,
+       s.sector_code::text AS sector_code,
+       s.sector_name::text AS sector_name,
+       s.channel_code::text AS channel_code,
+       s.channel_name::text AS channel_name,
+       s.site_type_code::text AS site_type_code,
+       s.site_type_name::text AS site_type_name,
+       em.employee_code::text AS employee_code,
+       em.name::text AS employee_name,
+       dt.name::text AS event_type,
+       h.till_code::text AS till_code,
+       h.drawer_no::integer AS drawer_no,
+       ca.employee_code::text AS cashier_code,
+       ca.name::text AS cashier_name,
+       coalesce(rc.name, h.extra->>'reason')::text AS reason,
+       h.notes::text AS notes,
+       h.extra->>'event_code'::text AS source_event_code,
+       NULL::integer AS events,
+       NULL::numeric AS doc_item_count,
+       NULL::numeric AS doc_item_value_wt,
+       vc.sku::text AS sku,
+       vc.upc::text AS upc,
+       vc.item_description::text AS item_description,
+       vc.style_code::text AS style_code,
+       vc.style_description::text AS style_description,
+       vc.size::text AS size,
+       vc.attribute::text AS attribute,
+       vc.category_l1_code::text AS category_l1_code,
+       vc.category_l1_name::text AS category_l1_name,
+       vc.category_l2_code::text AS category_l2_code,
+       vc.category_l2_name::text AS category_l2_name,
+       vc.category_l3_code::text AS category_l3_code,
+       vc.category_l3_name::text AS category_l3_name,
+       vc.vendor_code::text AS vendor_code,
+       vc.vendor_name::text AS vendor_name,
+       1::integer AS lines,
+       l.line_qty::numeric AS units,
+       l.line_price_wt::numeric AS unit_price_wt,
+       l.line_ext_price_wt::numeric AS value_wt,
+       NULL::text AS tender_type,
+       NULL::integer AS tenders,
+       NULL::numeric AS tender_amount,
+       NULL::numeric AS drawer_change
+FROM core.sales_document h
+JOIN core.v_site_context s ON s.site_id = h.site_id
+LEFT JOIN core.document_type dt ON dt.id = h.document_type_id
+LEFT JOIN core.document_status ds ON ds.id = h.status_id
+LEFT JOIN core.employee em ON em.id = h.employee_id
+LEFT JOIN core.employee ca ON ca.id = h.cashier_id
+LEFT JOIN core.reason_code rc ON rc.id = h.reason_id
+JOIN core.sales_document_line l ON l.document_id = h.id AND l.kit_role IS DISTINCT FROM 'PACKAGE_ITEM' AND l.kit_role IS DISTINCT FROM 'BROKEN_KIT' LEFT JOIN core.v_variant_context vc ON vc.variant_id = l.variant_id
+WHERE dt.doc_class = 'TILL_EVENT'
+UNION ALL
+SELECT 'TENDER'::text AS row_kind,
+       t.id::text AS row_id,
+       NULL::integer AS line_no,
+       h.id::text AS document_id,
+       h.document_no::text AS document_no,
+       dt.code::text AS document_type,
+       ds.code::text AS document_status,
+       h.business_date::date AS business_date,
+       h.business_time::time(0) without time zone AS business_time,
+       h.occurred_local::timestamp without time zone AS occurred_local,
+       s.site_id::text AS site_id,
+       s.site_code::text AS site_code,
+       s.site_name::text AS site_name,
+       s.corporation_code::text AS corporation_code,
+       s.corporation_name::text AS corporation_name,
+       s.company_code::text AS company_code,
+       s.company_name::text AS company_name,
+       s.country_code::text AS country_code,
+       s.country_name::text AS country_name,
+       s.brand_code::text AS brand_code,
+       s.brand_name::text AS brand_name,
+       s.region_code::text AS region_code,
+       s.region_name::text AS region_name,
+       s.sector_code::text AS sector_code,
+       s.sector_name::text AS sector_name,
+       s.channel_code::text AS channel_code,
+       s.channel_name::text AS channel_name,
+       s.site_type_code::text AS site_type_code,
+       s.site_type_name::text AS site_type_name,
+       em.employee_code::text AS employee_code,
+       em.name::text AS employee_name,
+       dt.name::text AS event_type,
+       h.till_code::text AS till_code,
+       h.drawer_no::integer AS drawer_no,
+       ca.employee_code::text AS cashier_code,
+       ca.name::text AS cashier_name,
+       coalesce(rc.name, h.extra->>'reason')::text AS reason,
+       h.notes::text AS notes,
+       h.extra->>'event_code'::text AS source_event_code,
+       NULL::integer AS events,
+       NULL::numeric AS doc_item_count,
+       NULL::numeric AS doc_item_value_wt,
+       NULL::text AS sku,
+       NULL::text AS upc,
+       NULL::text AS item_description,
+       NULL::text AS style_code,
+       NULL::text AS style_description,
+       NULL::text AS size,
+       NULL::text AS attribute,
+       NULL::text AS category_l1_code,
+       NULL::text AS category_l1_name,
+       NULL::text AS category_l2_code,
+       NULL::text AS category_l2_name,
+       NULL::text AS category_l3_code,
+       NULL::text AS category_l3_name,
+       NULL::text AS vendor_code,
+       NULL::text AS vendor_name,
+       NULL::integer AS lines,
+       NULL::numeric AS units,
+       NULL::numeric AS unit_price_wt,
+       NULL::numeric AS value_wt,
+       tt.name::text AS tender_type,
+       1::integer AS tenders,
+       t.amount::numeric AS tender_amount,
+       CASE dt.code WHEN 'CASH_DROP' THEN -abs(t.amount) WHEN 'PAID_OUT' THEN -abs(t.amount) WHEN 'PAID_IN' THEN abs(t.amount) END::numeric AS drawer_change
+FROM core.sales_document h
+JOIN core.v_site_context s ON s.site_id = h.site_id
+LEFT JOIN core.document_type dt ON dt.id = h.document_type_id
+LEFT JOIN core.document_status ds ON ds.id = h.status_id
+LEFT JOIN core.employee em ON em.id = h.employee_id
+LEFT JOIN core.employee ca ON ca.id = h.cashier_id
+LEFT JOIN core.reason_code rc ON rc.id = h.reason_id
+JOIN core.sales_tender t ON t.document_id = h.id LEFT JOIN core.tender_type tt ON tt.id = t.tender_type_id
+WHERE dt.doc_class = 'TILL_EVENT';
+COMMENT ON VIEW report.till_event_rows IS 'Till events that are not sales (cash drops, paid in/out, drawer and register opens, abandoned receipts, reboots, employee check-in/out): a HEADER row per event, LINE rows (what was on an abandoned receipt), TENDER rows. drawer_change is signed: cash leaving the drawer is negative.';
+GRANT SELECT ON report.till_event_rows TO intuimetra_reader, intuimetra_author, intui_reader;
 
 DROP VIEW IF EXISTS report.receipt_rows;
 CREATE VIEW report.receipt_rows WITH (security_invoker = true) AS

@@ -137,7 +137,8 @@ CREATE TABLE core.document_type (        -- every document type, stock-affecting
     code          core.code_t  NOT NULL UNIQUE,
     name          varchar(100) NOT NULL,
     doc_class     varchar(20)  NOT NULL
-                  CHECK (doc_class IN ('SALES','RECEIPT','TRANSFER','ADJUSTMENT','ORDER','PRICE_CHANGE','STOCK_BALANCE')),
+                  CHECK (doc_class IN ('SALES','TILL_EVENT','RECEIPT','TRANSFER','ADJUSTMENT','ORDER','PRICE_CHANGE','STOCK_BALANCE')),
+    -- TILL_EVENT: held in sales_document (same lines and tenders) but never a sale: cash drops, drawer opens, log-ins...
     affects_stock boolean NOT NULL,      -- false for ORDER, PRICE_CHANGE and cost/price adjustments (D34)
     sort_order    int     NOT NULL DEFAULT 0,
     is_active     boolean NOT NULL DEFAULT true,
@@ -1182,10 +1183,11 @@ CREATE TABLE core.sales_document_line (
     returns_line_id     core.id_t REFERENCES core.sales_document_line,
     -- Kits and packages: the header and its components hold the same money, so only one side is a sale.
     -- A kit is sold and stocked as itself; a package is sold as itself but its items leave stock.
+    -- A kit broken at the till is neither: its items are sold, and adjustment memos move the kit.
     kit_role            varchar(20) CHECK (kit_role IN ('KIT','BROKEN_KIT','PACKAGE','KIT_ITEM','PACKAGE_ITEM')),
     parent_line_id      core.id_t REFERENCES core.sales_document_line ON DELETE CASCADE,   -- a component's kit or package
-    counts_as_sale      boolean NOT NULL DEFAULT true,     -- false = a component: never sum it with the sales
-    affects_stock       boolean NOT NULL DEFAULT true,     -- false = a package line or a kit's component
+    counts_as_sale      boolean NOT NULL DEFAULT true,     -- false = a package's item, a broken kit, or any line of a till event
+    affects_stock       boolean NOT NULL DEFAULT true,     -- false = a package, a broken kit, or any line of a till event
     extra               jsonb,
     UNIQUE (document_id, line_no),
     CONSTRAINT ck_sdl_price_tax CHECK (line_ext_price + line_ext_tax = line_ext_price_wt)   -- D60
@@ -2695,7 +2697,7 @@ END $$;
 
 -- Every document header in one place: resolves the audit's polymorphic document_id (D80).
 CREATE VIEW core.v_document_header AS
-SELECT id AS document_id, 'SALES'::varchar(20) AS doc_class, document_type_id, document_no, status_id, site_id, workstation_id,
+SELECT id AS document_id, (SELECT t.doc_class FROM core.document_type t WHERE t.id = document_type_id)::varchar(20) AS doc_class, document_type_id, document_no, status_id, site_id, workstation_id,
        business_date, occurred_local, stock_date, customer_id, NULL::core.id_t AS vendor_id, employee_id, source_system_id
 FROM core.sales_document
 UNION ALL SELECT id, 'RECEIPT', document_type_id, document_no, status_id, site_id, workstation_id,
@@ -2882,7 +2884,20 @@ INSERT INTO core.document_type (code, name, doc_class, affects_stock, sort_order
     ('TRANSFER_ORDER',  'Transfer order',            'ORDER',        false, 62, true),
     ('PENDING_RECEIPT', 'Pending receiving voucher', 'ORDER',        false, 63, true),
     ('ASN',             'Advance shipping notice',   'ORDER',        false, 64, true),
-    ('STOCK_BALANCE',   'Stock balance (opening, re-baseline, count)', 'STOCK_BALANCE', true, 45, true);
+    ('STOCK_BALANCE',   'Stock balance (opening, re-baseline, count)', 'STOCK_BALANCE', true, 45, true),
+    ('CHECK_IN',         'Employee check-in',            'TILL_EVENT', false, 70, true),
+    ('CHECK_OUT',        'Employee check-out',           'TILL_EVENT', false, 71, true),
+    ('REGISTER_OPEN',    'Register opened',              'TILL_EVENT', false, 72, true),
+    ('REGISTER_CLOSE',   'Register closed',              'TILL_EVENT', false, 73, true),
+    ('DRAWER_OPEN',      'Drawer opened',                'TILL_EVENT', false, 74, true),
+    ('MISC_DRAWER_OPEN', 'Drawer opened, with a reason', 'TILL_EVENT', false, 75, true),
+    ('CASH_DROP',        'Cash drop',                    'TILL_EVENT', false, 76, true),
+    ('PAID_IN',          'Paid in',                      'TILL_EVENT', false, 77, true),
+    ('PAID_OUT',         'Paid out',                     'TILL_EVENT', false, 78, true),
+    ('EXIT_POS',         'Receipt abandoned (Exit POS)', 'TILL_EVENT', false, 79, true),
+    ('REBOOT',           'Reboot during a receipt',      'TILL_EVENT', false, 80, true),
+    ('MANAGER_OVERRIDE', 'Manager override',             'TILL_EVENT', false, 81, true),
+    ('SECURITY_OTHER',   'Other security event',         'TILL_EVENT', false, 82, true);
 
 INSERT INTO core.order_type (id, code, name, applies_to, sort_order, is_system) VALUES (0, 'UNMAPPED', 'Unmapped', 'ANY', 99, true);
 INSERT INTO core.order_type (code, name, applies_to, sort_order, is_system) VALUES

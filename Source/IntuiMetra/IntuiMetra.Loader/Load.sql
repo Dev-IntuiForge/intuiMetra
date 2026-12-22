@@ -277,7 +277,7 @@ WHERE s.entity = 'sales_document' AND d.row_hash IS DISTINCT FROM s.hash;
 INSERT INTO counts SELECT 'sales_document', count(*) FILTER (WHERE old_id IS NULL), count(old_id), (SELECT count(*) FROM staged WHERE entity = 'sales_document') - count(*) FROM changed_sale;
 DELETE FROM core.sales_document_line l USING changed_sale c WHERE l.document_id = c.old_id;
 DELETE FROM core.sales_tender l USING changed_sale c WHERE l.document_id = c.old_id;
-INSERT INTO core.sales_document AS c (id, source_system_id, source_company, source_key, last_run_id, row_hash, document_type_id, status_id, document_no, site_id, till_code, drawer_no, business_date, occurred_local, posted_local, source_received_local, stock_date, customer_id, cashier_id, employee_id, header_discount_wt, fee_wt, rounding, notes, subtotal, subtotal_wt, line_subtotal, line_subtotal_wt, source_modified_local)
+INSERT INTO core.sales_document AS c (id, source_system_id, source_company, source_key, last_run_id, row_hash, document_type_id, status_id, document_no, site_id, till_code, drawer_no, business_date, occurred_local, posted_local, source_received_local, stock_date, customer_id, cashier_id, employee_id, header_discount_wt, fee_wt, rounding, notes, extra, subtotal, subtotal_wt, line_subtotal, line_subtotal_wt, source_modified_local)
 SELECT coalesce(s.old_id, core.new_id()), current_setting('loader.source')::int, s.company, s.key, current_setting('loader.run'), s.hash,
        (SELECT id FROM core.document_type WHERE code = s.data->>'document_type'),
        (SELECT id FROM core.document_status WHERE code = s.data->>'status'),
@@ -297,6 +297,7 @@ SELECT coalesce(s.old_id, core.new_id()), current_setting('loader.source')::int,
        (s.data->>'fee_wt')::numeric,
        (s.data->>'rounding')::numeric,
        s.data->>'notes',
+       s.data->'extra',
        0,
        0,
        0,
@@ -304,7 +305,7 @@ SELECT coalesce(s.old_id, core.new_id()), current_setting('loader.source')::int,
        (s.data->>'source_modified')::timestamp
 FROM changed_sale s
 ON CONFLICT (source_system_id, source_company, source_key) DO UPDATE SET
-       document_type_id = EXCLUDED.document_type_id, status_id = EXCLUDED.status_id, document_no = EXCLUDED.document_no, site_id = EXCLUDED.site_id, till_code = EXCLUDED.till_code, drawer_no = EXCLUDED.drawer_no, business_date = EXCLUDED.business_date, occurred_local = EXCLUDED.occurred_local, posted_local = EXCLUDED.posted_local, source_received_local = EXCLUDED.source_received_local, customer_id = EXCLUDED.customer_id, cashier_id = EXCLUDED.cashier_id, employee_id = EXCLUDED.employee_id, header_discount_wt = EXCLUDED.header_discount_wt, fee_wt = EXCLUDED.fee_wt, rounding = EXCLUDED.rounding, notes = EXCLUDED.notes, subtotal = EXCLUDED.subtotal, subtotal_wt = EXCLUDED.subtotal_wt, line_subtotal = EXCLUDED.line_subtotal, line_subtotal_wt = EXCLUDED.line_subtotal_wt, source_modified_local = EXCLUDED.source_modified_local,
+       document_type_id = EXCLUDED.document_type_id, status_id = EXCLUDED.status_id, document_no = EXCLUDED.document_no, site_id = EXCLUDED.site_id, till_code = EXCLUDED.till_code, drawer_no = EXCLUDED.drawer_no, business_date = EXCLUDED.business_date, occurred_local = EXCLUDED.occurred_local, posted_local = EXCLUDED.posted_local, source_received_local = EXCLUDED.source_received_local, customer_id = EXCLUDED.customer_id, cashier_id = EXCLUDED.cashier_id, employee_id = EXCLUDED.employee_id, header_discount_wt = EXCLUDED.header_discount_wt, fee_wt = EXCLUDED.fee_wt, rounding = EXCLUDED.rounding, notes = EXCLUDED.notes, extra = EXCLUDED.extra, subtotal = EXCLUDED.subtotal, subtotal_wt = EXCLUDED.subtotal_wt, line_subtotal = EXCLUDED.line_subtotal, line_subtotal_wt = EXCLUDED.line_subtotal_wt, source_modified_local = EXCLUDED.source_modified_local,
        last_run_id = EXCLUDED.last_run_id, row_hash = EXCLUDED.row_hash, loaded_local = localtimestamp(0), row_version = c.row_version + 1, is_deleted = false;
 UPDATE changed_sale s SET old_id = d.id FROM core.sales_document d WHERE d.source_system_id = current_setting('loader.source')::int AND d.source_company = s.company AND d.source_key = s.key;
 ANALYZE changed_sale;
@@ -329,7 +330,9 @@ UPDATE core.sales_document d SET
        tender_total = coalesce((SELECT sum(x.amount) FROM core.sales_tender x WHERE x.document_id = d.id), 0)
 FROM changed_sale c
 LEFT JOIN (SELECT l.document_id, sum(l.line_ext_price) net, sum(l.line_ext_price_wt) gross, sum(l.line_ext_tax) tax, sum(l.line_ext_discount_wt) disc, sum(l.line_qty) qty
-           FROM core.sales_document_line l JOIN changed_sale c ON c.old_id = l.document_id WHERE l.counts_as_sale GROUP BY 1) t ON t.document_id = c.old_id
+           FROM core.sales_document_line l JOIN changed_sale c ON c.old_id = l.document_id
+           -- None of a till event's lines is a sale, but its header still shows what was on it.
+           WHERE l.counts_as_sale OR (c.data->>'till_event' = 'true' AND coalesce(l.kit_role, '') NOT IN ('PACKAGE_ITEM', 'BROKEN_KIT')) GROUP BY 1) t ON t.document_id = c.old_id
 WHERE d.id = c.old_id;
 -- Reversals point at what they reverse, and back. The original may have arrived in an earlier run.
 UPDATE core.sales_document r SET reverses_document_id = o.id

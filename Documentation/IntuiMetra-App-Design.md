@@ -656,31 +656,34 @@ Recommended:
 **The RP9 agent (`Agents\RP9`)** reads with Oracle's managed driver in one read-only transaction, because `reportuser` isn't strictly read-only (it can write to three `REPORT_*` scratch tables and create its own objects). It loads seasons, the chosen subsidiaries, stores (not RP9's own 250 and up), employees, vendors, DCS, customers, styles, items, receipts with tenders, and POs and TOs with store allocations.
 
 **What counts as a sale follows RP9's own report code:**
-- `INVC_TYPE` 0 is a sale and 2 a return, by the schema comment, the RP9 XML definitions and the data (there is no type 1). Cancelled (`STATUS` 1), held, lost sale, check-in/out and high-security receipts aren't loaded; the run's notes count them.
+- `INVC_TYPE` 0 is a sale and 2 a return, by the schema comment, the RP9 help and XML definitions, and the data (there is no type 1). Cancelled (`STATUS` 1), held and lost sale receipts aren't loaded; the run's notes count them.
 - **Quantities are signed within the document.** On a sale +1 takes stock and −1 returns it; on a return +1 adds stock and −1 takes it. So net sold is sales less returns, and the stock change is its opposite.
-- High-security receipts (type 7, with a `HISEC_TYPE` such as Exit POS or Open Drawer) are not sales (Jeff, 2026-12-22).
+- **High-security receipts and check-in/out are loaded as till events (Jeff, 2026-12-22): reportable, never sales.** They sit in `core.sales_document` with their lines and tenders, under document types of class `TILL_EVENT`. `report.sales_rows` leaves them out and `report.till_event_rows` shows only them, with the person, reason and comments. **A query straight on `core.sales_document` must filter on `document_type.doc_class`.**
+  - Types, named as RP9 itself writes them in the receipt comments: `HISEC_TYPE` 1 Exit POS, 2 Open Drawer, 4 Cash Drop, 10 Open Register, 11 Close Register, 12 Paid Out, 13 Paid In, 14 Misc Drawer Open. 3 Reboot and 5 Manager Override come from the XML definitions. `INVC_TYPE` 3 and 4 are employee check-in and check-out. An unknown code loads as `SECURITY_OTHER` with a warning.
+  - `STATUS` 1 on these doesn't mean cancelled: RP9 sets it on every reboot, cash drop, paid in and paid out.
+  - RP9 stores a cash drop as a positive amount although cash leaves the drawer; `drawer_change` has the sign put right. Don't total amounts across event types.
 - Reversed receipts and their reversals are both loaded and net to zero.
-- **Kits and packages (Jeff, 2026-12-22)** share a structure, and the header and its components hold the same money. Reports count the kit or package, never its components. Every line is loaded, with `kit_role`, `parent_line_id` and two flags:
+- **Kits and packages (Jeff and the RP9 help, 2026-12-22)** share a structure. Reports count the kit or package, not its components. Every line is loaded, with `kit_role`, `parent_line_id` and two flags:
 
 | `KIT_FLAG` | Line | `counts_as_sale` | `affects_stock` |
 |---|---|---|---|
-| 1 | Kit (assembled, stocked as itself) | Yes | Yes |
-| 4 | Kit item | No | No |
+| 1 | Kit (assembled, stocked as itself; its items aren't on the receipt) | Yes | Yes |
+| 4 | Kit item: listed only when its kit was broken at the till | Yes | Yes |
 | 3 | Package (sold at its own price, not stocked) | Yes | No |
 | 5 | Package item | No | Yes |
-| 2 | Broken kit (**assumed** to act as a package, as RP9's views group 2 with 3; none in the test data) | Yes | No, but its items do |
+| 2 | Kit broken at the till: RP9 ignores the line, and adjustment memos take the kit out of stock and put its items back | No | No |
 
-  `report.sales_rows` leaves out components. RP9's own views do the opposite (they drop the package and count its items): the totals agree, but the items sold differ. The stock movement slice must use `affects_stock`.
+  `report.sales_rows` shows only lines that count as sales. RP9 totals a receipt from the package's items instead: the totals agree to within rounding, but the items sold differ. A package has no cost of its own, so its cost is the sum of its items'. The stock movement slice must use `affects_stock`. The broken-kit rule comes from the help (*Listing Package and Kit Items*) and is untested: no receipt here has one.
 - A receipt's percentage discount is spread over its lines. An amount-only discount stays on the header.
 
-**Checked against RP9 on L15-JEFF, in a separate database (`intuiforge_rp9`):** 697 receipts and 20 orders. Units sold and stock change by store match RP9 exactly, and net sales are within 6 cents (each line rounded to cents, D79). PO and TO quantities match RP9's counters in `INVN_SBS_QTY`; for the two marked-for POs RP9 counts everything as on order at the ship-to store. 695 of 697 receipts equal their payments; the other two (433 and 436) don't balance in RP9 either.
+**Checked against RP9 on L15-JEFF, in a separate database (`intuiforge_rp9`):** 697 receipts, 646 till events and 20 orders. Units sold and stock change by store match RP9 exactly; net sales and cost are within 7 cents (each line rounded to cents, D79). Every till event type matches RP9's count. PO and TO quantities match RP9's counters in `INVN_SBS_QTY`; for the two marked-for POs RP9 counts everything as on order at the ship-to store. 695 of 697 receipts equal their payments; the other two (433 and 436) don't balance in RP9 either.
 
 **Not in this slice:**
 - stock movements, so `report.sales_daily`, `core.v_sales_line` and on hand are empty for RP9 (use `report.sales_rows`); vouchers, slips, adjustments, sales orders and prices;
 - order links (TO to PO, PO to sales order), `SRC_SBS_NO`, reasons, workstations and currency;
 - deletes in RP9;
 - streaming: receipt lines are held in memory during a read, which must change before a first full load of a large site;
-- multi-subsidiary orders are mapped but untested: this database has none.
+- multi-subsidiary orders are mapped but untested: this database has none, and no customer of Jeff's uses them.
 
 ### 6.2 Agent schemas
 

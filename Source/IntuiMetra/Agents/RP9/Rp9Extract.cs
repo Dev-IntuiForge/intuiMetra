@@ -5,13 +5,14 @@ namespace IntuiMetra.Agent.RP9;
 /// <summary>
 /// RP9 to canonical records. The receipt rules are RP9's own (packages CMS_RP_SUMMARY and view
 /// INVOICE_OV), checked against its data on 2026-12-22:
-///   INVC_TYPE   0 sale, 2 return; the rest aren't sales (3/4 check-in/out, 6 lost sale, 7 high security...)
+///   INVC_TYPE   0 sale, 2 return; 3/4 check-in/out and 7 high security are till events, never sales; 6 lost sale
 ///   QTY         signed within its document: a return's +1 adds stock, so net sold = sales - returns
-///   STATUS      1 cancelled, 2 normal, 0 changed
+///   STATUS      1 cancelled, 2 normal, 0 changed; on high security 1 is usual and means nothing
 ///   PROC_STATUS 65536 reversed, 131072 its reversal
-///   KIT_FLAG    1 kit: sold and stocked as itself, its items (4) are neither
+///   KIT_FLAG    (Retail Pro help, Packages and Listing Package and Kit Items)
+///               1 kit: sold and stocked as itself; its items aren't on the receipt
 ///               3 package: sold at its own price but not stocked; its items (5) are stocked, not sold
-///               2 broken kit: taken as a package, since its items leave stock (RP9 groups 2 with 3)
+///               2 kit broken at the till: neither, RP9 ignores it; its items (4) are sold, and memos move the kit
 ///   USE_VAT     1 = prices include tax
 /// Orders: PO_ITEM and TORD_ITEM hold no quantity. A PO line's is the sum of PO_QTY (RP9's on-order counter
 /// adds them the same way). A TO line's is on the origin store's negative TORD_QTY row; Retail Pro lets the
@@ -225,13 +226,15 @@ internal sealed class Rp9Extract(Rp9Source source, AgentWriter writer, int[] sub
         var from = since?.AddDays(-1) ?? new DateTime(1900, 1, 1);
         var scope = $"h.sbs_no IN ({_sbs}) AND CAST(h.modified_date AS DATE) >= :since";
         // Only real sales become documents. Reversed receipts and their reversals are both kept: they net to nothing.
-        var sale = $"{scope} AND h.invc_type IN (0, 2) AND NVL(h.status, 0) <> 1 AND h.held = 0";
+        // High-security and check-in/out receipts are loaded too, as till events: reportable, but never sales.
+        const string tillEvent = "h.invc_type IN (3, 4, 7, 10, 11, 12, 13)";
+        const string wanted = $"(NVL(h.held, 0) = 0 AND ((h.invc_type IN (0, 2) AND NVL(h.status, 0) <> 1) OR {tillEvent}))";
+        var sale = $"{scope} AND {wanted}";
 
         foreach (var row in source.Read($"""
             SELECT kind, COUNT(*) n FROM (
-                SELECT CASE WHEN h.held = 1 THEN 'held' WHEN h.invc_type = 7 THEN 'high security' WHEN h.status = 1 THEN 'cancelled' WHEN h.invc_type = 6 THEN 'lost sale'
-                            WHEN h.invc_type IN (3, 4) THEN 'check-in or check-out' ELSE 'unknown type ' || h.invc_type END kind
-                FROM invoice h WHERE {scope} AND NOT (h.invc_type IN (0, 2) AND NVL(h.status, 0) <> 1 AND h.held = 0)) GROUP BY kind ORDER BY kind
+                SELECT CASE WHEN h.held = 1 THEN 'held' WHEN h.invc_type = 6 THEN 'lost sale' WHEN h.status = 1 THEN 'cancelled' ELSE 'unknown type ' || h.invc_type END kind
+                FROM invoice h WHERE {scope} AND NOT {wanted}) GROUP BY kind ORDER BY kind
             """, ("since", from)))
             writer.Note("INFO", "NOT_A_SALE", "sales_document", null, $"{row["n"]} receipts not loaded: {row["kind"]}.");
 
@@ -263,10 +266,18 @@ internal sealed class Rp9Extract(Rp9Source source, AgentWriter writer, int[] sub
 
         string? watermark = null;
         foreach (var row in source.Read($"""
-            SELECT {Company("h.sbs_no")} company, TO_CHAR(h.invc_sid) key, CASE WHEN h.invc_type = 2 THEN 'RETURN' ELSE 'SALE' END document_type,
+            SELECT {Company("h.sbs_no")} company, TO_CHAR(h.invc_sid) key, CASE WHEN h.invc_type = 0 THEN 'SALE' WHEN h.invc_type = 2 THEN 'RETURN' WHEN h.invc_type = 3 THEN 'CHECK_IN' WHEN h.invc_type = 4 THEN 'CHECK_OUT'
+                        WHEN h.invc_type = 10 THEN 'REGISTER_OPEN' WHEN h.invc_type = 11 THEN 'REGISTER_CLOSE' WHEN h.invc_type = 12 THEN 'PAID_OUT' WHEN h.invc_type = 13 THEN 'MANAGER_OVERRIDE'
+                        ELSE DECODE(h.hisec_type, 1, 'EXIT_POS', 2, 'DRAWER_OPEN', 3, 'REBOOT', 4, 'CASH_DROP', 5, 'MANAGER_OVERRIDE', 10, 'REGISTER_OPEN',
+                                    11, 'REGISTER_CLOSE', 12, 'PAID_OUT', 13, 'PAID_IN', 14, 'MISC_DRAWER_OPEN', 'SECURITY_OTHER') END document_type,
+                   CASE WHEN {tillEvent} THEN 1 END till_event, h.invc_type || ':' || h.hisec_type event_code,
+                   (SELECT r.disbur_reason_name FROM disbur_reason r WHERE r.sbs_no = h.sbs_no AND r.disb_reason_id = h.disb_reason_id) event_reason,
+                   (SELECT MAX(CASE WHEN c.comment_no = 1 THEN TRIM(c.comments) END) FROM invc_comment c WHERE c.invc_sid = h.invc_sid) comment1,
+                   (SELECT MAX(CASE WHEN c.comment_no = 2 THEN TRIM(c.comments) END) FROM invc_comment c WHERE c.invc_sid = h.invc_sid) comment2,
                    CASE WHEN BITAND(NVL(h.proc_status, 0), 65536) <> 0 THEN 'REVERSED' ELSE 'POSTED' END status,
                    TO_CHAR(h.invc_no) document_no, h.store_no site_key, h.workstation till_code, h.drawer_no, h.created_date occurred, h.post_date posted,
-                   h.cms_post_date received_at_hq, TO_CHAR(h.cust_sid) customer_key, h.cashier_id cashier_key, h.clerk_id employee_key,
+                   h.cms_post_date received_at_hq, TO_CHAR(h.cust_sid) customer_key, h.cashier_id cashier_key,
+                   CASE WHEN {tillEvent} THEN COALESCE(h.clerk_id, h.createdby_id, h.cashier_id) ELSE h.clerk_id END employee_key,
                    CASE WHEN BITAND(NVL(h.proc_status, 0), 131072) <> 0 THEN TO_CHAR(h.ref_invc_sid) END reverses_key,
                    CASE WHEN NVL(h.disc_perc, 0) = 0 THEN {sign} * NVL(h.disc_amt, 0) ELSE 0 END header_discount_wt,
                    {sign} * NVL((SELECT SUM(f.amt) FROM invc_fee f WHERE f.invc_sid = h.invc_sid), 0) fee_wt,
@@ -278,6 +289,19 @@ internal sealed class Rp9Extract(Rp9Source source, AgentWriter writer, int[] sub
             if (row["source_modified"] is string modified && string.CompareOrdinal(modified, watermark) > 0) watermark = modified;
             row["lines"] = KitRoles(key, row["document_no"], lines.Of(key));
             row["tenders"] = tenders.Of(key);
+            var isEvent = row["till_event"] is not null;
+            if (isEvent)
+            {
+                foreach (var line in (List<Dictionary<string, object?>>)row["lines"]!) line["counts_as_sale"] = line["affects_stock"] = false;
+                var notes = new[] { row["notes"], row["comment1"], row["comment2"] }.OfType<string>().Where(t => t.Trim() != "").Distinct();
+                row["notes"] = string.Join("; ", notes) is { Length: > 0 } text ? text : null;
+                row["extra"] = new Dictionary<string, object?> { ["event_code"] = row["event_code"], ["reason"] = row["event_reason"] };
+                row["till_event"] = true;
+                if ((string)row["document_type"]! == "SECURITY_OTHER")
+                    writer.Note("WARNING", "UNKNOWN_TILL_EVENT", "sales_document", key, $"Receipt {row["document_no"]} has type {row["event_code"]}, which isn't known. Loaded as another security event.");
+            }
+            foreach (var name in new[] { "event_code", "event_reason", "comment1", "comment2" }) row.Remove(name);
+            if (!isEvent) row.Remove("till_event");
             Emit("sales_document", row);
         }
         writer.End("sales_document", watermark);
@@ -300,9 +324,22 @@ internal sealed class Rp9Extract(Rp9Source source, AgentWriter writer, int[] sub
                     writer.Note("WARNING", "KIT_ITEM_ALONE", "sales_document", key, $"Receipt {documentNo} line {line["line_no"]} is a kit or package item without its kit or package.");
                 line["kit_role"] = flag switch { 1 => "KIT", 2 => "BROKEN_KIT", 3 => "PACKAGE", 4 => "KIT_ITEM", _ => "PACKAGE_ITEM" };
                 line["parent_line_no"] = parent?["line_no"];
-                line["counts_as_sale"] = flag < 4;
-                line["affects_stock"] = flag is 1 or 5 || (flag == 4 && parent is not null && Number(parent, "kit_flag") == 2);
+                // A kit item is only listed when its kit was broken; were it under a whole kit, the kit would be the sale.
+                var soldItem = flag == 4 && (parent is null || Number(parent, "kit_flag") != 1);
+                line["counts_as_sale"] = flag is 1 or 3 || soldItem;
+                line["affects_stock"] = flag is 1 or 5 || soldItem;
             }
+        }
+        // A package has no cost of its own (Retail Pro help): its cost is what its items cost.
+        foreach (var package in lines.Where(l => (string?)l.GetValueOrDefault("kit_role") == "PACKAGE"))
+        {
+            var items = lines.Where(l => (string?)l.GetValueOrDefault("kit_role") == "PACKAGE_ITEM" && Equals(l["parent_line_no"], package["line_no"])).ToList();
+            if (items.Count == 0) continue;
+            var cost = items.Sum(l => Number(l, "doc_line_ext_cost") ?? 0);
+            var qty = Number(package, "line_qty") ?? 0;
+            package["doc_line_ext_cost"] = cost;
+            package["doc_line_cost"] = qty == 0 ? 0 : cost / qty;
+            package["doc_line_ext_margin"] = (Number(package, "doc_line_ext_price") ?? 0) - cost;
         }
         foreach (var line in lines) { line.Remove("kit_flag"); line.Remove("pkg_item_key"); line.Remove("pkg_seq_no"); }
         return lines;

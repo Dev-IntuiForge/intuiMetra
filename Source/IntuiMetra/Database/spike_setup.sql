@@ -1203,4 +1203,40 @@ ALTER TABLE core.sales_document_line
     ADD COLUMN IF NOT EXISTS affects_stock boolean NOT NULL DEFAULT true;
 CREATE INDEX IF NOT EXISTS ix_sales_document_line_parent ON core.sales_document_line (parent_line_id) WHERE parent_line_id IS NOT NULL;
 
+-- Till events (2026-12-22): high-security receipts and employee check-in/out, in sales_document but not sales.
+ALTER TABLE core.document_type DROP CONSTRAINT IF EXISTS document_type_doc_class_check;
+ALTER TABLE core.document_type ADD CONSTRAINT document_type_doc_class_check
+    CHECK (doc_class IN ('SALES','TILL_EVENT','RECEIPT','TRANSFER','ADJUSTMENT','ORDER','PRICE_CHANGE','STOCK_BALANCE'));
+INSERT INTO core.document_type (code, name, doc_class, affects_stock, sort_order, is_system) VALUES
+    ('CHECK_IN',         'Employee check-in',            'TILL_EVENT', false, 70, true),
+    ('CHECK_OUT',        'Employee check-out',           'TILL_EVENT', false, 71, true),
+    ('REGISTER_OPEN',    'Register opened',              'TILL_EVENT', false, 72, true),
+    ('REGISTER_CLOSE',   'Register closed',              'TILL_EVENT', false, 73, true),
+    ('DRAWER_OPEN',      'Drawer opened',                'TILL_EVENT', false, 74, true),
+    ('MISC_DRAWER_OPEN', 'Drawer opened, with a reason', 'TILL_EVENT', false, 75, true),
+    ('CASH_DROP',        'Cash drop',                    'TILL_EVENT', false, 76, true),
+    ('PAID_IN',          'Paid in',                      'TILL_EVENT', false, 77, true),
+    ('PAID_OUT',         'Paid out',                     'TILL_EVENT', false, 78, true),
+    ('EXIT_POS',         'Receipt abandoned (Exit POS)', 'TILL_EVENT', false, 79, true),
+    ('REBOOT',           'Reboot during a receipt',      'TILL_EVENT', false, 80, true),
+    ('MANAGER_OVERRIDE', 'Manager override',             'TILL_EVENT', false, 81, true),
+    ('SECURITY_OTHER',   'Other security event',         'TILL_EVENT', false, 82, true)
+ON CONFLICT (code) DO NOTHING;
+CREATE OR REPLACE VIEW core.v_document_header WITH (security_invoker = true) AS
+SELECT id AS document_id, (SELECT t.doc_class FROM core.document_type t WHERE t.id = document_type_id)::varchar(20) AS doc_class, document_type_id, document_no, status_id, site_id, workstation_id,
+       business_date, occurred_local, stock_date, customer_id, NULL::core.id_t AS vendor_id, employee_id, source_system_id
+FROM core.sales_document
+UNION ALL SELECT id, 'RECEIPT', document_type_id, document_no, status_id, site_id, workstation_id,
+       business_date, occurred_local, stock_date, NULL, vendor_id, employee_id, source_system_id FROM core.receipt_document
+UNION ALL SELECT id, 'TRANSFER', document_type_id, document_no, status_id, site_id, workstation_id,
+       business_date, occurred_local, stock_date, NULL, NULL, employee_id, source_system_id FROM core.transfer_document
+UNION ALL SELECT id, 'ADJUSTMENT', document_type_id, document_no, status_id, site_id, workstation_id,
+       business_date, occurred_local, stock_date, NULL, NULL, employee_id, source_system_id FROM core.adjustment_document
+UNION ALL SELECT id, 'ORDER', document_type_id, document_no, status_id, site_id, workstation_id,
+       business_date, occurred_local, NULL, customer_id, vendor_id, employee_id, source_system_id FROM core.order_document
+UNION ALL SELECT id, 'PRICE_CHANGE', document_type_id, document_no, status_id, site_id, workstation_id,
+       business_date, occurred_local, NULL, NULL, NULL, employee_id, source_system_id FROM core.price_change_document
+UNION ALL SELECT id, 'STOCK_BALANCE', document_type_id, document_no, status_id, site_id, workstation_id,
+       business_date, occurred_local, stock_date, NULL, NULL, employee_id, source_system_id FROM core.stock_balance_document;
+
 \ir document_rows.sql

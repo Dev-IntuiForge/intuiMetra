@@ -45,8 +45,8 @@ const employee = [['employee_code', 'text', 'em.employee_code'], ['employee_name
 
 const views = [
   {
-    name: 'report.sales_rows', table: 'core.sales_document',
-    comment: 'Sales documents for dashboards: a HEADER row per document (line 0, header totals once), LINE rows, TENDER rows; every row has the document identifiers, each measure one row kind only.',
+    name: 'report.sales_rows', table: 'core.sales_document', where: "dt.doc_class = 'SALES'",
+    comment: 'Sales documents for dashboards: a HEADER row per document (line 0, header totals once), LINE rows, TENDER rows; every row has the document identifiers, each measure one row kind only. Till events (cash drops, abandoned receipts...) are in report.till_event_rows.',
     context: [
       ...employee,
       ['till_code', 'text', 'h.till_code'], ['workstation_code', 'text', 'ws.workstation_code'],
@@ -73,6 +73,25 @@ const views = [
         row: 't.id', line: 'NULL', cols: [
         ['tender_seq', 'int', 't.seq'], ['tender_type', 'text', 'tt.name'], ['card_brand', 'text', 'cb.name'], ['tender_currency', 'text', 'tc.code'],
         ['tenders', 'int', '1'], ['tender_amount', 'num', 't.amount'], ['tender_taken', 'num', 't.taken'], ['tender_given', 'num', 't.given'], ['tender_fc_amount', 'num', 't.fc_amount']] },
+    },
+  },
+  {
+    // Not one total across types: a cash drop, a paid-in and an abandoned receipt's value mean different things.
+    name: 'report.till_event_rows', table: 'core.sales_document', where: "dt.doc_class = 'TILL_EVENT'",
+    comment: 'Till events that are not sales (cash drops, paid in/out, drawer and register opens, abandoned receipts, reboots, employee check-in/out): a HEADER row per event, LINE rows (what was on an abandoned receipt), TENDER rows. drawer_change is signed: cash leaving the drawer is negative.',
+    context: [
+      ...employee, ['event_type', 'text', 'dt.name'],
+      ['till_code', 'text', 'h.till_code'], ['drawer_no', 'int', 'h.drawer_no'], ['cashier_code', 'text', 'ca.employee_code'], ['cashier_name', 'text', 'ca.name'],
+      ['reason', 'text', "coalesce(rc.name, h.extra->>'reason')"], ['notes', 'text', 'h.notes'], ['source_event_code', 'text', "h.extra->>'event_code'"],
+    ],
+    joins: ['LEFT JOIN core.employee ca ON ca.id = h.cashier_id', 'LEFT JOIN core.reason_code rc ON rc.id = h.reason_id'],
+    kinds: {
+      HEADER: { from: '', row: 'h.id', line: '0', cols: [['events', 'int', '1'], ['doc_item_count', 'num', 'h.item_count'], ['doc_item_value_wt', 'num', 'h.subtotal_wt']] },
+      LINE: { from: `JOIN core.sales_document_line l ON l.document_id = h.id AND l.kit_role IS DISTINCT FROM 'PACKAGE_ITEM' AND l.kit_role IS DISTINCT FROM 'BROKEN_KIT' ${itemJoin}`,
+        row: 'l.id', line: 'l.line_no', cols: [...itemCols, ['lines', 'int', '1'], ['units', 'num', 'l.line_qty'], ['unit_price_wt', 'num', 'l.line_price_wt'], ['value_wt', 'num', 'l.line_ext_price_wt']] },
+      TENDER: { from: 'JOIN core.sales_tender t ON t.document_id = h.id LEFT JOIN core.tender_type tt ON tt.id = t.tender_type_id',
+        row: 't.id', line: 'NULL', cols: [['tender_type', 'text', 'tt.name'], ['tenders', 'int', '1'], ['tender_amount', 'num', 't.amount'],
+        ['drawer_change', 'num', "CASE dt.code WHEN 'CASH_DROP' THEN -abs(t.amount) WHEN 'PAID_OUT' THEN -abs(t.amount) WHEN 'PAID_IN' THEN abs(t.amount) END"]] },
     },
   },
   {
@@ -197,7 +216,7 @@ for (const v of views) {
       ...head.map(([n, t, e]) => `${e}::${T[t]} AS ${n}`),
       ...kindCols.map(([n, t]) => own.has(n) ? `${own.get(n)[2]}::${T[t]} AS ${n}` : `NULL::${T[t]} AS ${n}`),
     ];
-    return `SELECT ${sel.join(',\n       ')}\nFROM ${v.table} h\n${[...commonJoins('h'), ...v.joins].join('\n')}${k.from ? '\n' + k.from : ''}`;
+    return `SELECT ${sel.join(',\n       ')}\nFROM ${v.table} h\n${[...commonJoins('h'), ...v.joins].join('\n')}${k.from ? '\n' + k.from : ''}${v.where ? '\nWHERE ' + v.where : ''}`;
   });
   out.push(`\nDROP VIEW IF EXISTS ${v.name};\nCREATE VIEW ${v.name} WITH (security_invoker = true) AS\n${branches.join('\nUNION ALL\n')};`);
   out.push(`COMMENT ON VIEW ${v.name} IS ${"'" + v.comment.replace(/'/g, "''") + "'"};`);
