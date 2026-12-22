@@ -647,11 +647,20 @@ Recommended:
 
 **The contract (version 1, `Agents\IntuiMetra.Agents.Contract`):** the loader starts the agent as a separate process and reads one JSON message per line from its standard output.
 - Messages: `hello` (agent, source, versions; first), `lookup` (a default code mapping, which never replaces the site's own), `row` (entity, company, key, data; a document carries its lines, allocations or tenders inside), `end` (an entity is complete, with its watermark), `note` (something a person should know), `done` (last).
-- **All or nothing:** without `done` and exit code 0, the loader commits nothing.
+- **An agent that stops early changes nothing:** without `done` and exit code 0, the loader commits nothing.
+- After 100 notes of one kind, the rest are only counted.
 - The agent never sees the datastore's connection, and connection strings come from the environment, never the command line.
 - Left for when they're needed: manifests, output targets, and running from Central.
 
-**The loader (`IntuiMetra.Loader`)** works as `intui_loader`: binary COPY to a temporary table, then set-based SQL (`Load.sql`) in one transaction. A content hash per row skips what hasn't changed; a changed document replaces its lines. Every run is in `sync.sync_run`, including failed ones, and notes are in `sync.sync_error`. A document whose store wasn't loaded stops the run instead of being dropped.
+**The loader (`IntuiMetra.Loader`)** works as `intui_loader`, in blocks with a maximum number of records (Jeff, 2026-12-22):
+- **The whole run is staged first**, by binary COPY to a temporary table. The source is released as soon as it has been read, however long the load takes.
+- **Then one block at a time**, each with one kind of record and at most 20,000 records (documents and their lines; `--block`), in one transaction. A document is never split, and its hash, lines and movements are committed together.
+- **Fixed order:** slips before the vouchers that receive them, on hand last. Reversal links, ASNs that are gone, opening balances and the watermark wait for the last block.
+- **An interrupted load keeps its finished blocks** (`PARTIAL` in `sync.sync_run`), and the next run finishes it. Until then reports show part of the data, so tell users before a big first load.
+- A block may only touch its own documents. SQL that reads a whole table belongs in the finish section, or loading slows down as the data grows.
+- `--history` sets how far back a first load goes (D87).
+
+It uses set-based SQL (`Load.sql`). A content hash per row skips what hasn't changed; a changed document replaces its lines. Every run is in `sync.sync_run`, including failed ones, and notes are in `sync.sync_error`. A document whose store wasn't loaded stops the run instead of being dropped.
 
 **The RP9 agent (`Agents\RP9`)** reads with Oracle's managed driver in one read-only transaction, because `reportuser` isn't strictly read-only (it can write to three `REPORT_*` scratch tables and create its own objects). It loads seasons, the chosen subsidiaries, stores (not RP9's own 250 and up), employees, vendors, DCS, customers, styles, items, receipts with tenders, POs and TOs with store allocations, vouchers, slips, quantity adjustments and on hand.
 
@@ -701,6 +710,8 @@ Recommended:
 - **Movements by type and store equal an independent count in RP9**: all 29 groups, in lines, units and cost.
 - **The opening balances test the rules.** Of all the store and item pairs, 14 aren't zero. Twelve (8 items at store 0, 4 at store 3; 37 units) match `TRANSFER_OUT_QTY` in RP9 with no slip behind it. The other two are *ERT COMMISSION*, sold but never given stock.
 - `sales_daily` equals `sales_rows`: 539 units, 32,573.46 net. Every till event type matches RP9's count. PO and TO quantities match RP9's counters in `INVN_SBS_QTY`; for the two marked-for POs RP9 counts everything as on order at the ship-to store. 695 of 697 receipts equal their payments; the other two (433 and 436) don't balance in RP9 either.
+- **Block loading:** blocks of 7, 40, 200 and unlimited records give the same database, also after being stopped halfway or just before the end and run again. Tested too with every document in reverse order, with an ASN and its voucher in different blocks, and with a slip that arrives a run after its voucher.
+- **Volume:** the test documents copied over 26 years (290,000 documents, 52 blocks) loaded in 4 min 42 s on the dev PC, with no stock differences. Sales blocks took about 6 s each from the first to the last. A separate test with 1.5 million movements in one year: sales by store for a day 16 ms, by category for a month 0.35 s, by store for the year 0.8 s. A large chain's volume hasn't been tested
 - Replayed with edits in a copy: a slip received short, a receipt taken back, a changed voucher, a deleted item, an unknown store and a run cut short. Replaying the original restored the original figures.
 
 **Not in these slices:**
@@ -711,10 +722,9 @@ Recommended:
 - reversed vouchers are untested: this database has none. The sign follows RP9's own view (`VOUCHER_V`);
 - deletes in RP9;
 - **volume (Jeff, 2026-12-22): RP8 is 26 years old, so a Prism site can hold decades of imported vouchers with a blank or 0 slip flag.** Before a first full load of such a site:
-  - stream the documents. Lines are held in memory during a read, and the loader does the whole load in one transaction;
   - match vendorless vouchers to their slips by source store and slip number (D85). Without that, every imported transfer without a link leaves its slip in transit;
   - check what arrival date imported documents have. If it is the day of the import, all their movements fall on one stock date, although the business dates are right;
-  - consider a start date for history, with the opening balance covering what is before it;
+- **PostgreSQL settings the installer should set (recommended):** `max_locks_per_transaction` 256 (default 64), because a report locks every partition; `random_page_cost` 1.1 on SSDs, because the default passes over useful indexes; and `shared_buffers`, which is only 128 MB by default;
 - multi-subsidiary orders are mapped but untested: this database has none, and no customer of Jeff's uses them.
 
 ### 6.2 Agent schemas

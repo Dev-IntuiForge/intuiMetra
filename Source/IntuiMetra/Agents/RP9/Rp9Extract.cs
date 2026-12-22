@@ -19,7 +19,7 @@ namespace IntuiMetra.Agent.RP9;
 /// adds them the same way). A TO line's is on the origin store's negative TORD_QTY row; Retail Pro lets the
 /// stores be allocated more than that.
 /// </summary>
-internal sealed partial class Rp9Extract(Rp9Source source, AgentWriter writer, int[] subsidiaries, DateTime? since)
+internal sealed partial class Rp9Extract(Rp9Source source, AgentWriter writer, int[] subsidiaries, DateTime? since, DateTime? from)
 {
     private readonly string _sbs = string.Join(",", subsidiaries);   // parsed as integers
 
@@ -73,6 +73,9 @@ internal sealed partial class Rp9Extract(Rp9Source source, AgentWriter writer, i
     // documents modified long before; the day they reached head office (CMS_POST_DATE) finds those.
     private (string, object) Since => ("since", since?.AddDays(-1) ?? new DateTime(1900, 1, 1));
     private static string Changed(string h) => $"(CAST({h}.modified_date AS DATE) >= :since OR {h}.cms_post_date >= :since)";
+
+    /// <summary>Documents created before the site's history starts aren't loaded (D87): the opening balance covers them.</summary>
+    private string InHistory => from is { } day ? $"h.created_date >= DATE '{day:yyyy-MM-dd}'" : "1 = 1";
 
     private void Lookups()
     {
@@ -171,22 +174,22 @@ internal sealed partial class Rp9Extract(Rp9Source source, AgentWriter writer, i
                      h.verified is_verified, h.pending_po is_pending, h.approv_status approval_code, h.approvby_id approved_by_key,
                      h.approv_date approved, h.carrier, h.note notes, h.use_vat, TO_CHAR(h.ref_po_sid) ref_order_key,
                      h.cms_post_date received_at_hq, CAST(h.modified_date AS DATE) source_modified
-              FROM po h WHERE h.sbs_no IN ({_sbs}) ORDER BY h.po_sid
+              FROM po h WHERE h.sbs_no IN ({_sbs}) AND {InHistory} ORDER BY h.created_date, h.po_sid
               """
             : $"""
               SELECT {Company("h.sbs_no")} company, TO_CHAR(h.to_sid) key, h.to_no document_no, 'TO:' || h.to_type type_key, h.store_no site_key,
                      h.clerk_id employee_key, h.created_date occurred, h.activate_date, h.active is_active, h.held is_held,
                      h.verified is_verified, h.ref_doc_type, h.ref_doc_no, h.note notes, h.use_vat, TO_CHAR(h.ref_to_sid) ref_order_key,
                      h.cms_post_date received_at_hq, CAST(h.modified_date AS DATE) source_modified
-              FROM tord h WHERE h.sbs_no IN ({_sbs}) ORDER BY h.to_sid
+              FROM tord h WHERE h.sbs_no IN ({_sbs}) AND {InHistory} ORDER BY h.created_date, h.to_sid
               """);
-        var lines = new Children(source.Read($"""
+        using var lines = new Children(source.Read($"""
             SELECT TO_CHAR(l.{sid}) parent, l.item_pos line_no, TO_CHAR(l.item_sid) variant_key, l.price, l.tax_perc, l.cost, l.src_sbs_no
-            FROM {item} l JOIN {header} h ON h.{sid} = l.{sid} WHERE h.sbs_no IN ({_sbs}) ORDER BY l.{sid}, l.item_pos
+            FROM {item} l JOIN {header} h ON h.{sid} = l.{sid} WHERE h.sbs_no IN ({_sbs}) AND {InHistory} ORDER BY h.created_date, h.{sid}, l.item_pos
             """));
-        var quantities = new Children(source.Read($"""
+        using var quantities = new Children(source.Read($"""
             SELECT TO_CHAR(q.{sid}) parent, q.item_pos line_no, {Company("q.sbs_no")} company, q.store_no site_key, q.ord_qty ordered, q.{done} fulfilled
-            FROM {qty} q JOIN {header} h ON h.{sid} = q.{sid} WHERE h.sbs_no IN ({_sbs}) ORDER BY q.{sid}, q.item_pos, q.store_no
+            FROM {qty} q JOIN {header} h ON h.{sid} = q.{sid} WHERE h.sbs_no IN ({_sbs}) AND {InHistory} ORDER BY h.created_date, h.{sid}, q.item_pos, q.store_no
             """));
 
         foreach (var row in headers)
@@ -235,11 +238,13 @@ internal sealed partial class Rp9Extract(Rp9Source source, AgentWriter writer, i
             row["lines"] = outLines;
             Emit("order_document", row);
         }
+        lines.End();
+        quantities.End();
     }
 
     private void Sales()
     {
-        var scope = $"h.sbs_no IN ({_sbs}) AND {Changed("h")}";
+        var scope = $"h.sbs_no IN ({_sbs}) AND {InHistory} AND {Changed("h")}";
         // Only real sales become documents. Reversed receipts and their reversals are both kept: they net to nothing.
         // High-security and check-in/out receipts are loaded too, as till events: reportable, but never sales.
         const string tillEvent = "h.invc_type IN (3, 4, 7, 10, 11, 12, 13)";
@@ -255,7 +260,7 @@ internal sealed partial class Rp9Extract(Rp9Source source, AgentWriter writer, i
 
         const string sign = "CASE WHEN h.invc_type = 2 THEN -1 ELSE 1 END";
         const string net = "(1 - NVL(h.disc_perc, 0) / 100)";   // the receipt's % discount, spread over its lines as RP9's reports do
-        var lines = new Children(source.Read($"""
+        using var lines = new Children(source.Read($"""
             SELECT x.parent, x.line_no, x.variant_key, x.employee_key, x.sgn * x.qty line_qty, x.qty doc_line_qty,
                    x.kit_flag, x.pkg_item_key, x.pkg_seq_no, x.not_stocked,
                    x.orig doc_line_orig_price, x.orig_wt doc_line_orig_price_wt, x.net * x.price doc_line_price, x.net * x.price_wt doc_line_price_wt,
@@ -263,7 +268,7 @@ internal sealed partial class Rp9Extract(Rp9Source source, AgentWriter writer, i
                    x.sgn * x.qty * (x.orig - x.net * x.price) doc_line_ext_discount, x.sgn * x.qty * (x.orig_wt - x.net * x.price_wt) doc_line_ext_discount_wt,
                    x.sgn * x.qty * x.net * x.price doc_line_ext_price, x.sgn * x.qty * x.net * x.price_wt doc_line_ext_price_wt,
                    x.cost doc_line_cost, x.sgn * x.qty * x.cost doc_line_ext_cost, x.sgn * x.qty * (x.net * x.price - x.cost) doc_line_ext_margin
-            FROM (SELECT TO_CHAR(l.invc_sid) parent, l.invc_sid, l.item_pos line_no, TO_CHAR(l.item_sid) variant_key, l.clerk_id employee_key,
+            FROM (SELECT TO_CHAR(l.invc_sid) parent, h.created_date, l.invc_sid, l.item_pos line_no, TO_CHAR(l.item_sid) variant_key, l.clerk_id employee_key,
                          {sign} sgn, {net} net, l.qty, NVL(l.cost, 0) cost,
                          NVL(l.kit_flag, 0) kit_flag, TO_CHAR(l.pkg_item_sid) pkg_item_key, l.pkg_seq_no,
                          (SELECT 1 FROM invn_sbs v WHERE v.sbs_no = h.sbs_no AND v.item_sid = l.item_sid AND BITAND(NVL(v.flag, 0), 2) <> 0) not_stocked,
@@ -273,11 +278,11 @@ internal sealed partial class Rp9Extract(Rp9Source source, AgentWriter writer, i
                          CASE WHEN h.use_vat = 1 THEN l.orig_price ELSE l.orig_price + NVL(l.orig_tax_amt, 0) + NVL(l.orig_tax_amt2, 0) END orig_wt
                   FROM invc_item l JOIN invoice h ON h.invc_sid = l.invc_sid
                   WHERE {sale}) x
-            ORDER BY x.invc_sid, x.line_no
+            ORDER BY x.created_date, x.invc_sid, x.line_no
             """, Since));
-        var tenders = new Children(source.Read($"""
+        using var tenders = new Children(source.Read($"""
             SELECT TO_CHAR(t.invc_sid) parent, t.tender_type tender_key, {sign} * t.amt amount, {sign} * t.taken taken, {sign} * t.given given
-            FROM invc_tender t JOIN invoice h ON h.invc_sid = t.invc_sid WHERE {sale} ORDER BY t.invc_sid, t.tender_type, t.tender_no
+            FROM invc_tender t JOIN invoice h ON h.invc_sid = t.invc_sid WHERE {sale} ORDER BY h.created_date, h.invc_sid, t.tender_type, t.tender_no
             """, Since));
 
         foreach (var row in source.Read($"""
@@ -297,7 +302,7 @@ internal sealed partial class Rp9Extract(Rp9Source source, AgentWriter writer, i
                    CASE WHEN NVL(h.disc_perc, 0) = 0 THEN {sign} * NVL(h.disc_amt, 0) ELSE 0 END header_discount_wt,
                    {sign} * NVL((SELECT SUM(f.amt) FROM invc_fee f WHERE f.invc_sid = h.invc_sid), 0) fee_wt,
                    {sign} * NVL(h.rounding_offset, 0) rounding, h.note notes, CAST(h.modified_date AS DATE) source_modified
-            FROM invoice h WHERE {sale} ORDER BY h.invc_sid
+            FROM invoice h WHERE {sale} ORDER BY h.created_date, h.invc_sid
             """, Since))
         {
             var key = (string)row["key"]!;
@@ -318,6 +323,8 @@ internal sealed partial class Rp9Extract(Rp9Source source, AgentWriter writer, i
             if (!isEvent) row.Remove("till_event");
             Emit("sales_document", row);
         }
+        lines.End();
+        tenders.End();
         _documents.Add("sales_document");
     }
 
@@ -353,12 +360,38 @@ internal sealed partial class Rp9Extract(Rp9Source source, AgentWriter writer, i
     private static decimal? Number(Dictionary<string, object?> row, string name) =>
         row.GetValueOrDefault(name) is { } value ? Convert.ToDecimal(value) : null;
 
-    /// <summary>Child rows grouped by parent key.</summary>
-    private sealed class Children(IEnumerable<Dictionary<string, object?>> rows)
+    /// <summary>
+    /// The child rows of each parent, read alongside the parents so that only one document is in memory at a
+    /// time. Both queries must be in the same order (created date, then SID), and every parent must be asked
+    /// for. A child left over means they weren't, and stops the run: it would otherwise be lost unnoticed.
+    /// </summary>
+    private sealed class Children : IDisposable
     {
-        private readonly Dictionary<string, List<Dictionary<string, object?>>> _byParent = rows
-            .GroupBy(r => (string)r["parent"]!).ToDictionary(g => g.Key, g => g.Select(r => { r.Remove("parent"); return r; }).ToList());
+        private readonly IEnumerator<Dictionary<string, object?>> _rows;
+        private bool _more;
 
-        public List<Dictionary<string, object?>> Of(string key) => _byParent.GetValueOrDefault(key) ?? [];
+        public Children(IEnumerable<Dictionary<string, object?>> rows)
+        {
+            _rows = rows.GetEnumerator();
+            _more = _rows.MoveNext();
+        }
+
+        public List<Dictionary<string, object?>> Of(string key)
+        {
+            var found = new List<Dictionary<string, object?>>();
+            for (; _more && (string)_rows.Current["parent"]! == key; _more = _rows.MoveNext())
+            {
+                _rows.Current.Remove("parent");
+                found.Add(_rows.Current);
+            }
+            return found;
+        }
+
+        public void End()
+        {
+            if (_more) throw new InvalidDataException($"Lines of document {_rows.Current["parent"]} came out of order.");
+        }
+
+        public void Dispose() => _rows.Dispose();
     }
 }

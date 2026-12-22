@@ -43,8 +43,7 @@
 BEGIN;
 SET ROLE intui_owner;
 
-SELECT core.ensure_month_partition('core.stock_movement', DATE '2026-11-01');
-SELECT core.ensure_month_partition('core.stock_movement', DATE '2026-12-01');
+SELECT core.ensure_movement_partition(DATE '2026-11-01');
 SELECT core.ensure_month_partition('core.stock_snapshot_daily', DATE '2026-11-01');
 SELECT core.ensure_month_partition('core.stock_snapshot_daily', DATE '2026-12-01');
 

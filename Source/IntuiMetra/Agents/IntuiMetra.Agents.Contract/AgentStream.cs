@@ -62,11 +62,20 @@ public sealed class AgentWriter : IDisposable
 
     public void End(string entity, string? watermark = null) => Write(new { type = "end", entity, watermark });
 
-    public void Note(string severity, string kind, string entity, string? key, string message) =>
-        Write(new { type = "note", severity, kind, entity, key, message });
+    /// <summary>The first 100 of a kind are sent, then only counted: decades of data can hold any number of them.</summary>
+    public void Note(string severity, string kind, string entity, string? key, string message)
+    {
+        var sent = _notes[(severity, kind, entity)] = _notes.GetValueOrDefault((severity, kind, entity)) + 1;
+        if (sent <= MaxNotes) Write(new { type = "note", severity, kind, entity, key, message });
+    }
+
+    private const int MaxNotes = 100;
+    private readonly Dictionary<(string Severity, string Kind, string Entity), int> _notes = [];
 
     public void Done()
     {
+        foreach (var ((severity, kind, entity), count) in _notes.Where(n => n.Value > MaxNotes))
+            Write(new { type = "note", severity, kind, entity, message = $"{count - MaxNotes} more like the {MaxNotes} listed ({kind})." });
         Write(new { type = "done" });
         _out.Flush();
     }

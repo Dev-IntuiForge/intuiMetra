@@ -747,33 +747,77 @@ BEGIN
     PERFORM core.apply_scope_policy('core.sales_line_tax', 'EXISTS (SELECT 1 FROM core.sales_document_line l WHERE l.id = line_id)');
 END $$;
 
--- New monthly partitions get their parent's policies.
-CREATE OR REPLACE FUNCTION core.ensure_month_partition(parent regclass, month_start date)
+-- New partitions get their parent's policies.
+CREATE OR REPLACE FUNCTION core.add_range_partition(parent regclass, child text, from_d date, to_d date)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'core', 'pg_temp' AS $function$
 DECLARE
-    from_d  date := date_trunc('month', month_start)::date;
-    to_d    date := (date_trunc('month', month_start) + interval '1 month')::date;
     nsp     text;
     rel     text;
-    child   text;
     pol     record;
 BEGIN
     SELECT n.nspname, c.relname INTO nsp, rel
     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.oid = parent;
-    child := format('%s_%s', rel, to_char(from_d, 'YYYYMM'));
-    IF to_regclass(format('%I.%I', nsp, child)) IS NULL THEN
-        EXECUTE format('CREATE TABLE %I.%I PARTITION OF %s FOR VALUES FROM (%L) TO (%L)', nsp, child, parent, from_d, to_d);
-        -- M50: the parent's row-level security, so a query naming the partition is filtered too.
-        IF (SELECT relrowsecurity FROM pg_class WHERE oid = parent) THEN
-            EXECUTE format('ALTER TABLE %I.%I ENABLE ROW LEVEL SECURITY', nsp, child);
-            FOR pol IN SELECT * FROM pg_policies WHERE schemaname = nsp AND tablename = rel LOOP
-                EXECUTE format('CREATE POLICY %I ON %I.%I AS %s FOR %s TO %s USING (%s)%s', pol.policyname, nsp, child, pol.permissive, pol.cmd,
-                    (SELECT string_agg(quote_ident(r), ', ') FROM unnest(pol.roles) r), pol.qual,
-                    CASE WHEN pol.with_check IS NOT NULL THEN format(' WITH CHECK (%s)', pol.with_check) ELSE '' END);
-            END LOOP;
-        END IF;
+    EXECUTE format('CREATE TABLE %I.%I PARTITION OF %s FOR VALUES FROM (%L) TO (%L)', nsp, child, parent, from_d, to_d);
+    -- M50: the parent's row-level security, so a query naming the partition is filtered too.
+    IF (SELECT relrowsecurity FROM pg_class WHERE oid = parent) THEN
+        EXECUTE format('ALTER TABLE %I.%I ENABLE ROW LEVEL SECURITY', nsp, child);
+        FOR pol IN SELECT * FROM pg_policies WHERE schemaname = nsp AND tablename = rel LOOP
+            EXECUTE format('CREATE POLICY %I ON %I.%I AS %s FOR %s TO %s USING (%s)%s', pol.policyname, nsp, child, pol.permissive, pol.cmd,
+                (SELECT string_agg(quote_ident(r), ', ') FROM unnest(pol.roles) r), pol.qual,
+                CASE WHEN pol.with_check IS NOT NULL THEN format(' WITH CHECK (%s)', pol.with_check) ELSE '' END);
+        END LOOP;
     END IF;
 END $function$;
+ALTER FUNCTION core.add_range_partition(regclass, text, date, date) OWNER TO intui_owner;   -- not whoever runs this script: it runs with its owner's rights
+REVOKE EXECUTE ON FUNCTION core.add_range_partition(regclass, text, date, date) FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION core.ensure_month_partition(parent regclass, month_start date)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'core', 'pg_temp' AS $function$
+DECLARE
+    from_d  date := date_trunc('month', month_start)::date;
+    nsp     text;
+    child   text;
+BEGIN
+    SELECT n.nspname, format('%s_%s', c.relname, to_char(from_d, 'YYYYMM')) INTO nsp, child
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.oid = parent;
+    IF to_regclass(format('%I.%I', nsp, child)) IS NULL THEN
+        PERFORM core.add_range_partition(parent, child, from_d, (from_d + interval '1 month')::date);
+    END IF;
+END $function$;
+
+-- Stock movements are partitioned by year (D88). Sales reports filter on the business date, which can't rule a
+-- partition out, so every one of them is planned and locked with all its indexes: with months, ten years cost
+-- more to plan than to read, and a few users at once could run the server out of locks.
+CREATE OR REPLACE FUNCTION core.ensure_movement_partition(day date) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = core, pg_temp AS $$
+DECLARE
+    y text := to_char(day, 'YYYY');
+BEGIN
+    IF to_regclass('core.stock_movement_' || y) IS NOT NULL THEN RETURN; END IF;
+    -- A year that was started in months stays in months.
+    IF EXISTS (SELECT 1 FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
+               WHERE i.inhparent = 'core.stock_movement'::regclass AND c.relname ~ ('^stock_movement_' || y || '[0-9]{2}$')) THEN
+        PERFORM core.ensure_month_partition('core.stock_movement'::regclass, day);
+        RETURN;
+    END IF;
+    PERFORM core.add_range_partition('core.stock_movement'::regclass, 'stock_movement_' || y, date_trunc('year', day)::date, (date_trunc('year', day) + interval '1 year')::date);
+END $$;
+ALTER FUNCTION core.ensure_movement_partition(date) OWNER TO intui_owner;
+REVOKE EXECUTE ON FUNCTION core.ensure_movement_partition(date) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION core.ensure_movement_partition(date) TO intui_loader;
+
+-- Indexes on stock movements (D88): these didn't earn what they cost in every partition.
+DROP INDEX IF EXISTS core.ix_sm_brand_date;
+DROP INDEX IF EXISTS core.ix_sm_region_date;
+DROP INDEX IF EXISTS core.ix_sm_category_site;
+DROP INDEX IF EXISTS core.ix_sm_type_date;
+DROP INDEX IF EXISTS core.ix_sm_product_date;
+DO $$ BEGIN
+    IF pg_get_indexdef(to_regclass('core.ix_sm_document')) LIKE '%document_type_id%' THEN
+        DROP INDEX core.ix_sm_document;
+        CREATE INDEX ix_sm_document ON core.stock_movement (document_id);
+    END IF;
+END $$;
 
 -- Views read with the caller's rights, so the policies apply through them (a view otherwise
 -- runs as its owner, and the owners here bypass row-level security).
@@ -1249,6 +1293,10 @@ ALTER TABLE core.receipt_document ADD COLUMN IF NOT EXISTS slip_flag boolean NOT
 -- ... and the advance shipping notice each voucher was made from, which Retail Pro replaces on receipt (D86).
 ALTER TABLE core.receipt_document ADD COLUMN IF NOT EXISTS asn_no core.code_t,
     ADD COLUMN IF NOT EXISTS asn_document_id core.id_t REFERENCES core.order_document;
+-- The loader refreshes the statistics as a big first load fills the tables, and starts at a fixed date (D87).
+GRANT MAINTAIN ON ALL TABLES IN SCHEMA core, sync TO intui_loader;
+ALTER DEFAULT PRIVILEGES FOR ROLE intui_owner IN SCHEMA core GRANT MAINTAIN ON TABLES TO intui_loader;
+ALTER TABLE sync.agent ADD COLUMN IF NOT EXISTS history_from date;
 CREATE INDEX IF NOT EXISTS ix_receipt_document_asn ON core.receipt_document (asn_document_id) WHERE asn_document_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS ix_receipt_document_transfer ON core.receipt_document (transfer_document_id) WHERE transfer_document_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS ix_sales_document_line_not_stocked ON core.sales_document_line (document_id) WHERE counts_as_sale AND (NOT affects_stock OR variant_id IS NULL);

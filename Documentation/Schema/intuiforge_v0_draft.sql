@@ -1823,18 +1823,14 @@ CREATE TABLE core.stock_movement (
 
 CREATE TABLE core.stock_movement_default PARTITION OF core.stock_movement DEFAULT;
 
+-- Few on purpose: each one is repeated in every partition, slows every load, and is locked by every report (D88).
 CREATE INDEX brin_stock_movement_stock_date    ON core.stock_movement USING brin (stock_date);
 CREATE INDEX brin_stock_movement_business_date ON core.stock_movement USING brin (business_date);
 CREATE INDEX ix_sm_site_date   ON core.stock_movement (site_id, stock_date) INCLUDE (qty, line_ext_cost, line_ext_price);
-CREATE INDEX ix_sm_brand_date      ON core.stock_movement (brand_id, stock_date) INCLUDE (qty, line_ext_cost, line_ext_price);
-CREATE INDEX ix_sm_region_date     ON core.stock_movement (region_id, stock_date) INCLUDE (qty, line_ext_cost, line_ext_price);
 CREATE INDEX ix_sm_variant_site     ON core.stock_movement (variant_id, site_id, stock_date) INCLUDE (qty, line_ext_cost);
-CREATE INDEX ix_sm_category_site    ON core.stock_movement (category_l1_id, site_id, stock_date) INCLUDE (qty, line_ext_cost, line_ext_price);
 CREATE INDEX ix_sm_vendor_date     ON core.stock_movement (vendor_id, stock_date) INCLUDE (qty, line_ext_cost);
 CREATE INDEX ix_sm_order_line      ON core.stock_movement (order_line_id) WHERE order_line_id IS NOT NULL;
-CREATE INDEX ix_sm_type_date       ON core.stock_movement (movement_type_id, stock_date);
-CREATE INDEX ix_sm_product_date    ON core.stock_movement (source_system_id, stock_date);   -- D45 product filter
-CREATE INDEX ix_sm_document        ON core.stock_movement (document_type_id, document_id);
+CREATE INDEX ix_sm_document        ON core.stock_movement (document_id);
 CREATE INDEX ix_sm_customer_date   ON core.stock_movement (customer_id, business_date) WHERE customer_id IS NOT NULL;
 
 -- Current stock position. On hand (R8.1 item 6): source_on_hand_qty = the product's own
@@ -1881,6 +1877,24 @@ BEGIN
     IF to_regclass(format('%I.%I', nsp, child)) IS NULL THEN
         EXECUTE format('CREATE TABLE %I.%I PARTITION OF %s FOR VALUES FROM (%L) TO (%L)', nsp, child, parent, from_d, to_d);
     END IF;
+END $$;
+
+-- Stock movements are partitioned by year (D88). Sales reports filter on the business date, which can't rule a
+-- partition out, so every one of them is planned and locked with all its indexes: with months, ten years cost
+-- more to plan than to read, and a few users at once could run the server out of locks.
+CREATE FUNCTION core.ensure_movement_partition(day date) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = core, pg_temp AS $$
+DECLARE
+    y text := to_char(day, 'YYYY');
+BEGIN
+    IF to_regclass('core.stock_movement_' || y) IS NOT NULL THEN RETURN; END IF;
+    -- A year that was started in months stays in months.
+    IF EXISTS (SELECT 1 FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
+               WHERE i.inhparent = 'core.stock_movement'::regclass AND c.relname ~ ('^stock_movement_' || y || '[0-9]{2}$')) THEN
+        PERFORM core.ensure_month_partition('core.stock_movement'::regclass, day);
+        RETURN;
+    END IF;
+    EXECUTE format('CREATE TABLE core.%I PARTITION OF core.stock_movement FOR VALUES FROM (%L) TO (%L)', 'stock_movement_' || y, date_trunc('year', day)::date, (date_trunc('year', day) + interval '1 year')::date);
 END $$;
 
 -- -----------------------------------------------------------------------------
@@ -2532,6 +2546,7 @@ CREATE TABLE sync.agent (
     agent_version       varchar(40),
     contract_version    varchar(20),
     config              jsonb,
+    history_from        date,          -- documents created before it aren't loaded: the opening balance covers them. Fixed at the first load (D87); 0001-01-01 = everything
     is_active           boolean NOT NULL DEFAULT true
 );
 
@@ -3096,12 +3111,12 @@ BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'intui_loader') THEN
         FOR s IN SELECT nspname FROM pg_namespace WHERE nspname IN ('core','metra','sync') OR nspname LIKE 'src\_%' LOOP
             EXECUTE format('GRANT USAGE ON SCHEMA %I TO intui_loader', s);
-            EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA %I TO intui_loader', s);
-            EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA %I GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO intui_loader', s);
+            EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON ALL TABLES IN SCHEMA %I TO intui_loader', s);   -- MAINTAIN: ANALYZE during a big load
+            EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA %I GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON TABLES TO intui_loader', s);
         END LOOP;
         GRANT USAGE, CREATE ON SCHEMA stage TO intui_loader;
         GRANT USAGE ON SEQUENCE core.change_seq_seq TO intui_loader;
-        GRANT EXECUTE ON FUNCTION core.new_id(), core.ensure_month_partition(regclass, date) TO intui_loader;
+        GRANT EXECUTE ON FUNCTION core.new_id(), core.ensure_month_partition(regclass, date), core.ensure_movement_partition(date) TO intui_loader;
     END IF;
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'intui_pos') THEN
         GRANT USAGE ON SCHEMA core, pos TO intui_pos;

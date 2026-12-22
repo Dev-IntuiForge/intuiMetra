@@ -15,7 +15,7 @@ CREATE DATABASE intuiforge;   -- D37
 CREATE ROLE intui_owner  NOLOGIN;
 
 -- IntuiMetra agents + loader, and the replication service: DML only. Partitions are
--- created through core.ensure_month_partition (SECURITY DEFINER), not by DDL rights.
+-- created through core.ensure_month_partition and core.ensure_movement_partition (SECURITY DEFINER), not by DDL rights.
 CREATE ROLE intui_loader NOLOGIN;
 
 -- IntuiPOS (D16): DML on core, limited to rows with source_system = INTUIPOS
