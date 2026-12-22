@@ -643,7 +643,7 @@ Recommended:
   - **Logged** as its own run kind (rebuild) in `sync.sync_run` (§6.7), with who, why, the scope, and rows inserted, updated and deleted; and an alert to IntuiPortal, since a rebuild is unusual.
 - **Not built:** the rebuild action. The RP9 agent has the normal update and a full re-read (§6.1b).
 
-### 6.1b The data agent contract, and the RP9 agent (O-M8, D82; first slice built 2026-12-22)
+### 6.1b The data agent contract, and the RP9 agent (O-M8, D82; built from 2026-12-22)
 
 **The contract (version 1, `Agents\IntuiMetra.Agents.Contract`):** the loader starts the agent as a separate process and reads one JSON message per line from its standard output.
 - Messages: `hello` (agent, source, versions; first), `lookup` (a default code mapping, which never replaces the site's own), `row` (entity, company, key, data; a document carries its lines, allocations or tenders inside), `end` (an entity is complete, with its watermark), `note` (something a person should know), `done` (last).
@@ -653,7 +653,7 @@ Recommended:
 
 **The loader (`IntuiMetra.Loader`)** works as `intui_loader`: binary COPY to a temporary table, then set-based SQL (`Load.sql`) in one transaction. A content hash per row skips what hasn't changed; a changed document replaces its lines. Every run is in `sync.sync_run`, including failed ones, and notes are in `sync.sync_error`. A document whose store wasn't loaded stops the run instead of being dropped.
 
-**The RP9 agent (`Agents\RP9`)** reads with Oracle's managed driver in one read-only transaction, because `reportuser` isn't strictly read-only (it can write to three `REPORT_*` scratch tables and create its own objects). It loads seasons, the chosen subsidiaries, stores (not RP9's own 250 and up), employees, vendors, DCS, customers, styles, items, receipts with tenders, and POs and TOs with store allocations.
+**The RP9 agent (`Agents\RP9`)** reads with Oracle's managed driver in one read-only transaction, because `reportuser` isn't strictly read-only (it can write to three `REPORT_*` scratch tables and create its own objects). It loads seasons, the chosen subsidiaries, stores (not RP9's own 250 and up), employees, vendors, DCS, customers, styles, items, receipts with tenders, POs and TOs with store allocations, vouchers, slips, quantity adjustments and on hand.
 
 **What counts as a sale follows RP9's own report code:**
 - `INVC_TYPE` 0 is a sale and 2 a return, by the schema comment, the RP9 help and XML definitions, and the data (there is no type 1). Cancelled (`STATUS` 1), held and lost sale receipts aren't loaded; the run's notes count them.
@@ -663,26 +663,50 @@ Recommended:
   - `STATUS` 1 on these doesn't mean cancelled: RP9 sets it on every reboot, cash drop, paid in and paid out.
   - RP9 stores a cash drop as a positive amount although cash leaves the drawer; `drawer_change` has the sign put right. Don't total amounts across event types.
 - Reversed receipts and their reversals are both loaded and net to zero.
-- **Kits and packages (Jeff and the RP9 help, 2026-12-22)** share a structure. Reports count the kit or package, not its components. Every line is loaded, with `kit_role`, `parent_line_id` and two flags:
+- **Kits and packages (Jeff and the RP9 help, 2026-12-22)** share a structure. **Sales reports show a kit, but a package's items rather than the package (Jeff):** the items carry the money, the cost and the stock, and some may have been substituted. Every line is loaded, with `kit_role`, `parent_line_id` and two flags:
 
 | `KIT_FLAG` | Line | `counts_as_sale` | `affects_stock` |
 |---|---|---|---|
 | 1 | Kit (assembled, stocked as itself; its items aren't on the receipt) | Yes | Yes |
 | 4 | Kit item: listed only when its kit was broken at the till | Yes | Yes |
-| 3 | Package (sold at its own price, not stocked) | Yes | No |
-| 5 | Package item | No | Yes |
+| 3 | Package (a heading with the price) | No | No |
+| 5 | Package item | Yes | Yes |
 | 2 | Kit broken at the till: RP9 ignores the line, and adjustment memos take the kit out of stock and put its items back | No | No |
 
-  `report.sales_rows` shows only lines that count as sales. RP9 totals a receipt from the package's items instead: the totals agree to within rounding, but the items sold differ. A package has no cost of its own, so its cost is the sum of its items'. The stock movement slice must use `affects_stock`. The broken-kit rule comes from the help (*Listing Package and Kit Items*) and is untested: no receipt here has one.
+  This is also how RP9 totals a receipt. In `report.sales_rows` each package item names its package (`package_line_no`, `package_sku`, `package_description`), so a package's cost and value are the totals of its items. The broken-kit rule comes from the help (*Listing Package and Kit Items*) and is untested: no receipt here has one.
+- **An item that isn't stocked** (inventory `FLAG` 2: services, loyalty items) is a sale with no stock movement. `core.v_sales_line`, and so `report.sales_daily`, adds those lines from the receipts.
 - A receipt's percentage discount is spread over its lines. An amount-only discount stays on the header.
 
-**Checked against RP9 on L15-JEFF, in a separate database (`intuiforge_rp9`):** 697 receipts, 646 till events and 20 orders. Units sold and stock change by store match RP9 exactly; net sales and cost are within 7 cents (each line rounded to cents, D79). Every till event type matches RP9's count. PO and TO quantities match RP9's counters in `INVN_SBS_QTY`; for the two marked-for POs RP9 counts everything as on order at the ship-to store. 695 of 697 receipts equal their payments; the other two (433 and 436) don't balance in RP9 either.
+**What moves stock (second slice, 2026-12-22):**
 
-**Not in this slice:**
-- stock movements, so `report.sales_daily`, `core.v_sales_line` and on hand are empty for RP9 (use `report.sales_rows`); vouchers, slips, adjustments, sales orders and prices;
-- order links (TO to PO, PO to sales order), `SRC_SBS_NO`, reasons, workstations and currency;
+| RP9 document | Loaded as | Movement |
+|---|---|---|
+| Receipt line | `sales_document` | SALE or RETURN by the line's sign, with its money |
+| Voucher, `VOU_CLASS` 0 | `receipt_document` | RECEIPT, or VENDOR_RETURN for `VOU_TYPE` 1. Pending vouchers and ASNs aren't loaded; the notes count them |
+| Slip | `transfer_document` | TRANSFER_OUT at once, TRANSFER_IN when received |
+| Voucher with `SLIP_FLAG` 1 | Not loaded as a receipt | It is the receiving side of its slip, so counting both would double the stock. It supplies the received quantity and date |
+| Adjustment, `ADJ_TYPE` 0 | `adjustment_document` | COUNT_ADJUSTMENT from a physical inventory, else ADJUSTMENT: `ADJ_VALUE` less `ORIG_VALUE`. Not `ADJ_QTY`, which is also filled in where nothing moved |
+| Price and cost adjustments | Not loaded yet | None (D34). They belong to no store (250), and the table needs one |
+
+- **Transfers arrive when they are received (D84, changes D31).** RP9 doesn't add an unreceived slip to the receiving store's on hand. `in_stock_date` is that date, never before the slip's own; empty means in transit. A reversing slip has the opposite signs.
+- **Opening balance:** once per location, on its first load, for each item: RP9's on hand less the documents loaded with it, dated the day before the first of them. Later differences aren't posted; they show in `core.v_on_hand.on_hand_diff`.
+- **A changed document replaces its movements** but keeps its stock date (D13) and the location's place in the hierarchy at the time (D47). Days already in a snapshot are marked for recalculation.
+- **Changed since the last run** means modified or arrived at head office (`CMS_POST_DATE`) since then, less a day, so a store that was offline is still picked up. A slip is read again when its voucher changes. On hand is read in full each time.
+
+**Checked against RP9 on L15-JEFF, in a separate database (`intuiforge_rp9`):**
+- 697 receipts, 646 till events, 20 orders, 66 vouchers, 13 slips, 16 adjustments and 236 on-hand rows.
+- **Movements by type and store equal an independent count in RP9**: all 29 groups, in lines, units and cost.
+- **The opening balances test the rules.** Of all the store and item pairs, 14 aren't zero. Twelve (8 items at store 0, 4 at store 3; 37 units) match `TRANSFER_OUT_QTY` in RP9 with no slip behind it. The other two are *ERT COMMISSION*, sold but never given stock.
+- `sales_daily` equals `sales_rows`: 539 units, 32,573.46 net. Every till event type matches RP9's count. PO and TO quantities match RP9's counters in `INVN_SBS_QTY`; for the two marked-for POs RP9 counts everything as on order at the ship-to store. 695 of 697 receipts equal their payments; the other two (433 and 436) don't balance in RP9 either.
+- Replayed with edits in a copy: a slip received short, a receipt taken back, a changed voucher, a deleted item, an unknown store and a run cut short. Replaying the original restored the original figures.
+
+**Not in these slices:**
+- order rows in the stock audit (D78), pending vouchers and ASNs, sales orders, prices, price and cost adjustments;
+- daily snapshots, so on hand is added up from every movement;
+- voucher tax, freight, fees and discounts: this database has none to check against;
+- order links (TO to PO, PO to sales order, vouchers and slips to their orders), `SRC_SBS_NO`, reason codes, workstations and currency;
 - deletes in RP9;
-- streaming: receipt lines are held in memory during a read, which must change before a first full load of a large site;
+- streaming: document lines are held in memory during a read, which must change before a first full load of a large site;
 - multi-subsidiary orders are mapped but untested: this database has none, and no customer of Jeff's uses them.
 
 ### 6.2 Agent schemas

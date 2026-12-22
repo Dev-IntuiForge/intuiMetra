@@ -1186,14 +1186,15 @@ CREATE TABLE core.sales_document_line (
     -- A kit broken at the till is neither: its items are sold, and adjustment memos move the kit.
     kit_role            varchar(20) CHECK (kit_role IN ('KIT','BROKEN_KIT','PACKAGE','KIT_ITEM','PACKAGE_ITEM')),
     parent_line_id      core.id_t REFERENCES core.sales_document_line ON DELETE CASCADE,   -- a component's kit or package
-    counts_as_sale      boolean NOT NULL DEFAULT true,     -- false = a package's item, a broken kit, or any line of a till event
-    affects_stock       boolean NOT NULL DEFAULT true,     -- false = a package, a broken kit, or any line of a till event
+    counts_as_sale      boolean NOT NULL DEFAULT true,     -- false = a package (its items are the sale), a broken kit, or any line of a till event
+    affects_stock       boolean NOT NULL DEFAULT true,     -- false = as counts_as_sale, or an item that isn't stocked (a service, a fee)
     extra               jsonb,
     UNIQUE (document_id, line_no),
     CONSTRAINT ck_sdl_price_tax CHECK (line_ext_price + line_ext_tax = line_ext_price_wt)   -- D60
 );
 CREATE INDEX ix_sales_document_line_variant ON core.sales_document_line (variant_id);
 CREATE INDEX IF NOT EXISTS ix_sales_document_line_parent ON core.sales_document_line (parent_line_id) WHERE parent_line_id IS NOT NULL;
+CREATE INDEX ix_sales_document_line_not_stocked ON core.sales_document_line (document_id) WHERE counts_as_sale AND (NOT affects_stock OR variant_id IS NULL);
 
 CREATE TABLE core.sales_line_tax (       -- [PoS v0] more than one tax per line
     line_id          core.id_t NOT NULL REFERENCES core.sales_document_line ON DELETE CASCADE,
@@ -1356,7 +1357,8 @@ CREATE TABLE core.transfer_document (
     occurred_tz         timestamptz,
     posted_local        core.local_ts,
     source_received_local core.local_ts,
-    stock_date          date,                          -- both OUT and IN movements use it (D31)
+    stock_date          date,                          -- the OUT movements' date
+    in_stock_date       date,                          -- the IN movements' date (D84): when the source received it, never before stock_date; NULL = still in transit
     reverses_document_id     core.id_t REFERENCES core.transfer_document,  -- [PoS v0]
     reversed_by_document_id  core.id_t REFERENCES core.transfer_document,  -- [PoS v0]
     employee_id         core.id_t REFERENCES core.employee,
@@ -1396,6 +1398,7 @@ CREATE TABLE core.transfer_document_line (
     line_no             int NOT NULL,
     variant_id          core.id_t REFERENCES core.product_variant,
     line_qty            core.qty_t NOT NULL,           -- D60: as transferred (stock sides are in stock_movement)
+    received_qty        core.qty_t,                    -- what arrived (D84); NULL = still in transit
     doc_line_qty        core.qty_t,                    -- D60: as on the document
     line_cost           core.money2_t,   doc_line_cost           core.money_raw_t,   -- D60
     line_ext_cost       core.money2_t,   doc_line_ext_cost       core.money_raw_t,
@@ -2315,7 +2318,8 @@ FROM core.stock_movement m
 JOIN core.product_variant v ON v.id = m.variant_id
 LEFT JOIN core.style s ON s.id = m.style_id;
 
--- Sales lines from the audit, positive (D79). Returns are negative units / sales.
+-- Sales lines from the audit, positive (D79). Returns are negative units / sales. Plus the lines that
+-- were sold but aren't stocked, which have no movement.
 CREATE VIEW core.v_sales_line AS
 SELECT m.business_date, m.business_time, m.stock_date, m.occurred_local,
        m.document_id, m.document_no, m.document_line_id, m.line_no, mt.code AS movement_type_code,
@@ -2335,7 +2339,33 @@ SELECT m.business_date, m.business_time, m.stock_date, m.occurred_local,
        m.source_system_id
 FROM core.stock_movement m
 JOIN core.movement_type mt ON mt.id = m.movement_type_id
-WHERE m.doc_class = 'SALES';
+WHERE m.doc_class = 'SALES'
+UNION ALL
+-- Sold but not stocked (services, fees, loyalty items), or an item the source no longer has: no movement,
+-- so read from the receipt line.
+SELECT d.business_date, d.business_time, d.stock_date, d.occurred_local,
+       d.id, d.document_no, l.id, l.line_no, (CASE WHEN l.line_qty < 0 THEN 'RETURN' ELSE 'SALE' END)::core.code_t,
+       s.corporation_id, s.subsidiary_id, s.brand_id, s.country_id, s.region_id, s.sector_id,
+       d.site_id, s.site_code, d.workstation_id,
+       l.variant_id, v.style_id, v.upc, v.sku,
+       (CASE c.level WHEN 1 THEN c.id WHEN 2 THEN p1.id WHEN 3 THEN p2.id END)::core.id_t,
+       (CASE c.level WHEN 1 THEN c.code WHEN 2 THEN p1.code WHEN 3 THEN p2.code END)::core.code_t,
+       (CASE c.level WHEN 2 THEN c.id WHEN 3 THEN p1.id END)::core.id_t, (CASE c.level WHEN 2 THEN c.code WHEN 3 THEN p1.code END)::core.code_t,
+       (CASE c.level WHEN 3 THEN c.id END)::core.id_t, (CASE c.level WHEN 3 THEN c.code END)::core.code_t, ve.id, ve.vendor_code,
+       d.customer_id, coalesce(l.employee_id, d.employee_id)::core.id_t, d.cashier_id, l.price_level_id, l.tax_code_id, NULL::core.rate_t,
+       l.line_qty::numeric, l.line_ext_price::numeric, l.line_ext_price_wt::numeric, l.line_ext_tax::numeric,
+       l.line_ext_discount::numeric, l.line_ext_cost::numeric, l.line_ext_margin::numeric, d.source_system_id
+FROM core.sales_document_line l
+JOIN core.sales_document d ON d.id = l.document_id
+JOIN core.document_type dt ON dt.id = d.document_type_id AND dt.doc_class = 'SALES'
+JOIN core.site s ON s.id = d.site_id
+LEFT JOIN core.product_variant v ON v.id = l.variant_id
+LEFT JOIN core.style sy ON sy.id = v.style_id
+LEFT JOIN core.product_category c ON c.id = coalesce(v.category_id, sy.category_id)
+LEFT JOIN core.product_category p1 ON p1.id = c.parent_id
+LEFT JOIN core.product_category p2 ON p2.id = p1.parent_id
+LEFT JOIN core.vendor ve ON ve.id = coalesce(v.vendor_id, sy.vendor_id)
+WHERE l.counts_as_sale AND (NOT l.affects_stock OR l.variant_id IS NULL);
 
 -- Outstanding order quantity per order line, from the audit (D78).
 CREATE VIEW core.v_order_outstanding AS

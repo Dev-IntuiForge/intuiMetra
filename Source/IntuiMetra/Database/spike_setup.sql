@@ -1239,4 +1239,56 @@ UNION ALL SELECT id, 'PRICE_CHANGE', document_type_id, document_no, status_id, s
 UNION ALL SELECT id, 'STOCK_BALANCE', document_type_id, document_no, status_id, site_id, workstation_id,
        business_date, occurred_local, stock_date, NULL, NULL, employee_id, source_system_id FROM core.stock_balance_document;
 
+-- Stock movements from RP9 (2026-12-22) --------------------------------------------------------------
+-- A transfer arrives when the source says so (D84), and items that are sold but not stocked are still sales.
+ALTER TABLE core.transfer_document ADD COLUMN IF NOT EXISTS in_stock_date date;
+ALTER TABLE core.transfer_document_line ADD COLUMN IF NOT EXISTS received_qty core.qty_t;
+CREATE INDEX IF NOT EXISTS ix_sales_document_line_not_stocked ON core.sales_document_line (document_id) WHERE counts_as_sale AND (NOT affects_stock OR variant_id IS NULL);
+CREATE OR REPLACE VIEW core.v_sales_line WITH (security_invoker = true) AS
+SELECT m.business_date, m.business_time, m.stock_date, m.occurred_local,
+       m.document_id, m.document_no, m.document_line_id, m.line_no, mt.code AS movement_type_code,
+       m.corporation_id, m.subsidiary_id, m.brand_id, m.country_id, m.region_id, m.sector_id,
+       m.site_id, m.site_code, m.workstation_id,
+       m.variant_id, m.style_id, m.upc, m.sku,
+       m.category_l1_id, m.category_l1_code, m.category_l2_id, m.category_l2_code,
+       m.category_l3_id, m.category_l3_code, m.vendor_id, m.vendor_code,
+       m.customer_id, m.employee_id, m.cashier_id, m.price_level_id, m.tax_code_id, m.tax_rate,
+       -m.qty                                AS units,
+       -m.line_ext_price                     AS net_sales,          -- excl. tax, rounded lines (D79)
+       -m.line_ext_price_wt                  AS gross_sales,        -- incl. tax
+       -m.line_ext_tax                       AS tax,
+       -m.line_ext_discount                  AS discount,
+       -m.line_ext_cost                      AS cost,
+       -m.line_ext_margin                    AS margin,
+       m.source_system_id
+FROM core.stock_movement m
+JOIN core.movement_type mt ON mt.id = m.movement_type_id
+WHERE m.doc_class = 'SALES'
+UNION ALL
+-- Sold but not stocked (services, fees, loyalty items), or an item the source no longer has: no movement,
+-- so read from the receipt line.
+SELECT d.business_date, d.business_time, d.stock_date, d.occurred_local,
+       d.id, d.document_no, l.id, l.line_no, (CASE WHEN l.line_qty < 0 THEN 'RETURN' ELSE 'SALE' END)::core.code_t,
+       s.corporation_id, s.subsidiary_id, s.brand_id, s.country_id, s.region_id, s.sector_id,
+       d.site_id, s.site_code, d.workstation_id,
+       l.variant_id, v.style_id, v.upc, v.sku,
+       (CASE c.level WHEN 1 THEN c.id WHEN 2 THEN p1.id WHEN 3 THEN p2.id END)::core.id_t,
+       (CASE c.level WHEN 1 THEN c.code WHEN 2 THEN p1.code WHEN 3 THEN p2.code END)::core.code_t,
+       (CASE c.level WHEN 2 THEN c.id WHEN 3 THEN p1.id END)::core.id_t, (CASE c.level WHEN 2 THEN c.code WHEN 3 THEN p1.code END)::core.code_t,
+       (CASE c.level WHEN 3 THEN c.id END)::core.id_t, (CASE c.level WHEN 3 THEN c.code END)::core.code_t, ve.id, ve.vendor_code,
+       d.customer_id, coalesce(l.employee_id, d.employee_id)::core.id_t, d.cashier_id, l.price_level_id, l.tax_code_id, NULL::core.rate_t,
+       l.line_qty::numeric, l.line_ext_price::numeric, l.line_ext_price_wt::numeric, l.line_ext_tax::numeric,
+       l.line_ext_discount::numeric, l.line_ext_cost::numeric, l.line_ext_margin::numeric, d.source_system_id
+FROM core.sales_document_line l
+JOIN core.sales_document d ON d.id = l.document_id
+JOIN core.document_type dt ON dt.id = d.document_type_id AND dt.doc_class = 'SALES'
+JOIN core.site s ON s.id = d.site_id
+LEFT JOIN core.product_variant v ON v.id = l.variant_id
+LEFT JOIN core.style sy ON sy.id = v.style_id
+LEFT JOIN core.product_category c ON c.id = coalesce(v.category_id, sy.category_id)
+LEFT JOIN core.product_category p1 ON p1.id = c.parent_id
+LEFT JOIN core.product_category p2 ON p2.id = p1.parent_id
+LEFT JOIN core.vendor ve ON ve.id = coalesce(v.vendor_id, sy.vendor_id)
+WHERE l.counts_as_sale AND (NOT l.affects_stock OR l.variant_id IS NULL);
+
 \ir document_rows.sql

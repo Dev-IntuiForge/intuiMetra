@@ -41,7 +41,7 @@ try
         agentId, full ? "FULL" : "POLL"))!;
     try
     {
-        var watermark = full ? null : (string?)await Scalar(log, "SELECT max(watermark_text) FROM sync.sync_watermark WHERE agent_id = $1 AND entity = 'sales_document'", agentId);
+        var watermark = full ? null : (string?)await Scalar(log, "SELECT CASE WHEN count(*) = 4 THEN min(watermark_text) END FROM sync.sync_watermark WHERE agent_id = $1 AND entity IN ('sales_document', 'receipt_document', 'transfer_document', 'adjustment_document')", agentId);   // the oldest; one missing means it was never read
         await using var transaction = await load.BeginTransactionAsync();
         await Execute(load, """
             CREATE TEMP TABLE incoming (seq bigint, entity text, company text, key text, data jsonb) ON COMMIT DROP;
@@ -86,7 +86,7 @@ try
         }
         await transaction.CommitAsync();
         foreach (var m in others.Where(m => m.Type == "note")) Console.WriteLine($"{m.Severity}: {m.Message}");
-        Console.WriteLine($"Run {runId} succeeded: {rows} rows read{(watermark is null ? "" : $", receipts since {watermark}")}.");
+        Console.WriteLine($"Run {runId} succeeded: {rows} rows read{(watermark is null ? "" : $", changed since {watermark}")}.");
         return 0;
     }
     catch (Exception ex)

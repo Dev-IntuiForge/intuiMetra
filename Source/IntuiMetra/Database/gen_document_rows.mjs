@@ -62,9 +62,11 @@ const views = [
         ['doc_header_discount', 'num', 'h.header_discount'], ['doc_total_discount', 'num', 'h.total_discount'],
         ['doc_fee', 'num', 'h.fee'], ['doc_shipping', 'num', 'h.shipping'], ['doc_tax', 'num', 'h.total_tax'], ['doc_rounding', 'num', 'h.rounding'],
         ['doc_total', 'num', 'h.total'], ['doc_total_wt', 'num', 'h.total_wt'], ['doc_item_count', 'num', 'h.item_count'], ['doc_tender_total', 'num', 'h.tender_total']] },
-      LINE: { from: `JOIN core.sales_document_line l ON l.document_id = h.id AND l.counts_as_sale ${itemJoin} LEFT JOIN core.employee le ON le.id = l.employee_id LEFT JOIN core.reason_code rr ON rr.id = l.return_reason_id LEFT JOIN core.reason_code dr ON dr.id = l.discount_reason_id`,
+      LINE: { from: `JOIN core.sales_document_line l ON l.document_id = h.id AND l.counts_as_sale ${itemJoin} LEFT JOIN core.sales_document_line pl ON pl.id = l.parent_line_id AND pl.kit_role = 'PACKAGE' LEFT JOIN core.v_variant_context pv ON pv.variant_id = pl.variant_id LEFT JOIN core.employee le ON le.id = l.employee_id LEFT JOIN core.reason_code rr ON rr.id = l.return_reason_id LEFT JOIN core.reason_code dr ON dr.id = l.discount_reason_id`,
         row: 'l.id', line: 'l.line_no', cols: [
         ['line_kind', 'text', 'l.line_kind'], ...itemCols, ['line_description', 'text', 'l.description'],
+        // A package's items are its sales; the package itself is named on each of them.
+        ['kit_role', 'text', 'l.kit_role'], ['package_line_no', 'int', 'pl.line_no'], ['package_sku', 'text', 'pv.sku'], ['package_description', 'text', 'pv.item_description'],
         ['sales_person_code', 'text', 'le.employee_code'], ['discount_reason', 'text', 'dr.code'], ['return_reason', 'text', 'rr.code'],
         ['lines', 'int', '1'], ['units', 'num', 'l.line_qty'], ['unit_price', 'num', 'l.line_price'], ['unit_price_wt', 'num', 'l.line_price_wt'],
         ['net_sales', 'num', 'l.line_ext_price'], ['gross_sales', 'num', 'l.line_ext_price_wt'], ['original_sales', 'num', 'l.line_ext_orig_price'],
@@ -87,7 +89,7 @@ const views = [
     joins: ['LEFT JOIN core.employee ca ON ca.id = h.cashier_id', 'LEFT JOIN core.reason_code rc ON rc.id = h.reason_id'],
     kinds: {
       HEADER: { from: '', row: 'h.id', line: '0', cols: [['events', 'int', '1'], ['doc_item_count', 'num', 'h.item_count'], ['doc_item_value_wt', 'num', 'h.subtotal_wt']] },
-      LINE: { from: `JOIN core.sales_document_line l ON l.document_id = h.id AND l.kit_role IS DISTINCT FROM 'PACKAGE_ITEM' AND l.kit_role IS DISTINCT FROM 'BROKEN_KIT' ${itemJoin}`,
+      LINE: { from: `JOIN core.sales_document_line l ON l.document_id = h.id AND l.kit_role IS DISTINCT FROM 'PACKAGE' AND l.kit_role IS DISTINCT FROM 'BROKEN_KIT' ${itemJoin}`,
         row: 'l.id', line: 'l.line_no', cols: [...itemCols, ['lines', 'int', '1'], ['units', 'num', 'l.line_qty'], ['unit_price_wt', 'num', 'l.line_price_wt'], ['value_wt', 'num', 'l.line_ext_price_wt']] },
       TENDER: { from: 'JOIN core.sales_tender t ON t.document_id = h.id LEFT JOIN core.tender_type tt ON tt.id = t.tender_type_id',
         row: 't.id', line: 'NULL', cols: [['tender_type', 'text', 'tt.name'], ['tenders', 'int', '1'], ['tender_amount', 'num', 't.amount'],
@@ -116,13 +118,14 @@ const views = [
     name: 'report.transfer_rows', table: 'core.transfer_document',
     comment: 'Transfers (slips) for dashboards: a HEADER row per document (line 0, header totals once) and LINE rows; the out location\'s identifiers plus the in location\'s.',
     context: [...employee, ...siteCols('si', 'in_').filter(c => /site_(id|code|name)$|company_name|brand_name|region_name|sector_name/.test(c[0])),
-      ['transfer_order_no', 'text', 'h.transfer_order_no'], ['eta_date', 'date', 'h.eta_date'], ['is_verified', 'text', "CASE WHEN h.is_verified THEN 'Yes' ELSE 'No' END"]],
+      ['transfer_order_no', 'text', 'h.transfer_order_no'], ['eta_date', 'date', 'h.eta_date'], ['is_verified', 'text', "CASE WHEN h.is_verified THEN 'Yes' ELSE 'No' END"],
+      ['in_transit', 'text', "CASE WHEN h.in_stock_date IS NULL THEN 'Yes' ELSE 'No' END"], ['in_stock_date', 'date', 'h.in_stock_date']],
     joins: ['JOIN core.v_site_context si ON si.site_id = h.in_site_id'],
     kinds: {
       HEADER: { from: '', row: 'h.id', line: '0', cols: [['documents', 'int', '1'], ['doc_subtotal', 'num', 'h.subtotal'], ['doc_line_subtotal', 'num', 'h.line_subtotal'],
         ['doc_subtotal_diff', 'num', 'h.subtotal_diff'], ['doc_total_qty', 'num', 'h.total_qty']] },
       LINE: { from: `JOIN core.transfer_document_line l ON l.document_id = h.id ${itemJoin}`, row: 'l.id', line: 'l.line_no', cols: [
-        ...itemCols, ['lines', 'int', '1'], ['units', 'num', 'l.line_qty'], ['unit_cost', 'num', 'l.line_cost'], ['ext_cost', 'num', 'l.line_ext_cost'],
+        ...itemCols, ['lines', 'int', '1'], ['units', 'num', 'l.line_qty'], ['received_units', 'num', 'l.received_qty'], ['unit_cost', 'num', 'l.line_cost'], ['ext_cost', 'num', 'l.line_ext_cost'],
         ['unit_price', 'num', 'l.line_price'], ['unit_price_wt', 'num', 'l.line_price_wt']] },
     },
   },
@@ -167,7 +170,7 @@ const views = [
   {
     name: 'report.adjustment_rows', table: 'core.adjustment_document',
     comment: 'Adjustments (quantity, count, cost, price) for dashboards: a HEADER row per document (line 0, header totals once) and LINE rows.',
-    context: [...employee, ['reason', 'text', 'rc.code'], ['reason_name', 'text', 'rc.name']],
+    context: [...employee, ['reason', 'text', 'rc.code'], ['reason_name', 'text', "coalesce(rc.name, h.extra->>'reason')"]],
     joins: ['LEFT JOIN core.reason_code rc ON rc.id = h.reason_id'],
     kinds: {
       HEADER: { from: '', row: 'h.id', line: '0', cols: [['documents', 'int', '1'], ['doc_orig_ext_cost', 'num', 'h.total_orig_ext_cost'], ['doc_adj_ext_cost', 'num', 'h.total_adj_ext_cost']] },
