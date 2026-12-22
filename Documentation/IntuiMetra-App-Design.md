@@ -604,6 +604,8 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
   - **A saved query is only its fields and condition,** which is what DevExpress's own query holds, so nothing extra is stored in the `Custom` node.
   - **Edit fills the form from both:** the right-hand list is the query's fields; *visible* is ticked for those the element uses, with the element's captions and summaries. Fields the element doesn't use show their default caption, unticked.
   - **Removing a field that another element uses** is refused, naming that element; *Save as* is the way round it.
+  - **A field can be in the element more than once (agreed, Jeff 2026-12-23),** e.g. `net_sales` as a sum and as an average. The query is built from the unique fields: `SELECT <unique fields> FROM <PostgreSQL view>`, plus any condition. (Unique field *names*; not `SELECT DISTINCT`, which would drop real rows, such as two identical sales lines.)
+    - The list gets *Duplicate* on a row (Advanced). Adding or removing a duplicate changes the element only; the query changes when a field's first row is added or its last row is removed.
 - **A new Custom View starts from a template dashboard (Jeff, 2026-12-23)** that already contains the one data source, with no queries in it. Queries are added inside it, instead of a data source for each query as now.
   - **It has no queries of its own to choose until one is saved,** so the drop-down shows only *Start from a ready-made query*, by category. The first Apply asks for a name, filled in with the ready-made one's, so Enter is enough.
   - The template goes where the server makes an empty dashboard now (`DesignerStorage.EmptyDashboard`), and is the place for the date parameters (§4.10, parked).
