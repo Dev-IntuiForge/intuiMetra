@@ -304,6 +304,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **In Explore the picker's own SQL is what runs,** so it lists only the fields it needs, never `SELECT *`.
 - **A canned query fixes its `row_kind`:** without it, the same 5 fields read 16 tables instead of 9.
 - **Views for the picker** keep look-ups as LEFT JOINs on a unique key, so PostgreSQL can drop them. A view that groups first (`sales_daily`) does all its work whatever is picked: 28 tables with 2 fields or 10. It is still a good source, because it returns few rows.
+- **A few wide views, narrowed by the user (Jeff, 2026-12-22),** replace a library of source SQL (M10): a view offers store, customer, employee, department and so on, and the user may pick only store. If something is missing, we add a view at any time, by package (§5.6). Net sales by store alone reads 4 tables of `report.sales_rows`; with department, employee and customer as well, 11; every field, 27 (sample database).
 
 **Decided:**
 - **The canned queries are our views,** classified by the need they fill, with plain English names, e.g. *Sales, line by line*, *Stock on hand now*.
