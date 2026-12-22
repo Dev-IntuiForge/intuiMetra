@@ -11,21 +11,21 @@
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
 <script>document.documentElement.dataset.imTheme = "@theme.Id"; document.documentElement.dataset.imTone = "@(theme.Dark ? "dark" : "light")";</script>
 @* Dashboard client files, served from wwwroot/lib (see package.json / copy-lib.js), in the chosen theme. *@
-<link rel="stylesheet" href="@theme.DevExtremeCss" />
-<link rel="stylesheet" href="/lib/analytics-core/css/dx-analytics.common.css" />
-<link rel="stylesheet" href="@theme.AnalyticsCss" />
-<link rel="stylesheet" href="/lib/analytics-core/css/dx-querybuilder.css" />
-<link rel="stylesheet" href="@theme.DashboardCss" />
-<link rel="stylesheet" href="/lib/ace-css/ace.css" />
+<link rel="stylesheet" href="@theme.DevExtremeCss" asp-append-version="true" />
+<link rel="stylesheet" href="/lib/analytics-core/css/dx-analytics.common.css" asp-append-version="true" />
+<link rel="stylesheet" href="@theme.AnalyticsCss" asp-append-version="true" />
+<link rel="stylesheet" href="/lib/analytics-core/css/dx-querybuilder.css" asp-append-version="true" />
+<link rel="stylesheet" href="@theme.DashboardCss" asp-append-version="true" />
+<link rel="stylesheet" href="/lib/ace-css/ace.css" asp-append-version="true" />
 <link rel="stylesheet" href="/css/theme.css" asp-append-version="true" />
-<script src="/lib/jquery.min.js"></script>
-<script src="/lib/knockout.js"></script>
-<script src="/lib/ace/ace.js"></script>
-<script src="/lib/ace/ext-language_tools.js"></script>
-<script src="/lib/dx.all.js"></script>
-<script src="/lib/analytics-core/js/dx-analytics-core.min.js"></script>
-<script src="/lib/analytics-core/js/dx-querybuilder.min.js"></script>
-<script src="/lib/dashboard/js/dx-dashboard.min.js"></script>
+<script src="/lib/jquery.min.js" asp-append-version="true"></script>
+<script src="/lib/knockout.js" asp-append-version="true"></script>
+<script src="/lib/ace/ace.js" asp-append-version="true"></script>
+<script src="/lib/ace/ext-language_tools.js" asp-append-version="true"></script>
+<script src="/lib/dx.all.js" asp-append-version="true"></script>
+<script src="/lib/analytics-core/js/dx-analytics-core.min.js" asp-append-version="true"></script>
+<script src="/lib/analytics-core/js/dx-querybuilder.min.js" asp-append-version="true"></script>
+<script src="/lib/dashboard/js/dx-dashboard.min.js" asp-append-version="true"></script>
 <style>html, body { margin: 0; height: 100%; }</style>
 <script>
     // The spinning IntuiMetra mark in place of DevExtreme's spinner, wherever a dashboard,

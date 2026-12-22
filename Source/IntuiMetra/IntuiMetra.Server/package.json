@@ -7,10 +7,10 @@
     "postinstall": "node copy-lib.js"
   },
   "dependencies": {
-    "@devexpress/analytics-core": "25.2.5",
+    "@devexpress/analytics-core": "25.2.12",
     "ace-builds": "^1.36.0",
-    "devexpress-dashboard": "25.2.5",
-    "devextreme-dist": "25.2.5",
+    "devexpress-dashboard": "25.2.12",
+    "devextreme-dist": "25.2.12",
     "exceljs": "^4.4.0",
     "file-saver": "^2.0.5",
     "jquery": "^3.7.1",
