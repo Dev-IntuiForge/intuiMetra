@@ -285,6 +285,19 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 
 **Jeff:** an unskilled user picks a ready-made ("canned") query, picks fields, and gets results fast. It is deliberately **not a visual query builder**: no tables, joins or SQL, and it shouldn't grow into one. After the first result, the designer has full control.
 
+**Purpose (Jeff):** focused SQL that runs fast over a view, because it typically asks for only a handful of fields.
+- **PostgreSQL does skip what isn't picked.** Measured 2026-12-22 on `report.sales_rows`, sales lines only, with 218,000 test lines:
+
+| | All fields | 5 fields |
+|---|---|---|
+| Tables read | 30 | 9 |
+| Query time in PostgreSQL | 846 ms | 347 ms |
+| Estimated row width | 2,860 bytes | 132 bytes |
+
+- **So the picker never writes `SELECT *`,** and only chosen fields reach the query, hidden ones included. Adding every field "just in case" loses the benefit.
+- **A canned query fixes its `row_kind`:** without it, the same 5 fields read 16 tables instead of 9.
+- **Views for the picker** keep look-ups as LEFT JOINs on a unique key, so PostgreSQL can drop them. A view that groups first (`sales_daily`) does all its work whatever is picked: 28 tables with 2 fields or 10. It is still a good source, because it returns few rows.
+
 **Decided:**
 - **The canned queries are our views,** classified by the need they fill, with plain English names, e.g. *Sales, line by line*, *Stock on hand now*.
 - **Two lists.** Left: the view's fields, grouped, without checkboxes. Right: the chosen fields, which can be reordered. Each has a **visible** checkbox and a **summary** dropdown. A dimension can only be counted; a measure has the full range of summary types.
