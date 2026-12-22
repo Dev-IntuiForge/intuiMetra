@@ -141,14 +141,8 @@ public static class AutomationApi
             switch (format)
             {
                 case "pdf":
-                    // A4 by default (M39); the view's own paper, layout and size mode come with its settings (O-M15).
-                    exporter.ExportToPdf(view.Code, ms, size, new DashboardState(), new DashboardPdfExportOptions
-                    {
-                        PaperKind = DXPaperKind.A4,
-                        PageLayout = DashboardExportPageLayout.Landscape,
-                        ScaleMode = DashboardExportScaleMode.AutoFitWithinOnePage,
-                        ShowTitle = DevExpress.Utils.DefaultBoolean.True,
-                    });
+                    // As the viewer prints it; the view's own paper and layout come with its settings (M56).
+                    exporter.ExportToPdf(view.Code, ms, size, new DashboardState(), PdfOutput.WholeDashboard());
                     break;
                 case "xlsx":
                     exporter.ExportToExcel(view.Code, ms, new DashboardState(), new DashboardExcelExportOptions { Format = ExcelFormat.Xlsx });

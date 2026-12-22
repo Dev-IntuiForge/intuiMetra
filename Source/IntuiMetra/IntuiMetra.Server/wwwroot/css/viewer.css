@@ -58,6 +58,7 @@ html, body { margin: 0; height: 100%; font-family: "Segoe UI", system-ui, sans-s
 .sb-icon, .sb-cmd { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border: 0; border-radius: 4px;
                     background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .sb-icon:hover, .sb-cmd:hover { background: var(--im-hover); }
+.sb-icon:disabled { opacity: .4; cursor: default; background: transparent; }
 .sb-icon:focus-visible, .sb-cmd:focus-visible, .sb-toggle button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .sb-sep { width: 1px; height: 14px; background: var(--im-line); margin: 0 2px; }
 .sb-toggle { display: inline-flex; border: 1px solid var(--im-border); border-radius: 4px; overflow: hidden; }

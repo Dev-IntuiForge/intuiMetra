@@ -19,6 +19,7 @@ public sealed class DesignerConfigurator : DashboardConfigurator
         // views and core (M47) and can't write, and DevExpress's own validator accepts SELECT only.
         AllowExecutingCustomSql = true;
         LockDown.Apply(this, settings, scope);
+        PdfOutput.Apply(this, code => store.Get(code)?.Name);
     }
 }
 
@@ -40,6 +41,7 @@ public sealed class ViewerConfigurator : DashboardConfigurator
         SetConnectionStringsProvider(new IntuiMetraConnectionProvider(settings, scope));
         AllowExecutingCustomSql = true;
         LockDown.Apply(this, settings, scope);
+        PdfOutput.Apply(this, code => store.Get(code)?.Name);
     }
 }
 

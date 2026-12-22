@@ -229,6 +229,7 @@ window.intuiMetraDesigner = (function () {
             // New and Open would load another dashboard without changing the page.
             control.unregisterExtension('createDashboard', 'openDashboard', 'designerToolbar');
             window.intuiMetraFile.attach(control);
+            window.intuiMetraPdf.attach(control);   // exports from here look as they will in the viewer
             document.documentElement.classList.add('im-ribbon');
             // After every extension has started: the side panels are registered then.
             let built = false;

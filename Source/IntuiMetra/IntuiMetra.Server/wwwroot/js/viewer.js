@@ -47,6 +47,7 @@ window.intuiMetra = (function () {
         if (loaded === code) control.reloadData();
         else control.loadDashboard(code);
         loaded = code;
+        updatePrint();
         play.classList.remove('ready', 'pulse');
         startAuto();
     }
@@ -169,6 +170,16 @@ window.intuiMetra = (function () {
     btnDesktop.addEventListener('click', () => setLayout('desktop'));
     btnMobile.addEventListener('click', () => setLayout('mobile'));
 
+    // Print: always the whole dashboard, as a PDF in its own tab (each element has its own Export To menu).
+    const btnPrint = $('printButton');
+    let printing = false;
+    function updatePrint() { btnPrint.disabled = printing || !loaded || !control; }
+    btnPrint.addEventListener('click', () => {
+        printing = true; updatePrint();
+        const v = views.find(x => x.code === loaded);
+        window.intuiMetraPdf.print(control, v ? v.name : loaded, () => { printing = false; updatePrint(); });
+    });
+
     // About: version, server and the licences, read from the server.
     const about = $('about');
     $('aboutButton').addEventListener('click', async () => {
@@ -212,6 +223,8 @@ window.intuiMetra = (function () {
     return {
         onBeforeRender: dashboardControl => {
             control = dashboardControl;
+            window.intuiMetraPdf.attach(control);
+            updatePrint();
             const choice = localStorage.getItem(layoutKey);
             if (choice) control.option('extensions.mobileLayout.mobileLayoutEnabled', choice === 'mobile' ? 'Always' : 'Never');
             setTimeout(showLayout, 0);
