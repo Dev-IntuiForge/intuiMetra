@@ -451,12 +451,18 @@ So a setting never holds a user's or a site's own value, only a name for it:
 
 | Name in the Custom View | Defined by | As |
 |---|---|---|
-| Printer 1, 2, 3 | user (recommended: with a site default) | a printer, tray, paper |
+| Printer 1, 2, 3 | user, or an administrator for them | a printer, tray, paper |
 | A destination, e.g. *SAP* | site | FTP address and login, or folder |
 | A mail list, e.g. *Store managers* | site | recipients |
 
-- **A name with no definition (recommended):** the user's own, else the site's default; else ask when run by hand, and fail with a clear message when automatic. Never a guess, e.g. Windows' default printer.
-- **An automation job uses the definitions of the user it runs as,** and prints from the runner's PC. A web browser always shows its own print window and can't be told which printer to use, so named printers work from Central and the runner, not the web viewer.
+- **Printers (Jeff, 2026-12-23):**
+  - **Printer 1 is the default printer until the user defines otherwise,** so printing works with no setup. By default printer means the one on the PC doing the printing.
+  - **Every user can define their own printers,** web viewer users included, not only Central's: a *My printers* page in the viewer.
+  - **An administrator sees and changes every user's printers in Central,** as back office work: on the user in Options → Users (§7.3b).
+  - **Printer 2, 3… with no definition (recommended):** ask when run by hand, with the choice offered to be saved as the user's definition; fail with a clear message when automatic. Not the default printer: a view names a second printer because it needs a different one, e.g. for labels.
+  - **Printing from the web viewer:** a web page can't list a PC's printers or choose one; the browser shows its own print window, which normally starts on the default or last used printer. So Printer 1 works as it is. For Printer 2 and up, something other than the page must print: **the server, to network printers it can reach (recommended)**, or a tray app on the user's PC for local ones. The user then picks from a list of the printers the server knows, rather than typing a name.
+- **Other names with no definition** (destinations, mail lists): fail with a clear message; the site must define them.
+- **An automation job uses the definitions of the user it runs as,** and prints from the runner's PC, so its Printer 1 is that PC's default printer.
 - Import lists the names a view uses that the site hasn't defined yet.
 
 **The structure (decided, Jeff 2026-12-23): a `Custom` node with `Explore` and `Automation` subnodes, and others as required.** Names inside the subnodes are a draft:
