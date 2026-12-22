@@ -60,6 +60,8 @@ builder.Services.AddSingleton<IntuiMetra.Server.Auth.UserStore>();
 builder.Services.AddSingleton<IntuiMetra.Server.Auth.UserAdmin>();
 // Explore (M48): SQL run read-only, Explore Custom Views, and the site's report.ud_* views.
 builder.Services.AddSingleton<IntuiMetra.Server.Explore.ExploreService>();
+// The field picker (M54): canned queries, their fields and default captions.
+builder.Services.AddSingleton<IntuiMetra.Server.Picker.PickerService>();
 builder.Services.AddSingleton<IntuiMetra.Server.Packages.PackageService>();
 builder.Services.AddSingleton<IntuiMetra.Server.Scope.ScopeService>();
 builder.Services.AddSingleton<IntuiMetra.Server.Auth.SessionStore>();
@@ -98,6 +100,7 @@ app.UseRouting();
 IntuiMetra.Server.Auth.SessionApi.Map(app);
 IntuiMetra.Server.Auth.UserAdminApi.Map(app);
 IntuiMetra.Server.Explore.ExploreApi.Map(app);
+IntuiMetra.Server.Picker.PickerApi.Map(app);
 IntuiMetra.Server.Packages.PackageApi.Map(app);
 IntuiMetra.Server.Licensing.LicenceApi.Map(app);
 

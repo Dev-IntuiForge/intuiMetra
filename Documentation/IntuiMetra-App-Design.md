@@ -245,7 +245,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **AI agents** read the captions as well as `COMMENT ON` (§4.2), so the items they make are captioned like a person's, and alias the columns in the SQL they write from it.
 - **The user's language:** from the user's setting, else the site default. The spike can start with the default language only.
 - **Related:** D80 already has `metra.custom_field_label` for custom field captions. Whether that merges into this table is open (O-M14).
-- **Spike:** not built yet.
+- **Built (2026-12-22):** the table, IntuiMetra's default captions for `sales_daily` and `on_hand`, and saving a default from the field picker (§4.10). Applying captions at load, translations and the *Captions* screen aren't built.
 
 ### 4.9 Explore: SQL analysis without a dashboard (M48, decided 2026-12-20, spike built)
 
@@ -282,7 +282,9 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
   - **Not filtered (master data):** `core.site`, and `customer`, `employee` and `site_identifier` although they carry a location; like the hierarchy lists, everyone sees them.
   - **Not built:** an AI agent in the page (§4.5's tooling isn't built), Explore views in automation, owners and settings after the first save (Save as chooses them), column captions (M37), and paging through more than 100,000 rows.
 
-### 4.10 The field picker: results from a canned query (M54, Jeff 2026-12-22; not built)
+### 4.10 The field picker: results from a canned query (M54, Jeff 2026-12-22; first slice built the same day)
+
+**Built so far, as *Build your own…* (Jeff: BYO) on the designer's top bar:** Daily sales, Stock on hand and Negative stock, plus any `ud_` view; two lists with captions, summaries, visible, reordering and drill-down; result a grid. **Not built:** pivot and chart, the document views, Explore, dates and translations. The tables and their contents are in `Database/field_picker.sql`, which can be run by itself on an existing database.
 
 **Jeff:** an unskilled user picks a ready-made ("canned") query, picks fields, and gets results fast. It is deliberately **not a visual query builder**: no tables, joins or SQL, and it shouldn't grow into one. After the first result, the designer has full control.
 
@@ -300,18 +302,19 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
   - Works for query builder queries and custom SQL (wrapped as a subquery), and for sum, average, count distinct and dates by month.
   - **Median isn't supported** on PostgreSQL in this mode, so the picker doesn't offer it. Stored procedures aren't either (we refuse them anyway), nor some calculated fields.
   - *Client mode* (`DataProcessingMode="Client"`) loads every row of every field into the server. Don't use it for the document views.
-  - Still to check: the same in the web viewer, and what it caches between viewers in server mode (§5.3a assumes one shared cache per data source, which is how client mode works).
+  - **The web viewer does the same** (checked 2026-12-22 in PostgreSQL's log), and a user limited to one store gets only that store's rows.
+  - Still to check: what it caches between viewers in server mode (§5.3a assumes one shared cache per data source, which is how client mode works).
 - **In Explore the picker's own SQL is what runs,** so it lists only the fields it needs, never `SELECT *`.
 - **A canned query fixes its `row_kind`:** without it, the same 5 fields read 16 tables instead of 9.
 - **Views for the picker** keep look-ups as LEFT JOINs on a unique key, so PostgreSQL can drop them. A view that groups first (`sales_daily`) does all its work whatever is picked: 28 tables with 2 fields or 10. It is still a good source, because it returns few rows.
 - **A few wide views, narrowed by the user (Jeff, 2026-12-22),** replace a library of source SQL (M10): a view offers store, customer, employee, department and so on, and the user may pick only store. If something is missing, we add a view at any time, by package (§5.6). Net sales by store alone reads 4 tables of `report.sales_rows`; with department, employee and customer as well, 11; every field, 27 (sample database).
 
 **Decided:**
-- **The canned queries are our views,** classified by the need they fill, with plain English names, e.g. *Sales, line by line*, *Stock on hand now*.
+- **The canned queries are our views,** classified by the need they fill, with plain English names, e.g. *Sales, line by line*, *Stock on hand now*. **They have a category and subcategory (Jeff), as Custom Views do:** negative stock is under *Alerts › Inventory*. It is the stock on hand view with one fixed condition, on hand below zero.
 - **Two lists.** Left: the view's fields, grouped, without checkboxes. Right: the chosen fields, which can be reordered. Each has a **visible** checkbox and a **summary** dropdown. A dimension can only be counted; a measure has the full range of summary types.
 - **A table carries the field information:** dimension or measure, plus what helps the user choose.
 - **Captions can be typed and kept (Jeff):** each chosen field has a caption, which can be changed, with a **Set as default caption** option that saves it against the field name in the caption table (§4.8). The same table carries the translations.
-- **In the designer,** every chosen field goes into the SQL data source. The visible ones appear in a new widget, in the chosen order with the chosen summaries. The dashboard's XML is edited and applied again, so the user sees the result at once. The data source is then there for other widgets.
+- **In the designer,** every chosen field goes into the SQL data source. The visible ones appear in a new widget, in the chosen order with the chosen summaries. It is added to the open dashboard, so the user sees the result at once. The data source is then there for other widgets.
 - **In Explore** the same picker writes SQL that does the summarising itself, because nothing after it does.
 
 **Possible (Jeff):** the user also chooses the widget: **grid, pivot or chart**.
@@ -340,15 +343,16 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
   - **The default only fills in the caption when a field is picked (Jeff, 2026-12-22).** The widget's caption, filled in or typed, is then saved in the dashboard. Changing a default later doesn't change existing dashboards.
   - **Set as default** saves the caption to `metra.column_caption` for the column in every view, in the language being worked in. A caption for one view only is set on the *Captions* screen.
   - A site's own default is never replaced by an update (§4.8).
-  - **A summary that isn't the field's default** gets its own wording, e.g. *Average net sales*, and can't be set as the default; otherwise *Average net sales* would head every total.
+  - **A summary that isn't the field's default** gets its own wording, e.g. *Net sales (average)*, and can't be set as the default; otherwise it would head every total.
   - In Explore the caption is written into the SQL as the column's alias (§4.8).
 - **Prevent mistakes rather than explain them:** the summary is already filled in, and only summaries that make sense for the field are listed. On hand isn't added up across dates, and margin % is total margin over total sales.
 - **Count and *Number of different*:** counting SKU on sales lines gives lines, not items.
 - **Dates** also offer day, week, month, quarter and year.
 - **Header and line amounts (§4.6a):** an item field such as Category leaves header totals on a blank row. A canned query shows one or the other, e.g. *Sales by document* and *Sales, line by line*, both over `report.sales_rows` with a fixed `row_kind`.
-- **The field table** (`metra`): canned query, field, description, group, dimension or measure, default summary, allowed summaries, format, order. Names aren't in it: they come from `metra.column_caption`, so a name is kept in one place. The rest is filled from `metra.metric` and `COMMENT ON` where those exist. A user's own `ud_` view gets a first guess from the column types. Most of the work is writing the captions and descriptions: only `on_hand` and `sales_daily` have column descriptions so far.
-- **Applying to the dashboard:** the picker works on the dashboard as it is open, unsaved changes included. The server adds the data source and widget through the DevExpress object model, places the widget in the existing layout, and runs the Edit XML checks (§4.7). The designer reloads it as an unsaved change, so it can be discarded. (Edit XML today works on the saved dashboard.)
-- **Picking again** from the same canned query adds missing fields to the existing data source instead of making another.
+- **The tables** (built): `metra.canned_query` (name, category/subcategory, view, an optional fixed condition) and `metra.view_field` (view, field, group, dimension or measure, format, usual summary, order). Names come from `metra.column_caption` and descriptions from `COMMENT ON`, so each is kept in one place. A user's own `ud_` view gets a first guess from the column types. Most of the work is writing the captions and descriptions: only `on_hand` and `sales_daily` have column descriptions so far.
+- **Applying to the dashboard (built):** the page adds the data source and grid through DevExpress's own client model, as one undo step. Nothing reloads, and the rest of the layout keeps its order and proportions. The usual save checks apply when the view is saved.
+- **Picking again** from the same canned query uses the data source already there if it has the fields; otherwise it adds another. Adding fields to the existing one is possible later.
+- **Numbers are plain, not money** (14,119.16), because stores can trade in different currencies and DevExpress would show every number in the page's.
 
 **Dates: parked (Jeff, 2026-12-22).** The picker doesn't ask for a period. The likely direction is a standard for every new dashboard, not part of the picker:
 - **A template for new dashboards** already contains the date parameters, so nobody rebuilds them.
@@ -356,9 +360,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **The SQL uses them through a snippet:** the dashboard's parameters are linked to the query's parameters.
 - *To work out then:* how the named ranges tie in with the calendar and administrators' own ranges (§4.2); whether the default belongs to the dashboard or to each user; dashboards made before the template; and what Explore uses, as it has no dashboard parameters.
 
-**To check before building:** whether the designer can reload a changed dashboard without losing its undo history.
-
-**Suggested first slice:** the field and caption tables for `sales_daily` and `on_hand`, the two lists with captions (default language only), and a grid in the designer. Then the document views, pivot and chart, and Explore.
+**Next:** the document views, then pivot and chart, then Explore.
 
 ### 4.11 The range of views we supply (Jeff, 2026-12-22; the list is a draft)
 
@@ -388,6 +390,20 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 | Margin % down, or discount % up, on what is usual | Points of difference | Data held |
 | Stock turn slowing | Percent | Daily stock snapshots, not built |
 | Sales below or above target | Bounds (§5.10) | Sales targets, not built |
+
+**Alerts come in kinds (Jeff, 2026-12-22).** The same subject can be a routine report and an alert:
+
+| | Regular summary | Immediate alert |
+|---|---|---|
+| Sent | On a schedule, e.g. weekly, whatever it holds | As soon as a limit is passed |
+| Stock that isn't selling | The week's list | Its value goes over a set amount |
+| Staff | A weekly summary | Signs of suspicious activity |
+
+**Recommended:**
+- **Both use the same canned query.** The kind belongs to the automation job: *send every time* or *send only with something new* (§5.10).
+- **A limit on a total** (e.g. the value of dead stock) is a second sort of condition, beside *has rows*. Passing it counts as new once, until the total has come back under.
+- **"Immediate" is as soon as the data arrives:** the check runs after each load, so it is only as quick as the agent's schedule.
+- **Suspicious activity** starts with plain signs in the data held: refunds, voids, no-sale drawer opens, heavy discounts and reprints, against that person's or store's usual. The wording is *worth a look*, never an accusation, and it goes to named people only, never to a store-wide list.
 
 **Comparison alerts (Jeff: "sales are 10% different from last year").** One row per store (or department) outside its limits, with the measure, this period, the comparison and the difference. **Recommended:**
 - **Compared with** the same period last year, the recent usual (e.g. the last 8 weeks), or a target. Good news as well as bad, as for targets (§5.10).
@@ -731,6 +747,7 @@ Safeguards:
   - The bounds are set per target, as percentages of the target (for example below 95%, above 105%), with a default for the whole business. Each direction can be turned on or off, and each has its own recipients and wording, so a store team might only get the good news while the area manager gets both.
   - Targets come from Central's sales targets (M52 keeps plain sales targets in core Central, because Business Pulse needs them everywhere), compared by store, by day, week or month to date, and against the pace to date as well as the full-period target, so that a month running behind shows up in week two rather than at month end.
   - The same evaluation feeds both emails, so the good and bad news can't contradict each other. Measures other than sales (margin, units, average sale) use the same bounds when they have targets.
+- **Regular summaries too (Jeff, 2026-12-22):** a weekly dead stock or staff summary is sent on schedule whatever it holds, while passing a limit is sent at once. The kinds are in §4.11; the rule below is for alerts.
 - **Repeats (decided, Jeff 2026-12-22): an email is sent only when there are new rows.** An exception that is merely still there doesn't send another. **Recommended details:**
   - The new rows come first, then a count of those *still open*.
   - Each row has a stable key (store and item, or the document), and the keys from the last run are kept per job and recipient. A row that was cleared and comes back counts as new.
@@ -1391,7 +1408,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M12 | Custom View packages: file format, signing, and whether a site may re-export a partner's content (partners can't lock it at the site, M49) |
 | O-M14 | Field captions (M37): merge `metra.custom_field_label` (D80) into `metra.column_caption`? Where a user's language is set, and the language for automated runs. |
 | O-M23 | Captions and translations: the picker saves captions in the dashboard (§4.10), but §4.8 translates only fields without one. Likely answer: a saved caption that equals a default is still translated, a typed one isn't. Also whether §4.8's load-time defaults are still wanted for fields added by hand |
-| O-M21 | Field picker (M54): widget choice (grid, pivot, chart) in the first version or later; whether field descriptions are translated as captions are |
+| O-M21 | Field picker (M54): whether default captions are for the whole site (as built) or each user's own; whether one caption for a field suits every view (*Units short* for negative stock also becomes the default in Stock on hand); whether field descriptions are translated as captions are |
 | O-M22 | Dates in dashboards (§4.10, parked): a new-dashboard template with date parameters, named ranges, a default the user chooses, and the SQL snippet |
 | O-M15 | Automation settings in a Custom View's Settings (M39): which settings, and how *Auto* shows progress and errors while it runs |
 | O-M17 | Active Directory sign-in (§7.3a): Windows (Negotiate) or LDAP, mapping by `DOMAIN\user` or by AD group; needs a domain to test |

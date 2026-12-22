@@ -1,12 +1,12 @@
 // IntuiMetra: a small modal dialog for the designer's file commands.
 // imDialog({ title, body, buttons, onOpen, validate }) resolves with the pressed button's
 // value, or null when cancelled (Esc, Cancel or the close button).
-window.imDialog = function ({ title, body, buttons, onOpen, validate, wide }) {
+window.imDialog = function ({ title, body, buttons, onOpen, validate, wide, picker }) {
     return new Promise(resolve => {
         const back = document.createElement('div');
         back.className = 'im-dlg-back';
         const box = document.createElement('div');
-        box.className = 'im-dlg' + (wide ? ' im-dlg-wide' : '');
+        box.className = 'im-dlg' + (wide ? ' im-dlg-wide' : '') + (picker ? ' im-dlg-picker' : '');
         box.setAttribute('role', 'dialog');
         box.setAttribute('aria-modal', 'true');
         box.setAttribute('aria-label', title);

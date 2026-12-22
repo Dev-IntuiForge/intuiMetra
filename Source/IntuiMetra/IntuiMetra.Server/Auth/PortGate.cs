@@ -14,9 +14,9 @@ public static class PortGate
 {
     /// <summary>Central's pages and APIs: on the admin port only.</summary>
     private static readonly string[] AdminOnly =
-        ["/design", "/api/designer", "/explore", "/api/explore", "/options", "/automation", "/packages", "/api/packages", "/api/manage", "/api/automation", "/api/admin"];
+        ["/design", "/api/designer", "/explore", "/api/explore", "/api/picker", "/options", "/automation", "/packages", "/api/packages", "/api/manage", "/api/automation", "/api/admin"];
     /// <summary>Of those, the ones a person uses in Central's windows: a signed-in designer too.</summary>
-    private static readonly string[] Designers = ["/design", "/api/designer", "/explore", "/api/explore", "/options", "/automation", "/packages", "/api/packages"];
+    private static readonly string[] Designers = ["/design", "/api/designer", "/explore", "/api/explore", "/api/picker", "/options", "/automation", "/packages", "/api/packages"];
     private const string LocalKeyPath = "/api/admin/localkey";
     /// <summary>Under /api/manage, what stays open without a usable Central licence: applying one.</summary>
     private const string ApplyLicencePath = "/api/manage/licence";

@@ -49,8 +49,8 @@ COMMENT ON COLUMN report.sales_daily.category      IS 'Top-level product categor
 COMMENT ON COLUMN report.sales_daily.units         IS 'Units sold, net of returns.';
 COMMENT ON COLUMN report.sales_daily.net_sales     IS 'Sales excluding tax, after discounts, in the site''s currency.';
 COMMENT ON COLUMN report.sales_daily.gross_sales   IS 'Sales including tax.';
-COMMENT ON COLUMN report.sales_daily.cost          IS 'Cost of the units sold, as the source system reported it (D11).';
-COMMENT ON COLUMN report.sales_daily.margin        IS 'net_sales minus cost.';
+COMMENT ON COLUMN report.sales_daily.cost          IS 'Cost of the units sold, as the retail system reported it.';
+COMMENT ON COLUMN report.sales_daily.margin        IS 'Net sales less cost.';
 
 -- core.v_on_hand calls core.audit_on_hand_set(), which runs with the caller's rights, so
 -- the view reads it through a SECURITY DEFINER function: the reader still sees nothing in core.
@@ -91,7 +91,7 @@ COMMENT ON COLUMN report.on_hand.attribute         IS 'Colour or other attribute
 COMMENT ON COLUMN report.on_hand.sku               IS 'SKU (ALU).';
 COMMENT ON COLUMN report.on_hand.upc               IS 'Barcode.';
 COMMENT ON COLUMN report.on_hand.on_hand_qty       IS 'Units on hand now.';
-COMMENT ON COLUMN report.on_hand.on_hand_cost      IS 'on_hand_qty x current item cost.';
+COMMENT ON COLUMN report.on_hand.on_hand_cost      IS 'Units on hand at the item''s current cost.';
 
 -- 3. Login roles ---------------------------------------------------------------------
 DO $$ BEGIN
@@ -1348,3 +1348,6 @@ LEFT JOIN core.vendor ve ON ve.id = coalesce(v.vendor_id, sy.vendor_id)
 WHERE l.counts_as_sale AND (NOT l.affects_stock OR l.variant_id IS NULL);
 
 \ir document_rows.sql
+
+-- M54 (§4.10): the field picker's canned queries, fields and captions.
+\ir field_picker.sql

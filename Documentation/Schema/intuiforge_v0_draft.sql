@@ -2903,6 +2903,7 @@ COMMENT ON TABLE core.product_variant IS 'Global sellable item (style x size x a
 COMMENT ON TABLE core.brand_item IS 'A brand''s overrides for a global item. NULL columns inherit (parent brand, then global).';
 COMMENT ON TABLE core.site IS 'A physical store or outlet within a brand (or an online channel).';
 COMMENT ON TABLE core.calendar_day IS 'One row per date with year, quarter, month, ISO week and weekday. Join on business_date for periods.';
+-- metra.canned_query, metra.view_field and metra.column_caption (field picker, M54) are in Source/IntuiMetra/Database/field_picker.sql.
 COMMENT ON TABLE metra.metric IS 'Agreed measure definitions. Reuse expression over source_view instead of inventing new ones.';
 COMMENT ON TABLE metra.custom_field_label IS 'Per-client captions for custom_* columns. Read before using any custom column.';
 

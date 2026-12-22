@@ -139,6 +139,12 @@ window.intuiMetraDesigner = (function () {
             '<path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>', () => window.intuiMetraFile.close(), 'Viewer');
     }
 
+    // The field picker (M54): a ready-made query and a few fields, straight to a grid.
+    function pickerButton(control) {
+        return commandButton('picker', 'Build your own: choose a ready-made query and the fields to show',
+            '<path d="M4 5h9M4 10h9M4 15h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M17 12v8M13 16h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>', () => window.intuiMetraPickerGrid.open(control), 'Build your own…');
+    }
+
     const groupLabels = { common: 'Items', maps: 'Maps', filter: 'Filters', layout: 'Layout' };
     // Group names show as tooltips on the separators, to keep the bar short.
 
@@ -168,7 +174,7 @@ window.intuiMetraDesigner = (function () {
                 const rest = e.items.filter(i => !undo.includes(i) && !(i && i.name === 'undoRedoSeparator'));
                 // File commands and Edit XML sit at the left so a crowded bar never hides them.
                 e.items.splice(0, e.items.length, closeButton(), separator('back', ''), items[0], ...fileButtons(), separator('file', ''),
-                    ...undo, ...(window.intuiMetraFile.editable() ? [xmlButton(control)] : []), ...items.slice(1), ...rest);
+                    ...undo, ...(window.intuiMetraFile.editable() ? [xmlButton(control)] : []), pickerButton(control), ...items.slice(1), ...rest);
             });
         }
     };
