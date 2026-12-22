@@ -5,7 +5,9 @@ namespace IntuiMetra.Agent.RP9;
 /// INVN_SBS_QTY on 2026-12-22:
 ///   VOUCHER     VOU_TYPE 0 receipt, 1 return to vendor (takes stock out); VOU_CLASS 0 received, others
 ///               (pending, ASN) haven't moved stock; SLIP_FLAG 1 is the receiving side of a slip, not a
-///               receipt from a vendor, so it is read with its slip and never as a voucher too
+///               receipt from a vendor, so it is read with its slip and never as a voucher too.
+///               STATUS 64 cancelled. A reversal is a voucher of the opposite type, so the type gives the
+///               sign (RP9's Report_Modifier, view VOUCHER_V)
 ///   SLIP        takes stock from OUT_STORE_NO at once; it reaches IN_STORE_NO when its voucher (VOU_SID)
 ///               is received. PROC_STATUS 16 reversed, 32 reversing: both sides the other way round
 ///   ADJUSTMENT  ADJ_TYPE 0 quantity: moves ADJ_VALUE - ORIG_VALUE. Not ADJ_QTY, which an unfinished count
@@ -16,12 +18,12 @@ internal sealed partial class Rp9Extract
 {
     private void Vouchers()
     {
-        const string wanted = "NVL(h.held, 0) = 0 AND h.vou_class = 0 AND h.vou_type IN (0, 1)";
+        const string wanted = "NVL(h.held, 0) = 0 AND BITAND(NVL(h.status, 0), 64) = 0 AND h.vou_class = 0 AND h.vou_type IN (0, 1)";
         var scope = $"h.sbs_no IN ({_sbs}) AND NVL(h.slip_flag, 0) = 0 AND {Changed("h")}";
         foreach (var row in source.Read($"""
-            SELECT CASE WHEN h.held = 1 THEN 'held' WHEN h.vou_class = 1 THEN 'pending' WHEN h.vou_class = 2 THEN 'ASN' ELSE 'class ' || h.vou_class || ', type ' || h.vou_type END kind, COUNT(*) n
+            SELECT CASE WHEN h.held = 1 THEN 'held' WHEN BITAND(NVL(h.status, 0), 64) <> 0 THEN 'cancelled' WHEN h.vou_class = 1 THEN 'pending' WHEN h.vou_class = 2 THEN 'ASN' ELSE 'class ' || h.vou_class || ', type ' || h.vou_type END kind, COUNT(*) n
             FROM voucher h WHERE {scope} AND NOT ({wanted})
-            GROUP BY CASE WHEN h.held = 1 THEN 'held' WHEN h.vou_class = 1 THEN 'pending' WHEN h.vou_class = 2 THEN 'ASN' ELSE 'class ' || h.vou_class || ', type ' || h.vou_type END ORDER BY 1
+            GROUP BY CASE WHEN h.held = 1 THEN 'held' WHEN BITAND(NVL(h.status, 0), 64) <> 0 THEN 'cancelled' WHEN h.vou_class = 1 THEN 'pending' WHEN h.vou_class = 2 THEN 'ASN' ELSE 'class ' || h.vou_class || ', type ' || h.vou_type END ORDER BY 1
             """, Since))
             writer.Note("INFO", "NOT_RECEIVED", "receipt_document", null, $"{row["n"]} vouchers not loaded: {row["kind"]}.");
 
@@ -51,12 +53,12 @@ internal sealed partial class Rp9Extract
     {
         // A slip is read again when its voucher changes, because that is how RP9 records its arrival.
         var scope = $"h.sbs_no IN ({_sbs}) AND ({Changed("h")} OR EXISTS (SELECT 1 FROM voucher x WHERE x.vou_sid = h.vou_sid AND {Changed("x")}))";
-        const string wanted = "NVL(h.held, 0) = 0 AND h.slip_type = 0";
-        foreach (var row in source.Read($"SELECT h.slip_type, h.held, COUNT(*) n FROM slip h WHERE {scope} AND NOT ({wanted}) GROUP BY h.slip_type, h.held", Since))
-            writer.Note("INFO", "NOT_A_TRANSFER", "transfer_document", null, $"{row["n"]} slips not loaded: {(Number(row, "held") == 1 ? "held" : $"type {row["slip_type"]}")}.");
+        const string wanted = "NVL(h.held, 0) = 0 AND BITAND(NVL(h.status, 0), 64) = 0 AND h.slip_type = 0";
+        foreach (var row in source.Read($"SELECT h.slip_type, h.held, BITAND(NVL(h.status, 0), 64) cancelled, COUNT(*) n FROM slip h WHERE {scope} AND NOT ({wanted}) GROUP BY h.slip_type, h.held, BITAND(NVL(h.status, 0), 64)", Since))
+            writer.Note("INFO", "NOT_A_TRANSFER", "transfer_document", null, $"{row["n"]} slips not loaded: {(Number(row, "held") == 1 ? "held" : Number(row, "cancelled") != 0 ? "cancelled" : $"type {row["slip_type"]}")}.");
 
         const string sign = "CASE WHEN BITAND(NVL(h.proc_status, 0), 32) <> 0 THEN -1 ELSE 1 END";
-        const string voucher = "LEFT JOIN voucher v ON v.vou_sid = h.vou_sid AND v.vou_class = 0 AND NVL(v.held, 0) = 0";
+        const string voucher = "LEFT JOIN voucher v ON v.vou_sid = h.vou_sid AND v.vou_class = 0 AND NVL(v.held, 0) = 0 AND BITAND(NVL(v.status, 0), 64) = 0";
         var lines = new Children(source.Read($"""
             SELECT TO_CHAR(l.slip_sid) parent, l.item_pos line_no, TO_CHAR(l.item_sid) variant_key, {sign} * l.qty line_qty, l.qty doc_line_qty,
                    NVL(l.cost, 0) cost, l.price / {PriceTax} price, l.price * {PriceTaxWt} price_wt

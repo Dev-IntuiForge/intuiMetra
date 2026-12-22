@@ -540,6 +540,8 @@ SELECT core.new_id(), current_setting('loader.run'), 'WARNING', 'UNKNOWN_ITEM', 
 FROM (SELECT (SELECT count(*) FROM new_movement WHERE variant_id IS NULL)
            + (SELECT count(*) FROM touched t JOIN core.sales_document_line l ON l.document_id = t.document_id WHERE l.affects_stock AND l.variant_id IS NULL) AS n) x WHERE x.n > 0;
 DELETE FROM new_movement WHERE variant_id IS NULL;
+-- Items that aren't stocked have no movement on any document. Receipts already say so per line (affects_stock).
+DELETE FROM new_movement m USING core.product_variant v WHERE v.id = m.variant_id AND NOT v.is_inventory AND m.movement_type NOT IN ('SALE', 'RETURN');
 
 -- On hand ------------------------------------------------------------------------
 CREATE TEMP TABLE position ON COMMIT DROP AS
@@ -563,10 +565,10 @@ INSERT INTO counts SELECT 'stock_position', count(*) FILTER (WHERE added), count
 DELETE FROM core.stock_position c WHERE c.source_system_id = current_setting('loader.source')::int AND EXISTS (SELECT 1 FROM position p WHERE p.site_id = c.site_id)
     AND NOT EXISTS (SELECT 1 FROM position p WHERE p.site_id = c.site_id AND p.variant_id = c.variant_id);
 
--- Opening balances: once per location, the difference between the source's on hand and the documents just
--- loaded, dated the day before the first of them. Later differences are left to show as on_hand_diff.
+-- Opening balances: once per location, the difference between the source's on hand and every movement there
+-- (this run's and any before it), dated the day before the first. Later differences show as on_hand_diff.
 CREATE TEMP TABLE opening ON COMMIT DROP AS
-SELECT core.new_id() AS id, o.*, coalesce((SELECT min(m.stock_date) FROM new_movement m WHERE m.site_id = o.site_id) - 1, current_date) AS opening_date
+SELECT core.new_id() AS id, o.*, coalesce(least((SELECT min(m.stock_date) FROM new_movement m WHERE m.site_id = o.site_id), (SELECT min(m.stock_date) FROM core.stock_movement m WHERE m.site_id = o.site_id)) - 1, current_date) AS opening_date
 FROM (SELECT DISTINCT p.site_id, p.company, p.site_key FROM position p) o
 WHERE NOT EXISTS (SELECT 1 FROM core.stock_balance_document d WHERE d.site_id = o.site_id AND d.mode = 'OPENING');
 INSERT INTO core.stock_balance_document (id, source_system_id, source_company, source_key, last_run_id, document_type_id, document_no, status_id, mode, site_id, business_date, occurred_local, stock_date, notes)
@@ -579,7 +581,9 @@ SELECT core.new_id(), o.id, current_setting('loader.source')::int, row_number() 
 FROM opening o JOIN (
     SELECT coalesce(p.site_id, m.site_id) AS site_id, coalesce(p.variant_id, m.variant_id) AS variant_id, coalesce(m.qty, 0) AS before_qty, (p.data->>'on_hand')::numeric AS target_qty,
            coalesce((p.data->>'cost')::numeric, (SELECT v.cost FROM core.product_variant v WHERE v.id = m.variant_id), 0) AS cost
-    FROM position p FULL JOIN (SELECT site_id, variant_id, sum(qty) AS qty FROM new_movement GROUP BY 1, 2) m ON m.site_id = p.site_id AND m.variant_id = p.variant_id) x ON x.site_id = o.site_id;
+    FROM position p FULL JOIN (
+        SELECT site_id, variant_id, sum(qty) AS qty
+        FROM (SELECT site_id, variant_id, qty FROM new_movement UNION ALL SELECT m.site_id::text, m.variant_id::text, m.qty FROM core.stock_movement m JOIN opening o ON o.site_id = m.site_id) a GROUP BY 1, 2) m ON m.site_id = p.site_id AND m.variant_id = p.variant_id) x ON x.site_id = o.site_id;
 UPDATE core.stock_balance_document d SET line_count = t.n, net_qty_change = t.qty
 FROM (SELECT l.document_id, count(*) n, sum(l.line_qty) qty FROM core.stock_balance_document_line l JOIN opening o ON o.id = l.document_id GROUP BY 1) t WHERE d.id = t.document_id;
 INSERT INTO new_movement (document_id, line_id, side, movement_type, document_type_id, document_no, line_no, business_date, occurred_local, stock_date, site_id, variant_id, qty, doc_line_qty, doc_line_cost, doc_line_ext_cost, line_ext_price, line_ext_price_wt, line_ext_tax)
