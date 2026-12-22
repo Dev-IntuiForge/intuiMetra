@@ -471,6 +471,12 @@ A Custom View is a sequence of optional parts:
   - **The design and its settings are one definition (Jeff).** Settings work as defined until a designer next saves the view. A site's settings change is a local change like any other: "changed here", with the usual keep / take / keep-both choice.
   - **Explore needs no separate settings (Jeff, 2026-12-23; replaces an earlier draft).** An Explore view already saves what it *produces*: its SQL and its layout (columns, order, filters, grouping, pivot). It doesn't repeat output format or method, so there is no new column. Calculated fields are written in the SQL; the grid has none of its own.
   - **An automation setting names its source (Jeff):** an **Explore view**, **one item of a dashboard**, or the **whole dashboard**. With the source go the output (format, file name) and the method (email, FTP, folder).
+    - **Every widget has its own data source and query (Jeff, 2026-12-23),** which may differ within a dashboard, e.g. a tenders chart beside a sales by store grid. So a dashboard isn't one set of rows:
+      - **Whole dashboard:** laid-out output only (PDF, image, Excel). Data files (text, JSON, XML) need **one widget** or an Explore view as the source.
+      - **A widget source** is named by its `ComponentName`, not its caption, which a designer may change. It gives the widget's rows as shown (summarised, its own filters applied); an Explore view is the source for unsummarised rows.
+      - ***Only with rows* or *only with new rows*** must name the widget it tests; on a whole dashboard "any rows" has no single meaning.
+      - **Several sources in one setting (recommended):** e.g. tenders and sales by store as two files in one email, each with its own format and file name.
+      - If a named widget has been deleted, the run fails and says so; saving the dashboard warns first.
     - **Where it's kept (recommended):** the same XML block in either place. A dashboard can carry one in its settings (M56), so it travels; an automation job holds its own, starting from the dashboard's if there is one. An Explore source is always set up in the job. The site-only parts (recipients, addresses, schedules) stay in the job.
     - **To travel, a job must be exportable:** packages would need to carry the automation setting without its site-only parts, or an Explore feed arrives at the next site with no output defined.
     - Today a job holds a list of whole dashboards, one format (PDF, Excel, PNG) and a folder; jobs like that must keep working.
