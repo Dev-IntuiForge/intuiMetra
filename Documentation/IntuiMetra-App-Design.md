@@ -589,10 +589,21 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
   - **Show as:** a drop-down with icons, on Grid for a new element. The icons are DevExpress's own, copied as the Insert tab's are, so the same picture means the same thing in both. Types not built yet aren't listed.
   - **Changes to the query are detected.** Choosing another query, Cancel or closing asks first if a change would be lost.
   - **Apply finishes:** it creates or updates the element. With unsaved query changes it asks first: *Save*, *Save as* or *Go back*.
-- **The form is an editor: any change sets the *changed* flag (Jeff, 2026-12-23; replaces an earlier recommendation that only conditions count).** Fields chosen, their order, caption, summary, visible, drill-down, conditions, *Show as*: all set it. Save and Save as clear it; Apply, Cancel, closing and choosing another query look at it.
-  - **So a saved query is the whole form:** its view, conditions, field list with properties, and *Show as*. Choosing it later fills the form as it was left.
-  - **Kept in the `Custom` node (recommended):** a `Queries` subnode, an array of `Query` records like `Explore` and `Automation` (§5.1a). DevExpress's own query holds only the columns and the condition.
-  - **An element keeps its own copy of captions, order and summaries,** taken at Apply. Saving a query doesn't re-caption other elements that use it. Its conditions do apply to them all, and a field another element still uses stays in DevExpress's query even if it's taken off the form.
+- **Two kinds of change, two flags (decided, Jeff 2026-12-23).** *A query is changed if its set of fields is changed.* Everything else is a change to the element's own field collection:
+
+  | Change | Changes the |
+  |---|---|
+  | Adding or removing a field | **query** |
+  | *Visible*: whether the element uses the field | element |
+  | Caption, summary, order of a field | element: its entry for that field |
+  | *Show as*, drill-down | element |
+  | A condition (Advanced) | query (as read here: it's part of the SQL) |
+
+  - **Query changed:** *Save* and *Save as* become active, and Apply, Cancel, closing or choosing another query asks to save it.
+  - **Element changed:** *Apply* keeps it. Cancel, closing or choosing another query asks before losing it. It never asks to save the query.
+  - **A saved query is only its fields and condition,** which is what DevExpress's own query holds, so nothing extra is stored in the `Custom` node.
+  - **Edit fills the form from both:** the right-hand list is the query's fields; *visible* is ticked for those the element uses, with the element's captions and summaries. Fields the element doesn't use show their default caption, unticked.
+  - **Removing a field that another element uses** is refused, naming that element; *Save as* is the way round it.
 - **A new Custom View starts from a template dashboard (Jeff, 2026-12-23)** that already contains the one data source, with no queries in it. Queries are added inside it, instead of a data source for each query as now.
   - **It has no queries of its own to choose until one is saved,** so the drop-down shows only *Start from a ready-made query*, by category. The first Apply asks for a name, filled in with the ready-made one's, so Enter is enough.
   - The template goes where the server makes an empty dashboard now (`DesignerStorage.EmptyDashboard`), and is the place for the date parameters (§4.10, parked).
@@ -600,7 +611,7 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
   - To test: a data source with no queries surviving a save, and adding a query to an existing one in the designer as one undo step.
 - **Save and Save as (recommended):**
   - *Save* is greyed out when nothing has changed, and for queries that come with IntuiMetra (*Save as* only), as for Custom Views (M49).
-  - *Save* changes the query; new conditions apply to every element using it in this dashboard, and it says so when there are others. *Save as* gives this element its own. This replaces making a copy silently.
+  - *Save* changes the query for every element using it. An added field makes no difference to the others; a changed condition does, so then it says which elements are affected. *Save as* gives this element its own. This replaces making a copy silently.
   - Both keep the query in the open dashboard; saving the Custom View makes it permanent. *Save as* asks for the name and has the tick box *Offer it in other dashboards too*.
 - **Choosing another query while editing** keeps the chosen fields the new query also has, and lists the ones it would drop before going ahead.
 - **No data source prompt for now (Jeff, 2026-12-23):** everything is in the one PostgreSQL database, so the form makes or reuses the data source without mentioning it. A *Data source* drop-down above *Query* can come later if there is ever a second one; until then each query is taken to be on the `IntuiMetra` connection, so nothing saved now needs changing.
