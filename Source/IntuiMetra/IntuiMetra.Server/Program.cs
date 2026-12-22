@@ -10,7 +10,20 @@ using IntuiMetra.Server;
 using IntuiMetra.Server.Dashboards;
 using IntuiMetra.Server.Storage;
 
-var builder = WebApplication.CreateBuilder(args);
+var options = new WebApplicationOptions { Args = args };
+#if DEBUG
+// A development build started by double-clicking has no environment and runs in its build folder: it
+// would trust the installer's CA rather than this PC's (Central refused) and have no wwwroot.
+if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")) && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")))
+    Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", "Development");
+if (!Directory.Exists("wwwroot"))
+{
+    var project = new DirectoryInfo(AppContext.BaseDirectory);
+    while (project is not null && !File.Exists(Path.Combine(project.FullName, "IntuiMetra.Server.csproj"))) project = project.Parent;
+    if (project is not null) options = new WebApplicationOptions { Args = args, ContentRootPath = project.FullName };
+}
+#endif
+var builder = WebApplication.CreateBuilder(options);
 
 // HTTPS only, on the IntuiForge certificate (§7.1). No HTTP listener, no IIS.
 var port     = builder.Configuration.GetValue("IntuiMetra:Port", 7055);
