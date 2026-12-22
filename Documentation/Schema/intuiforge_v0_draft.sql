@@ -1266,11 +1266,13 @@ CREATE TABLE core.receipt_document (
     vendor_id           core.id_t REFERENCES core.vendor,
     employee_id         core.id_t REFERENCES core.employee,
     vendor_invoice_no   core.code_t,
-    order_document_id   core.id_t,                     -- PO / ASN it fulfils; FK in §5.5
+    order_document_id   core.id_t,                     -- the PO it fulfils; FK in §5.5
     po_no               core.code_t,
     transfer_order_no   core.code_t,
     slip_flag           boolean NOT NULL DEFAULT false, -- true = the receiving side of a transfer (D85), not a receipt from a vendor. Set by the agent even where the source left it blank; then extra.slip_flag_corrected = true
     transfer_document_id core.id_t,                    -- the slip it received; FK in §5.3. NULL with slip_flag = no linked slip
+    asn_no              core.code_t,                   -- the advance shipping notice it was made from (D86)
+    asn_document_id     core.id_t,                     -- that notice in order_document, when it was loaded before it was received; FK in §5.5
     arrived_date        date,
     currency_id         int REFERENCES core.currency,
     -- Totals at cost (D60), same pattern as sales_document.
@@ -1595,6 +1597,8 @@ CREATE INDEX ix_order_line_allocation_dest ON core.order_line_allocation (dest_s
 ALTER TABLE core.sales_document    ADD FOREIGN KEY (order_document_id) REFERENCES core.order_document;
 ALTER TABLE core.sales_tender      ADD FOREIGN KEY (deposit_order_id)  REFERENCES core.order_document;
 ALTER TABLE core.receipt_document  ADD FOREIGN KEY (order_document_id) REFERENCES core.order_document;
+ALTER TABLE core.receipt_document  ADD FOREIGN KEY (asn_document_id) REFERENCES core.order_document;
+CREATE INDEX ix_receipt_document_asn ON core.receipt_document (asn_document_id) WHERE asn_document_id IS NOT NULL;
 ALTER TABLE core.transfer_document ADD FOREIGN KEY (order_document_id) REFERENCES core.order_document;
 
 -- 5.6 Price changes / markdowns (D34): no movements; kept for markdown analysis.

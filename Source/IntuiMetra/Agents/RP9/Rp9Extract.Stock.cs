@@ -4,7 +4,7 @@ namespace IntuiMetra.Agent.RP9;
 /// Documents that move stock besides receipts, and RP9's own on hand. Rules checked against
 /// INVN_SBS_QTY on 2026-12-22:
 ///   VOUCHER     VOU_TYPE 0 receipt, 1 return to vendor (takes stock out); VOU_CLASS 0 received, others
-///               (pending, ASN) haven't moved stock. SLIP_FLAG 1 is a received transfer: its slip moves
+///               haven't moved stock (1 pending, 2 ASN, see Asns). SLIP_FLAG 1 is a received transfer: its slip moves
 ///               the stock, not the voucher too. Retail Pro's importer of RP8 data leaves the flag null,
 ///               so where there is no vendor code the agent sets it (Jeff, D85). RP9 itself isn't changed
 ///               STATUS 64 cancelled. A reversal is a voucher of the opposite type, so the type gives the
@@ -17,6 +17,40 @@ namespace IntuiMetra.Agent.RP9;
 /// </summary>
 internal sealed partial class Rp9Extract
 {
+    /// <summary>
+    /// Advance shipping notices. An ASN is a voucher of class 2: receiving it turns the same record into an
+    /// ordinary voucher with a new number, and its own number goes to ASN_NO (Jeff, D86). The loader keeps the
+    /// ASN and closes it then. Open ones are read in full each run, so the loader can also tell which are gone.
+    /// </summary>
+    private void Asns()
+    {
+        const string scope = "h.vou_class = 2 AND NVL(h.held, 0) = 0 AND BITAND(NVL(h.status, 0), 64) = 0";
+        var lines = new Children(source.Read($"""
+            SELECT TO_CHAR(l.vou_sid) parent, l.item_pos line_no, TO_CHAR(l.item_sid) variant_key, {Company("h.sbs_no")} company, h.store_no site_key,
+                   NVL(l.orig_qty, l.qty) ordered_qty, l.price / {PriceTax} price, l.price * {PriceTaxWt} price_wt, NVL(l.cost, 0) cost
+            FROM vou_item l JOIN voucher h ON h.vou_sid = l.vou_sid WHERE h.sbs_no IN ({_sbs}) AND {scope} ORDER BY l.vou_sid, l.item_pos
+            """));
+        foreach (var row in source.Read($"""
+            SELECT {Company("h.sbs_no")} company, TO_CHAR(h.vou_sid) key, 'ASN' document_type, TO_CHAR(h.vou_no) document_no, h.store_no site_key, h.vend_code vendor_key,
+                   COALESCE(h.clerk_id, h.createdby_id) employee_key, h.created_date occurred, h.po_ship_date ship_date, h.slip_eta_date expected_date, 1 is_active,
+                   CASE WHEN h.po_no IS NOT NULL THEN 'PO' WHEN h.to_no IS NOT NULL THEN 'TO' END ref_doc_type, COALESCE(h.po_no, h.to_no) ref_doc_no,
+                   h.pkg_no package_no, CASE WHEN {ReceivedTransfer("h")} THEN 1 ELSE 0 END slip_flag, h.note notes, CAST(h.modified_date AS DATE) source_modified
+            FROM voucher h WHERE h.sbs_no IN ({_sbs}) AND {scope} ORDER BY h.vou_sid
+            """))
+        {
+            var items = lines.Of((string)row["key"]!);
+            foreach (var line in items)
+            {
+                line["fulfilled_qty"] = 0;
+                line["allocations"] = new[] { new Dictionary<string, object?> { ["company"] = line["company"], ["site_key"] = line["site_key"], ["ordered_qty"] = line["ordered_qty"], ["fulfilled_qty"] = 0 } };
+                line.Remove("company");
+                line.Remove("site_key");
+            }
+            row["lines"] = items;
+            Emit("order_document", row);
+        }
+    }
+
     private static string ReceivedTransfer(string v) => $"(TRIM({v}.vend_code) IS NULL OR NVL({v}.slip_flag, 0) = 1)";
 
     private void Vouchers()
@@ -24,9 +58,9 @@ internal sealed partial class Rp9Extract
         const string wanted = "NVL(h.held, 0) = 0 AND BITAND(NVL(h.status, 0), 64) = 0 AND h.vou_class = 0 AND h.vou_type IN (0, 1)";
         var scope = $"h.sbs_no IN ({_sbs}) AND {Changed("h")}";
         foreach (var row in source.Read($"""
-            SELECT CASE WHEN h.held = 1 THEN 'held' WHEN BITAND(NVL(h.status, 0), 64) <> 0 THEN 'cancelled' WHEN h.vou_class = 1 THEN 'pending' WHEN h.vou_class = 2 THEN 'ASN' ELSE 'class ' || h.vou_class || ', type ' || h.vou_type END kind, COUNT(*) n
-            FROM voucher h WHERE {scope} AND NOT ({wanted})
-            GROUP BY CASE WHEN h.held = 1 THEN 'held' WHEN BITAND(NVL(h.status, 0), 64) <> 0 THEN 'cancelled' WHEN h.vou_class = 1 THEN 'pending' WHEN h.vou_class = 2 THEN 'ASN' ELSE 'class ' || h.vou_class || ', type ' || h.vou_type END ORDER BY 1
+            SELECT CASE WHEN h.held = 1 THEN 'held' WHEN BITAND(NVL(h.status, 0), 64) <> 0 THEN 'cancelled' WHEN h.vou_class = 1 THEN 'pending' ELSE 'class ' || h.vou_class || ', type ' || h.vou_type END kind, COUNT(*) n
+            FROM voucher h WHERE {scope} AND NOT ({wanted}) AND h.vou_class <> 2
+            GROUP BY CASE WHEN h.held = 1 THEN 'held' WHEN BITAND(NVL(h.status, 0), 64) <> 0 THEN 'cancelled' WHEN h.vou_class = 1 THEN 'pending' ELSE 'class ' || h.vou_class || ', type ' || h.vou_type END ORDER BY 1
             """, Since))
             writer.Note("INFO", "NOT_RECEIVED", "receipt_document", null, $"{row["n"]} vouchers not loaded: {row["kind"]}.");
 
@@ -43,7 +77,7 @@ internal sealed partial class Rp9Extract
             SELECT {Company("h.sbs_no")} company, TO_CHAR(h.vou_sid) key, CASE h.vou_type WHEN 1 THEN 'VENDOR_RETURN' ELSE 'RECEIPT' END document_type,
                    CASE WHEN BITAND(NVL(h.proc_status, 0), 16) <> 0 THEN 'REVERSED' ELSE 'POSTED' END status,
                    CASE WHEN BITAND(NVL(h.proc_status, 0), 32) <> 0 THEN TO_CHAR(h.ref_vou_sid) END reverses_key,
-                   TO_CHAR(h.vou_no) document_no, h.store_no site_key, h.vend_code vendor_key, h.vend_invc_id vendor_invoice_no, h.po_no, h.to_no transfer_order_no,
+                   TO_CHAR(h.vou_no) document_no, h.store_no site_key, h.vend_code vendor_key, h.vend_invc_id vendor_invoice_no, h.po_no, h.to_no transfer_order_no, TO_CHAR(h.asn_no) asn_no,
                    CASE WHEN {ReceivedTransfer("h")} THEN 1 ELSE 0 END slip_flag, NVL(h.slip_flag, 0) source_slip_flag, ({slip}) slip_key,
                    CASE WHEN h.slip_store_no IS NOT NULL THEN {Company("NVL(h.slip_sbs_no, h.sbs_no)")} END slip_company, h.slip_store_no slip_site_key,
                    h.arrived_date, COALESCE(h.clerk_id, h.createdby_id) employee_key, h.created_date occurred, h.post_date posted, h.cms_post_date received_at_hq,

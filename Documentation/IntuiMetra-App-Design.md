@@ -682,7 +682,8 @@ Recommended:
 | RP9 document | Loaded as | Movement |
 |---|---|---|
 | Receipt line | `sales_document` | SALE or RETURN by the line's sign, with its money |
-| Voucher, `VOU_CLASS` 0 | `receipt_document` | RECEIPT, or VENDOR_RETURN for `VOU_TYPE` 1. Pending, cancelled (`STATUS` 64) and held vouchers and ASNs aren't loaded; the notes count them |
+| Voucher, `VOU_CLASS` 0 | `receipt_document` | RECEIPT, or VENDOR_RETURN for `VOU_TYPE` 1. Pending, cancelled (`STATUS` 64) and held vouchers aren't loaded; the notes count them |
+| Voucher, `VOU_CLASS` 2 (ASN) | `order_document` of type `ASN` | None |
 | Slip | `transfer_document` | TRANSFER_OUT at once, TRANSFER_IN when received |
 | Voucher with `SLIP_FLAG` 1, or no vendor code (D85) | `receipt_document` with `slip_flag` true, linked to its slip | None: it is the receiving side of its slip, so counting both would double the stock. It gives the slip its received quantity and date. With no linked slip, TRANSFER_IN |
 | Adjustment, `ADJ_TYPE` 0 | `adjustment_document` | COUNT_ADJUSTMENT from a physical inventory, else ADJUSTMENT: `ADJ_VALUE` less `ORIG_VALUE`. Not `ADJ_QTY`, which is also filled in where nothing moved |
@@ -690,19 +691,20 @@ Recommended:
 
 - **Transfers arrive when they are received (D84, changes D31).** RP9 doesn't add an unreceived slip to the receiving store's on hand. `in_stock_date` is that date, never before the slip's own; empty means in transit. A reversing slip has the opposite signs.
 - **A voucher with no vendor code is a received transfer even without `SLIP_FLAG` (Jeff, D85),** because the RP8 to Prism importer leaves the flag null. The agent sets the flag in PostgreSQL and marks it `extra.slip_flag_corrected`, so an export can later correct Retail Pro. `report.receipt_rows` shows vendor receipts only. Here both rules pick the same 13 vouchers. Tested on this data with every flag read as blank and one slip link removed: all 12 received ones were flagged and stock still matched RP9. Not yet tried on data the importer made.
+- **ASNs are kept after they are received (Jeff, D86).** Receiving one turns the record into a regular voucher in RP9, so what was advised is lost there. Here `report.receipt_rows` and `report.transfer_rows` show the `asn_no`, and `report.order_rows` shows each ASN with its quantities advised, received and not received, and its `received_voucher_no`. 10 vouchers here carry an ASN number; their ASNs were gone before the first load. Receiving, receiving short and deleting the one open ASN were tested by replay, not yet with a real receipt.
 - **Opening balance:** once per location, on its first load, for each item: RP9's on hand less the movements already there, dated the day before the first of them. Later differences aren't posted; they show in `core.v_on_hand.on_hand_diff`.
 - **A changed document replaces its movements** but keeps its stock date (D13) and the location's place in the hierarchy at the time (D47). Days already in a snapshot are marked for recalculation.
 - **Changed since the last run** means modified or arrived at head office (`CMS_POST_DATE`) since then, less a day, so a store that was offline is still picked up. A slip is read again when its voucher changes. On hand is read in full each time.
 
 **Checked against RP9 on L15-JEFF, in a separate database (`intuiforge_rp9`):**
-- 697 receipts, 646 till events, 20 orders, 78 vouchers (12 of them received transfers), 13 slips, 16 adjustments and 236 on-hand rows.
+- 697 receipts, 646 till events, 20 orders, 1 ASN, 78 vouchers (12 of them received transfers), 13 slips, 16 adjustments and 236 on-hand rows.
 - **Movements by type and store equal an independent count in RP9**: all 29 groups, in lines, units and cost.
 - **The opening balances test the rules.** Of all the store and item pairs, 14 aren't zero. Twelve (8 items at store 0, 4 at store 3; 37 units) match `TRANSFER_OUT_QTY` in RP9 with no slip behind it. The other two are *ERT COMMISSION*, sold but never given stock.
 - `sales_daily` equals `sales_rows`: 539 units, 32,573.46 net. Every till event type matches RP9's count. PO and TO quantities match RP9's counters in `INVN_SBS_QTY`; for the two marked-for POs RP9 counts everything as on order at the ship-to store. 695 of 697 receipts equal their payments; the other two (433 and 436) don't balance in RP9 either.
 - Replayed with edits in a copy: a slip received short, a receipt taken back, a changed voucher, a deleted item, an unknown store and a run cut short. Replaying the original restored the original figures.
 
 **Not in these slices:**
-- order rows in the stock audit (D78), pending vouchers and ASNs, sales orders, prices, price and cost adjustments;
+- order rows in the stock audit (D78), pending vouchers, sales orders, prices, price and cost adjustments;
 - daily snapshots, so on hand is added up from every movement;
 - voucher tax, freight, fees and discounts: this database has none to check against;
 - order links (TO to PO, PO to sales order, vouchers and slips to their orders), `SRC_SBS_NO`, reason codes, workstations and currency;

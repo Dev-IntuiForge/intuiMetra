@@ -56,6 +56,8 @@ internal sealed partial class Rp9Extract(Rp9Source source, AgentWriter writer, i
         Items();
         Orders("PO");
         Orders("TO");
+        Asns();
+        writer.End("order_document");
         Sales();
         Vouchers();
         Slips();
@@ -233,7 +235,6 @@ internal sealed partial class Rp9Extract(Rp9Source source, AgentWriter writer, i
             row["lines"] = outLines;
             Emit("order_document", row);
         }
-        if (!po) writer.End("order_document");
     }
 
     private void Sales()

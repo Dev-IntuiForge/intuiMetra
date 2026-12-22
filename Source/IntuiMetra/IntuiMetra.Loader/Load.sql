@@ -221,7 +221,7 @@ SELECT coalesce(s.old_id, core.new_id()), current_setting('loader.source')::int,
        (s.data->>'occurred')::date,
        (s.data->>'occurred')::timestamp,
        (s.data->>'ship_date')::date,
-       (s.data->>'ship_date')::date,
+       coalesce((s.data->>'expected_date')::date, (s.data->>'ship_date')::date),
        (s.data->>'cancel_date')::date,
        (SELECT i.site_id FROM site_key i WHERE i.company = s.company AND i.key = s.data->>'ship_to_key'),
        (SELECT i.site_id FROM site_key i WHERE i.company = s.company AND i.key = s.data->>'bill_to_key'),
@@ -245,7 +245,7 @@ SELECT coalesce(s.old_id, core.new_id()), current_setting('loader.source')::int,
        0,
        0,
        (s.data->>'source_modified')::timestamp,
-       jsonb_strip_nulls(jsonb_build_object('approval_code', s.data->'approval_code'))
+       jsonb_strip_nulls(jsonb_build_object('approval_code', s.data->'approval_code', 'package_no', s.data->'package_no', 'slip_flag', s.data->'slip_flag'))
 FROM changed_order s
 ON CONFLICT (source_system_id, source_company, source_key) DO UPDATE SET
        document_type_id = EXCLUDED.document_type_id, status_id = EXCLUDED.status_id, document_no = EXCLUDED.document_no, order_type_id = EXCLUDED.order_type_id, site_id = EXCLUDED.site_id, vendor_id = EXCLUDED.vendor_id, employee_id = EXCLUDED.employee_id, business_date = EXCLUDED.business_date, occurred_local = EXCLUDED.occurred_local, ship_date = EXCLUDED.ship_date, expected_date = EXCLUDED.expected_date, cancel_date = EXCLUDED.cancel_date, ship_to_site_id = EXCLUDED.ship_to_site_id, bill_to_site_id = EXCLUDED.bill_to_site_id, marked_for_site_id = EXCLUDED.marked_for_site_id, approved_by = EXCLUDED.approved_by, approved_local = EXCLUDED.approved_local, is_pending = EXCLUDED.is_pending, is_held = EXCLUDED.is_held, is_active = EXCLUDED.is_active, is_verified = EXCLUDED.is_verified, season_id = EXCLUDED.season_id, sent_date = EXCLUDED.sent_date, submitted_date = EXCLUDED.submitted_date, activate_date = EXCLUDED.activate_date, carrier = EXCLUDED.carrier, ref_doc_type = EXCLUDED.ref_doc_type, ref_doc_no = EXCLUDED.ref_doc_no, notes = EXCLUDED.notes, subtotal = EXCLUDED.subtotal, subtotal_wt = EXCLUDED.subtotal_wt, line_subtotal = EXCLUDED.line_subtotal, line_subtotal_wt = EXCLUDED.line_subtotal_wt, source_modified_local = EXCLUDED.source_modified_local, extra = EXCLUDED.extra,
@@ -351,7 +351,7 @@ LEFT JOIN core.receipt_document d ON d.source_system_id = current_setting('loade
 WHERE s.entity = 'receipt_document' AND d.row_hash IS DISTINCT FROM s.hash;
 INSERT INTO counts SELECT 'receipt_document', count(*) FILTER (WHERE old_id IS NULL), count(old_id), (SELECT count(*) FROM staged WHERE entity = 'receipt_document') - count(*) FROM changed_receipt;
 DELETE FROM core.receipt_document_line l USING changed_receipt c WHERE l.document_id = c.old_id;
-INSERT INTO core.receipt_document AS c (id, source_system_id, source_company, source_key, last_run_id, row_hash, stock_date, document_type_id, status_id, document_no, site_id, business_date, occurred_local, posted_local, source_received_local, employee_id, notes, vendor_id, vendor_invoice_no, po_no, transfer_order_no, slip_flag, extra, arrived_date, subtotal, subtotal_wt, line_subtotal, line_subtotal_wt, source_modified_local)
+INSERT INTO core.receipt_document AS c (id, source_system_id, source_company, source_key, last_run_id, row_hash, stock_date, document_type_id, status_id, document_no, site_id, business_date, occurred_local, posted_local, source_received_local, employee_id, notes, vendor_id, vendor_invoice_no, po_no, transfer_order_no, slip_flag, extra, asn_no, arrived_date, subtotal, subtotal_wt, line_subtotal, line_subtotal_wt, source_modified_local)
 SELECT coalesce(s.old_id, core.new_id()), current_setting('loader.source')::int, s.company, s.key, current_setting('loader.run'), s.hash,
        coalesce((s.data->>'received_at_hq')::date, current_date),   -- D28; fixed at first load, so it isn't in the update below (D13)
        (SELECT id FROM core.document_type WHERE code = s.data->>'document_type'),
@@ -370,6 +370,7 @@ SELECT coalesce(s.old_id, core.new_id()), current_setting('loader.source')::int,
        s.data->>'transfer_order_no',
        coalesce((s.data->>'slip_flag')::numeric, 0) <> 0,
        s.data->'extra',
+       s.data->>'asn_no',
        (s.data->>'arrived_date')::date,
        0,
        0,
@@ -378,7 +379,7 @@ SELECT coalesce(s.old_id, core.new_id()), current_setting('loader.source')::int,
        (s.data->>'source_modified')::timestamp
 FROM changed_receipt s
 ON CONFLICT (source_system_id, source_company, source_key) DO UPDATE SET
-       document_type_id = EXCLUDED.document_type_id, status_id = EXCLUDED.status_id, document_no = EXCLUDED.document_no, site_id = EXCLUDED.site_id, business_date = EXCLUDED.business_date, occurred_local = EXCLUDED.occurred_local, posted_local = EXCLUDED.posted_local, source_received_local = EXCLUDED.source_received_local, employee_id = EXCLUDED.employee_id, notes = EXCLUDED.notes, vendor_id = EXCLUDED.vendor_id, vendor_invoice_no = EXCLUDED.vendor_invoice_no, po_no = EXCLUDED.po_no, transfer_order_no = EXCLUDED.transfer_order_no, slip_flag = EXCLUDED.slip_flag, extra = EXCLUDED.extra, arrived_date = EXCLUDED.arrived_date, subtotal = EXCLUDED.subtotal, subtotal_wt = EXCLUDED.subtotal_wt, line_subtotal = EXCLUDED.line_subtotal, line_subtotal_wt = EXCLUDED.line_subtotal_wt, source_modified_local = EXCLUDED.source_modified_local,
+       document_type_id = EXCLUDED.document_type_id, status_id = EXCLUDED.status_id, document_no = EXCLUDED.document_no, site_id = EXCLUDED.site_id, business_date = EXCLUDED.business_date, occurred_local = EXCLUDED.occurred_local, posted_local = EXCLUDED.posted_local, source_received_local = EXCLUDED.source_received_local, employee_id = EXCLUDED.employee_id, notes = EXCLUDED.notes, vendor_id = EXCLUDED.vendor_id, vendor_invoice_no = EXCLUDED.vendor_invoice_no, po_no = EXCLUDED.po_no, transfer_order_no = EXCLUDED.transfer_order_no, slip_flag = EXCLUDED.slip_flag, extra = EXCLUDED.extra, asn_no = EXCLUDED.asn_no, arrived_date = EXCLUDED.arrived_date, subtotal = EXCLUDED.subtotal, subtotal_wt = EXCLUDED.subtotal_wt, line_subtotal = EXCLUDED.line_subtotal, line_subtotal_wt = EXCLUDED.line_subtotal_wt, source_modified_local = EXCLUDED.source_modified_local,
        last_run_id = EXCLUDED.last_run_id, row_hash = EXCLUDED.row_hash, loaded_local = localtimestamp(0), row_version = c.row_version + 1, is_deleted = false;
 UPDATE changed_receipt s SET old_id = d.id FROM core.receipt_document d WHERE d.source_system_id = current_setting('loader.source')::int AND d.source_company = s.company AND d.source_key = s.key;
 ANALYZE changed_receipt;
@@ -394,6 +395,32 @@ FROM changed_receipt c JOIN core.receipt_document o ON o.source_system_id = curr
 WHERE r.id = c.old_id;
 UPDATE core.receipt_document o SET reversed_by_document_id = r.id FROM core.receipt_document r
 WHERE r.reverses_document_id = o.id AND r.source_system_id = current_setting('loader.source')::int AND o.reversed_by_document_id IS DISTINCT FROM r.id;
+
+-- ASNs (D86). Receiving one turns it into a voucher in the source, so the ASN itself is kept only here.
+-- The voucher keeps the ASN's key; its number is the fallback. What didn't arrive is cancelled: the ASN is used up.
+UPDATE core.receipt_document r SET asn_document_id = (
+    SELECT d.id FROM core.order_document d WHERE d.source_system_id = r.source_system_id AND d.source_company = r.source_company
+       AND d.document_type_id = (SELECT id FROM core.document_type WHERE code = 'ASN') AND (d.source_key = r.source_key OR d.document_no = r.asn_no)
+    ORDER BY d.source_key = r.source_key DESC, d.occurred_local DESC LIMIT 1)
+FROM changed_receipt c WHERE r.id = c.old_id AND r.asn_no IS NOT NULL;
+CREATE TEMP TABLE closed_asn ON COMMIT DROP AS
+SELECT r.asn_document_id AS id, r.id AS receipt_id FROM changed_receipt c JOIN core.receipt_document r ON r.id = c.old_id WHERE r.asn_document_id IS NOT NULL
+UNION ALL   -- gone from the source without being received
+SELECT d.id, NULL FROM core.order_document d
+WHERE d.source_system_id = current_setting('loader.source')::int AND d.document_type_id = (SELECT id FROM core.document_type WHERE code = 'ASN') AND d.order_status NOT IN ('FULFILLED', 'CANCELLED')
+  AND EXISTS (SELECT 1 FROM staged s WHERE s.entity = 'subsidiary' AND s.company = d.source_company)   -- a run that read this company
+  AND NOT EXISTS (SELECT 1 FROM staged s WHERE s.entity = 'order_document' AND s.company = d.source_company AND s.key = d.source_key)
+  AND NOT EXISTS (SELECT 1 FROM core.receipt_document r WHERE r.asn_document_id = d.id);
+UPDATE core.order_document_line l SET fulfilled_qty = x.got, cancelled_qty = greatest(x.ordered_qty - x.got, 0)
+FROM (SELECT q.id, q.ordered_qty, CASE WHEN q.is_last THEN greatest(q.received - q.before, 0) ELSE least(q.ordered_qty, greatest(q.received - q.before, 0)) END AS got
+      FROM (SELECT l.id, l.ordered_qty, coalesce((SELECT sum(r.line_qty) FROM core.receipt_document_line r WHERE r.document_id = c.receipt_id AND r.variant_id = l.variant_id), 0) AS received,
+                   coalesce(sum(l.ordered_qty) OVER (PARTITION BY l.document_id, l.variant_id ORDER BY l.line_no ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS before,
+                   lead(l.id) OVER (PARTITION BY l.document_id, l.variant_id ORDER BY l.line_no) IS NULL AS is_last
+            FROM closed_asn c JOIN core.order_document_line l ON l.document_id = c.id) q) x
+WHERE l.id = x.id;
+UPDATE core.order_line_allocation a SET fulfilled_qty = l.fulfilled_qty, cancelled_qty = l.cancelled_qty FROM core.order_document_line l JOIN closed_asn c ON c.id = l.document_id WHERE a.line_id = l.id;
+UPDATE core.order_document d SET order_status = CASE WHEN c.receipt_id IS NULL THEN 'CANCELLED' ELSE 'FULFILLED' END, is_active = false, loaded_local = localtimestamp(0), row_version = d.row_version + 1, last_run_id = current_setting('loader.run'), row_hash = NULL
+FROM closed_asn c WHERE d.id = c.id;
 
 -- Transfers (slips) --------------------------------------------------------------
 CREATE TEMP TABLE changed_transfer ON COMMIT DROP AS

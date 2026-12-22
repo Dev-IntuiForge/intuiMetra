@@ -595,6 +595,8 @@ SELECT 'HEADER'::text AS row_kind,
        ve.name::text AS vendor_name,
        h.vendor_invoice_no::text AS vendor_invoice_no,
        h.po_no::text AS po_no,
+       h.asn_no::text AS asn_no,
+       an.business_date::date AS asn_date,
        h.arrived_date::date AS arrived_date,
        cur.code::text AS currency_code,
        1::integer AS documents,
@@ -639,6 +641,7 @@ LEFT JOIN core.document_status ds ON ds.id = h.status_id
 LEFT JOIN core.employee em ON em.id = h.employee_id
 LEFT JOIN core.vendor ve ON ve.id = h.vendor_id
 LEFT JOIN core.currency cur ON cur.id = h.currency_id
+LEFT JOIN core.order_document an ON an.id = h.asn_document_id
 WHERE NOT h.slip_flag
 UNION ALL
 SELECT 'LINE'::text AS row_kind,
@@ -676,6 +679,8 @@ SELECT 'LINE'::text AS row_kind,
        ve.name::text AS vendor_name,
        h.vendor_invoice_no::text AS vendor_invoice_no,
        h.po_no::text AS po_no,
+       h.asn_no::text AS asn_no,
+       an.business_date::date AS asn_date,
        h.arrived_date::date AS arrived_date,
        cur.code::text AS currency_code,
        NULL::integer AS documents,
@@ -720,6 +725,7 @@ LEFT JOIN core.document_status ds ON ds.id = h.status_id
 LEFT JOIN core.employee em ON em.id = h.employee_id
 LEFT JOIN core.vendor ve ON ve.id = h.vendor_id
 LEFT JOIN core.currency cur ON cur.id = h.currency_id
+LEFT JOIN core.order_document an ON an.id = h.asn_document_id
 JOIN core.receipt_document_line l ON l.document_id = h.id LEFT JOIN core.v_variant_context vc ON vc.variant_id = l.variant_id
 WHERE NOT h.slip_flag;
 COMMENT ON VIEW report.receipt_rows IS 'Receipts from vendors (vouchers) for dashboards; received transfers are in report.transfer_rows: a HEADER row per document (line 0, header totals once) and LINE rows.';
@@ -770,6 +776,8 @@ SELECT 'HEADER'::text AS row_kind,
        CASE WHEN h.is_verified THEN 'Yes' ELSE 'No' END::text AS is_verified,
        CASE WHEN h.in_stock_date IS NULL THEN 'Yes' ELSE 'No' END::text AS in_transit,
        h.in_stock_date::date AS in_stock_date,
+       (SELECT string_agg(r.asn_no::text, ', ') FROM core.receipt_document r WHERE r.transfer_document_id = h.id)::text AS asn_no,
+       (SELECT string_agg(r.document_no::text, ', ') FROM core.receipt_document r WHERE r.transfer_document_id = h.id)::text AS received_voucher_no,
        1::integer AS documents,
        h.subtotal::numeric AS doc_subtotal,
        h.line_subtotal::numeric AS doc_line_subtotal,
@@ -847,6 +855,8 @@ SELECT 'LINE'::text AS row_kind,
        CASE WHEN h.is_verified THEN 'Yes' ELSE 'No' END::text AS is_verified,
        CASE WHEN h.in_stock_date IS NULL THEN 'Yes' ELSE 'No' END::text AS in_transit,
        h.in_stock_date::date AS in_stock_date,
+       (SELECT string_agg(r.asn_no::text, ', ') FROM core.receipt_document r WHERE r.transfer_document_id = h.id)::text AS asn_no,
+       (SELECT string_agg(r.document_no::text, ', ') FROM core.receipt_document r WHERE r.transfer_document_id = h.id)::text AS received_voucher_no,
        NULL::integer AS documents,
        NULL::numeric AS doc_subtotal,
        NULL::numeric AS doc_line_subtotal,
@@ -945,6 +955,7 @@ SELECT 'HEADER'::text AS row_kind,
        h.sent_date::date AS sent_date,
        h.ref_doc_type::text AS ref_doc_type,
        h.ref_doc_no::text AS ref_doc_no,
+       (SELECT string_agg(r.document_no::text, ', ') FROM core.receipt_document r WHERE r.asn_document_id = h.id)::text AS received_voucher_no,
        1::integer AS documents,
        h.total_qty::numeric AS doc_total_qty,
        h.subtotal::numeric AS doc_subtotal,
@@ -1065,6 +1076,7 @@ SELECT 'LINE'::text AS row_kind,
        h.sent_date::date AS sent_date,
        h.ref_doc_type::text AS ref_doc_type,
        h.ref_doc_no::text AS ref_doc_no,
+       (SELECT string_agg(r.document_no::text, ', ') FROM core.receipt_document r WHERE r.asn_document_id = h.id)::text AS received_voucher_no,
        NULL::integer AS documents,
        NULL::numeric AS doc_total_qty,
        NULL::numeric AS doc_subtotal,
@@ -1186,6 +1198,7 @@ SELECT 'ALLOCATION'::text AS row_kind,
        h.sent_date::date AS sent_date,
        h.ref_doc_type::text AS ref_doc_type,
        h.ref_doc_no::text AS ref_doc_no,
+       (SELECT string_agg(r.document_no::text, ', ') FROM core.receipt_document r WHERE r.asn_document_id = h.id)::text AS received_voucher_no,
        NULL::integer AS documents,
        NULL::numeric AS doc_total_qty,
        NULL::numeric AS doc_subtotal,

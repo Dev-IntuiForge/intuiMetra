@@ -100,8 +100,8 @@ const views = [
     name: 'report.receipt_rows', table: 'core.receipt_document', where: 'NOT h.slip_flag',
     comment: 'Receipts from vendors (vouchers) for dashboards; received transfers are in report.transfer_rows: a HEADER row per document (line 0, header totals once) and LINE rows.',
     context: [...employee, ['vendor_code', 'text', 've.vendor_code'], ['vendor_name', 'text', 've.name'], ['vendor_invoice_no', 'text', 'h.vendor_invoice_no'],
-      ['po_no', 'text', 'h.po_no'], ['arrived_date', 'date', 'h.arrived_date'], ['currency_code', 'text', 'cur.code']],
-    joins: ['LEFT JOIN core.vendor ve ON ve.id = h.vendor_id', 'LEFT JOIN core.currency cur ON cur.id = h.currency_id'],
+      ['po_no', 'text', 'h.po_no'], ['asn_no', 'text', 'h.asn_no'], ['asn_date', 'date', 'an.business_date'], ['arrived_date', 'date', 'h.arrived_date'], ['currency_code', 'text', 'cur.code']],
+    joins: ['LEFT JOIN core.vendor ve ON ve.id = h.vendor_id', 'LEFT JOIN core.currency cur ON cur.id = h.currency_id', 'LEFT JOIN core.order_document an ON an.id = h.asn_document_id'],
     kinds: {
       HEADER: { from: '', row: 'h.id', line: '0', cols: [
         ['documents', 'int', '1'], ['doc_subtotal', 'num', 'h.subtotal'], ['doc_line_subtotal', 'num', 'h.line_subtotal'], ['doc_subtotal_diff', 'num', 'h.subtotal_diff'],
@@ -119,7 +119,9 @@ const views = [
     comment: 'Transfers (slips) for dashboards: a HEADER row per document (line 0, header totals once) and LINE rows; the out location\'s identifiers plus the in location\'s.',
     context: [...employee, ...siteCols('si', 'in_').filter(c => /site_(id|code|name)$|company_name|brand_name|region_name|sector_name/.test(c[0])),
       ['transfer_order_no', 'text', 'h.transfer_order_no'], ['eta_date', 'date', 'h.eta_date'], ['is_verified', 'text', "CASE WHEN h.is_verified THEN 'Yes' ELSE 'No' END"],
-      ['in_transit', 'text', "CASE WHEN h.in_stock_date IS NULL THEN 'Yes' ELSE 'No' END"], ['in_stock_date', 'date', 'h.in_stock_date']],
+      ['in_transit', 'text', "CASE WHEN h.in_stock_date IS NULL THEN 'Yes' ELSE 'No' END"], ['in_stock_date', 'date', 'h.in_stock_date'],
+      ['asn_no', 'text', "(SELECT string_agg(r.asn_no::text, ', ') FROM core.receipt_document r WHERE r.transfer_document_id = h.id)"],
+      ['received_voucher_no', 'text', "(SELECT string_agg(r.document_no::text, ', ') FROM core.receipt_document r WHERE r.transfer_document_id = h.id)"]],
     joins: ['JOIN core.v_site_context si ON si.site_id = h.in_site_id'],
     kinds: {
       HEADER: { from: '', row: 'h.id', line: '0', cols: [['documents', 'int', '1'], ['doc_subtotal', 'num', 'h.subtotal'], ['doc_line_subtotal', 'num', 'h.line_subtotal'],
@@ -144,7 +146,9 @@ const views = [
       ['marked_for_site_code', 'text', 'mfs.site_code'], ['marked_for_site_name', 'text', 'mfs.site_name'],
       ['approval_status', 'text', 'h.approval_status'], ['is_held', 'text', "CASE WHEN h.is_held THEN 'Yes' ELSE 'No' END"],
       ['is_pending', 'text', "CASE WHEN h.is_pending THEN 'Yes' ELSE 'No' END"], ['season_code', 'text', 'sn.code'], ['season_name', 'text', 'sn.name'],
-      ['sent_date', 'date', 'h.sent_date'], ['ref_doc_type', 'text', 'h.ref_doc_type'], ['ref_doc_no', 'text', 'h.ref_doc_no']],
+      ['sent_date', 'date', 'h.sent_date'], ['ref_doc_type', 'text', 'h.ref_doc_type'], ['ref_doc_no', 'text', 'h.ref_doc_no'],
+      // An ASN's receiving voucher (D86).
+      ['received_voucher_no', 'text', "(SELECT string_agg(r.document_no::text, ', ') FROM core.receipt_document r WHERE r.asn_document_id = h.id)"]],
     joins: ['LEFT JOIN core.order_type ot ON ot.id = h.order_type_id', 'LEFT JOIN core.vendor ve ON ve.id = h.vendor_id', 'LEFT JOIN core.customer cu ON cu.id = h.customer_id',
       'LEFT JOIN core.v_site_context cs ON cs.site_id = h.counterpart_site_id', 'LEFT JOIN core.currency cur ON cur.id = h.currency_id',
       'LEFT JOIN core.v_site_context sts ON sts.site_id = h.ship_to_site_id', 'LEFT JOIN core.v_site_context mfs ON mfs.site_id = h.marked_for_site_id',
