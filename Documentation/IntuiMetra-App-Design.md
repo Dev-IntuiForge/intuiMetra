@@ -446,14 +446,17 @@ A Custom View is a sequence of optional parts:
 ```xml
 <UserData>                                  <!-- the backstop: DevExpress keeps what's in here -->
   <Custom version="1">
-    <Explore name="SalesLines">             <!-- what is produced: rows -->
-      <Sql>SELECT …</Sql>
-      <Layout>…</Layout>                    <!-- columns, order, filters, grouping, pivot -->
+    <Explore>                               <!-- an array of definition records: what is produced (rows) -->
+      <Definition id="1" name="Sales lines" default="true">
+        <Sql>SELECT …</Sql>
+        <Layout>…</Layout>                  <!-- columns, order, filters, grouping, pivot -->
+      </Definition>
+      <Definition id="2" name="Returns by reason">…</Definition>
     </Explore>
     <Automation>                            <!-- an array of task records -->
-      <Task id="1" name="SAP sales" method="ftp" when="newRows" test="SalesLines">   <!-- address and login stay in the site's job -->
+      <Task id="1" name="SAP sales" method="ftp" when="newRows" test="1">   <!-- address and login stay in the site's job -->
         <Outputs>                           <!-- each task: an array of output records -->
-          <Output id="1" source="explore" ref="SalesLines" format="csv" fileName="sales_{date}" />
+          <Output id="1" source="explore" ref="1" format="csv" fileName="sales_{date}" />
         </Outputs>
       </Task>
       <Task id="2" name="Weekly summary" method="email" when="always">
@@ -468,13 +471,18 @@ A Custom View is a sequence of optional parts:
 ```
 
 - **Explore is the preferred source for data feeds (agreed, Jeff 2026-12-23);** widgets and whole dashboards are for reports.
-- **Automation tasks are an array of records (Jeff, 2026-12-23):** one `Automation` node, one `Task` record per delivery, every record with the same fields; its files are an array of `Output` records inside it. `Explore` definitions can be a list in the same way.
+- **Automation tasks are an array of records (Jeff, 2026-12-23):** one `Automation` node, one `Task` record per delivery, every record with the same fields; its files are an array of `Output` records inside it.
   - The Output tab shows them as a grid: a row per task, opening to its files; add, copy, delete, reorder.
   - Each record has an `id` that never changes and is never reused, so a site's job keeps pointing at the right task when tasks are renamed, reordered or deleted.
 - **One Custom View can define several outputs (agreed, Jeff 2026-12-23).** Each task is one delivery with its own method; each `Output` in it is one file with its own source, format and name. So files that belong together go in one email, and different destinations are separate deliveries.
   - A site's job switches each delivery on or off and gives it its schedule and recipients, so an imported view sends nothing until the site sets it up.
   - Each delivery is logged and retried by itself: a failed FTP upload doesn't stop the email. Within a delivery, if one file fails nothing is sent, so nobody gets half a set.
-- **As read here, to confirm with Jeff:** a dashboard can carry its own Explore definitions, so a dashboard and its feeds travel as one Custom View. A stand-alone Explore view uses the same `Custom` node, so it can carry an `Automation` subnode too, and an Explore feed then arrives at another site with its output defined.
+- **Explore definitions are an array of records too (Jeff, 2026-12-23):** each `Definition` has an `id`, a name, its SQL and its layout. The end user chooses one from a list, and can save. The view carries the definitions themselves, not links to other views, so they travel with it.
+  - **What an end user saves is their own (recommended, to confirm):** they choose a definition, change its layout (columns, filters, grouping, pivot) and save it under a name. It's kept per user in a table, pointing at the definition's `id`, not in the Custom View's XML: the viewer can never design (§7.2), and one person's save mustn't change everyone's view or a feed that uses it.
+  - **The SQL stays the designer's.** Explore SQL can read any `core` table, so an end user runs a definition's SQL but can't see or edit it. The server runs it by view and `id`, never from SQL sent by the browser, within the user's data scope (§7.3c).
+  - A designer can add a user's saved layout to the view as a new definition, for everyone or for automation.
+  - If a definition is deleted or its columns change, users' saved layouts keep what still fits; a missing definition is reported, not replaced by another.
+  - Needs building: Explore's page is for designers and administrators only, and the viewer lists dashboards only (§4.9).
 - **SQL in the `Explore` subnode gets Explore's own checks** on save, import and run: one SELECT, the reader login, the user's or job's data scope. `DashboardPolicy` doesn't look there today, and Edit XML or a package can put anything in it.
 - Existing Explore views (SQL and layout in their own columns) keep working as they are.
 
