@@ -437,6 +437,41 @@ A Custom View is a sequence of optional parts:
 | **Output** | Printer and print setup, file outputs (§6.6), or a data agent's output target with its map | Defaults offered, user may change them | Defaults applied without prompting |
 | **Post-process steps** (M29) | e.g. archive files, notify, run another data agent | — | Run by their conditions |
 
+### 5.1a Our settings inside the dashboard XML (M56, Jeff 2026-12-23; not built)
+
+**Jeff:** an extra node in the dashboard XML is ignored when it's rendered, so our own settings (with subnodes), e.g. for automation, can travel with the dashboard definition.
+
+**Where the node goes (recommended): `<UserData><IntuiMetra version="1">…</IntuiMetra></UserData>`.** Our buttons and our store do the saving, but the XML they save is written by DevExpress: the browser sends its JSON, DevExpress's server code turns it into XML and hands that to `DesignerStorage.SaveDashboard`. So a node must also survive that rewrite. Tested on 25.2.5 with a load, a title change and a save:
+
+| Extra node | After saving |
+|---|---|
+| Our own node directly under `<Dashboard>` | **Lost** |
+| Inside `<UserData>` | Kept, with its subnodes and attributes |
+| Inside `<CustomProperties>` | Plain text kept; **subnodes lost** |
+
+- `UserData` also survives `Validate` rewriting a dashboard that has no layout. Edit XML otherwise saves the text as typed. Packages copy the XML, so the settings go with it.
+- To test when it's built: Save as, and changing the node from the designer (so far it has only been carried through unchanged).
+- **What travels:** what belongs to the view wherever it runs: output format and page setup, file name pattern, email subject and wording, and the suggested kind of send (every time, or only with new rows).
+- **What stays in our tables:** what belongs to the site: recipients, folders, FTP addresses, schedules, the runner PC. **Never passwords.** The definition is sent to the browser of anyone who opens the dashboard, and goes to other sites in packages.
+- An automation job starts from the view's settings and may override them.
+- `DashboardPolicy` should check the node (known names, known version), as Edit XML and packages can put anything there.
+
+### 5.1b The designer's ribbon (M57, Jeff 2026-12-23; proposed, not built)
+
+Tabs like DevExpress's desktop designer, in place of the single row of icons. DevExpress has no ribbon for the web, so it's ours, regrouping the buttons of the present bar. Designer only; about 75 px high, collapsible to its tabs.
+
+| Tab | Contents |
+|---|---|
+| **Home** | Save, Save as, Open, Delete, Settings, Undo, Redo, Build your own… |
+| **Insert** | Dashboard items, maps, filters, layout |
+| **Data** | Data sources |
+| **Dashboard** | Title, currency, colours, sizing |
+| **Output** | Print setup, file format and name, email wording, kind of send (saved by M56), send a test |
+| **Advanced** (Jeff) | Edit XML, custom SQL, parameters; may be hidden by user or role, with the server refusing too |
+| **Item** (later, when one is selected) | Duplicate, Delete, Convert to, the item's own options |
+
+- **Output rather than Automation (recommended):** the tab says *what* the view produces, by hand or automatically. *When*, *where to* and *to whom* are jobs, on Central's Automation page (§5.2); the tab can list the jobs that use the view and link to them.
+
 ### 5.2 Automation (M12, decided)
 
 **Automation means running one or more Custom Views automatically instead of interactively**, using what each one stores. For example:
