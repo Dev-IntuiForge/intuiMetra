@@ -3,7 +3,7 @@
 -- --block records, then runs the sections below. Each block is one transaction: a document's hash, lines and
 -- movements are committed together or not at all, so an interrupted run is finished by the next one.
 --   every block   block, the entity's own section and, for documents, replace, <entity>.movements and post
---   once          check and years (before any document), asns (after the orders), finish (last)
+--   once          check and months (before any document), asns (after the orders), finish (last)
 -- A block may only touch its own documents. Anything that reads a whole table belongs in finish, or loading
 -- slows down as the data grows.
 -- A row whose content hash hasn't changed is left alone. Changed documents replace their lines.
@@ -234,8 +234,9 @@ BEGIN
     IF missing IS NOT NULL THEN RAISE EXCEPTION 'Documents refer to stores that were not loaded: %', missing; END IF;
 END $$;
 
---## years
-SELECT DISTINCT to_char(date_trunc('year', x.day), 'YYYY-MM-DD') FROM (
+--## months
+-- By month, although the partitions are years: a year that was started in months needs each of its own.
+SELECT DISTINCT to_char(date_trunc('month', x.day), 'YYYY-MM-DD') FROM (
     SELECT coalesce((data->>'received_at_hq')::date, current_date) AS day FROM incoming WHERE entity IN ('sales_document', 'receipt_document', 'transfer_document', 'adjustment_document')
     UNION SELECT (data->>'in_received_at_hq')::date FROM incoming WHERE entity = 'transfer_document' AND data->>'in_received_at_hq' IS NOT NULL) x ORDER BY 1;
 
@@ -625,9 +626,9 @@ DELETE FROM new_movement WHERE variant_id IS NULL;
 -- Items that aren't stocked have no movement on any document. Receipts already say so per line (affects_stock).
 DELETE FROM new_movement m USING core.product_variant v WHERE v.id = m.variant_id AND NOT v.is_inventory AND m.movement_type NOT IN ('SALE', 'RETURN');
 
--- Post them. The years were added before the first document; an opening balance can fall in the one before.
+-- Post them. The partitions were added before the first document; an opening balance can fall in the one before.
 ANALYZE new_movement;
-SELECT core.ensure_movement_partition(x.year) FROM (SELECT DISTINCT date_trunc('year', stock_date)::date AS year FROM new_movement ORDER BY 1) x;
+SELECT core.ensure_movement_partition(x.month) FROM (SELECT DISTINCT date_trunc('month', stock_date)::date AS month FROM new_movement ORDER BY 1) x;
 INSERT INTO core.stock_movement (id, stock_date, side, source_system_id, movement_type_id, document_type_id, doc_class, document_id, document_line_id, document_no, line_no, business_date, occurred_local,
        corporation_id, subsidiary_id, brand_id, country_id, region_id, sector_id, site_id, site_code, workstation_id, counterpart_site_id,
        variant_id, style_id, upc, sku, category_l1_id, category_l1_code, category_l2_id, category_l2_code, category_l3_id, category_l3_code, vendor_id, vendor_code,

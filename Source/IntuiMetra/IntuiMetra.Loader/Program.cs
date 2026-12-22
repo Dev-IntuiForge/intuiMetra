@@ -81,8 +81,8 @@ try
             {
                 await Transaction(load, sql["block"] + sql["check"]);
                 // Each year of movements is a table with its own indexes. One transaction each: all at once would take thousands of locks.
-                foreach (var year in await Column(load, sql["years"]))
-                    await Scalar(load, "SELECT core.ensure_movement_partition($1::date)", year);
+                foreach (var month in await Column(load, sql["months"]))
+                    await Scalar(load, "SELECT core.ensure_movement_partition($1::date)", month);
             }
             if (entity == "transfer_document") await Execute(load, sql["asns"]);
             var document = sql.ContainsKey(entity + ".movements");
