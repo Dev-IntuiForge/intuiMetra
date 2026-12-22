@@ -470,6 +470,9 @@ A Custom View is a sequence of optional parts:
 - **Export and import elsewhere (Jeff, 2026-12-23): a Custom View arrives with its settings defined.** Packages (§5.6) already carry the whole definition, so dashboards need no new package format. The receiving site only adds what's its own: owners, recipients, destination and schedule.
   - **The design and its settings are one definition (Jeff).** Settings work as defined until a designer next saves the view. A site's settings change is a local change like any other: "changed here", with the usual keep / take / keep-both choice.
   - **Explore views use the same settings XML (Jeff),** beside their SQL and layout: one column added once, then no schema changes for new settings. Their package file must carry it too.
+  - **Explore has its own settings, so automation can use it for output as it does dashboards (Jeff, 2026-12-23).** Shared settings (file name, email wording, kind of send) have the same names in both; each kind adds its own: page setup for a dashboard; columns, headings, delimiter and date format for Explore's rows.
+    - Explore suits **data feeds** (§5.11), which want plain rows (Excel, text, JSON, XML); dashboards suit laid-out reports (PDF, image, Excel).
+    - Today automation skips Explore views (§4.9). To allow them, the server must run the SQL without the page, under the job's identity and data scope, and must never send a file cut short at the page's 100,000-row limit without saying so.
 
 ### 5.1b The designer's ribbon (M57, Jeff 2026-12-23; proposed, not built)
 
