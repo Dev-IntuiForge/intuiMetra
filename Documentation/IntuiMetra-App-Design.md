@@ -463,6 +463,10 @@ A Custom View is a sequence of optional parts:
 - **What stays in our tables:** what belongs to the site: recipients, folders, FTP addresses, schedules, the runner PC. **Never passwords:** the definition can be read in Edit XML and goes to other sites in packages.
 - An automation job starts from the view's settings and may override them.
 - `DashboardPolicy` should check the node (known names, known version), as Edit XML and packages can put anything there.
+- **Export and import elsewhere (Jeff, 2026-12-23): a Custom View arrives with its settings defined.** Packages (§5.6) already carry the whole definition, so dashboards need no new package format. The receiving site only adds what's its own: owners, recipients, destination and schedule. To settle when it's built:
+  - **Compare the design and the settings separately (recommended).** "Changed here" is one hash of the whole definition, so a site that only changed a file name would stop getting the package's design updates (the drop folder keeps the site's). With two hashes the site takes the new design and keeps its own settings.
+  - **Explore views have no dashboard XML** (SQL and a JSON layout), so the same settings object needs a place beside them.
+  - **Import checks the settings** and reports what the site hasn't got; a newer settings version than the server knows is refused with a clear message.
 
 ### 5.1b The designer's ribbon (M57, Jeff 2026-12-23; proposed, not built)
 
