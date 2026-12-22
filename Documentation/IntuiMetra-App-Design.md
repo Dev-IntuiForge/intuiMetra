@@ -772,11 +772,30 @@ Safeguards:
 - **Two sizes of feed:**
   - **Simple:** one row per record, e.g. a customer list for marketing. The field picker (§4.10) chooses and orders the fields, then a format and a destination. No map, so an unskilled user could set one up.
   - **Mapped:** the receiver dictates the layout, e.g. SAP. It uses the four output layers, custom steps and sent log (§6.3–6.7), and is built by IntuiForge or a partner.
-- **A feed's column names are its own.** They start from the captions, but are then fixed: changing or translating a caption must never change a file another system reads.
+- **Column names are the dashboard's own (Jeff).** The default captions only save typing; the captions are saved in the dashboard or feed, which is what keeps a file's column names fixed. So translating captions at load (§4.8, O-M23) must never touch a feed.
 - **No surprises for the receiver:** the setting for no records is explicit (an empty file with headings, or no file), and dates, numbers, separators and encoding are set in the feed, never taken from the PC.
-- **A failed feed is an alert:** a system won't notice a missing file as a person would. Failures are retried, and then go to the feed's owner, and to IntuiPortal as a failed job (M40).
-- **Personal details:** a customer feed carries only the fields picked, leaves out people who haven't agreed to marketing, and uses SFTP or FTPS where the receiver allows it. Plain FTP and email attachments aren't protected on the way. The run log keeps who made the feed, where it went and how many records, not the contents.
+- **A failed feed alerts IntuiPortal (Jeff: alerts are part of the spec, and the more serious become support tickets).** A system won't notice a missing file as a person would. It goes the way IntuiMetra's other alerts go (§5.2): through IFAgent, with the severity deciding whether a ticket is opened. **Recommended:** a failure that is retried successfully is only logged; one that isn't, or a feed that never ran, is an alert; the feed's owner is told too. Business alerts such as negative stock stay with the retailer (§5.10).
+- **Personal details:** a customer feed carries only the fields picked, leaves out people who haven't agreed to marketing (next point), and uses SFTP or FTPS where the receiver allows it. Plain FTP and email attachments aren't protected on the way. The run log keeps who made the feed, where it went and how many records, not the contents.
+- **Marketing opt-in is checked in our SQL (Jeff).** Retail Pro has the option, and the check belongs in the view, not in each feed: the marketing view returns only customers who have opted in, so nobody can forget it. Not recorded counts as no. **To do first:** `core.customer.marketing_opt_in` exists, but no agent fills it yet.
 - **APIs later:** an API is one more way to deliver (§6.3), so existing feeds keep their query and format. An API that others call to fetch data *from* IntuiMetra is a separate piece of work.
+
+**Sending email to many people (Jeff: what if there are hundreds of users? Emails sent need counting per client, to be billed monthly).** **Recommended:**
+- **The work is per result, not per person.** Users with the same data scope get the same file, so it is made once and sent to all of them: 300 users in 20 stores is 20 files.
+- **A queue in the server** sends at a steady rate and retries, so a large run doesn't hold up dashboards, and a restart neither loses nor repeats an email.
+- **Email goes through an IntuiForge mail service,** which the portal's Postmark account could provide. The server hands each email to IntuiPortal, which checks the client's key, sends it and counts it.
+  - **That is where the billing count belongs:** one place for all clients, and the client can't change it. The server keeps its own log too, so a query on a bill can be answered line by line.
+  - **What counts:** one per recipient. Retries and emails refused before sending aren't counted.
+  - **Monthly** per client and product, to go on the invoice like other usage.
+  - A warning near an agreed limit, and a hard stop well above it, so a badly set-up job can't send thousands.
+- **Or the client's own mail** (Microsoft 365 or SMTP). It isn't billed, and personal details don't pass through IntuiForge, but it has the client's sending limits. The server can still count it for information.
+- **Emails to IntuiMetra users and mail lists only.** Sending marketing to customers stays with the marketing system the feed supplies.
+
+**Moving the existing feeds is a project in itself, for some of them (Jeff).** They were built on RP9 data in Oracle SQL, within the limits of the old analytics framework. **Recommended:**
+- **Rebuild what the receiver gets, not the old SQL.** The file is the specification; much of the old SQL may only be there to work around the framework.
+- **One at a time, simplest first,** running beside the old feed until the files match for an agreed period. The old system keeps the rest going.
+- **SAP last,** as it has the most rules (fixed layout, invoices that balance after rounding, §6.4).
+- **Each is estimated on its own,** from a sample file, its SQL and its schedule.
+
 - **To start:** list the feeds running now (receiver, contents, format, schedule, delivery, all or changes only). They are the test: each old file can be compared with the new one before switching over.
 
 ## 6. Data agents, maps and pipelines
@@ -1434,7 +1453,8 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M23 | Captions and translations: the picker saves captions in the dashboard (§4.10), but §4.8 translates only fields without one. Likely answer: a saved caption that equals a default is still translated, a typed one isn't. Also whether §4.8's load-time defaults are still wanted for fields added by hand |
 | O-M21 | Field picker (M54): whether default captions are for the whole site (as built) or each user's own; whether one caption for a field suits every view (*Units short* for negative stock also becomes the default in Stock on hand); whether field descriptions are translated as captions are |
 | O-M22 | Dates in dashboards (§4.10, parked): a new-dashboard template with date parameters, named ranges, a default the user chooses, and the SQL snippet |
-| O-M24 | Data feeds (M55): which feeds run today and for whom; whether the server delivers them itself, so they don't depend on a PC with the runner signed in (§5.2 has Central deliver, and O-M16); where agreement to marketing is held in RP8 and RP9 |
+| O-M24 | Data feeds (M55): which feeds run today and for whom; where the marketing opt-in is held in RP8 and RP9. **Leaning (Jeff 2026-12-22: "could be done"):** the server delivers email and FTP itself, so they don't depend on a PC with the runner signed in; §5.2 has Central deliver, so it changes if confirmed. Printing and Office stay with the runner |
+| O-M25 | Email billing (§5.11): IntuiForge's mail service, the client's own mail, or a choice; price per email or a monthly allowance |
 | O-M15 | Automation settings in a Custom View's Settings (M39): which settings, and how *Auto* shows progress and errors while it runs |
 | O-M17 | Active Directory sign-in (§7.3a): Windows (Negotiate) or LDAP, mapping by `DOMAIN\user` or by AD group; needs a domain to test |
 | O-M16 | The automation runner (M40): can it work on a PC nobody is signed in to? (Task Scheduler's "run whether signed in or not" loses the desktop, printers and Office.) |
