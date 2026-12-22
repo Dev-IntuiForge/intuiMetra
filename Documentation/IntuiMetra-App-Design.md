@@ -449,10 +449,16 @@ A Custom View is a sequence of optional parts:
 | Inside `<UserData>` | Kept, with its subnodes and attributes |
 | Inside `<CustomProperties>` | Plain text kept; **subnodes lost** |
 
+- **Our store takes the settings out first (Jeff, 2026-12-23: "preprocess by extracting settings before passing the xml to devexpress").** This is the main safeguard; `UserData` is the backstop for any path that misses it.
+  - **Load:** the store removes our node before DevExpress gets the XML, for the designer, viewer and exports. Bad settings then can't stop a dashboard opening, and they don't reach the browser with the dashboard.
+  - **Save:** DevExpress's XML has no settings, so the store puts back the ones already saved for that view, in the same transaction. It must never save without them.
+  - **Save as:** the new view is created empty and then saved, so it must be told which view to copy the settings from.
+  - **Editing them:** the Output tab reads and saves them through our own API, so they aren't in the designer's undo.
+  - **Edit XML and packages** show and carry the whole text, settings included.
 - `UserData` also survives `Validate` rewriting a dashboard that has no layout. Edit XML otherwise saves the text as typed. Packages copy the XML, so the settings go with it.
-- To test when it's built: Save as, and changing the node from the designer (so far it has only been carried through unchanged).
+- To test when it's built: Save, Save as, Edit XML, packages, and two people saving the design and the settings at once.
 - **What travels:** what belongs to the view wherever it runs: output format and page setup, file name pattern, email subject and wording, and the suggested kind of send (every time, or only with new rows).
-- **What stays in our tables:** what belongs to the site: recipients, folders, FTP addresses, schedules, the runner PC. **Never passwords.** The definition is sent to the browser of anyone who opens the dashboard, and goes to other sites in packages.
+- **What stays in our tables:** what belongs to the site: recipients, folders, FTP addresses, schedules, the runner PC. **Never passwords:** the definition can be read in Edit XML and goes to other sites in packages.
 - An automation job starts from the view's settings and may override them.
 - `DashboardPolicy` should check the node (known names, known version), as Edit XML and packages can put anything there.
 
