@@ -755,6 +755,30 @@ Safeguards:
   - The run log records *ran, nothing new* with the number still open.
   - A reminder of what is still open isn't included. It could be an option later.
 
+### 5.11 Data feeds (M55, Jeff 2026-12-22; not built)
+
+**Jeff:** the old system already feeds marketing and customer systems, and connects to SAP. In effect a feed is a scheduled report sent to a specified destination. **In use today:** text, Excel, JSON and XML files, sent by email and FTP. No APIs yet.
+
+**Recommended: one kind of job for summaries, alerts and feeds.** Only the answers differ:
+
+| | Regular summary (§4.11) | Alert (§5.10) | Feed |
+|---|---|---|---|
+| What | Dashboard or canned query | Canned query | Canned query, or a map for a fixed layout |
+| When | Schedule | After each load | Schedule, or after a load |
+| Send if | Always | New rows, or a limit is passed | Always, or only new and changed records |
+| As | PDF, Excel | Email body, with a link | Text, Excel, JSON, XML |
+| To | People | People | A system: email or FTP now, API later |
+
+- **Two sizes of feed:**
+  - **Simple:** one row per record, e.g. a customer list for marketing. The field picker (§4.10) chooses and orders the fields, then a format and a destination. No map, so an unskilled user could set one up.
+  - **Mapped:** the receiver dictates the layout, e.g. SAP. It uses the four output layers, custom steps and sent log (§6.3–6.7), and is built by IntuiForge or a partner.
+- **A feed's column names are its own.** They start from the captions, but are then fixed: changing or translating a caption must never change a file another system reads.
+- **No surprises for the receiver:** the setting for no records is explicit (an empty file with headings, or no file), and dates, numbers, separators and encoding are set in the feed, never taken from the PC.
+- **A failed feed is an alert:** a system won't notice a missing file as a person would. Failures are retried, and then go to the feed's owner, and to IntuiPortal as a failed job (M40).
+- **Personal details:** a customer feed carries only the fields picked, leaves out people who haven't agreed to marketing, and uses SFTP or FTPS where the receiver allows it. Plain FTP and email attachments aren't protected on the way. The run log keeps who made the feed, where it went and how many records, not the contents.
+- **APIs later:** an API is one more way to deliver (§6.3), so existing feeds keep their query and format. An API that others call to fetch data *from* IntuiMetra is a separate piece of work.
+- **To start:** list the feeds running now (receiver, contents, format, schedule, delivery, all or changes only). They are the test: each old file can be compared with the new one before switching over.
+
 ## 6. Data agents, maps and pipelines
 
 ### 6.1 Data agents (M26, decided)
@@ -1410,6 +1434,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M23 | Captions and translations: the picker saves captions in the dashboard (§4.10), but §4.8 translates only fields without one. Likely answer: a saved caption that equals a default is still translated, a typed one isn't. Also whether §4.8's load-time defaults are still wanted for fields added by hand |
 | O-M21 | Field picker (M54): whether default captions are for the whole site (as built) or each user's own; whether one caption for a field suits every view (*Units short* for negative stock also becomes the default in Stock on hand); whether field descriptions are translated as captions are |
 | O-M22 | Dates in dashboards (§4.10, parked): a new-dashboard template with date parameters, named ranges, a default the user chooses, and the SQL snippet |
+| O-M24 | Data feeds (M55): which feeds run today and for whom; whether the server delivers them itself, so they don't depend on a PC with the runner signed in (§5.2 has Central deliver, and O-M16); where agreement to marketing is held in RP8 and RP9 |
 | O-M15 | Automation settings in a Custom View's Settings (M39): which settings, and how *Auto* shows progress and errors while it runs |
 | O-M17 | Active Directory sign-in (§7.3a): Windows (Negotiate) or LDAP, mapping by `DOMAIN\user` or by AD group; needs a domain to test |
 | O-M16 | The automation runner (M40): can it work on a PC nobody is signed in to? (Task Scheduler's "run whether signed in or not" loses the desktop, printers and Office.) |
