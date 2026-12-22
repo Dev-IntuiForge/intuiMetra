@@ -73,6 +73,8 @@ internal sealed partial class Rp9Extract
             FROM vou_item l JOIN voucher h ON h.vou_sid = l.vou_sid WHERE {scope} AND {wanted} ORDER BY l.vou_sid, l.item_pos
             """, Since));
         var flagged = 0;
+        var unlinked = 0;
+        object? firstUnlinked = null;
         foreach (var row in source.Read($"""
             SELECT {Company("h.sbs_no")} company, TO_CHAR(h.vou_sid) key, CASE h.vou_type WHEN 1 THEN 'VENDOR_RETURN' ELSE 'RECEIPT' END document_type,
                    CASE WHEN BITAND(NVL(h.proc_status, 0), 16) <> 0 THEN 'REVERSED' ELSE 'POSTED' END status,
@@ -92,13 +94,15 @@ internal sealed partial class Rp9Extract
                     flagged++;
                     row["extra"] = new Dictionary<string, object?> { ["slip_flag_corrected"] = true };   // so an export can put it right in Retail Pro
                 }
-                if (row["slip_key"] is null)
-                    writer.Note("WARNING", "TRANSFER_WITHOUT_SLIP", "receipt_document", (string)row["key"]!, $"Voucher {row["document_no"]} received a transfer but has no linked slip. The stock is added to its store; if the slip is loaded, it stays in transit.");
+                if (row["slip_key"] is null && ++unlinked == 1) firstUnlinked = row["document_no"];
             }
             row.Remove("source_slip_flag");
             row["lines"] = lines.Of((string)row["key"]!);
             Emit("receipt_document", row);
         }
+        // One note, not one each: data imported from RP8 can hold decades of these. slip_flag with no transfer_document_id lists them.
+        if (unlinked > 0)
+            writer.Note("WARNING", "TRANSFER_WITHOUT_SLIP", "receipt_document", null, $"{unlinked} vouchers received a transfer but have no linked slip (the first is {firstUnlinked}). Their stock is added to their stores; if a slip is loaded, it stays in transit.");
         if (flagged > 0)
             writer.Note("INFO", "SLIP_FLAG_SET", "receipt_document", null, $"{flagged} vouchers had no slip flag and no vendor. They are loaded as received transfers, with the flag set.");
         _documents.Add("receipt_document");

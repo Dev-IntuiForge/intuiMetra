@@ -710,7 +710,11 @@ Recommended:
 - order links (TO to PO, PO to sales order, vouchers and slips to their orders), `SRC_SBS_NO`, reason codes, workstations and currency;
 - reversed vouchers are untested: this database has none. The sign follows RP9's own view (`VOUCHER_V`);
 - deletes in RP9;
-- streaming: document lines are held in memory during a read, which must change before a first full load of a large site;
+- **volume (Jeff, 2026-12-22): RP8 is 26 years old, so a Prism site can hold decades of imported vouchers with a blank or 0 slip flag.** Before a first full load of such a site:
+  - stream the documents. Lines are held in memory during a read, and the loader does the whole load in one transaction;
+  - match vendorless vouchers to their slips by source store and slip number (D85). Without that, every imported transfer without a link leaves its slip in transit;
+  - check what arrival date imported documents have. If it is the day of the import, all their movements fall on one stock date, although the business dates are right;
+  - consider a start date for history, with the opening balance covering what is before it;
 - multi-subsidiary orders are mapped but untested: this database has none, and no customer of Jeff's uses them.
 
 ### 6.2 Agent schemas
