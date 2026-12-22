@@ -450,21 +450,28 @@ A Custom View is a sequence of optional parts:
       <Sql>SELECT …</Sql>
       <Layout>…</Layout>                    <!-- columns, order, filters, grouping, pivot -->
     </Explore>
-    <Automation name="SAP sales">           <!-- one delivery: what is sent, and how; as many as needed -->
-      <Method type="ftp" when="newRows" test="SalesLines" />  <!-- the address and login stay in the site's job -->
-      <Output source="explore" ref="SalesLines" format="csv" fileName="sales_{date}" />
-    </Automation>
-    <Automation name="Weekly summary">
-      <Method type="email" when="always" />
-      <Output source="dashboard" format="pdf" fileName="summary_{date}" />
-      <Output source="widget" ref="chartDashboardItem1" format="xlsx" fileName="tenders_{date}" />
+    <Automation>                            <!-- an array of task records -->
+      <Task id="1" name="SAP sales" method="ftp" when="newRows" test="SalesLines">   <!-- address and login stay in the site's job -->
+        <Outputs>                           <!-- each task: an array of output records -->
+          <Output id="1" source="explore" ref="SalesLines" format="csv" fileName="sales_{date}" />
+        </Outputs>
+      </Task>
+      <Task id="2" name="Weekly summary" method="email" when="always">
+        <Outputs>
+          <Output id="1" source="dashboard" format="pdf" fileName="summary_{date}" />
+          <Output id="2" source="widget" ref="chartDashboardItem1" format="xlsx" fileName="tenders_{date}" />
+        </Outputs>
+      </Task>
     </Automation>
   </Custom>
 </UserData>
 ```
 
 - **Explore is the preferred source for data feeds (agreed, Jeff 2026-12-23);** widgets and whole dashboards are for reports.
-- **One Custom View can define several outputs (agreed, Jeff 2026-12-23).** Each `Automation` subnode is one delivery with its own method; each `Output` in it is one file with its own source, format and name. So files that belong together go in one email, and different destinations are separate deliveries.
+- **Automation tasks are an array of records (Jeff, 2026-12-23):** one `Automation` node, one `Task` record per delivery, every record with the same fields; its files are an array of `Output` records inside it. `Explore` definitions can be a list in the same way.
+  - The Output tab shows them as a grid: a row per task, opening to its files; add, copy, delete, reorder.
+  - Each record has an `id` that never changes and is never reused, so a site's job keeps pointing at the right task when tasks are renamed, reordered or deleted.
+- **One Custom View can define several outputs (agreed, Jeff 2026-12-23).** Each task is one delivery with its own method; each `Output` in it is one file with its own source, format and name. So files that belong together go in one email, and different destinations are separate deliveries.
   - A site's job switches each delivery on or off and gives it its schedule and recipients, so an imported view sends nothing until the site sets it up.
   - Each delivery is logged and retried by itself: a failed FTP upload doesn't stop the email. Within a delivery, if one file fails nothing is sent, so nobody gets half a set.
 - **As read here, to confirm with Jeff:** a dashboard can carry its own Explore definitions, so a dashboard and its feeds travel as one Custom View. A stand-alone Explore view uses the same `Custom` node, so it can carry an `Automation` subnode too, and an Explore feed then arrives at another site with its output defined.
