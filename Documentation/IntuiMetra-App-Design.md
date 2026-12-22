@@ -641,7 +641,35 @@ Recommended:
   - **No truncate:** it re-reads the source and reconciles: changed rows are updated, rows the source no longer has are deleted or flagged. Reports keep working while it runs, and a failed rebuild leaves the data as it was.
   - **Stock is the exception:** a rebuild never overwrites on hand. Differences go through the audit-compliant on-hand build (datastore note, confirmed 2026-12-13), as posted movements with a document.
   - **Logged** as its own run kind (rebuild) in `sync.sync_run` (§6.7), with who, why, the scope, and rows inserted, updated and deleted; and an alert to IntuiPortal, since a rebuild is unusual.
-- **Not built:** no data agent exists in the spike yet (build order item 7).
+- **Not built:** the rebuild action. The RP9 agent has the normal update and a full re-read (§6.1b).
+
+### 6.1b The data agent contract, and the RP9 agent (O-M8, D82; first slice built 2026-12-22)
+
+**The contract (version 1, `Agents\IntuiMetra.Agents.Contract`):** the loader starts the agent as a separate process and reads one JSON message per line from its standard output.
+- Messages: `hello` (agent, source, versions; first), `lookup` (a default code mapping, which never replaces the site's own), `row` (entity, company, key, data; a document carries its lines, allocations or tenders inside), `end` (an entity is complete, with its watermark), `note` (something a person should know), `done` (last).
+- **All or nothing:** without `done` and exit code 0, the loader commits nothing.
+- The agent never sees the datastore's connection, and connection strings come from the environment, never the command line.
+- Left for when they're needed: manifests, output targets, and running from Central.
+
+**The loader (`IntuiMetra.Loader`)** works as `intui_loader`: binary COPY to a temporary table, then set-based SQL (`Load.sql`) in one transaction. A content hash per row skips what hasn't changed; a changed document replaces its lines. Every run is in `sync.sync_run`, including failed ones, and notes are in `sync.sync_error`. A document whose store wasn't loaded stops the run instead of being dropped.
+
+**The RP9 agent (`Agents\RP9`)** reads with Oracle's managed driver in one read-only transaction, because `reportuser` isn't strictly read-only (it can write to three `REPORT_*` scratch tables and create its own objects). It loads seasons, the chosen subsidiaries, stores (not RP9's own 250 and up), employees, vendors, DCS, customers, styles, items, receipts with tenders, and POs and TOs with store allocations.
+
+**What counts as a sale follows RP9's own report code:**
+- `INVC_TYPE` 0 is a sale and 2 a return. Cancelled, held, lost sale, check-in/out and high-security receipts aren't loaded; the run's notes count them.
+- **To confirm:** *Exit POS* receipts (type 7, abandoned at the till) are left out, although RP9's summary modifier would count them as +1.
+- Reversed receipts and their reversals are both loaded and net to zero.
+- Kit header rows (`KIT_FLAG` 2 and 3) are left out, because their components carry the price. RP9's order and receipt views do the same.
+- A receipt's percentage discount is spread over its lines. An amount-only discount stays on the header.
+
+**Checked against RP9 on L15-JEFF, in a separate database (`intuiforge_rp9`):** 697 receipts and 18 orders. All 48 item × store PO and TO counters in `INVN_SBS_QTY` equal the loaded allocations. Net sales by store equal RP9's formula within 5 cents (each line rounded to cents, D79). 695 of 697 receipts equal their payments; the other two (433 and 436) don't balance in RP9 either.
+
+**Not in this slice:**
+- stock movements, so `report.sales_daily`, `core.v_sales_line` and on hand are empty for RP9 (use `report.sales_rows`); vouchers, slips, adjustments, sales orders and prices;
+- order links (TO to PO, PO to sales order), `SRC_SBS_NO`, reasons, workstations and currency;
+- deletes in RP9;
+- streaming: receipt lines are held in memory during a read, which must change before a first full load of a large site;
+- marked-for and multi-subsidiary orders are mapped but untested: this database has only drop ship POs and single-subsidiary TOs.
 
 ### 6.2 Agent schemas
 
@@ -1174,7 +1202,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M5 | Whether a local, offline web designer is ever wanted (M4) |
 | O-M6 | Integration registry schema; the VistaDB import |
 | O-M7 | Idle-timeout default and grace period for floating seats (the spike uses 3 minutes quiet and 24 hours grace, §8.2b); when to switch the default to Enforce |
-| O-M8 | The data agent contract: manifest, process protocol, map storage, target schema description |
+| O-M8 | The data agent contract: the process protocol is settled (§6.1b). Still open: manifest, map storage, target schema description |
 | O-M9 | RP9 ECM: what it leaves to confirm an import; the target schemas the RP9 agent publishes |
 | O-M10 | Cross-reference table and matching rules per target (e.g. Shopify customer → RP9 customer) |
 | O-M11 | `sync` additions: per-entity run counts, output runs, sent log |
@@ -1194,7 +1222,7 @@ Closed: O-M20 (data scope, M50) on 2026-12-21; O-M3 (the viewer product name) by
 4. **Validator** and headless preview export.
 5. **Custom View table** and its manager in Central, including pre- and post-process steps.
 6. **Web viewer:** the selector, dashboard URLs, viewer-only, HTTPS, sign-in, floating seats, device tokens.
-7. **RP9 data agent input** (D82) with run logging (§6.7).
+7. **RP9 data agent input** (D82) with run logging (§6.7). *First slice built 2026-12-22: masters, receipts, POs and TOs (§6.1b). Next: vouchers, slips and adjustments, with stock movements.*
 8. **Automation in Central (§5.2):** scheduler and `--auto` start, steps, delivery (printing, email, FTP, file shares), run log; the server builds the exports. *Spike: the Automation page, the runner, file output and the run log are built (§5.2).*
 9. **Output layers:** map designer, formats (XML, fixed format), delivery (folder, FTP), confirmation, custom steps, dry run. First targets: RP9 ECM, then Shopify and SAP-style files.
 10. **Custom View packages:** export and import in Central, server-side import for canned installs, versions and conflict handling (§5.6).

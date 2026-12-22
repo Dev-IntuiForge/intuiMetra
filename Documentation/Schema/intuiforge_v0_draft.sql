@@ -1557,7 +1557,7 @@ CREATE TABLE core.order_document_line (
 -- D83: store allocations under every PO / TO line, even for a single store; the line's ordered
 -- qty equals the sum of its allocations (a mismatch is a Data Health finding, not a load
 -- failure). Retail Pro PO_QTY (ordered, received) and TORD_QTY (ordered, sent; the agent loads
--- positive rows as allocations, the negative origin row being the item total).
+-- positive rows as allocations; the negative origin row, where there is one, is not loaded).
 CREATE TABLE core.order_line_allocation (
     id                  core.id_t PRIMARY KEY,
     line_id             core.id_t NOT NULL REFERENCES core.order_document_line ON DELETE CASCADE,

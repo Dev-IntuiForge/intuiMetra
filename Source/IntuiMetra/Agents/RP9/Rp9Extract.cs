@@ -1,0 +1,284 @@
+using IntuiMetra.Agents.Contract;
+
+namespace IntuiMetra.Agent.RP9;
+
+/// <summary>
+/// RP9 to canonical records. The receipt rules are RP9's own (packages CMS_RP_SUMMARY and view
+/// INVOICE_OV), checked against its data on 2026-12-22:
+///   INVC_TYPE   0 sale, 2 return (quantities positive on the document), 3/4 check-in/out,
+///               6 lost sale, 7 high security (HISEC_TYPE 1 = Exit POS, a receipt abandoned at the till)
+///   STATUS 1    cancelled
+///   PROC_STATUS 65536 reversed, 131072 its reversal
+///   KIT_FLAG    2 broken kit, 3 package: header rows whose components carry the price
+///   USE_VAT     1 = prices include tax
+/// Orders: PO_ITEM and TORD_ITEM hold no quantity; it is the sum of PO_QTY / TORD_QTY.
+/// </summary>
+internal sealed class Rp9Extract(Rp9Source source, AgentWriter writer, int[] subsidiaries, DateTime? since)
+{
+    private readonly string _sbs = string.Join(",", subsidiaries);   // parsed as integers
+
+    /// <summary>Company key: the subsidiary number as Retail Pro shows it, e.g. 001.</summary>
+    private static string Company(string column) => $"LPAD(TO_CHAR({column}), 3, '0')";
+
+    public void Run()
+    {
+        Lookups();
+        Simple("season", "SELECT '' company, TO_CHAR(season_id) key, season_code code, season_name name, begin_date start_date, end_date, active is_active FROM season WHERE season_id <> 0");
+        Simple("subsidiary", $"SELECT {Company("sbs_no")} company, TO_CHAR(sbs_no) key, sbs_name name FROM subsidiary WHERE sbs_no IN ({_sbs})");
+        // Stores 250 and up are Retail Pro's own (Company, Selection), not places.
+        Simple("site", $"""
+            SELECT {Company("sbs_no")} company, TO_CHAR(store_no) key, store_no site_no, store_code site_code, store_name name,
+                   address1, address2, address3, zip postcode, phone1 phone, active is_active, web_store is_web,
+                   CAST(modified_date AS DATE) source_modified
+            FROM store WHERE sbs_no IN ({_sbs}) AND store_no < 250
+            """);
+        Simple("employee", $"""
+            SELECT '' company, TO_CHAR(empl_id) key, empl_name employee_code, NVL(rpro_full_name, empl_name) name, active is_active,
+                   CAST(modified_date AS DATE) source_modified FROM employee
+            """);
+        Simple("vendor", $"""
+            SELECT {Company("sbs_no")} company, vend_code key, vend_code vendor_code, vend_name name, email_addr email, phone1 phone,
+                   vend_lead_time lead_time_days, trade_disc_perc trade_discount_pct, active is_active,
+                   CAST(modified_date AS DATE) source_modified FROM vendor WHERE sbs_no IN ({_sbs})
+            """);
+        Categories();
+        Simple("customer", $"""
+            SELECT '' company, TO_CHAR(cust_sid) key, TO_CHAR(cust_id) customer_code, first_name, last_name, email_addr email,
+                   active is_active, created_date created_source, CAST(modified_date AS DATE) source_modified FROM customer
+            """);
+        Items();
+        Orders("PO");
+        Orders("TO");
+        Sales();
+    }
+
+    private void Lookups()
+    {
+        string[] tenders = ["CASH", "CHEQUE", "CREDIT_CARD", "OTHER", "ON_ACCOUNT", "STORE_CREDIT", "", "DEPOSIT", "OTHER", "GIFT_CERTIFICATE",
+            "GIFT_CARD", "DEBIT_CARD", "FOREIGN_CURRENCY", "CHEQUE", "CHEQUE", "GIFT_CARD", "GIFT_CERTIFICATE", "STORE_CREDIT", "OTHER"];
+        for (var i = 0; i < tenders.Length; i++)
+            if (tenders[i] != "") writer.Lookup("tender_type", i.ToString(), tenders[i]);
+        string[] po = ["PO_DROP_SHIP", "PO_MARKED_FOR", "PO_MULTI_SUB_DROP_SHIP", "PO_MULTI_SUB_MARKED_FOR"];
+        for (var i = 0; i < po.Length; i++) writer.Lookup("order_type", "PO:" + i, po[i]);
+        writer.Lookup("order_type", "TO:0", "TO_SINGLE_SUB");
+        writer.Lookup("order_type", "TO:1", "TO_MULTI_SUB");
+    }
+
+    private void Simple(string entity, string sql)
+    {
+        foreach (var row in source.Read(sql)) Emit(entity, row);
+        writer.End(entity);
+    }
+
+    private void Emit(string entity, Dictionary<string, object?> row)
+    {
+        var company = (string?)row["company"] ?? "";   // Oracle reads '' as NULL
+        var key = (string)row["key"]!;
+        row.Remove("company");
+        row.Remove("key");
+        writer.Row(entity, company, key, row);
+    }
+
+    /// <summary>DCS: department, class and subclass, three characters each. Shorter codes stop at their level.</summary>
+    private void Categories()
+    {
+        var sent = new HashSet<(string, string)>();
+        foreach (var row in source.Read($"""
+            SELECT {Company("sbs_no")} company, dcs_code, d_name, c_name, s_name, d_long_name, c_long_name, s_long_name, active
+            FROM dcs WHERE sbs_no IN ({_sbs}) ORDER BY sbs_no, dcs_code
+            """))
+        {
+            var company = (string)row["company"]!;
+            var code = (string)row["dcs_code"]!;
+            string? parent = null;
+            for (var level = 1; level <= 3 && code.Length > (level - 1) * 3; level++)
+            {
+                var full = code[..Math.Min(code.Length, level * 3)];
+                var prefix = "dcs"[level - 1];
+                if (sent.Add((company, full)))
+                    writer.Row("product_category", company, full, new Dictionary<string, object?>
+                    {
+                        ["level"] = level, ["parent_key"] = parent, ["code"] = full[((level - 1) * 3)..], ["full_code"] = full,
+                        ["name"] = row[prefix + "_name"] ?? full[((level - 1) * 3)..], ["long_name"] = row[prefix + "_long_name"],
+                    });
+                parent = full;
+            }
+        }
+        writer.End("product_category");
+    }
+
+    private void Items()
+    {
+        // An item's Style and Item SIDs are the same in every subsidiary (D75): one row each, from the lowest one that has it.
+        var items = $"""
+            SELECT v.*, ROW_NUMBER() OVER (PARTITION BY v.item_sid ORDER BY v.sbs_no) item_rn,
+                   ROW_NUMBER() OVER (PARTITION BY v.style_sid ORDER BY v.sbs_no, v.item_sid) style_rn
+            FROM invn_sbs v WHERE v.sbs_no IN ({_sbs})
+            """;
+        Simple("style", $"""
+            SELECT '' company, TO_CHAR(i.style_sid) key, s.style_code, i.description1, i.description2, i.description3, i.description4,
+                   {Company("i.sbs_no")} ref_company, i.dcs_code category_key, i.vend_code vendor_key
+            FROM ({items}) i LEFT JOIN invn_style s ON s.style_sid = i.style_sid WHERE i.style_rn = 1
+            """);
+        Simple("product_variant", $"""
+            SELECT '' company, TO_CHAR(i.item_sid) key, TO_CHAR(i.style_sid) style_key, i.item_no, TO_CHAR(n.upc) upc, i.alu sku,
+                   TRIM(i.description1 || ' ' || i.description2) description, i.siz "size", i.attr attribute,
+                   {Company("i.sbs_no")} ref_company, i.dcs_code category_key, i.vend_code vendor_key,
+                   i.cost, i.lst_rcvd_cost last_cost, i.vend_list_cost supplier_cost,
+                   i.fst_rcvd_date first_received, i.lst_rcvd_date last_received, i.lst_sold_date last_sold, i.active is_active,
+                   CAST(i.modified_date AS DATE) source_modified
+            FROM ({items}) i LEFT JOIN inventory n ON n.item_sid = i.item_sid WHERE i.item_rn = 1
+            """);
+    }
+
+    /// <summary>
+    /// Purchase and transfer orders with store allocations (D83). Every order is re-read each run:
+    /// receiving and sending change the quantity rows, and nothing guarantees the header's stamp moves.
+    /// </summary>
+    private void Orders(string kind)
+    {
+        var po = kind == "PO";
+        var (header, item, qty, sid, done) = po ? ("po", "po_item", "po_qty", "po_sid", "rcvd_qty") : ("tord", "tord_item", "tord_qty", "to_sid", "sent_qty");
+        var headers = source.Read(po
+            ? $"""
+              SELECT {Company("h.sbs_no")} company, TO_CHAR(h.po_sid) key, h.po_no document_no, 'PO:' || h.po_type type_key, h.store_no site_key,
+                     h.vend_code vendor_key, h.shipto_store_no ship_to_key, h.billto_store_no bill_to_key, h.markedfor_store_no marked_for_key,
+                     h.clerk_id employee_key, h.created_date occurred, h.shipping_date ship_date, h.cancel_date, h.sent_date,
+                     CAST(h.submitted_date AS DATE) submitted_date, h.season_id season_key, h.active is_active, h.held is_held,
+                     h.verified is_verified, h.pending_po is_pending, h.approv_status approval_code, h.approvby_id approved_by_key,
+                     h.approv_date approved, h.carrier, h.note notes, h.use_vat, TO_CHAR(h.ref_po_sid) ref_order_key,
+                     h.cms_post_date received_at_hq, CAST(h.modified_date AS DATE) source_modified
+              FROM po h WHERE h.sbs_no IN ({_sbs}) ORDER BY h.po_sid
+              """
+            : $"""
+              SELECT {Company("h.sbs_no")} company, TO_CHAR(h.to_sid) key, h.to_no document_no, 'TO:' || h.to_type type_key, h.store_no site_key,
+                     h.clerk_id employee_key, h.created_date occurred, h.activate_date, h.active is_active, h.held is_held,
+                     h.verified is_verified, h.ref_doc_type, h.ref_doc_no, h.note notes, h.use_vat, TO_CHAR(h.ref_to_sid) ref_order_key,
+                     h.cms_post_date received_at_hq, CAST(h.modified_date AS DATE) source_modified
+              FROM tord h WHERE h.sbs_no IN ({_sbs}) ORDER BY h.to_sid
+              """);
+        var lines = new Children(source.Read($"""
+            SELECT TO_CHAR(l.{sid}) parent, l.item_pos line_no, TO_CHAR(l.item_sid) variant_key, l.price, l.tax_perc, l.cost, l.src_sbs_no
+            FROM {item} l JOIN {header} h ON h.{sid} = l.{sid} WHERE h.sbs_no IN ({_sbs}) ORDER BY l.{sid}, l.item_pos
+            """));
+        var quantities = new Children(source.Read($"""
+            SELECT TO_CHAR(q.{sid}) parent, q.item_pos line_no, {Company("q.sbs_no")} company, q.store_no site_key, q.ord_qty ordered, q.{done} fulfilled
+            FROM {qty} q JOIN {header} h ON h.{sid} = q.{sid} WHERE h.sbs_no IN ({_sbs}) ORDER BY q.{sid}, q.item_pos, q.store_no
+            """));
+
+        foreach (var row in headers)
+        {
+            var key = (string)row["key"]!;
+            var vat = Number(row, "use_vat") == 1;
+            row.Remove("use_vat");
+            row["document_type"] = po ? "PURCHASE_ORDER" : "TRANSFER_ORDER";
+            // APPROV_STATUS's numbers aren't confirmed yet: the raw code is kept, not translated.
+            if (!po) row["ref_doc_type"] = Number(row, "ref_doc_type") switch { null => null, 3 => "PO", 7 => "VOUCHER", var other => other.ToString() };
+
+            var byLine = quantities.Of(key).GroupBy(q => Number(q, "line_no")).ToDictionary(g => g.Key!.Value, g => g.ToList());
+            var outLines = new List<Dictionary<string, object?>>();
+            foreach (var line in lines.Of(key))
+            {
+                var no = Number(line, "line_no")!.Value;
+                var rows = byLine.GetValueOrDefault(no) ?? [];
+                // On a TO the negative row is the origin store giving up the total; the positive rows are the stores receiving it.
+                var origin = po ? [] : rows.Where(q => Number(q, "ordered") < 0).ToList();
+                var allocations = rows.Except(origin).ToList();
+                var ordered = allocations.Sum(q => Number(q, "ordered") ?? 0);
+                if (origin.Count > 0 && -origin.Sum(q => Number(q, "ordered")) != ordered)
+                    writer.Note("WARNING", "TO_ORIGIN_MISMATCH", "order_document", key,
+                        $"Transfer order {row["document_no"]} line {no}: the origin store gives {-origin.Sum(q => Number(q, "ordered"))}, but the stores are allocated {ordered}. Loaded as allocated.");
+                var price = Number(line, "price") ?? 0;
+                var rate = 1 + (Number(line, "tax_perc") ?? 0) / 100;
+                outLines.Add(new()
+                {
+                    ["line_no"] = no, ["variant_key"] = line["variant_key"], ["ordered_qty"] = ordered,
+                    ["fulfilled_qty"] = allocations.Sum(q => Number(q, "fulfilled") ?? 0),
+                    ["price"] = vat ? price / rate : price, ["price_wt"] = vat ? price : price * rate, ["cost"] = line["cost"],
+                    ["allocations"] = allocations.Select(q => new Dictionary<string, object?>
+                    {
+                        ["company"] = q["company"], ["site_key"] = q["site_key"], ["ordered_qty"] = Number(q, "ordered") ?? 0, ["fulfilled_qty"] = Number(q, "fulfilled") ?? 0,
+                    }).ToList(),
+                });
+            }
+            row["lines"] = outLines;
+            Emit("order_document", row);
+        }
+        if (!po) writer.End("order_document");
+    }
+
+    private void Sales()
+    {
+        // Overlap: stores deliver late, so the loader's watermark is stepped back a day (M43). Unchanged receipts are recognised and skipped.
+        var from = since?.AddDays(-1) ?? new DateTime(1900, 1, 1);
+        var scope = $"h.sbs_no IN ({_sbs}) AND CAST(h.modified_date AS DATE) >= :since";
+        // Only real sales become documents. Reversed receipts and their reversals are both kept: they net to nothing.
+        var sale = $"{scope} AND h.invc_type IN (0, 2) AND NVL(h.status, 0) = 0 AND h.held = 0";
+
+        foreach (var row in source.Read($"""
+            SELECT kind, COUNT(*) n FROM (
+                SELECT CASE WHEN h.held = 1 THEN 'held' WHEN h.invc_type = 7 AND h.hisec_type = 1 AND NVL(h.status, 0) = 0 THEN 'abandoned at the till (Exit POS)'
+                            WHEN h.invc_type = 7 THEN 'other high security' WHEN h.status = 1 THEN 'cancelled' WHEN h.invc_type = 6 THEN 'lost sale'
+                            WHEN h.invc_type IN (3, 4) THEN 'check-in or check-out' ELSE 'unknown type ' || h.invc_type END kind
+                FROM invoice h WHERE {scope} AND NOT (h.invc_type IN (0, 2) AND NVL(h.status, 0) = 0 AND h.held = 0)) GROUP BY kind ORDER BY kind
+            """, ("since", from)))
+            writer.Note("INFO", "NOT_A_SALE", "sales_document", null, $"{row["n"]} receipts not loaded: {row["kind"]}.");
+
+        const string sign = "CASE WHEN h.invc_type = 2 THEN -1 ELSE 1 END";
+        const string net = "(1 - NVL(h.disc_perc, 0) / 100)";   // the receipt's % discount, spread over its lines as RP9's reports do
+        var lines = new Children(source.Read($"""
+            SELECT x.parent, x.line_no, x.variant_key, x.employee_key, x.sgn * x.qty line_qty, x.qty doc_line_qty,
+                   x.orig doc_line_orig_price, x.orig_wt doc_line_orig_price_wt, x.net * x.price doc_line_price, x.net * x.price_wt doc_line_price_wt,
+                   x.sgn * x.qty * x.orig doc_line_ext_orig_price, x.sgn * x.qty * x.orig_wt doc_line_ext_orig_price_wt,
+                   x.sgn * x.qty * (x.orig - x.net * x.price) doc_line_ext_discount, x.sgn * x.qty * (x.orig_wt - x.net * x.price_wt) doc_line_ext_discount_wt,
+                   x.sgn * x.qty * x.net * x.price doc_line_ext_price, x.sgn * x.qty * x.net * x.price_wt doc_line_ext_price_wt,
+                   x.cost doc_line_cost, x.sgn * x.qty * x.cost doc_line_ext_cost, x.sgn * x.qty * (x.net * x.price - x.cost) doc_line_ext_margin
+            FROM (SELECT TO_CHAR(l.invc_sid) parent, l.invc_sid, l.item_pos line_no, TO_CHAR(l.item_sid) variant_key, l.clerk_id employee_key,
+                         {sign} sgn, {net} net, l.qty, NVL(l.cost, 0) cost,
+                         CASE WHEN h.use_vat = 1 THEN l.price - NVL(l.tax_amt, 0) ELSE l.price END price,
+                         CASE WHEN h.use_vat = 1 THEN l.price ELSE l.price + NVL(l.tax_amt, 0) + NVL(l.tax_amt2, 0) END price_wt,
+                         CASE WHEN h.use_vat = 1 THEN l.orig_price - NVL(l.orig_tax_amt, 0) ELSE l.orig_price END orig,
+                         CASE WHEN h.use_vat = 1 THEN l.orig_price ELSE l.orig_price + NVL(l.orig_tax_amt, 0) + NVL(l.orig_tax_amt2, 0) END orig_wt
+                  FROM invc_item l JOIN invoice h ON h.invc_sid = l.invc_sid
+                  WHERE {sale} AND NVL(l.kit_flag, 0) NOT IN (2, 3)) x
+            ORDER BY x.invc_sid, x.line_no
+            """, ("since", from)));
+        var tenders = new Children(source.Read($"""
+            SELECT TO_CHAR(t.invc_sid) parent, t.tender_type tender_key, {sign} * t.amt amount, {sign} * t.taken taken, {sign} * t.given given
+            FROM invc_tender t JOIN invoice h ON h.invc_sid = t.invc_sid WHERE {sale} ORDER BY t.invc_sid, t.tender_type, t.tender_no
+            """, ("since", from)));
+
+        string? watermark = null;
+        foreach (var row in source.Read($"""
+            SELECT {Company("h.sbs_no")} company, TO_CHAR(h.invc_sid) key, CASE WHEN h.invc_type = 2 THEN 'RETURN' ELSE 'SALE' END document_type,
+                   CASE WHEN BITAND(NVL(h.proc_status, 0), 65536) <> 0 THEN 'REVERSED' ELSE 'POSTED' END status,
+                   TO_CHAR(h.invc_no) document_no, h.store_no site_key, h.workstation till_code, h.drawer_no, h.created_date occurred, h.post_date posted,
+                   h.cms_post_date received_at_hq, TO_CHAR(h.cust_sid) customer_key, h.cashier_id cashier_key, h.clerk_id employee_key,
+                   CASE WHEN BITAND(NVL(h.proc_status, 0), 131072) <> 0 THEN TO_CHAR(h.ref_invc_sid) END reverses_key,
+                   CASE WHEN NVL(h.disc_perc, 0) = 0 THEN {sign} * NVL(h.disc_amt, 0) ELSE 0 END header_discount_wt,
+                   {sign} * NVL((SELECT SUM(f.amt) FROM invc_fee f WHERE f.invc_sid = h.invc_sid), 0) fee_wt,
+                   {sign} * NVL(h.rounding_offset, 0) rounding, h.note notes, CAST(h.modified_date AS DATE) source_modified
+            FROM invoice h WHERE {sale} ORDER BY h.invc_sid
+            """, ("since", from)))
+        {
+            var key = (string)row["key"]!;
+            if (row["source_modified"] is string modified && string.CompareOrdinal(modified, watermark) > 0) watermark = modified;
+            row["lines"] = lines.Of(key);
+            row["tenders"] = tenders.Of(key);
+            Emit("sales_document", row);
+        }
+        writer.End("sales_document", watermark);
+    }
+
+    private static decimal? Number(Dictionary<string, object?> row, string name) =>
+        row.GetValueOrDefault(name) is { } value ? Convert.ToDecimal(value) : null;
+
+    /// <summary>Child rows grouped by parent key.</summary>
+    private sealed class Children(IEnumerable<Dictionary<string, object?>> rows)
+    {
+        private readonly Dictionary<string, List<Dictionary<string, object?>>> _byParent = rows
+            .GroupBy(r => (string)r["parent"]!).ToDictionary(g => g.Key, g => g.Select(r => { r.Remove("parent"); return r; }).ToList());
+
+        public List<Dictionary<string, object?>> Of(string key) => _byParent.GetValueOrDefault(key) ?? [];
+    }
+}

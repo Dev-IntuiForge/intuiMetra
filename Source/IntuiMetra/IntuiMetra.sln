@@ -9,6 +9,14 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IntuiMetra.Central", "Intui
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IntuiMetra.Automation", "IntuiMetra.Automation\IntuiMetra.Automation.csproj", "{59C25024-6E40-44DB-AFB2-0E4E221FE255}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Agents", "Agents", "{AE67F068-A0FC-4DCC-8B2F-D437B6239DE2}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IntuiMetra.Agents.Contract", "Agents\IntuiMetra.Agents.Contract\IntuiMetra.Agents.Contract.csproj", "{0342C6A8-2AAA-4061-8489-9E4890A66569}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IntuiMetra.Agent.RP9", "Agents\RP9\IntuiMetra.Agent.RP9.csproj", "{71471441-898C-4C25-B1D0-AB33DF89E62C}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IntuiMetra.Loader", "IntuiMetra.Loader\IntuiMetra.Loader.csproj", "{0DAE67CB-7C9C-48E4-AF85-2D9A1DB6F5F1}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -30,5 +38,21 @@ Global
 		{59C25024-6E40-44DB-AFB2-0E4E221FE255}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{59C25024-6E40-44DB-AFB2-0E4E221FE255}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{59C25024-6E40-44DB-AFB2-0E4E221FE255}.Release|Any CPU.Build.0 = Release|Any CPU
+		{0342C6A8-2AAA-4061-8489-9E4890A66569}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{0342C6A8-2AAA-4061-8489-9E4890A66569}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{0342C6A8-2AAA-4061-8489-9E4890A66569}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{0342C6A8-2AAA-4061-8489-9E4890A66569}.Release|Any CPU.Build.0 = Release|Any CPU
+		{71471441-898C-4C25-B1D0-AB33DF89E62C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{71471441-898C-4C25-B1D0-AB33DF89E62C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{71471441-898C-4C25-B1D0-AB33DF89E62C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{71471441-898C-4C25-B1D0-AB33DF89E62C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{0DAE67CB-7C9C-48E4-AF85-2D9A1DB6F5F1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{0DAE67CB-7C9C-48E4-AF85-2D9A1DB6F5F1}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{0DAE67CB-7C9C-48E4-AF85-2D9A1DB6F5F1}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{0DAE67CB-7C9C-48E4-AF85-2D9A1DB6F5F1}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{0342C6A8-2AAA-4061-8489-9E4890A66569} = {AE67F068-A0FC-4DCC-8B2F-D437B6239DE2}
+		{71471441-898C-4C25-B1D0-AB33DF89E62C} = {AE67F068-A0FC-4DCC-8B2F-D437B6239DE2}
 	EndGlobalSection
 EndGlobal
