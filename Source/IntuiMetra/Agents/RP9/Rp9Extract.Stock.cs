@@ -4,8 +4,9 @@ namespace IntuiMetra.Agent.RP9;
 /// Documents that move stock besides receipts, and RP9's own on hand. Rules checked against
 /// INVN_SBS_QTY on 2026-12-22:
 ///   VOUCHER     VOU_TYPE 0 receipt, 1 return to vendor (takes stock out); VOU_CLASS 0 received, others
-///               (pending, ASN) haven't moved stock; SLIP_FLAG 1 is the receiving side of a slip, not a
-///               receipt from a vendor, so it is read with its slip and never as a voucher too.
+///               (pending, ASN) haven't moved stock. SLIP_FLAG 1 is a received transfer, so it is read
+///               with its slip and never as a receipt too. Retail Pro's importer of RP8 data leaves the
+///               flag null, so no vendor code means the same (Jeff, D85).
 ///               STATUS 64 cancelled. A reversal is a voucher of the opposite type, so the type gives the
 ///               sign (RP9's Report_Modifier, view VOUCHER_V)
 ///   SLIP        takes stock from OUT_STORE_NO at once; it reaches IN_STORE_NO when its voucher (VOU_SID)
@@ -16,16 +17,23 @@ namespace IntuiMetra.Agent.RP9;
 /// </summary>
 internal sealed partial class Rp9Extract
 {
+    private static string ReceivedTransfer(string v) => $"(TRIM({v}.vend_code) IS NULL OR NVL({v}.slip_flag, 0) = 1)";
+
     private void Vouchers()
     {
         const string wanted = "NVL(h.held, 0) = 0 AND BITAND(NVL(h.status, 0), 64) = 0 AND h.vou_class = 0 AND h.vou_type IN (0, 1)";
-        var scope = $"h.sbs_no IN ({_sbs}) AND NVL(h.slip_flag, 0) = 0 AND {Changed("h")}";
+        var scope = $"h.sbs_no IN ({_sbs}) AND NOT {ReceivedTransfer("h")} AND {Changed("h")}";
         foreach (var row in source.Read($"""
             SELECT CASE WHEN h.held = 1 THEN 'held' WHEN BITAND(NVL(h.status, 0), 64) <> 0 THEN 'cancelled' WHEN h.vou_class = 1 THEN 'pending' WHEN h.vou_class = 2 THEN 'ASN' ELSE 'class ' || h.vou_class || ', type ' || h.vou_type END kind, COUNT(*) n
             FROM voucher h WHERE {scope} AND NOT ({wanted})
             GROUP BY CASE WHEN h.held = 1 THEN 'held' WHEN BITAND(NVL(h.status, 0), 64) <> 0 THEN 'cancelled' WHEN h.vou_class = 1 THEN 'pending' WHEN h.vou_class = 2 THEN 'ASN' ELSE 'class ' || h.vou_class || ', type ' || h.vou_type END ORDER BY 1
             """, Since))
             writer.Note("INFO", "NOT_RECEIVED", "receipt_document", null, $"{row["n"]} vouchers not loaded: {row["kind"]}.");
+
+        // Imported data may hold a received transfer without the link to its slip.
+        foreach (var row in source.Read($"SELECT COUNT(*) n, MIN(h.vou_no) first_no FROM voucher h WHERE h.sbs_no IN ({_sbs}) AND {ReceivedTransfer("h")} AND {wanted} AND {Changed("h")} AND NOT EXISTS (SELECT 1 FROM slip s WHERE s.vou_sid = h.vou_sid)", Since))
+            if (Number(row, "n") > 0)
+                writer.Note("WARNING", "TRANSFER_WITHOUT_SLIP", "transfer_document", null, $"{row["n"]} received transfers (vouchers without a vendor, the first is {row["first_no"]}) have no linked slip. They are not loaded.");
 
         const string sign = "CASE WHEN h.vou_type = 1 THEN -1 ELSE 1 END";
         var lines = new Children(source.Read($"""

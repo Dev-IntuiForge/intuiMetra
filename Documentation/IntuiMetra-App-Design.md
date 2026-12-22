@@ -684,11 +684,12 @@ Recommended:
 | Receipt line | `sales_document` | SALE or RETURN by the line's sign, with its money |
 | Voucher, `VOU_CLASS` 0 | `receipt_document` | RECEIPT, or VENDOR_RETURN for `VOU_TYPE` 1. Pending, cancelled (`STATUS` 64) and held vouchers and ASNs aren't loaded; the notes count them |
 | Slip | `transfer_document` | TRANSFER_OUT at once, TRANSFER_IN when received |
-| Voucher with `SLIP_FLAG` 1 | Not loaded as a receipt | It is the receiving side of its slip, so counting both would double the stock. It supplies the received quantity and date |
+| Voucher with `SLIP_FLAG` 1, or no vendor code (D85) | Not loaded as a receipt | It is the receiving side of its slip, so counting both would double the stock. It supplies the received quantity and date |
 | Adjustment, `ADJ_TYPE` 0 | `adjustment_document` | COUNT_ADJUSTMENT from a physical inventory, else ADJUSTMENT: `ADJ_VALUE` less `ORIG_VALUE`. Not `ADJ_QTY`, which is also filled in where nothing moved |
 | Price and cost adjustments | Not loaded yet | None (D34). They belong to no store (250), and the table needs one |
 
 - **Transfers arrive when they are received (D84, changes D31).** RP9 doesn't add an unreceived slip to the receiving store's on hand. `in_stock_date` is that date, never before the slip's own; empty means in transit. A reversing slip has the opposite signs.
+- **A voucher with no vendor code is a received transfer even without `SLIP_FLAG` (Jeff, D85),** because the RP8 to Prism importer leaves the flag null. Here both rules pick the same 13 vouchers. One without a linked slip, as in data imported from RP8, isn't loaded and raises a warning; untested, as this database has none.
 - **Opening balance:** once per location, on its first load, for each item: RP9's on hand less the movements already there, dated the day before the first of them. Later differences aren't posted; they show in `core.v_on_hand.on_hand_diff`.
 - **A changed document replaces its movements** but keeps its stock date (D13) and the location's place in the hierarchy at the time (D47). Days already in a snapshot are marked for recalculation.
 - **Changed since the last run** means modified or arrived at head office (`CMS_POST_DATE`) since then, less a day, so a store that was offline is still picked up. A slip is read again when its voucher changes. On hand is read in full each time.
