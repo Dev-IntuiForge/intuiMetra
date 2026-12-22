@@ -722,7 +722,12 @@ Safeguards:
   - The bounds are set per target, as percentages of the target (for example below 95%, above 105%), with a default for the whole business. Each direction can be turned on or off, and each has its own recipients and wording, so a store team might only get the good news while the area manager gets both.
   - Targets come from Central's sales targets (M52 keeps plain sales targets in core Central, because Business Pulse needs them everywhere), compared by store, by day, week or month to date, and against the pace to date as well as the full-period target, so that a month running behind shows up in week two rather than at month end.
   - The same evaluation feeds both emails, so the good and bad news can't contradict each other. Measures other than sales (margin, units, average sale) use the same bounds when they have targets.
-- **Repeats (open):** whether an exception that is still there the next day is sent again, sent as *still open*, or held until it changes. **Recommended:** send when there is something new, with the new rows first and the rest counted as *still open*, plus a weekly reminder of what is still open. An email that says the same thing every day stops being read, and then the alert is no longer one. It needs each row to have a stable key (store and item, or the document) and the last run's keys to be kept.
+- **Repeats (decided, Jeff 2026-12-22): an email is sent only when there are new rows.** An exception that is merely still there doesn't send another. **Recommended details:**
+  - The new rows come first, then a count of those *still open*.
+  - Each row has a stable key (store and item, or the document), and the keys from the last run are kept per job and recipient. A row that was cleared and comes back counts as new.
+  - The keys are kept only once the email has gone, so a failed send is tried again rather than lost.
+  - The run log records *ran, nothing new* with the number still open.
+  - A reminder of what is still open isn't included. It could be an option later.
 
 ## 6. Data agents, maps and pipelines
 
