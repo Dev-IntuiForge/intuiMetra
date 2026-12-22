@@ -562,6 +562,8 @@ So a setting never holds a user's or a site's own value, only a name for it:
 
 **Built 2026-12-23** (`designer.js`, `element.js`, `element-form.js`, `NewDashboard.cs`): the *Home*, *Insert*, *Dashboard* and *Advanced* tabs, collapsing, *Add element* and *Edit element* for grids, and the new Custom View template. Everything below applies unless it's listed here:
 
+- **Design with nothing shown (Jeff, 2026-12-23)** opens the designer on a new Custom View (`/design` without a code), not a message. It isn't stored until its first *Save*, which asks for the name, category and owners. *New* is on the Home tab too. A view chosen in the list but not run yet opens in the designer.
+- **Only the user changes the viewer's Category and Subcategory (Jeff, 2026-12-23).** Choosing a view, a link, Back or closing the designer leaves them as they are; they're kept for the session. A view opened that way is listed even if the filters leave it out.
 - **Not built:** the *Output* tab (needs M56) and *Item* tab, elements other than grids in the form, changing a condition (it's shown, not edited), *Offer it in other dashboards too* (needs server work), hiding *Advanced* by user or role.
 - **Found while building:**
   - DevExpress drops the focused element on a click outside the dashboard, so the ribbon keeps those clicks to itself, and the form focuses its element again afterwards.

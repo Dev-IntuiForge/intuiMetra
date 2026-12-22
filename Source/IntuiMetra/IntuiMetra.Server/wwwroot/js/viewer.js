@@ -1,4 +1,6 @@
-// IntuiMetra viewer shell: Category -> Subcategory -> View. Each list narrows the next;
+// IntuiMetra viewer shell: Category -> Subcategory -> View. Each list narrows the next; the first
+// two are the user's filters, and only the user changes them (kept for the session, so a reload,
+// Back or closing the designer leaves them as they were);
 // choosing a view selects it and the play button runs it in the one viewer-only dashboard
 // control, at /view/{code}. Play again on the running view refreshes its data.
 // Automatic refresh (M36) is an IntuiMetra Central feature: only when Central shows this page
@@ -28,8 +30,9 @@ window.intuiMetra = (function () {
         sub.disabled = subs.length === 0;
         $('subcategoryPicker').classList.toggle('disabled', sub.disabled);
     }
-    function fillViews(selected) {
-        const list = views.filter(v => (!cat.value || v.category === cat.value) && (!sub.value || v.subcategory === sub.value));
+    // `running`: a view shown by a link, Back or the designer is listed even when the filters leave it out.
+    function fillViews(selected, running) {
+        const list = views.filter(v => (!cat.value || v.category === cat.value) && (!sub.value || v.subcategory === sub.value) || (running && v.code === selected));
         fill(view, list.map(v => ({ text: v.name, value: v.code })), list.length ? 'Choose a view…' : 'No views', selected);
     }
 
@@ -117,22 +120,24 @@ window.intuiMetra = (function () {
         cued = ready ? view.value : null;
     }
 
-    // Set all three lists to match a view (direct link, Back/Forward).
-    function select(code) {
-        const v = views.find(x => x.code === code);
-        fillCategories(v?.category);
-        fillSubcategories(v?.subcategory);
-        fillViews(v?.code);
+    // Shows a view as the one chosen (direct link, Back/Forward), leaving the filters alone.
+    const filterKey = 'intuimetra.filters';
+    function select(code) { fillViews(code, true); }
+    function restoreFilters() {
+        let kept = {};
+        try { kept = JSON.parse(sessionStorage.getItem(filterKey)) || {}; } catch { /* none kept */ }
+        fillCategories(kept.category);
+        fillSubcategories(kept.subcategory);
+    }
+    function keepFilters() {
+        try { sessionStorage.setItem(filterKey, JSON.stringify({ category: cat.value, subcategory: sub.value })); } catch { /* private window */ }
     }
 
-    cat.addEventListener('change', () => { fillSubcategories(); fillViews(view.value); updatePlay(); });
-    sub.addEventListener('change', () => { fillViews(view.value); updatePlay(); });
+    cat.addEventListener('change', () => { fillSubcategories(); keepFilters(); fillViews(view.value); updatePlay(); });
+    sub.addEventListener('change', () => { keepFilters(); fillViews(view.value); updatePlay(); });
     view.addEventListener('change', () => {
-        // Choosing a view also settles the lists above it; the play button runs it.
-        const v = views.find(x => x.code === view.value);
-        if (v && !cat.value) { cat.value = v.category; fillSubcategories(v.subcategory); fillViews(v.code); }
-        updatePlay();
-        if (v) play.focus();
+        updatePlay();   // the play button runs it
+        if (view.value) play.focus();
     });
     play.addEventListener('click', () => { if (view.value) load(view.value, view.value !== loaded); });
     window.addEventListener('popstate', () => {
@@ -199,6 +204,7 @@ window.intuiMetra = (function () {
         }
     });
 
+    restoreFilters();
     select(window.intuiMetraCurrent);
     loaded = window.intuiMetraCurrent;   // a direct link opens running
     updatePlay();

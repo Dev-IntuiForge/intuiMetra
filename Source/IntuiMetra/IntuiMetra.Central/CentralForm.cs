@@ -88,13 +88,8 @@ public sealed class CentralForm : Form
                 BeginInvoke(() => { foreach (var f in OwnedForms) f.Close(); });
                 break;
             case "design":
-                if (code is null)
-                {
-                    MessageBox.Show(this, "Choose a Custom View and run it with ▶ first, or use Manage views.", "Design",
-                        MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    return;
-                }
-                var designer = new DesignerForm(_api, code, code);
+                // Nothing shown yet: the designer opens on a new Custom View, with New and Open to hand.
+                var designer = new DesignerForm(_api, code, code ?? "New Custom View");
                 // Saving, Save As, Settings and Delete can change the views. Close designer shows the
                 // view last designed; closing the window another way reloads the viewer.
                 designer.FormClosed += (_, _) => { if (designer.LastCode is { } last) ShowView(last); else _web.CoreWebView2.Reload(); };

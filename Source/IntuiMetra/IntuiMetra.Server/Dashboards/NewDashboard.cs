@@ -10,6 +10,8 @@ namespace IntuiMetra.Server.Dashboards;
 internal static class NewDashboard
 {
     public const string DataSource = "intuiMetraData";
+    /// <summary>Its name until it's saved under a name of its own (/design without a code).</summary>
+    public const string Name = "New Custom View";
 
     public static XDocument Create(string title) => new(new XElement("Dashboard",
         new XElement("Title", new XAttribute("Text", title)),

@@ -68,7 +68,7 @@
         if (!right || right.querySelector('.sb-central')) return;
         const icon = path => `<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="${path}" fill="currentColor"/></svg>`;
         const items = [
-            ['design', 'Design', 'Design the view shown (IntuiMetra Central)', 'M3 17.3V21h3.7l11-11-3.7-3.7-11 11ZM20.7 7a1 1 0 0 0 0-1.4l-2.3-2.3a1 1 0 0 0-1.4 0l-1.8 1.8 3.7 3.7L20.7 7Z'],
+            ['design', 'Design', 'Design the view shown, or start a new one (IntuiMetra Central)', 'M3 17.3V21h3.7l11-11-3.7-3.7-11 11ZM20.7 7a1 1 0 0 0 0-1.4l-2.3-2.3a1 1 0 0 0-1.4 0l-1.8 1.8 3.7 3.7L20.7 7Z'],
             ['explore', 'Explore', 'SQL analysis in a grid or pivot; save it as an Explore view or as one of your own views', 'M15.5 14h-.8l-.3-.3A6.5 6.5 0 1 0 14 15.5l.3.3v.8l5 5 1.5-1.5-5-5Zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9Z'],
             ['manage', 'Manage views', 'New, delete and review Custom Views', 'M4 5h16v2H4V5Zm0 6h16v2H4v-2Zm0 6h16v2H4v-2Z'],
             ['packages', 'Packages', 'Install a Custom View package, or export your own', 'M21 7.5 12 2 3 7.5v9L12 22l9-5.5v-9ZM12 4.3l6.4 3.9L12 12 5.6 8.2 12 4.3ZM5 9.9l6 3.6v6.1l-6-3.7v-6Zm8 9.7v-6.1l6-3.6v6l-6 3.7Z'],
@@ -87,8 +87,9 @@
             b.title = title;
             b.innerHTML = icon(path) + '<span></span>';
             b.querySelector('span').textContent = text;
+            // The view shown, or the one chosen but not run yet.
             // Explore opens empty: the viewer shows dashboards only (Explore views are opened in Explore, M48).
-            b.addEventListener('click', () => send(command, { code: command === 'explore' ? null : window.intuiMetra?.current?.() ?? null }));
+            b.addEventListener('click', () => send(command, { code: command === 'explore' ? null : window.intuiMetra?.current?.() ?? (document.getElementById('view')?.value || null) }));
             group.append(b);
         }
         const sep = document.createElement('span');

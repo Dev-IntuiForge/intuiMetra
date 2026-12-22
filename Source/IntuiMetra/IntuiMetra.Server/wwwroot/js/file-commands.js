@@ -36,6 +36,16 @@ window.intuiMetraFile = (function () {
 
     // Leaving IntuiMetra's own view with changes: they can't be saved there, so ask to discard them.
     async function ensureLeave(go) {
+        if (!view().code) {   // a new view, never saved
+            if (!isDirty()) { go(); return; }
+            const choice = await imDialog({
+                title: 'Unsaved changes', body: '<p>This new Custom View hasn\'t been saved.</p>',
+                buttons: [{ text: 'Cancel', value: null }, { text: 'Discard', value: 'discard', danger: true }, { text: 'Save…', value: 'save', primary: true }]
+            });
+            if (choice === 'discard') go();
+            else if (choice === 'save') saveNew();
+            return;
+        }
         if (editable()) { const s = saver(); if (s && s.ensureDashboardSaved) s.ensureDashboardSaved(go); else go(); return; }
         if (!isDirty()) { go(); return; }
         const choice = await imDialog({
@@ -60,8 +70,8 @@ window.intuiMetraFile = (function () {
         const code = view().code;
         const go = () => {
             markClean();
-            if (window.chrome?.webview) window.chrome.webview.postMessage({ command: 'close', code });
-            else location.href = `/view/${encodeURIComponent(code)}`;
+            if (window.chrome?.webview) window.chrome.webview.postMessage({ command: 'close', code: code || null });
+            else location.href = code ? `/view/${encodeURIComponent(code)}` : '/';
         };
         ensureLeave(go);
     }
@@ -215,6 +225,7 @@ window.intuiMetraFile = (function () {
     // ---- Commands ----
 
     function save() {
+        if (!view().code) { saveNew(); return; }
         if (!editable()) { imDialog({ title: 'Save', body: `<p><strong>${esc(view().name)}</strong> ${lockedNote()}</p>` }); return; }
         const s = saver();
         if (!isDirty()) { notify('No changes to save.', 'info'); return; }
@@ -225,10 +236,22 @@ window.intuiMetraFile = (function () {
         const v = view();
         const form = await viewForm('Save As', { name: `Copy of ${v.name}`, folder: v.folder, owners: v.owners },
             'Save', 'Saves the current design, including unsaved changes, as a new Custom View.');
+        if (form) await keepAs(form, 'Save As');
+    }
+
+    // A new view's first save: it gets its name, category and owners, and then a code.
+    async function saveNew() {
+        const form = await viewForm('Save new Custom View', { name: '', owners: [] }, 'Save');
         if (!form) return;
+        const title = control.dashboard().title?.text;   // the stand-in title takes the name
+        if (title && title() === view().name) title(form.name);
+        await keepAs(form, 'Save');
+    }
+
+    async function keepAs(form, title) {
         let created;
         try { created = await send('POST', `${api}/views`, form); }
-        catch (e) { await imDialog({ title: 'Save As', body: esc(e.message) }); return; }
+        catch (e) { await imDialog({ title, body: esc(e.message) }); return; }
         const container = control.dashboardContainer();
         saver().performSaveDashboard(created.code, container.dashboard.getJSON())
             .done(() => { markClean(); location.href = `/design/${encodeURIComponent(created.code)}`; })
@@ -329,6 +352,6 @@ window.intuiMetraFile = (function () {
                 if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !busy) { e.preventDefault(); save(); }
             });
         },
-        save, saveAs, open, remove, settings, close, editable
+        save, saveAs, create: () => leaveTo('/design'), open, remove, settings, close, editable
     };
 })();

@@ -4,20 +4,20 @@ using Microsoft.Web.WebView2.WinForms;
 namespace IntuiMetra.Central;
 
 /// <summary>
-/// Hosts the server's DevExpress web designer for one Custom View (M2). WebView2 keeps its
+/// Hosts the server's DevExpress web designer for one Custom View, or a new one when there is no code (M2). WebView2 keeps its
 /// data in the user's profile, so it works the same on any Citrix pool server (§8.3).
 /// </summary>
 public sealed class DesignerForm : Form
 {
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill };
     private readonly CentralApi _api;
-    private readonly string _code;
+    private readonly string? _code;
 
     /// <summary>The view the designer showed last (Save As and Open change it): Central shows it
     /// when the designer closes.</summary>
     public string? LastCode { get; private set; }
 
-    public DesignerForm(CentralApi api, string code, string name)
+    public DesignerForm(CentralApi api, string? code, string name)
     {
         _api = api;
         _code = code;

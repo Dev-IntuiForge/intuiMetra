@@ -32,7 +32,8 @@ public sealed class CentralApi(Uri server)
     }
     private sealed record Ports(int Main, int Admin);
     private sealed record AboutPorts(Ports? Ports);
-    public Uri DesignerUrl(string code) => new(server, $"design/{Uri.EscapeDataString(code)}");
+    /// <summary>No code: a new Custom View.</summary>
+    public Uri DesignerUrl(string? code) => new(server, code is null ? "design" : $"design/{Uri.EscapeDataString(code)}");
     public Uri ViewerUrl(string code) => new(server, $"view/{Uri.EscapeDataString(code)}");
 
     public async Task<IReadOnlyList<CustomViewInfo>> ListAsync() =>

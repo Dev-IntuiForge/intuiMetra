@@ -1,4 +1,4 @@
-@page "/design/{code}"
+@page "/design/{code?}"
 @* Designer (M2): opened by IntuiMetra Central in WebView2. Saving updates what the view's users see. *@
 @model IntuiMetra.Server.Pages.DesignModel
 @{ ViewData["ImSurface"] = IntuiMetra.Server.Appearance.Surface.Designer; }
@@ -28,7 +28,7 @@
                 .EnableJsonDataSource(false)
                 .EnableOlapDataSource(false)
                 .EnableFederationDataSource(false))))
-        .InitialDashboardId(Model.View.Code)
+        .InitialDashboardId(Model.DashboardId)
         .OnBeforeRender("intuiMetraDesigner.onBeforeRender")
         .Width("100%")
         .Height("100%"))

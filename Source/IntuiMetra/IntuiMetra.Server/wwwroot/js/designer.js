@@ -12,6 +12,7 @@ window.intuiMetraDesigner = (function () {
         edit: line('M20 10V5H4v14h7 M4 9.5h16') + '<path d="M13.5 19.5l.6-2.8 5.4-5.4 2.2 2.2-5.4 5.4z" fill="none" stroke="var(--im-ribbon-accent)" stroke-width="1.6" stroke-linejoin="round"/>',
         save: line('M5 4h11l3 3v13H5z M8 4v5h7V4 M8 20v-6h8v6'),
         saveAs: line('M4 4h10l3 3v5 M4 4v15h8 M7 4v4h6V4') + '<path d="M18 14v7M14.5 17.5h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+        fresh: line('M6 3h8l4 4v14H6z M14 3v4h4 M12 11v6 M9 14h6'),
         open: line('M3 7V5h6l2 2h9v3 M3 7v12h15l3-9H6z'),
         remove: line('M5 7h14M10 4h4M7 7l1 13h8l1-13M10.5 10.5v6M13.5 10.5v6'),
         settings: line('M4 7h9M17 7h3M4 17h3M11 17h9') + '<circle cx="15" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="9" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/>',
@@ -51,15 +52,20 @@ window.intuiMetraDesigner = (function () {
     function fileButtons() {
         const f = window.intuiMetraFile, mine = window.intuiMetraView?.isUserDefined;
         const open = { name: 'open', label: 'Open', tip: 'Open another Custom View', icon: 'open', click: f.open };
+        const fresh = { name: 'new', label: 'New', tip: 'Start a new Custom View', icon: 'fresh', click: f.create };
+        // Not saved yet: nothing to copy, set or delete.
+        if (!window.intuiMetraView?.code) return [{ name: 'save', label: 'Save', icon: 'save', click: f.save, tip: 'Save (Ctrl+S): asks for its name, category and owners' }, fresh, open];
         // IntuiMetra's own and read-only views (M49): Save as only; no Save or Delete.
         if (!f.editable()) return [
             { name: 'saveas', label: 'Save as', icon: 'saveAs', click: f.saveAs, tip: mine ? 'This view is set read-only, so save a copy to change it' : 'This view comes with IntuiMetra, so save your own copy to change it' },
+            fresh,
             open,
             { name: 'settings', label: mine ? 'Read-only' : 'Settings', icon: 'settings', click: f.settings, tip: mine ? 'Settings: Read-only, owners and refresh' : 'Settings: owners and refresh (the name and category come with IntuiMetra)' }
         ];
         return [
             { name: 'save', label: 'Save', icon: 'save', click: f.save, tip: 'Save (Ctrl+S): users of this view see the change' },
             { name: 'saveas', label: 'Save as', icon: 'saveAs', click: f.saveAs, tip: 'A new Custom View from this design' },
+            fresh,
             open,
             { name: 'settings', label: 'Settings', icon: 'settings', click: f.settings, tip: 'Name, category and owners' },
             { name: 'delete', label: 'Delete', icon: 'remove', click: f.remove, tip: 'Delete this Custom View' }
@@ -130,7 +136,7 @@ window.intuiMetraDesigner = (function () {
             { name: 'Advanced', groups: [{ label: 'Data', buttons: [
                 { name: 'data-sources', label: 'Data sources', tip: 'Data sources, their queries and custom SQL', icon: 'data', click: panel('data-source-browser') },
                 { name: 'parameters', label: 'Parameters', icon: 'parameters', click: panel('dashboard-parameter-editor') }] },
-                ...(f.editable() ? [{ label: 'Definition', buttons: [{ name: 'xml', label: 'Edit XML', tip: 'Edit XML (specialist): the saved dashboard definition as text', icon: 'xml', click: () => window.intuiMetraXml.open(control) }] }] : [])] }
+                ...(f.editable() && window.intuiMetraView?.code ? [{ label: 'Definition', buttons: [{ name: 'xml', label: 'Edit XML', tip: 'Edit XML (specialist): the saved dashboard definition as text', icon: 'xml', click: () => window.intuiMetraXml.open(control) }] }] : [])] }
         ];
 
         const bar = document.getElementById('im-ribbon');
