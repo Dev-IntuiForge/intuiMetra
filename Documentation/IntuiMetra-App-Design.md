@@ -234,7 +234,8 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **The designer shows the default captions too,** so the design looks like the result. When it saves, the server removes any `Name` that still equals the default it filled in, so default captions don't become typed captions. A caption the designer changed is kept.
 - **Where the captions come from:**
   - IntuiForge ships default captions, with translations, for the standard reporting views. Like IntuiPay's translations, an update adds missing rows and never changes a site's own edits.
-  - Central gets a *Captions* screen to edit them.
+  - The field picker saves them as people work (*Set as default caption*, §4.10).
+  - Central gets a *Captions* screen to edit them and add translations.
   - A Custom View package (§5.6) can carry captions for the views and custom columns it brings.
 - **Translations in SQL are written in, not resolved at run time (Jeff, 2026-12-19).** When SQL is written, by a person, the query builder or an AI agent, the caption table supplies the alias, and the SQL says it plainly: `SELECT location AS store`, where *Store* is the site's translation of *Location*. There is no marker and no rewriting of the dashboard XML before it runs: FQ360 resolved its SQL macros that way, and it is not repeated here. The SQL in a dashboard is exactly what runs.
   - The benefit: data source fields, calculated columns and exported or output file headers (§6.6) carry the site's own words with no extra step.
@@ -308,6 +309,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **The canned queries are our views,** classified by the need they fill, with plain English names, e.g. *Sales, line by line*, *Stock on hand now*.
 - **Two lists.** Left: the view's fields, grouped, without checkboxes. Right: the chosen fields, which can be reordered. Each has a **visible** checkbox and a **summary** dropdown. A dimension can only be counted; a measure has the full range of summary types.
 - **A table carries the field information:** dimension or measure, plus what helps the user choose.
+- **Captions can be typed and kept (Jeff):** each chosen field has a caption, which can be changed, with a **Set as default caption** option that saves it against the field name in the caption table (§4.8). The same table carries the translations.
 - **In the designer,** every chosen field goes into the SQL data source. The visible ones appear in a new widget, in the chosen order with the chosen summaries. The dashboard's XML is edited and applied again, so the user sees the result at once. The data source is then there for other widgets.
 - **In Explore** the same picker writes SQL that does the summarising itself, because nothing after it does.
 
@@ -332,11 +334,18 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **Drill-down (Jeff: a store summary, drilled down to that store's employees)** is a standard dashboard feature, so the picker only has to turn it on: one *Drill down* checkbox, offered when two or more dimensions are visible. The dimensions become the levels, in the chosen order, and the user sees one level at a time.
   - Tested 2026-12-22: the first level asks PostgreSQL for sales by store only; opening a store asks for that store's employees only. So a level costs nothing until it is opened.
   - Explore has no drill-down; its grid can group rows instead.
+- **How captions behave:**
+  - The caption box starts with the field's default caption. The left list shows the same names, so nobody sees `net_sales`.
+  - **Typed only:** it applies to this widget, stored in the dashboard as a typed caption.
+  - **Set as default:** saved to `metra.column_caption` for the column in every view, in the language being worked in. It isn't stored in the dashboard. From then on it shows wherever that field has no typed caption, in existing dashboards too, so the option says so. A caption for one view only is set on the *Captions* screen.
+  - A site's own default is never replaced by an update (§4.8).
+  - **A summary that isn't the field's default** gets its own wording, e.g. *Average net sales*, and can't be set as the default; otherwise *Average net sales* would head every total.
+  - In Explore the caption is written into the SQL as the column's alias (§4.8).
 - **Prevent mistakes rather than explain them:** the summary is already filled in, and only summaries that make sense for the field are listed. On hand isn't added up across dates, and margin % is total margin over total sales.
 - **Count and *Number of different*:** counting SKU on sales lines gives lines, not items.
 - **Dates** also offer day, week, month, quarter and year.
 - **Header and line amounts (§4.6a):** an item field such as Category leaves header totals on a blank row. A canned query shows one or the other, e.g. *Sales by document* and *Sales, line by line*, both over `report.sales_rows` with a fixed `row_kind`.
-- **The field table** (`metra`): canned query, field, plain name, description, group, dimension or measure, default summary, allowed summaries, format, order. It is filled from the column captions (M37), `metra.metric` and `COMMENT ON` where those exist. A user's own `ud_` view gets a first guess from the column types. Most of the work is writing the plain names and descriptions: only `on_hand` and `sales_daily` have column descriptions so far.
+- **The field table** (`metra`): canned query, field, description, group, dimension or measure, default summary, allowed summaries, format, order. Names aren't in it: they come from `metra.column_caption`, so a name is kept in one place. The rest is filled from `metra.metric` and `COMMENT ON` where those exist. A user's own `ud_` view gets a first guess from the column types. Most of the work is writing the captions and descriptions: only `on_hand` and `sales_daily` have column descriptions so far.
 - **Applying to the dashboard:** the picker works on the dashboard as it is open, unsaved changes included. The server adds the data source and widget through the DevExpress object model, places the widget in the existing layout, and runs the Edit XML checks (§4.7). The designer reloads it as an unsaved change, so it can be discarded. (Edit XML today works on the saved dashboard.)
 - **Picking again** from the same canned query adds missing fields to the existing data source instead of making another.
 
@@ -348,7 +357,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 
 **To check before building:** whether the designer can reload a changed dashboard without losing its undo history.
 
-**Suggested first slice:** the field table for `sales_daily` and `on_hand`, the two lists, and a grid in the designer. Then the document views, pivot and chart, and Explore.
+**Suggested first slice:** the field and caption tables for `sales_daily` and `on_hand`, the two lists with captions (default language only), and a grid in the designer. Then the document views, pivot and chart, and Explore.
 
 ## 5. Custom Views
 
@@ -1333,7 +1342,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M11 | `sync` additions: per-entity run counts, output runs, sent log |
 | O-M12 | Custom View packages: file format, signing, and whether a site may re-export a partner's content (partners can't lock it at the site, M49) |
 | O-M14 | Field captions (M37): merge `metra.custom_field_label` (D80) into `metra.column_caption`? Where a user's language is set, and the language for automated runs. |
-| O-M21 | Field picker (M54): widget choice (grid, pivot, chart) in the first version or later; whether the field table and `metra.column_caption` (O-M14) are one table |
+| O-M21 | Field picker (M54): widget choice (grid, pivot, chart) in the first version or later; whether field descriptions are translated as captions are |
 | O-M22 | Dates in dashboards (§4.10, parked): a new-dashboard template with date parameters, named ranges, a default the user chooses, and the SQL snippet |
 | O-M15 | Automation settings in a Custom View's Settings (M39): which settings, and how *Auto* shows progress and errors while it runs |
 | O-M17 | Active Directory sign-in (§7.3a): Windows (Negotiate) or LDAP, mapping by `DOMAIN\user` or by AD group; needs a domain to test |
