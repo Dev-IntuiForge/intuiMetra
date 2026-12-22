@@ -281,6 +281,48 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
   - **Not filtered (master data):** `core.site`, and `customer`, `employee` and `site_identifier` although they carry a location; like the hierarchy lists, everyone sees them.
   - **Not built:** an AI agent in the page (§4.5's tooling isn't built), Explore views in automation, owners and settings after the first save (Save as chooses them), column captions (M37), and paging through more than 100,000 rows.
 
+### 4.10 The field picker: results from a canned query (M54, Jeff 2026-12-22; not built)
+
+**Jeff:** an unskilled user picks a ready-made ("canned") query, picks fields, and gets results fast. It is deliberately **not a visual query builder**: no tables, joins or SQL, and it shouldn't grow into one. After the first result, the designer has full control.
+
+**Decided:**
+- **The canned queries are our views,** classified by the need they fill, with plain English names, e.g. *Sales, line by line*, *Stock on hand now*.
+- **Two lists.** Left: the view's fields, grouped, without checkboxes. Right: the chosen fields, which can be reordered. Each has a **visible** checkbox and a **summary** dropdown. A dimension can only be counted; a measure has the full range of summary types.
+- **A table carries the field information:** dimension or measure, plus what helps the user choose.
+- **In the designer,** every chosen field goes into the SQL data source. The visible ones appear in a new widget, in the chosen order with the chosen summaries. The dashboard's XML is edited and applied again, so the user sees the result at once. The data source is then there for other widgets.
+- **In Explore** the same picker writes SQL that does the summarising itself, because nothing after it does.
+
+**Possible (Jeff):** the user also chooses the widget: **grid, pivot or chart**.
+
+**Recommended:**
+- **One view per pick.** Joining views is where totals get counted twice. If a need takes two, we supply a view for it.
+- **The two outputs differ:**
+
+| | Designer | Explore |
+|---|---|---|
+| Written as | A query on the one view (`SelectQuery`, §4.5), not custom SQL | SELECT with GROUP BY, as text in the editor |
+| Fields in it | All chosen fields | Visible fields only: a hidden dimension in the GROUP BY would split the rows |
+| Summarised by | The widget (§4.6) | The SQL |
+| A hidden field is for | Filters and other widgets | The WHERE clause only |
+
+- **Widgets follow the chosen order,** so nothing more is asked:
+  - Grid: the visible fields as columns.
+  - Pivot: the first dimension as rows, the second as columns, the measures as values.
+  - Chart: the first dimension along the axis, the second as the series, the measures as values. A line if the first is a date, otherwise bars.
+  - Pivot and chart are offered only once a dimension and a measure are visible.
+- **Prevent mistakes rather than explain them:** the summary is already filled in, and only summaries that make sense for the field are listed. On hand isn't added up across dates, and margin % is total margin over total sales.
+- **Count and *Number of different*:** counting SKU on sales lines gives lines, not items.
+- **Dates** also offer day, week, month, quarter and year.
+- **A period is asked for** when the view has a date, so a first result doesn't read ten years of lines.
+- **Header and line amounts (§4.6a):** an item field such as Category leaves header totals on a blank row. A canned query shows one or the other, e.g. *Sales by document* and *Sales, line by line*, both over `report.sales_rows` with a fixed `row_kind`.
+- **The field table** (`metra`): canned query, field, plain name, description, group, dimension or measure, default summary, allowed summaries, format, order. It is filled from the column captions (M37), `metra.metric` and `COMMENT ON` where those exist. A user's own `ud_` view gets a first guess from the column types. Most of the work is writing the plain names and descriptions: only `on_hand` and `sales_daily` have column descriptions so far.
+- **Applying to the dashboard:** the picker works on the dashboard as it is open, unsaved changes included. The server adds the data source and widget through the DevExpress object model, places the widget in the existing layout, and runs the Edit XML checks (§4.7). The designer reloads it as an unsaved change, so it can be discarded. (Edit XML today works on the saved dashboard.)
+- **Picking again** from the same canned query and period adds missing fields to the existing data source instead of making another.
+
+**To check before building:** whether DevExpress summarises these queries in PostgreSQL or loads every row into the server; and whether the designer can reload a changed dashboard without losing its undo history.
+
+**Suggested first slice:** the field table for `sales_daily` and `on_hand`, the two lists, and a grid in the designer. Then the document views, pivot and chart, and Explore.
+
 ## 5. Custom Views
 
 ### 5.1 The Custom View is the unit (M11, decided)
@@ -1264,6 +1306,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M11 | `sync` additions: per-entity run counts, output runs, sent log |
 | O-M12 | Custom View packages: file format, signing, and whether a site may re-export a partner's content (partners can't lock it at the site, M49) |
 | O-M14 | Field captions (M37): merge `metra.custom_field_label` (D80) into `metra.column_caption`? Where a user's language is set, and the language for automated runs. |
+| O-M21 | Field picker (M54): widget choice (grid, pivot, chart) in the first version or later; whether the field table and `metra.column_caption` (O-M14) are one table |
 | O-M15 | Automation settings in a Custom View's Settings (M39): which settings, and how *Auto* shows progress and errors while it runs |
 | O-M17 | Active Directory sign-in (§7.3a): Windows (Negotiate) or LDAP, mapping by `DOMAIN\user` or by AD group; needs a domain to test |
 | O-M16 | The automation runner (M40): can it work on a PC nobody is signed in to? (Task Scheduler's "run whether signed in or not" loses the desktop, printers and Office.) |
@@ -1284,6 +1327,7 @@ Closed: O-M20 (data scope, M50) on 2026-12-21; O-M3 (the viewer product name) by
 10. **Custom View packages:** export and import in Central, server-side import for canned installs, versions and conflict handling (§5.6).
 11. **AI agent tooling** on top of the validator.
 11a. **Explore (§4.9):** *spike built 2026-12-20*: the reader's `core` grant and the author login (§7.1a), the SQL editor and grid, Explore Custom Views, Save as view. Next: views in packages (§5.6), the AI agent in the page.
+11b. **The field picker (§4.10):** first slice: `sales_daily` and `on_hand`, the two lists, a grid in the designer.
 12. **Licensing outside IntuiMetra:**
     - **SOLO:** create the IntuiMetra Central product option (floating).
     - **RIQ LicenceServer (riqlicensing):** hold both licences on the fixed server; confirm ClientID allocation works across the network for Central on Citrix (§8.3); re-test the `LicenseServerUrl` path after the offline-first changes.
