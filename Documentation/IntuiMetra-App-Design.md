@@ -336,8 +336,8 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
   - Explore has no drill-down; its grid can group rows instead.
 - **How captions behave:**
   - The caption box starts with the field's default caption. The left list shows the same names, so nobody sees `net_sales`.
-  - **Typed only:** it applies to this widget, stored in the dashboard as a typed caption.
-  - **Set as default:** saved to `metra.column_caption` for the column in every view, in the language being worked in. It isn't stored in the dashboard. From then on it shows wherever that field has no typed caption, in existing dashboards too, so the option says so. A caption for one view only is set on the *Captions* screen.
+  - **The default only fills in the caption when a field is picked (Jeff, 2026-12-22).** The widget's caption, filled in or typed, is then saved in the dashboard. Changing a default later doesn't change existing dashboards.
+  - **Set as default** saves the caption to `metra.column_caption` for the column in every view, in the language being worked in. A caption for one view only is set on the *Captions* screen.
   - A site's own default is never replaced by an update (§4.8).
   - **A summary that isn't the field's default** gets its own wording, e.g. *Average net sales*, and can't be set as the default; otherwise *Average net sales* would head every total.
   - In Explore the caption is written into the SQL as the column's alias (§4.8).
@@ -1342,6 +1342,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M11 | `sync` additions: per-entity run counts, output runs, sent log |
 | O-M12 | Custom View packages: file format, signing, and whether a site may re-export a partner's content (partners can't lock it at the site, M49) |
 | O-M14 | Field captions (M37): merge `metra.custom_field_label` (D80) into `metra.column_caption`? Where a user's language is set, and the language for automated runs. |
+| O-M23 | Captions and translations: the picker saves captions in the dashboard (§4.10), but §4.8 translates only fields without one. Likely answer: a saved caption that equals a default is still translated, a typed one isn't. Also whether §4.8's load-time defaults are still wanted for fields added by hand |
 | O-M21 | Field picker (M54): widget choice (grid, pivot, chart) in the first version or later; whether field descriptions are translated as captions are |
 | O-M22 | Dates in dashboards (§4.10, parked): a new-dashboard template with date parameters, named ranges, a default the user chooses, and the SQL snippet |
 | O-M15 | Automation settings in a Custom View's Settings (M39): which settings, and how *Auto* shows progress and errors while it runs |
