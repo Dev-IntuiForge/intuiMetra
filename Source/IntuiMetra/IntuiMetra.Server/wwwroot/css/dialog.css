@@ -1,6 +1,7 @@
 /* IntuiMetra dialogs (dialog.js) and their forms: the designer's file commands and Explore. */
 /* Dialogs (file commands) */
 .im-dlg-back { position: fixed; inset: 0; z-index: 3100; background: var(--im-backdrop); display: grid; place-items: center; }
+.im-dlg:focus { outline: none; }
 .im-dlg { width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 48px); display: flex; flex-direction: column;
           background: var(--im-panel); border-radius: 8px; box-shadow: 0 10px 40px rgba(0,0,0,.25); font: 13px "Segoe UI", sans-serif; color: var(--im-fg); }
 .im-dlg-wide { width: min(560px, calc(100vw - 32px)); }

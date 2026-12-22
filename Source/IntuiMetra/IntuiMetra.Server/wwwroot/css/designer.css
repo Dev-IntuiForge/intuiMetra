@@ -1,22 +1,42 @@
-/* IntuiMetra designer: toolbox in the top toolbar, no left column. */
+/* IntuiMetra designer: our ribbon above the dashboard; no DevExpress toolbar or toolbox column. */
+body.im-design { display: flex; flex-direction: column; overflow: hidden; }
+.im-design-body { flex: 1; min-height: 0; position: relative; }
 .im-ribbon .dx-dashboard-toolbox,
 .im-ribbon .dx-dashboard-designer-menu-button { display: none !important; }
 .im-ribbon .dx-dashboard-toolbox-extension { width: 0 !important; }
 .im-ribbon .dx-dashboard-surface { left: 0 !important; }
-.im-ribbon .dx-dashboard-toolbar-extension > .dx-overlay-content {
-    transform: none !important; left: 0 !important; top: 0 !important; width: 100% !important;
-}
 
-.im-rb { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 30px; margin: 0;
-         padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--im-tool-fg); cursor: pointer; }
-.im-rb svg { width: 20px; height: 20px; }
-.im-rb:hover { background: var(--im-tool-hover); }
-.im-rb:focus-visible { outline: 2px solid #2f80c8; outline-offset: 1px; }
-.im-menu { margin-right: 4px; }
-.im-sep { display: inline-block; width: 1px; height: 24px; margin: 0 4px; background: var(--im-line); vertical-align: middle; }
+#im-ribbon { flex: none; background: var(--im-panel); color: var(--im-tool-fg); border-bottom: 1px solid var(--im-line); font: 13px "Segoe UI", sans-serif; user-select: none; --im-ribbon-accent: var(--im-primary); }
+#im-ribbon button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+#im-ribbon button:focus-visible { outline: 2px solid var(--im-primary); outline-offset: -2px; }
+#im-ribbon button:disabled { opacity: .4; cursor: default; }
+#im-ribbon i { display: grid; place-items: center; }
+.im-rib-top { display: flex; align-items: stretch; height: 34px; padding: 0 6px; }
+.im-quick { display: flex; align-items: center; margin-right: 10px; padding-right: 8px; border-right: 1px solid var(--im-line); }
+.im-qb { display: inline-flex; align-items: center; gap: 2px; height: 28px; padding: 0 6px; border-radius: 4px; white-space: nowrap; }
+.im-qb svg { width: 18px; height: 18px; }
+.im-tabs { display: flex; }
+.im-tabs button { padding: 0 14px; border-bottom: 2px solid transparent !important; }
+.im-tabs button[aria-selected=true] { border-bottom-color: var(--im-primary) !important; font-weight: 600 !important; }
+.im-collapsed .im-tabs button[aria-selected=true] { border-bottom-color: transparent !important; font-weight: 400 !important; }
+.im-rib-name { flex: 1; min-width: 0; align-self: center; padding: 0 12px; text-align: right; color: var(--im-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.im-fold { align-self: center; }
+.im-collapsed .im-fold svg { transform: rotate(180deg); }
+.im-collapsed .im-panels { display: none; }
+.im-panel { display: flex; padding: 2px 6px 3px; overflow-x: auto; scrollbar-width: thin; }
+.im-panel[hidden] { display: none; }
+.im-group { display: flex; flex-direction: column; flex: none; padding: 0 8px; border-right: 1px solid var(--im-line); }
+.im-group:first-child { padding-left: 0; }
+.im-group:last-child { border-right: 0; }
+.im-group small { text-align: center; font-size: 11px; color: var(--im-muted); line-height: 14px; }
+.im-group-buttons { display: flex; }
+.im-rb { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 52px; height: 50px; padding: 0 6px; border-radius: 4px; }
+.im-rb span { font-size: 12px; line-height: 15px; white-space: nowrap; }
+.im-rb i { height: 26px; }
+.im-rb svg { width: 24px; height: 24px; }
+.im-rb:hover:enabled, .im-qb:hover:enabled, .im-tabs button:hover { background: var(--im-tool-hover) !important; }
 
 /* Edit XML */
-.im-xml-btn { width: auto; padding: 0 6px; font: 600 12px Consolas, monospace; color: var(--im-tool-fg); }
 .im-xml { position: fixed; inset: 0; z-index: 3000; background: var(--im-backdrop); display: flex; padding: 24px; }
 .im-xml[hidden] { display: none; }
 .im-xml-panel { flex: 1; display: flex; flex-direction: column; background: var(--im-panel); color: var(--im-fg); border-radius: 8px; box-shadow: 0 10px 40px rgba(0,0,0,.25); overflow: hidden; }
@@ -30,10 +50,6 @@
 .im-xml-status { display: flex; justify-content: space-between; gap: 12px; padding: 6px 12px; border-top: 1px solid var(--im-line); font: 12px "Segoe UI", sans-serif; color: var(--im-muted); }
 .im-xml-msg.im-error { color: var(--im-error); }
 .im-xml-msg.im-ok { color: var(--im-ok); }
-
-/* File commands */
-.im-cmd { color: var(--im-tool-fg); }
-.im-cmd:hover { color: var(--im-primary); }
 
 /* Dialogs: css/dialog.css */
 .im-owners { border: 1px solid var(--im-line); border-radius: 6px; padding: 8px; margin-bottom: 10px; }
@@ -60,5 +76,3 @@ html[data-im-tone="dark"] .im-chip-all { background: #1f3d2b; color: #9be0b2; }
 .im-form-row label.im-minutes { flex: 0 0 110px; }
 .im-form [hidden], .im-dlg [hidden] { display: none !important; }
 /* Labelled commands: Save, Save as…, Close designer */
-.im-rb.im-labelled { width: auto; gap: 4px; padding: 0 8px 0 4px; font: 13px "Segoe UI", sans-serif; white-space: nowrap; }
-.im-rb.im-labelled svg { flex: none; }

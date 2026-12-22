@@ -360,7 +360,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **The SQL uses them through a snippet:** the dashboard's parameters are linked to the query's parameters.
 - *To work out then:* how the named ranges tie in with the calendar and administrators' own ranges (§4.2); whether the default belongs to the dashboard or to each user; dashboards made before the template; and what Explore uses, as it has no dashboard parameters.
 
-**Next:** *Build your own…* becomes *Add element* and *Edit element* on the ribbon (§5.1b); then the document views, pivot and chart, and Explore.
+**Since 2026-12-23** *Build your own…* is *Add element* and *Edit element* on the ribbon (§5.1b). **Next:** the document views, pivot and chart, and Explore.
 
 ### 4.11 The range of views we supply (Jeff, 2026-12-22; the list is a draft)
 
@@ -558,7 +558,17 @@ So a setting never holds a user's or a site's own value, only a name for it:
     - Today a job holds a list of whole dashboards, one format (PDF, Excel, PNG) and a folder; jobs like that must keep working.
     - **Explore as a source needs building:** its SQL and layout are only put together in the browser. The server must apply the saved filters, column choice and order itself, and send every row (the page stops at 100,000). Filters are the part to get exactly right, or the feed won't match what the designer saw.
 
-### 5.1b The designer's ribbon (M57, Jeff 2026-12-23; proposed, not built)
+### 5.1b The designer's ribbon (M57, Jeff 2026-12-23; first version built)
+
+**Built 2026-12-23** (`designer.js`, `element.js`, `element-form.js`, `NewDashboard.cs`): the *Home*, *Insert*, *Dashboard* and *Advanced* tabs, collapsing, *Add element* and *Edit element* for grids, and the new Custom View template. Everything below applies unless it's listed here:
+
+- **Not built:** the *Output* tab (needs M56) and *Item* tab, elements other than grids in the form, changing a condition (it's shown, not edited), *Offer it in other dashboards too* (needs server work), hiding *Advanced* by user or role.
+- **Found while building:**
+  - DevExpress drops the focused element on a click outside the dashboard, so the ribbon keeps those clicks to itself, and the form focuses its element again afterwards.
+  - Its Delete key deletes the focused element from anywhere on the page, so dialogs keep their keystrokes.
+  - Hiding or removing a column takes its formatting rules, sorting by it and filters on it too, as nothing may point at a missing field. The message says so when a filter went, as the figures can change. Undo restores it all.
+  - Taking a field out of a query is also refused when a calculated field, or a filter or hidden item of the same element, uses it.
+- **Tested** in a copy of the database: add, edit, duplicate, reorder, change query, *Save*, *Save as* and the refusals, each undone and redone exactly in one step; a caption change on a grid with a formatting rule, sort, widths, totals and currency altered only the caption; a new Custom View was the same after saving and reopening; read-only view; 800 px window.
 
 Tabs like DevExpress's desktop designer, in place of the single row of icons. DevExpress has no ribbon for the web, so it's ours, regrouping the buttons of the present bar. Designer only; about 75 px high, collapsible to its tabs.
 
@@ -574,7 +584,7 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 
 **Add element and Edit element (Jeff, 2026-12-23): replaces *Build your own…*.** A low-level user works on one element at a time, with no confusion over data sources. **Element** is the word used on screen (DevExpress says *dashboard item*, we've said *widget*).
 
-- **One place on the Home tab, two buttons:** *Add element* always works; *Edit element* becomes active when an element is focused, and edits that one. (Not one button that changes: a new element is focused as soon as it's added, so Add would vanish.) DevExpress's layout has `selectedDashboardItem` to follow; not tried yet.
+- **One place on the Home tab, two buttons:** *Add element* always works; *Edit element* becomes active when an element is focused, and edits that one. (Not one button that changes: a new element is focused as soon as it's added, so Add would vanish.) It follows DevExpress's `selectedDashboardItem`.
 - **The same form for both (Jeff, 2026-12-23):**
 
   ```
@@ -608,9 +618,8 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
     - The list gets *Duplicate* on a row (Advanced). Adding or removing a duplicate changes the element only; the query changes when a field's first row is added or its last row is removed.
 - **A new Custom View starts from a template dashboard (Jeff, 2026-12-23)** that already contains the one data source, with no queries in it. Queries are added inside it, instead of a data source for each query as now.
   - **It has no queries of its own to choose until one is saved,** so the drop-down shows only *Start from a ready-made query*, by category. The first Apply asks for a name, filled in with the ready-made one's, so Enter is enough.
-  - The template goes where the server makes an empty dashboard now (`DesignerStorage.EmptyDashboard`), and is the place for the date parameters (§4.10, parked).
+  - The template is `NewDashboard.Create`, and is the place for the date parameters (§4.10, parked).
   - Existing dashboards without that data source get it with their first new query; their own data sources stay.
-  - To test: a data source with no queries surviving a save, and adding a query to an existing one in the designer as one undo step.
 - **Save and Save as (recommended):**
   - *Save* is greyed out when nothing has changed, and for queries that come with IntuiMetra (*Save as* only), as for Custom Views (M49).
   - *Save* changes the query for every element using it. An added field makes no difference to the others; a changed condition does, so then it says which elements are affected. *Save as* gives this element its own. This replaces making a copy silently.

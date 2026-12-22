@@ -68,7 +68,7 @@ public static class ManagementApi
             if (view is null) return Results.NotFound($"Custom View '{code}' does not exist");
             if (view.IsExplore) return Results.BadRequest($"{view.Name} is an Explore view, with SQL rather than dashboard XML");
             var xml = store.Load(view.Code)
-                      ?? new XDocument(new XElement("Dashboard", new XElement("Title", new XAttribute("Text", view.Name))));
+                      ?? IntuiMetra.Server.Dashboards.NewDashboard.Create(view.Name);
             return Results.Text(xml.ToString(), "application/xml");
         });
 

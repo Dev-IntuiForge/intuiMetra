@@ -10,10 +10,12 @@
     <partial name="_DashboardHead" />
     <link rel="stylesheet" href="/css/designer.css" asp-append-version="true" />
     <link rel="stylesheet" href="/css/dialog.css" asp-append-version="true" />
-    <link rel="stylesheet" href="/css/field-picker.css" asp-append-version="true" />
+    <link rel="stylesheet" href="/css/element.css" asp-append-version="true" />
     <partial name="_SiteCss" />
 </head>
-<body>
+<body class="im-design">
+    <div id="im-ribbon"></div>
+    <div class="im-design-body">
     @(Html.DevExpress().Dashboard("designer")
         .ControllerName("DesignerDashboard")
         .WorkingMode(WorkingMode.Designer)
@@ -30,14 +32,15 @@
         .OnBeforeRender("intuiMetraDesigner.onBeforeRender")
         .Width("100%")
         .Height("100%"))
+    </div>
     <script>
         window.intuiMetraView = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.View, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
         window.intuiMetraDesignCode = window.intuiMetraView.code;
     </script>
     <script src="/js/dialog.js" asp-append-version="true"></script>
     <script src="/js/file-commands.js" asp-append-version="true"></script>
-    <script src="/js/field-picker.js" asp-append-version="true"></script>
-    <script src="/js/field-picker-grid.js" asp-append-version="true"></script>
+    <script src="/js/element-form.js" asp-append-version="true"></script>
+    <script src="/js/element.js" asp-append-version="true"></script>
     <script src="/js/designer.js" asp-append-version="true"></script>
     <script src="/js/xml-editor.js" asp-append-version="true"></script>
 </body>

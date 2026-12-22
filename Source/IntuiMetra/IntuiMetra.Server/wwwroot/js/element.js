@@ -1,0 +1,278 @@
+// Add element and Edit element (M57, design note §5.1b): the form is element-form.js; this reads
+// the open dashboard for it and puts the result back. It works through DevExpress's own model, as
+// one undo step: nothing reloads, the rest of the design stays as it is, and nothing is kept until
+// the Custom View is saved.
+//
+// A query is its set of fields and its condition: SELECT <unique fields> FROM <view>. Visible,
+// caption, summary and order belong to the element's own columns (Jeff, 2026-12-23).
+window.intuiMetraElement = (function () {
+    const SOURCE = 'intuiMetraData';   // the one data source of a new Custom View (its template has it)
+    const items = list => Object.fromEntries(list.map((x, i) => [`Item${i + 1}`, x]));
+    const values = o => Object.values(o || {});
+    const model = () => DevExpress.Dashboard.Model;
+    const notify = text => DevExpress.ui.notify(text, 'success', 3000);
+
+    function unique(wanted, taken, join = ' ') {
+        const used = taken.map(t => String(t).toLowerCase());
+        let name = wanted;
+        for (let n = 2; used.includes(name.toLowerCase()); n++) name = `${wanted}${join}${n}`;
+        return name;
+    }
+
+    // Everything done inside is one step for Undo.
+    function step(control, work) {
+        const undo = control.findExtension('undoRedo')?._undoEngine?.();
+        undo?.start();
+        try { return work(); }
+        finally { undo?.end(); }
+    }
+
+    // Plain numbers, not money in the page's currency: stores can trade in different ones.
+    function numberFormat(field, summary) {
+        const whole = /^Count/.test(summary) || (field.format === 'qty' && /^(Sum|Min|Max|Mode)$/.test(summary));
+        // A field nobody has described (a site's own view) shows as stored; left out, it would show as money.
+        if (!whole && !field.format && /^(Sum|Min|Max|Mode)$/.test(summary)) return { '@FormatType': 'General' };
+        return { '@FormatType': 'Number', '@Precision': whole ? '0' : '2', '@Unit': 'Ones', '@IncludeGroupSeparator': 'true' };
+    }
+
+    // ---- Queries ----
+
+    const filterText = q => (typeof q.Filter === 'string' ? q.Filter : q.Filter?.['#text']) || null;
+    function condition(view, filter) {
+        if (!filter) return null;
+        const value = filter.numeric ? filter.value : `'${filter.value.replace(/'/g, "''")}'`;
+        return `[${view}.${filter.column}] ${filter.operator} ${value}`;
+    }
+
+    // What the form can work with: one report view, plain fields. Joins, custom SQL, aliases,
+    // grouping and the rest stay with DevExpress's own query editor.
+    function readQuery(source, q) {
+        const tables = values(q.Tables?.SelectedTables), columns = values(q.Columns);
+        const at = { source: source['@ComponentName'], query: q['@Name'] };
+        const plain = source['@ItemType'] === 'SqlDataSource' && q['@Type'] === 'SelectQuery' && tables.length === 1
+            && !values(q.Tables?.Relations).length && !tables[0]['@Alias'] && /^report\./.test(tables[0]['@Name'] || '')
+            && !values(q.Grouping).length && !values(q.Parameters).length && !q.GroupFilter && !q['@Distinct']
+            && columns.every(c => c['@ItemType'] === 'AllColumns' || (c['@ItemType'] === 'Column' && !c['@Alias'] && !c['@Aggregate']));
+        if (!plain) return { ...at, plain: false };
+        const all = !columns.length || columns.some(c => c['@ItemType'] === 'AllColumns');
+        return { ...at, plain: true, view: tables[0]['@Name'].slice('report.'.length), all, fields: all ? null : columns.map(c => c['@Name']), filter: filterText(q) };
+    }
+    const queries = json => values(json.DataSources).flatMap(s => values(s.Queries).map(q => readQuery(s, q)));
+    const uses = (item, q, json) => item['@DataSource'] === q.source
+        && (item['@DataMember'] ? item['@DataMember'] === q.query : queries(json).filter(x => x.source === q.source).length === 1);
+
+    // Who needs this field, apart from the columns of the element being edited.
+    function neededBy(json, q, field, editing) {
+        const names = new RegExp(`\\[(?:[^\\]]*\\.)?${field}\\]`);
+        for (const i of values(json.Items).filter(i => uses(i, q, json))) {
+            const own = i['@ComponentName'] === editing;
+            const shown = new Set(own ? values(i.GridColumns).map(c => (c.Dimension || c.Measure)?.['@DefaultId']) : []);
+            if (values(i.DataItems).some(d => (d['@DataMember'] === field && !shown.has(d['@DefaultId'])) || names.test(d['@Expression'] || ''))
+                || names.test(i['@FilterString'] || '') || names.test(JSON.stringify(i.FormatRules || {})))
+                return own ? 'a filter, a sort or a hidden item of this element' : `“${i['@Name']}”`;
+        }
+        const source = values(json.DataSources).find(s => s['@ComponentName'] === q.source);
+        const calculated = values(source?.CalculatedFields).find(c => (!c['@DataMember'] || c['@DataMember'] === q.query) && names.test(c['@Expression'] || ''));
+        return calculated ? `the calculated field “${calculated['@Name']}”` : null;
+    }
+
+    function queryJson(name, view, fields, filter, from) {
+        const table = `report.${view}`;
+        const q = { ...(from || { '@Type': 'SelectQuery', '@ItemType': 'Query', Tables: { SelectedTables: items([{ '@Name': table, '@ItemType': 'Table' }]) } }), '@Name': name,
+            Columns: items(fields.map(f => ({ '@Table': table, '@Name': f, '@ItemType': 'Column' }))) };
+        if (!from && filter) q.Filter = { '#text': filter };
+        return q;
+    }
+    const sourceJson = (name, component, list) => ({
+        '@Name': name, '@ComponentName': component, '@ItemType': 'SqlDataSource',
+        Connection: { '@Name': 'IntuiMetra', '@FromAppConfig': 'true' }, Queries: items(list), ConnectionOptions: { '@CloseConnection': 'true' }
+    });
+    const queryModel = json => new (model().SqlDataSource)(sourceJson('x', 'x', [json])).queries()[0];
+
+    function addQuery(dashboard, name, view, fields, filter, from) {
+        const json = queryJson(name, view, fields, filter, from);
+        const source = dashboard.dataSources().find(s => s.componentName() === SOURCE);
+        if (source) source.queries.push(queryModel(json));
+        else dashboard.dataSources.push(new (model().SqlDataSource)(sourceJson(
+            unique('IntuiMetra', dashboard.dataSources().map(s => s.name())), SOURCE, [json])));
+        return { source: SOURCE, query: name };
+    }
+
+    function changeQuery(dashboard, q, fields) {
+        const source = dashboard.dataSources().find(s => s.componentName() === q.source);
+        const at = source.queries().findIndex(x => x.name() === q.query);
+        const old = values(values(dashboard.getJSON().DataSources).find(s => s['@ComponentName'] === q.source).Queries).find(x => x['@Name'] === q.query);
+        source.queries.splice(at, 1, queryModel(queryJson(q.query, q.view, fields, null, old)));
+    }
+
+    // ---- Elements ----
+
+    // The element as the form's rows, or why it can't be edited there.
+    function readElement(json, item) {
+        const i = values(json.Items).find(x => x['@ComponentName'] === item.componentName());
+        if (i['@ItemType'] !== 'Grid') return { problem: 'Only grids can be edited here so far.' };
+        const columns = values(i.GridColumns);
+        if (columns.some(c => !['GridDimensionColumn', 'GridMeasureColumn'].includes(c['@ItemType'])))
+            return { problem: 'It has a comparison, sparkline or link column, which this form doesn’t show.' };
+        const q = queries(json).find(x => uses(i, x, json)) || null;
+        if (columns.length && !q) return { problem: 'Its query isn’t in this dashboard.' };
+        if (q && !q.plain) return { problem: 'It uses custom SQL or a query over several tables.' };
+        const data = Object.fromEntries(values(i.DataItems).map(d => [d['@DefaultId'], d]));
+        const rows = columns.map(c => {
+            const id = (c.Dimension || c.Measure)?.['@DefaultId'], d = data[id];
+            if (!d) return null;
+            const measure = d['@ItemType'] === 'Measure';
+            return {
+                id, name: d['@DataMember'], caption: c['@Name'] || d['@Name'] || '', summary: measure ? d['@SummaryType'] || 'Sum' : '',
+                fixed: !!(d['@Expression'] || d.Calculation || d.WindowDefinition || d.FilterString || d['@FilterString'])   // a calculation: its summary stays as it is
+            };
+        }).filter(Boolean);
+        return { query: q, rows, title: i['@Name'], drillDown: i.InteractivityOptions?.['@IsDrillDownEnabled'] === 'true' };
+    }
+
+    function dataItem(row, id) {
+        const measure = !!row.summary;
+        const json = { '@DataMember': row.field.name, '@Name': row.caption, '@DefaultId': id, '@ItemType': measure ? 'Measure' : 'Dimension' };
+        if (measure) { json['@SummaryType'] = row.summary; json.NumericFormat = numberFormat(row.field, row.summary); }
+        else if (row.field.type === 'date' || row.field.type === 'datetime') json['@DateTimeGroupInterval'] = 'DayMonthYear';
+        return json;
+    }
+    const column = (row, id) => row.summary ? { '@ItemType': 'GridMeasureColumn', Measure: { '@DefaultId': id } } : { '@ItemType': 'GridDimensionColumn', Dimension: { '@DefaultId': id } };
+
+    function place(dashboard, item) {
+        const layout = dashboard.layout();
+        const group = layout?.childNodes?.()[0];
+        const node = dashboard._createDashboardLayoutNode(item);
+        const beside = group?.childNodes?.() || [];
+        if (!group) { dashboard.rebuildLayout(); return; }   // an empty dashboard
+        if (beside.length) node.weight(Math.max(...beside.map(n => n.weight() || 100)));   // as much room as the largest item
+        if (group.childNodes) layout._addItem(node); else group.insert(node, 'bottom');
+    }
+
+    function create(dashboard, at, r) {
+        const shown = r.rows.filter(x => x.visible);
+        const title = unique(at.query, dashboard.items().map(i => i.name()));
+        const json = {
+            '@ItemType': 'Grid', '@Name': title, '@DataSource': at.source, '@DataMember': at.query,
+            DataItems: items(shown.map((x, n) => dataItem(x, `DataItem${n}`))), GridColumns: items(shown.map((x, n) => column(x, `DataItem${n}`)))
+        };
+        if (r.drillDown) json.InteractivityOptions = { '@IsDrillDownEnabled': 'true' };
+        const item = new (model().GridItem)(json);
+        dashboard.items.push(item);
+        place(dashboard, item);
+        return item;
+    }
+
+    // Takes a column's data item off with whatever relied on it: filters, sorting by it and, which DevExpress
+    // leaves behind, formatting rules (a later field could get the same id, and with it the rule).
+    function dropData(item, d) {
+        const id = d.uniqueName();
+        item._removeFromFilters(d);
+        item._removeDataItemCore(d);
+        item.formatRules().filter(f => f.dataItemName?.() === id).forEach(f => item.formatRules.remove(f));
+        item.formatRules().filter(f => f._dataItemApplyToName?.() === id).forEach(f => f._dataItemApplyToName(undefined));
+    }
+
+    // Changes only what the form shows. A column that stays keeps its own object, and with it its
+    // width, totals, sorting, formatting and rules.
+    function change(item, at, r, before) {
+        const M = model(), was = Object.fromEntries(before.rows.map(x => [x.id, x]));
+        const old = item.columns().slice(), idOf = c => c.actualDataItem?.uniqueName();
+        let next = Math.max(-1, ...item.dataItems().map(d => +/^DataItem(\d+)$/.exec(d.uniqueName())?.[1]).filter(n => !isNaN(n))) + 1;
+        const columns = r.rows.filter(x => x.visible).map(x => {
+            const w = x.id && was[x.id], have = w && old.find(c => idOf(c) === x.id);
+            if (!have || !!w.summary !== !!x.summary) {   // new, or changed between a value and a count
+                const id = `DataItem${next++}`, json = dataItem(x, id);
+                item.dataItems.push(x.summary ? new M.Measure(json) : new M.Dimension(json));
+                return item._createGridColumn(column(x, id));
+            }
+            const d = have.actualDataItem;
+            if (x.caption !== w.caption) (have.name() ? have : d).name(x.caption);
+            if (x.summary !== w.summary) {
+                d.summaryType(x.summary);
+                const f = numberFormat(x.field, x.summary), n = d.numericFormat;
+                n.formatType(f['@FormatType']);
+                if (f['@Precision']) { n.precision(+f['@Precision']); n.unit('Ones'); n.includeGroupSeparator(true); }
+            }
+            return have;
+        });
+        const gone = old.filter(c => !columns.includes(c));
+        if (gone.length || columns.length !== old.length || columns.some((c, n) => c !== old[n])) item.columns(columns);
+        gone.forEach(c => { const d = c.actualDataItem; if (d && !columns.some(x => x.actualDataItem === d)) dropData(item, d); });
+        if (item.dataSource() !== at.source) item.dataSource(at.source);
+        if (item.dataMember() !== at.query) item.dataMember(at.query);
+        if (r.drillDown !== before.drillDown) item.interactivityOptions.isDrillDownEnabled(r.drillDown);
+    }
+
+    // Focuses the element, so Edit element carries on with it.
+    function focus(control, item) {
+        setTimeout(() => {
+            const layout = control._actualLayoutController?.();
+            const at = layout?.rootItem?.findLayoutItem?.(l => l.viewModel.item?.() === item);
+            if (at) layout.select(at);
+        });
+    }
+
+    // ---- The form's way into the dashboard ----
+
+    async function run(control, item) {
+        const dashboard = control.dashboard();
+        const read = () => queries(dashboard.getJSON());
+        const before = item ? readElement(dashboard.getJSON(), item) : null;
+        if (before?.problem) {
+            await imDialog({
+                title: 'Edit element',
+                body: `<p>“${item.name().replace(/[&<]/g, c => c === '&' ? '&amp;' : '&lt;')}” can’t be edited with this form.</p><p>${before.problem} Use the buttons beside the element in the dashboard instead.</p>`
+            });
+            return;
+        }
+        const problems = (q, removed, label) => {
+            const json = dashboard.getJSON();
+            for (const f of removed) {
+                const who = neededBy(json, q, f, item?.componentName());
+                if (who) return `“${label(f)}” can’t be taken out of “${q.query}”: ${who} uses it. Use Save as for a query without it.`;
+            }
+            return null;
+        };
+        // Taking a field out of a saved query takes this element's own columns for it too, so it's
+        // never left pointing at a missing field, even if the form is then cancelled.
+        const dropColumns = removed => {
+            if (!item || !removed.length) return;
+            const gone = item.columns().filter(c => removed.includes(c.actualDataItem?.dataMember()));
+            if (!gone.length) return;
+            item.columns(item.columns().filter(c => !gone.includes(c)));
+            gone.forEach(c => { if (c.actualDataItem) dropData(item, c.actualDataItem); });
+        };
+        const host = {
+            queries: () => read().filter(q => q.plain),
+            names: () => read().map(q => q.query),
+            others: q => values(dashboard.getJSON().Items).filter(i => i['@ComponentName'] !== item?.componentName() && uses(i, q, dashboard.getJSON())).map(i => i['@Name']),
+            removable: problems,
+            save: (q, fields, removed) => step(control, () => { changeQuery(dashboard, q, fields); dropColumns(removed); }),
+            saveAs: (name, view, fields, filter, from) => step(control, () => addQuery(dashboard, name, view, fields, filter, from)),
+            filterOf: ready => condition(`report.${ready.view}`, ready.filter),
+            from: q => values(values(dashboard.getJSON().DataSources).find(s => s['@ComponentName'] === q.source)?.Queries).find(x => x['@Name'] === q.query)
+        };
+        const r = await window.intuiMetraElementForm.open({ host, element: before });
+        if (!r) { if (item) focus(control, item); return; }
+        // The query (if it has to be saved) and the element are one step together.
+        let filterGone = false;
+        const title = step(control, () => {
+            const at = r.saveAs ? addQuery(dashboard, r.saveAs.name, r.saveAs.view, r.saveAs.fields, r.saveAs.filter, r.saveAs.from) : r.at;
+            if (r.save) changeQuery(dashboard, r.at, r.save.fields);
+            if (item) {
+                const filters = () => (item.filterString() || '') + (item.visibleDataFilterString?.() || '');
+                const had = filters();
+                change(item, at, r, before);
+                filterGone = filters() !== had;   // the figures can change with it, so say so
+                return item.name();
+            }
+            item = create(dashboard, at, r);
+            return null;
+        });
+        focus(control, item);
+        notify(title ? `Changed “${title}”.${filterGone ? ' Its filter on a removed column went too.' : ''} Undo puts it back.` : `Added “${item.name()}”. Undo takes it off again.`);
+    }
+
+    return { add: control => run(control, null), edit: (control, item) => item && run(control, item) };
+})();

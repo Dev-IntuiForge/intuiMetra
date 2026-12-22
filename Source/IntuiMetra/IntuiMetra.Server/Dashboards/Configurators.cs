@@ -52,7 +52,7 @@ internal sealed class DesignerStorage(CustomViewStore store) : IEditableDashboar
     {
         if (store.Get(dashboardID) is { IsExplore: true } explore)
             throw new InvalidOperationException($"{explore.Name} is an Explore view: open it in Explore");
-        return store.Load(dashboardID) ?? EmptyDashboard(store.Get(dashboardID)?.Name ?? dashboardID);
+        return store.Load(dashboardID) ?? NewDashboard.Create(store.Get(dashboardID)?.Name ?? dashboardID);
     }
 
     public void SaveDashboard(string dashboardID, XDocument dashboard)
@@ -66,9 +66,6 @@ internal sealed class DesignerStorage(CustomViewStore store) : IEditableDashboar
         DashboardPolicy.EnsureAllowed(dashboard, dashboardName);
         return store.Create(dashboardName, null, dashboard);
     }
-
-    private static XDocument EmptyDashboard(string title) =>
-        XDocument.Parse($"<Dashboard><Title Text=\"{System.Security.SecurityElement.Escape(title)}\" /></Dashboard>");
 }
 
 internal sealed class ViewerStorage(CustomViewStore store, Func<IntuiMetra.Server.Auth.AppUser?> user) : IDashboardStorage
