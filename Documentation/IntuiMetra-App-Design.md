@@ -360,6 +360,36 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 
 **Suggested first slice:** the field and caption tables for `sales_daily` and `on_hand`, the two lists with captions (default language only), and a grid in the designer. Then the document views, pivot and chart, and Explore.
 
+### 4.11 The range of views we supply (Jeff, 2026-12-22; the list is a draft)
+
+**Jeff:** our job is to provide a range of views with reasonable application, that an unskilled user can relate to, so they're satisfied they have a tool that gets results. This **commoditises analytics**, and it focuses on **actionables**: SQL and dashboards that can alert when they contain information. Users can still add narrow views of their own.
+
+**Recommended: two kinds, both offered in the field picker (§4.10):**
+- **Subjects** answer "what happened?" They are the wide views, narrowed by the user.
+- **Actionables** answer "what needs doing?" **Every row is something to act on, and no rows means all is well.** So the alert needs no rule of its own: it is sent when the view has rows (§5.10). Each row says what, where, how much and since when.
+
+| Subjects | From |
+|---|---|
+| Sales, line by line; sales by document; payments by type | `sales_rows` |
+| Daily sales | `sales_daily` |
+| Stock on hand now | `on_hand` |
+| Goods received; orders and what is outstanding; transfers between stores | `receipt_rows`, `order_rows`, `transfer_rows` |
+| Till events (cash drops, paid in and out, drawer opens) | `till_event_rows` |
+
+| Actionables | Setting | Needs |
+|---|---|---|
+| Negative stock | None | Data held |
+| Orders overdue from suppliers | Days late | Data held |
+| Transfers sent but not received | Days | Data held |
+| Sold below cost, or discounted heavily | Percent | Data held |
+| Stock that isn't selling | Days without a sale | Data held |
+| Below minimum with none on order | None | Min/max from the agent |
+| Sales below or above target | Bounds (§5.10) | Sales targets, not built |
+
+- **Named as the retailer would say it,** not after the document or table.
+- **The settings are few and shared** (days, percentages), with a default, so an actionable works as installed.
+- **Actionables respect a user's data scope (M50),** so one view serves every store manager with only their own stores.
+
 ## 5. Custom Views
 
 ### 5.1 The Custom View is the unit (M11, decided)
@@ -682,7 +712,7 @@ Safeguards:
 
 - **Not the IntuiPortal alert route.** Alerts to IntuiPortal (M40, §8) are about the system: a missed job, a runner offline, a licence problem. They go to IntuiForge and the site's support contact. Exception dashboards are about the business (for example sales down, a stock anomaly, an order overdue) and go to the retailer's own people by email. The two share no recipients and no routing.
 - **Built on automation (M40) and steps (M29), not a new mechanism.** **Recommended:** a job gets a *send only if* condition: the job runs on schedule, and the server evaluates the view's condition first. If nothing is anomalous, nothing is sent, and the run log records *ran, nothing to report*. That way a quiet run is still visible, and isn't mistaken for a job that never ran.
-- **The condition belongs to the Custom View**, so it travels in packages with the dashboard. **Recommended:** a check query (a count of the exception rows, under the same M50 scope as the recipient) or a threshold on a dashboard measure. Start with rules a person sets (below target by N%, negative on hand, overdue by N days). Detecting anomalies from the retailer's own history can come later, alongside the forecasting in M52's future addition.
+- **The condition belongs to the Custom View**, so it travels in packages with the dashboard. **On an actionable view (§4.11) the condition is simply that it has rows,** so there is nothing to set up. **Recommended** for other dashboards: a check query (a count of the exception rows, under the same M50 scope as the recipient) or a threshold on a dashboard measure. Start with rules a person sets (below target by N%, negative on hand, overdue by N days). Detecting anomalies from the retailer's own history can come later, alongside the forecasting in M52's future addition.
 - **The appropriate people:** recipients come from IntuiMetra users and their scope (M50). Each store manager gets only their own stores' exceptions, and a store with nothing anomalous sends nothing, so one job can serve all stores. Head office gets the whole picture. Email goes through Central's delivery (Outlook or Microsoft 365, §5.2).
 - **The email carries the result, not just a notice:** a short summary in the body (what is anomalous, where, by how much) plus the dashboard as PDF and/or a link to the view (§5.4 links).
 - **Budget targets are the prime example, and it works both ways (Jeff 2026-12-21): good news as well as bad.** A target has a lower bound (a *condition not met*: sales below target) and can have an upper one (for example more than 5% over target). Below the lower bound sends a *bad news* email; above the upper bound sends a *good news* email; between the two, nothing is sent. **Recommended:**
