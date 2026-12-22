@@ -1,6 +1,6 @@
 // PDF from the browser (§5.1a). DevExpress's own export does the work: it sends what is on screen
 // (filters, selections, drill-down and each grid's column filters and sorting) and the server adds
-// the footer. This sets the defaults it starts from, and prints a whole dashboard.
+// the footer. This sets the defaults it starts from, and prints the dashboard.
 window.intuiMetraPdf = (function () {
     // A4 at 96 dpi less DevExpress's one-inch margins.
     const portraitWidth = 794 - 2 * 96;
@@ -34,8 +34,9 @@ window.intuiMetraPdf = (function () {
     // Grids and pivots: portrait when the columns fit it. DevExpress turns the page for charts, maps
     // and whole dashboards itself. Cards print as arranged on screen, so by their width there; pies and
     // gauges fill the page's width, and portrait leaves room for the filters under them.
+    const elementOf = itemName => document.querySelector('[data-layout-item-name="' + CSS.escape(itemName) + '"]');
     function layoutFor(control, itemName) {
-        const element = document.querySelector('[data-layout-item-name="' + CSS.escape(itemName) + '"]');
+        const element = elementOf(itemName);
         if (!element) return 'Portrait';
         const part = css => element.querySelector(css);
         const isCard = control.dashboard().findItem(itemName)?.itemType() === 'Card';
@@ -54,6 +55,31 @@ window.intuiMetraPdf = (function () {
             (chosen[i.componentName()]?.MasterFilterValues || []).length > 0 && !showTheirValue.includes(i.itemType()));
     }
 
+    // A whole dashboard prints as it is on screen, so a grid only prints the rows showing in it.
+    const isTable = item => ['Grid', 'Pivot'].includes(item.itemType());
+
+    // A view that is one grid or pivot (filter elements aside) is printed as that element: every row,
+    // over as many pages as it takes. Returns its name.
+    function onlyTable(control) {
+        const shown = control.dashboard().items().filter(i => !showTheirValue.includes(i.itemType()));
+        return shown.length === 1 && isTable(shown[0]) ? shown[0].componentName() : null;
+    }
+
+    // Whether a grid or pivot has rows that won't print. Printed rows are shorter than those on screen,
+    // so more fit; but scrolled down, it prints from the first row showing.
+    const printedRow = 18;
+    function rowsLeftOut(control) {
+        return control.dashboard().items().filter(isTable).some(i => {
+            const element = elementOf(i.componentName());
+            const row = element?.querySelector('.dx-data-row, .dx-area-data-cell tr');
+            if (!row?.offsetHeight) return false;
+            const headings = element.querySelector('.dx-datagrid-headers, .dx-area-column-cell')?.offsetHeight || 0;
+            const printed = height => height * printedRow / row.offsetHeight;
+            return [...element.querySelectorAll('.dx-scrollable-container')].some(c => c.scrollHeight > c.clientHeight + 2 &&
+                (c.scrollTop > 2 || printed(c.scrollHeight + headings) > c.clientHeight + headings + 4));
+        });
+    }
+
     function attach(control) {
         const pdf = control.findExtension('dashboardExport'), service = control.remoteService;
         if (!pdf) return;
@@ -66,6 +92,9 @@ window.intuiMetraPdf = (function () {
         service.performPostback = function (url, args, ...rest) {
             const options = args?.DocumentOptions?.pdfExportOptions;
             if (options && !options.PaperKindId) options.PaperKindId = paperIds[options.PaperKind];
+            // The server adds a note under the footer.
+            if (args?.Mode === 'EntireDashboard' && !args.GroupName && rowsLeftOut(control))
+                url += (url.includes('?') ? '&' : '?') + 'rowsLeftOut=true';
             if (!showing) return send.call(this, url, args, ...rest);
             showing(url, args);
             return { fail() { return this; } };
@@ -90,7 +119,7 @@ window.intuiMetraPdf = (function () {
         link.click();
     }
 
-    // The whole dashboard as a PDF in its own tab, to look at and print. The tab opens on the click
+    // The dashboard as a PDF in its own tab, to look at and print. The tab opens on the click
     // itself (later, the browser would block it as a pop-up); where tabs are blocked it's downloaded.
     function print(control, name, done) {
         const pdf = control.findExtension('dashboardExport');
@@ -118,7 +147,11 @@ window.intuiMetraPdf = (function () {
             finally { done(); }
         };
         // exportToPdf sends before it returns, so only this one request is shown rather than downloaded.
-        try { pdf.exportToPdf({ DashboardAutomaticPageLayout: true, ExportFilters: hiddenFilter(control) }, name); }
+        try {
+            const table = onlyTable(control);
+            if (table) pdf.exportDashboardItemToPdf(table, { PageLayout: layoutFor(control, table), ExportFilters: true }, name);
+            else pdf.exportToPdf({ DashboardAutomaticPageLayout: true, ExportFilters: hiddenFilter(control) }, name);
+        }
         catch (e) { fail(e.message); done(); }
         finally { showing = null; }
     }

@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Globalization;
+using System.Xml.Linq;
 using DevExpress.DashboardCommon;
 using DevExpress.DashboardWeb;
 using DevExpress.Drawing;
@@ -25,7 +26,9 @@ internal static class PdfOutput
             if (e.ExportAction != DashboardExportAction.ExportToPdf) return;
             var name = viewName(e.DashboardId) ?? e.DashboardId ?? "";
             if (e.PdfOptions is { } pdf) pdf.DocumentOptions.Title = name;   // what a browser calls the PDF's tab
-            AddFooter(e.Report, name, DateTime.Now);
+            // Set by pdf-output.js: only the browser knows which rows were showing.
+            var rowsLeftOut = new HttpContextAccessor().HttpContext?.Request.Query["rowsLeftOut"].ToString() == "true";
+            AddFooter(e.Report, name, DateTime.Now, rowsLeftOut);
         };
 
     /// <summary>A whole dashboard with nobody there to choose: DevExpress picks the orientation and fits it to the page.</summary>
@@ -36,8 +39,27 @@ internal static class PdfOutput
         ShowTitle = DevExpress.Utils.DefaultBoolean.True,
     };
 
-    /// <summary>View name left, date and time printed centre, page n of m right.</summary>
-    private static void AddFooter(XtraReport report, string name, DateTime printed)
+    /// <summary>A view that is one grid or pivot (filter elements aside, as in pdf-output.js) is exported as
+    /// that element, so every row prints. With no screen to measure, the orientation goes by the number of
+    /// columns. Null: the whole dashboard, laid out as on screen.</summary>
+    public static (string Item, DashboardPdfExportOptions Options)? OnlyTable(XDocument dashboard)
+    {
+        var shown = dashboard.Root?.Element("Items")?.Elements().Where(i => !FilterElements.Contains(i.Name.LocalName)).ToList();
+        if (shown is not [var table] || table.Name.LocalName is not ("Grid" or "Pivot") || table.Attribute("ComponentName")?.Value is not { } item) return null;
+        var narrow = table.Name.LocalName == "Grid" && table.Element("GridColumns")?.Elements().Count() <= 5;
+        return (item, new()
+        {
+            PaperKind = DXPaperKind.A4,
+            PageLayout = narrow ? DashboardExportPageLayout.Portrait : DashboardExportPageLayout.Landscape,
+            ShowTitle = DevExpress.Utils.DefaultBoolean.True,
+        });
+    }
+
+    private static readonly string[] FilterElements = ["ComboBox", "ListBox", "TreeView", "RangeFilter", "DateFilter"];
+
+    /// <summary>View name left, date and time printed centre, page n of m right; under them, a note when
+    /// a grid has more rows than the page shows.</summary>
+    private static void AddFooter(XtraReport report, string name, DateTime printed, bool rowsLeftOut)
     {
         if (report.Bands[BandKind.BottomMargin] is not BottomMarginBand band)
             report.Bands.Add(band = new BottomMarginBand { HeightF = report.Margins.Bottom });
@@ -46,10 +68,10 @@ internal static class PdfOutput
         var top = Math.Min(20f, band.HeightF / 4);
         float side = width * 0.36f, middle = width - 2 * side;
 
-        void Place(XRControl control, float left, float w, TextAlignment align)
+        void Place(XRControl control, float left, float w, TextAlignment align, float down = 0)
         {
             band.Controls.Add(control);   // first: it takes the report's units from here
-            control.BoundsF = new RectangleF(left, top, w, 18);
+            control.BoundsF = new RectangleF(left, top + down, w, 18);
             control.TextAlignment = align;
             control.Font = new DXFont("Tahoma", 8);
             control.ForeColor = Color.DimGray;
@@ -63,5 +85,7 @@ internal static class PdfOutput
         // The month as a word: the same date to a reader in any country.
         Place(new XRLabel { Text = printed.ToString("d MMM yyyy HH:mm", CultureInfo.InvariantCulture) }, side, middle, TextAlignment.TopCenter);
         Place(new XRPageInfo { PageInfo = PageInfo.NumberOfTotal, TextFormatString = "Page {0} of {1}" }, side + middle, side, TextAlignment.TopRight);
+        if (rowsLeftOut)
+            Place(new XRLabel { Text = "Not all rows are shown. To print them all, use the grid's own Export To menu." }, 0, width, TextAlignment.TopLeft, 18);
     }
 }

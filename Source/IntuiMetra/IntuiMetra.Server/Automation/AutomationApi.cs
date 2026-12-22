@@ -133,7 +133,7 @@ public static class AutomationApi
             if (!AutomationStore.Formats.Contains(format)) return Results.BadRequest(new { error = "The format must be pdf, xlsx or png." });
             if (views.Get(code) is not { } view) return Results.NotFound(new { error = $"Custom View {code} not found" });
             if (view.IsExplore) return Results.BadRequest(new { error = $"{view.Name} is an Explore view; automation exports dashboards only for now" });
-            if (views.Load(view.Code) is null) return Results.BadRequest(new { error = $"{view.Name} has no saved design" });
+            if (views.Load(view.Code) is not { } design) return Results.BadRequest(new { error = $"{view.Name} has no saved design" });
             var exporter = new WebDashboardExporter(configurator);
             var size = new Size(1280, 800);
             var ms = new MemoryStream();
@@ -142,7 +142,10 @@ public static class AutomationApi
             {
                 case "pdf":
                     // As the viewer prints it; the view's own paper and layout come with its settings (M56).
-                    exporter.ExportToPdf(view.Code, ms, size, new DashboardState(), PdfOutput.WholeDashboard());
+                    if (PdfOutput.OnlyTable(design) is { } table)
+                        exporter.ExportDashboardItemToPdf(view.Code, table.Item, ms, size, new DashboardState(), table.Options);
+                    else
+                        exporter.ExportToPdf(view.Code, ms, size, new DashboardState(), PdfOutput.WholeDashboard());
                     break;
                 case "xlsx":
                     exporter.ExportToExcel(view.Code, ms, new DashboardState(), new DashboardExcelExportOptions { Format = ExcelFormat.Xlsx });
