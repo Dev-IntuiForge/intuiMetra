@@ -566,10 +566,10 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 |---|---|
 | **Home** | Add element, Edit element; Save, Save as, Open, Delete, Settings; Undo, Redo |
 | **Insert** | Dashboard items, maps, filters, layout |
-| **Data** | Data sources |
+| ~~**Data**~~ | Dropped (recommended, 2026-12-23): with data sources hidden it has nothing left for most users; DevExpress's data source panel moves to Advanced |
 | **Dashboard** | Title, currency, colours, sizing |
 | **Output** | Print setup, file format and name, email wording, kind of send (saved by M56), send a test |
-| **Advanced** (Jeff) | Edit XML, custom SQL, parameters; may be hidden by user or role, with the server refusing too |
+| **Advanced** (Jeff) | Edit XML, data sources and custom SQL, parameters; may be hidden by user or role, with the server refusing too |
 | **Item** (later, when one is selected) | Duplicate, Delete, Convert to, the item's own options |
 
 **Add element and Edit element (Jeff, 2026-12-23): replaces *Build your own…*.** A low-level user works on one element at a time, with no confusion over data sources. **Element** is the word used on screen (DevExpress says *dashboard item*, we've said *widget*).
@@ -595,7 +595,7 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
   - *Save* changes the query for every element using it in this dashboard, and says so when there are others. *Save as* gives this element its own. This replaces making a copy silently.
   - Both keep the query in the open dashboard; saving the Custom View makes it permanent. *Save as* asks for the name and has the tick box *Offer it in other dashboards too*.
 - **Choosing another query while editing** keeps the chosen fields the new query also has, and lists the ones it would drop before going ahead.
-- **The data source is made or reused without being mentioned.**
+- **No data source prompt for now (Jeff, 2026-12-23):** everything is in the one PostgreSQL database, so the form makes or reuses the data source without mentioning it. A *Data source* drop-down above *Query* can come later if there is ever a second one; until then each query is taken to be on the `IntuiMetra` connection, so nothing saved now needs changing.
 - **Simple first, Advanced when ready (Jeff):** Simple has the query, the kind of element, fields, captions and the usual summary. *Advanced* opens in the same dialog: other summaries, hidden fields, drill-down, more conditions, *Set as default caption*. Skilled users save time with it too, and still have the other tabs.
 - **Recommended rules for Edit:**
   - It changes only what the dialog shows. Colours, conditional formats, sorting and anything else done in the designer are kept.
