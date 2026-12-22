@@ -450,16 +450,23 @@ A Custom View is a sequence of optional parts:
       <Sql>SELECT …</Sql>
       <Layout>…</Layout>                    <!-- columns, order, filters, grouping, pivot -->
     </Explore>
-    <Automation name="SAP sales">           <!-- what is sent, and how -->
-      <Source type="explore" ref="SalesLines" />   <!-- or type="widget" ref="gridDashboardItem1", or type="dashboard" -->
-      <Output format="csv" fileName="sales_{date}" />
-      <Method type="ftp" when="newRows" />  <!-- the address and login stay in the site's job -->
+    <Automation name="SAP sales">           <!-- one delivery: what is sent, and how; as many as needed -->
+      <Method type="ftp" when="newRows" test="SalesLines" />  <!-- the address and login stay in the site's job -->
+      <Output source="explore" ref="SalesLines" format="csv" fileName="sales_{date}" />
+    </Automation>
+    <Automation name="Weekly summary">
+      <Method type="email" when="always" />
+      <Output source="dashboard" format="pdf" fileName="summary_{date}" />
+      <Output source="widget" ref="chartDashboardItem1" format="xlsx" fileName="tenders_{date}" />
     </Automation>
   </Custom>
 </UserData>
 ```
 
 - **Explore is the preferred source for data feeds (agreed, Jeff 2026-12-23);** widgets and whole dashboards are for reports.
+- **One Custom View can define several outputs (agreed, Jeff 2026-12-23).** Each `Automation` subnode is one delivery with its own method; each `Output` in it is one file with its own source, format and name. So files that belong together go in one email, and different destinations are separate deliveries.
+  - A site's job switches each delivery on or off and gives it its schedule and recipients, so an imported view sends nothing until the site sets it up.
+  - Each delivery is logged and retried by itself: a failed FTP upload doesn't stop the email. Within a delivery, if one file fails nothing is sent, so nobody gets half a set.
 - **As read here, to confirm with Jeff:** a dashboard can carry its own Explore definitions, so a dashboard and its feeds travel as one Custom View. A stand-alone Explore view uses the same `Custom` node, so it can carry an `Automation` subnode too, and an Explore feed then arrives at another site with its output defined.
 - **SQL in the `Explore` subnode gets Explore's own checks** on save, import and run: one SELECT, the reader login, the user's or job's data scope. `DashboardPolicy` doesn't look there today, and Edit XML or a package can put anything in it.
 - Existing Explore views (SQL and layout in their own columns) keep working as they are.
