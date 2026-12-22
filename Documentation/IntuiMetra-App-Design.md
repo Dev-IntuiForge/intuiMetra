@@ -602,6 +602,8 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 
   - **Query:** a drop-down, with *Save* and *Save as* buttons beside it at the drop-down's height. *Add* starts on the prompt *Select a query*, with the rest greyed out until one is chosen. *Edit* fills the form from the focused element. The list has the queries already in this dashboard first, then the ready-made ones by category.
   - **Show as:** a drop-down with icons, on Grid for a new element. The icons are DevExpress's own, copied as the Insert tab's are, so the same picture means the same thing in both. Types not built yet aren't listed.
+  - **Which elements the form offers (decided, Jeff 2026-12-23): grid, pivot and chart only,** for unskilled users. Everything else (cards, gauges, maps, filters and so on) stays with advanced users, on the *Insert* tab with DevExpress's own options.
+    - *Proposed, not built:* the same form and field list, with one more choice per field, *Where*. Pivot: Rows, Columns or Values. Chart: Along the bottom, Split by or Values, plus a kind of chart (bar, line, area and so on). It's filled in by default: text and dates go to Rows or Along the bottom, numbers to Values. *Where* belongs to the element, so it never changes the query. Changing *Show as* keeps the fields, captions and summaries.
   - **Changes to the query are detected.** Choosing another query, Cancel or closing asks first if a change would be lost.
   - **Apply finishes:** it creates or updates the element. With unsaved query changes it asks first: *Save*, *Save as* or *Go back*.
 - **Two kinds of change, two flags (decided, Jeff 2026-12-23).** *A query is changed if its set of fields is changed.* Everything else is a change to the element's own field collection:
