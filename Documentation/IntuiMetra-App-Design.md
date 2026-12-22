@@ -784,7 +784,7 @@ Safeguards:
 - **A queue in the server** sends at a steady rate and retries, so a large run doesn't hold up dashboards, and a restart neither loses nor repeats an email.
 - **Email goes through an IntuiForge mail service,** which the portal's Postmark account could provide. The server hands each email to IntuiPortal, which checks the client's key, sends it and counts it.
   - **That is where the billing count belongs:** one place for all clients, and the client can't change it. The server keeps its own log too, so a query on a bill can be answered line by line.
-  - **What counts:** one per recipient. Retries and emails refused before sending aren't counted.
+  - **What counts (Jeff, 2026-12-22): the portal records a count for every successful email,** one per recipient. Retries and refused emails aren't counted. *To settle:* whether successful means accepted by Postmark (known at once) or delivered (needs Postmark's delivery webhook, which the portal doesn't handle yet).
   - **Monthly** per client and product, to go on the invoice like other usage.
   - A warning near an agreed limit, and a hard stop well above it, so a badly set-up job can't send thousands.
 - **Or the client's own mail** (Microsoft 365 or SMTP). It isn't billed, and personal details don't pass through IntuiForge, but it has the client's sending limits. The server can still count it for information.
