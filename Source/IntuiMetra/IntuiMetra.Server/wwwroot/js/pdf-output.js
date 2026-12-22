@@ -18,10 +18,11 @@ window.intuiMetraPdf = (function () {
     }
 
     // The width the columns need to be read without squeezing, from the headings and rows drawn now.
-    function neededWidth(root) {
+    function neededWidth(...roots) {
         const widest = [];
-        for (const row of root.querySelectorAll('tr')) {
-            if (row.querySelector('[colspan]:not([colspan="1"])')) continue;
+        for (const row of roots.flatMap(r => r ? [...r.querySelectorAll('tr')] : [])) {
+            // Not a row of plain cells: a spanning heading, or a pivot's outer table.
+            if (row.querySelector('table, [colspan]:not([colspan="1"])')) continue;
             [...row.children].forEach((cell, i) => {
                 const text = cell.innerText.trim();
                 if (text) widest[i] = Math.max(widest[i] || 0, textWidth(text) + cellGap);
@@ -35,9 +36,12 @@ window.intuiMetraPdf = (function () {
     // gauges fill the page's width, and portrait leaves room for the filters under them.
     function layoutFor(control, itemName) {
         const element = document.querySelector('[data-layout-item-name="' + CSS.escape(itemName) + '"]');
-        const table = element?.querySelector('.dx-datagrid, .dx-pivotgrid');
+        if (!element) return 'Portrait';
+        const part = css => element.querySelector(css);
         const isCard = control.dashboard().findItem(itemName)?.itemType() === 'Card';
-        const width = table ? neededWidth(table) : isCard ? element.offsetWidth : 0;
+        const width = part('.dx-pivotgrid') ? neededWidth(part('.dx-area-row-cell')) + neededWidth(part('.dx-area-column-cell'), part('.dx-area-data-cell'))
+            : part('.dx-datagrid') ? neededWidth(part('.dx-datagrid'))
+            : isCard ? element.offsetWidth : 0;
         return width > portraitWidth ? 'Landscape' : 'Portrait';
     }
 

@@ -24,7 +24,7 @@ internal static class PdfOutput
             // The same event serves image exports, which have no pages.
             if (e.ExportAction != DashboardExportAction.ExportToPdf) return;
             var name = viewName(e.DashboardId) ?? e.DashboardId ?? "";
-            e.PdfOptions.DocumentOptions.Title = name;   // what a browser calls the PDF's tab
+            if (e.PdfOptions is { } pdf) pdf.DocumentOptions.Title = name;   // what a browser calls the PDF's tab
             AddFooter(e.Report, name, DateTime.Now);
         };
 

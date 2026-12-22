@@ -160,6 +160,7 @@ window.intuiMetra = (function () {
         btnDesktop.setAttribute('aria-pressed', String(!mobile));
         btnMobile.setAttribute('aria-pressed', String(mobile));
         content.classList.toggle('phone', mobile && localStorage.getItem(layoutKey) === 'mobile');
+        updatePrint();
     }
     function setLayout(choice) {
         localStorage.setItem(layoutKey, choice);
@@ -173,7 +174,13 @@ window.intuiMetra = (function () {
     // Print: always the whole dashboard, as a PDF in its own tab (each element has its own Export To menu).
     const btnPrint = $('printButton');
     let printing = false;
-    function updatePrint() { btnPrint.disabled = printing || !loaded || !control; }
+    // DevExpress can't lay out the Mobile layout on a page: only the title would print.
+    const printTitle = btnPrint.title;
+    function updatePrint() {
+        const mobile = isMobile();
+        btnPrint.disabled = printing || !loaded || !control || mobile;
+        btnPrint.title = mobile ? 'Switch to Desktop to print this dashboard' : printTitle;
+    }
     btnPrint.addEventListener('click', () => {
         printing = true; updatePrint();
         const v = views.find(x => x.code === loaded);
