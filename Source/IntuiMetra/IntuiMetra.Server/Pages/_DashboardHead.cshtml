@@ -28,6 +28,10 @@
 <script src="/lib/dashboard/js/dx-dashboard.min.js" asp-append-version="true"></script>
 <style>html, body { margin: 0; height: 100%; }</style>
 <script>
+    // Dates and numbers as the browser's language writes them; DevExtreme's own default is US English.
+    // Checked first: a code the browser itself refuses would stop every dashboard drawing.
+    try { new Intl.NumberFormat(navigator.language); DevExpress.localization.locale(navigator.language); } catch { }
+
     // The spinning IntuiMetra mark in place of DevExtreme's spinner, wherever a dashboard,
     // item or designer panel shows "loading" (load panels and load indicators).
     (function () {

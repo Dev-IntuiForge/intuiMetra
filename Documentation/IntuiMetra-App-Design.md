@@ -245,6 +245,8 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **AI agents** read the captions as well as `COMMENT ON` (§4.2), so the items they make are captioned like a person's, and alias the columns in the SQL they write from it.
 - **The user's language:** from the user's setting, else the site default. The spike can start with the default language only.
 - **Related:** D80 already has `metra.custom_field_label` for custom field captions. Whether that merges into this table is open (O-M14).
+- **Languages (Jeff, 2026-12-23):** Spanish comes first for IntuiMetra's own wording. German and Japanese are the other two, as in FQ360, which used DevExpress's own translations only. DevExpress supplies all three for the dashboard's server side (`DevExpress.Dashboard.Core.es`, `.de`, `.ja`) and for DevExtreme; the browser side of the dashboard needs its own message files. Not built.
+- **Date and number formats (built 2026-12-23):** dashboards follow the browser's language, as Explore and Automation did; before, they were always US. Exports made by the server use the server's own Windows format. Once a user has a language setting, both should take it from there.
 - **Built (2026-12-22):** the table, IntuiMetra's default captions for `sales_daily` and `on_hand`, and saving a default from the field picker (§4.10). Applying captions at load, translations and the *Captions* screen aren't built.
 
 ### 4.9 Explore: SQL analysis without a dashboard (M48, decided 2026-12-20, spike built)
