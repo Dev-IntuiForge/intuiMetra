@@ -658,8 +658,9 @@ RP9 stores are numbered within a subsidiary (`SBS_NO` + `STORE_NO`), Prism's by 
 | TO qty for a store | per-store qty on the TO item; totals `fidTOItmTotalQty`, `fidTOItmTotalQtySent` | `TORD_QTY.ORD_QTY` | `TOrdQty.ord_qty` | `ordered_qty` |
 | TO qty sent to a store | as above | `TORD_QTY.SENT_QTY` | `TOrdQty.sent_qty` | `fulfilled_qty` |
 
-- **Signs on TO quantities (Prism documents this; checked on RP9 data 2026-12-22):** a positive `ORD_QTY` is the qty assigned to that store; a negative one is the qty given up by the origin (always the header's store). **The negative row can't be relied on for the line total:** several TOs have none, and on one line it says 4 while the stores add up to 7. The agent loads positive rows as allocations, takes their sum as the line's qty, and reports a mismatch.
-- **RP9 lines hold no quantity:** `PO_ITEM` and `TORD_ITEM` have no qty column, so the line qty is always the sum of its allocations. "Allocated vs lines" can't differ on RP9 data; the independent check is RP9's own counters in `INVN_SBS_QTY`.
+- **Signs on TO quantities (Prism documents this; checked on RP9 data 2026-12-22):** a positive `ORD_QTY` is the qty assigned to that store. A negative one, on the origin's row, is **the line's own ordered qty**. The two should match, but Retail Pro lets the stores be allocated more than the line (TO 00000216 line 3: 4 ordered, 7 allocated), so the difference is loaded as it is and noted. Where there is no negative row, the line qty is the sum of the allocations.
+- **RP9 lines hold no quantity:** `PO_ITEM` and `TORD_ITEM` have no qty column. A PO line's qty is the sum of its `PO_QTY` rows, as RP9's on-order counter adds them.
+- **Marked-for POs in RP9 (POs 6 and 7):** a single-store one holds its whole qty on the ship-to store's row, and only `MARKEDFOR_STORE_NO` says who it is for, so the agent allocates it to that store and keeps the ship-to in `extra.held_at_store`. A multistore one has a `PO_QTY` row per store and still carries a store in `MARKEDFOR_STORE_NO`, which doesn't describe the split. The type is 1 for both; the rows tell them apart.
 - **Over-receipts are kept as they are** (ordered 9, received 10 gives −1 outstanding), as RP9 holds them.
 - Summing raw TO quantity rows would cancel to zero, which would break TO reporting.
 - **Multi-subsidiary lines:** `PO_ITEM.SRC_SBS_NO` / `TORD_ITEM.SRC_SBS_NO` records which subsidiary an item was pulled from on a multi-sub PO or TO. Kept on the line.
@@ -669,7 +670,7 @@ RP9 stores are numbered within a subsidiary (`SBS_NO` + `STORE_NO`), Prism's by 
 | Meaning | RP9 | Prism | Datastore |
 |---|---|---|---|
 | Status | `PO.STATUS` | 0 Pending, 1 Completed, 2 WIP | `order_status` (mapped) |
-| Approval | `APPROV_STATUS` (Approved, Rejected, Waiting for approval, On hold; **numbers to confirm**, every PO on the dev database has 2, so the agent keeps the raw code in `extra`), `APPROVBY_ID`, `APPROV_DATE` | same | approval status, by, date (to add) |
+| Approval | `APPROV_STATUS` (Approved, Rejected, Waiting for approval, On hold; **numbers to confirm**: the RP9 comment and XML definitions list the names without numbers. Every PO has 2, new ones included; counting from 0 that is Waiting for approval. The agent keeps the raw code in `extra`), `APPROVBY_ID`, `APPROV_DATE` | same | approval status, by, date (to add) |
 | Pending PO; held; active; verified | `PENDING_PO`, `HELD`, `ACTIVE`, `VERIFIED` | same | flags (to add) |
 | Raised from a sales order | `FROM_SO`, `SO_SID` | same | link to the SO's `order_document` (to add) |
 | Reference PO | `REF_PO_SID` | same | link (to add) |

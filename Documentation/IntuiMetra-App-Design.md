@@ -656,20 +656,31 @@ Recommended:
 **The RP9 agent (`Agents\RP9`)** reads with Oracle's managed driver in one read-only transaction, because `reportuser` isn't strictly read-only (it can write to three `REPORT_*` scratch tables and create its own objects). It loads seasons, the chosen subsidiaries, stores (not RP9's own 250 and up), employees, vendors, DCS, customers, styles, items, receipts with tenders, and POs and TOs with store allocations.
 
 **What counts as a sale follows RP9's own report code:**
-- `INVC_TYPE` 0 is a sale and 2 a return. Cancelled, held, lost sale, check-in/out and high-security receipts aren't loaded; the run's notes count them.
-- **To confirm:** *Exit POS* receipts (type 7, abandoned at the till) are left out, although RP9's summary modifier would count them as +1.
+- `INVC_TYPE` 0 is a sale and 2 a return, by the schema comment, the RP9 XML definitions and the data (there is no type 1). Cancelled (`STATUS` 1), held, lost sale, check-in/out and high-security receipts aren't loaded; the run's notes count them.
+- **Quantities are signed within the document.** On a sale +1 takes stock and −1 returns it; on a return +1 adds stock and −1 takes it. So net sold is sales less returns, and the stock change is its opposite.
+- High-security receipts (type 7, with a `HISEC_TYPE` such as Exit POS or Open Drawer) are not sales (Jeff, 2026-12-22).
 - Reversed receipts and their reversals are both loaded and net to zero.
-- Kit header rows (`KIT_FLAG` 2 and 3) are left out, because their components carry the price. RP9's order and receipt views do the same.
+- **Kits and packages (Jeff, 2026-12-22)** share a structure, and the header and its components hold the same money. Reports count the kit or package, never its components. Every line is loaded, with `kit_role`, `parent_line_id` and two flags:
+
+| `KIT_FLAG` | Line | `counts_as_sale` | `affects_stock` |
+|---|---|---|---|
+| 1 | Kit (assembled, stocked as itself) | Yes | Yes |
+| 4 | Kit item | No | No |
+| 3 | Package (sold at its own price, not stocked) | Yes | No |
+| 5 | Package item | No | Yes |
+| 2 | Broken kit (**assumed** to act as a package, as RP9's views group 2 with 3; none in the test data) | Yes | No, but its items do |
+
+  `report.sales_rows` leaves out components. RP9's own views do the opposite (they drop the package and count its items): the totals agree, but the items sold differ. The stock movement slice must use `affects_stock`.
 - A receipt's percentage discount is spread over its lines. An amount-only discount stays on the header.
 
-**Checked against RP9 on L15-JEFF, in a separate database (`intuiforge_rp9`):** 697 receipts and 18 orders. All 48 item × store PO and TO counters in `INVN_SBS_QTY` equal the loaded allocations. Net sales by store equal RP9's formula within 5 cents (each line rounded to cents, D79). 695 of 697 receipts equal their payments; the other two (433 and 436) don't balance in RP9 either.
+**Checked against RP9 on L15-JEFF, in a separate database (`intuiforge_rp9`):** 697 receipts and 20 orders. Units sold and stock change by store match RP9 exactly, and net sales are within 6 cents (each line rounded to cents, D79). PO and TO quantities match RP9's counters in `INVN_SBS_QTY`; for the two marked-for POs RP9 counts everything as on order at the ship-to store. 695 of 697 receipts equal their payments; the other two (433 and 436) don't balance in RP9 either.
 
 **Not in this slice:**
 - stock movements, so `report.sales_daily`, `core.v_sales_line` and on hand are empty for RP9 (use `report.sales_rows`); vouchers, slips, adjustments, sales orders and prices;
 - order links (TO to PO, PO to sales order), `SRC_SBS_NO`, reasons, workstations and currency;
 - deletes in RP9;
 - streaming: receipt lines are held in memory during a read, which must change before a first full load of a large site;
-- marked-for and multi-subsidiary orders are mapped but untested: this database has only drop ship POs and single-subsidiary TOs.
+- multi-subsidiary orders are mapped but untested: this database has none.
 
 ### 6.2 Agent schemas
 

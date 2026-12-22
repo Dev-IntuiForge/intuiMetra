@@ -1180,11 +1180,18 @@ CREATE TABLE core.sales_document_line (
     gift_card_ref       core.code_t,                   -- [PoS v0]
     employee_id         core.id_t REFERENCES core.employee,
     returns_line_id     core.id_t REFERENCES core.sales_document_line,
+    -- Kits and packages: the header and its components hold the same money, so only one side is a sale.
+    -- A kit is sold and stocked as itself; a package is sold as itself but its items leave stock.
+    kit_role            varchar(20) CHECK (kit_role IN ('KIT','BROKEN_KIT','PACKAGE','KIT_ITEM','PACKAGE_ITEM')),
+    parent_line_id      core.id_t REFERENCES core.sales_document_line ON DELETE CASCADE,   -- a component's kit or package
+    counts_as_sale      boolean NOT NULL DEFAULT true,     -- false = a component: never sum it with the sales
+    affects_stock       boolean NOT NULL DEFAULT true,     -- false = a package line or a kit's component
     extra               jsonb,
     UNIQUE (document_id, line_no),
     CONSTRAINT ck_sdl_price_tax CHECK (line_ext_price + line_ext_tax = line_ext_price_wt)   -- D60
 );
 CREATE INDEX ix_sales_document_line_variant ON core.sales_document_line (variant_id);
+CREATE INDEX IF NOT EXISTS ix_sales_document_line_parent ON core.sales_document_line (parent_line_id) WHERE parent_line_id IS NOT NULL;
 
 CREATE TABLE core.sales_line_tax (       -- [PoS v0] more than one tax per line
     line_id          core.id_t NOT NULL REFERENCES core.sales_document_line ON DELETE CASCADE,

@@ -62,7 +62,7 @@ const views = [
         ['doc_header_discount', 'num', 'h.header_discount'], ['doc_total_discount', 'num', 'h.total_discount'],
         ['doc_fee', 'num', 'h.fee'], ['doc_shipping', 'num', 'h.shipping'], ['doc_tax', 'num', 'h.total_tax'], ['doc_rounding', 'num', 'h.rounding'],
         ['doc_total', 'num', 'h.total'], ['doc_total_wt', 'num', 'h.total_wt'], ['doc_item_count', 'num', 'h.item_count'], ['doc_tender_total', 'num', 'h.tender_total']] },
-      LINE: { from: `JOIN core.sales_document_line l ON l.document_id = h.id ${itemJoin} LEFT JOIN core.employee le ON le.id = l.employee_id LEFT JOIN core.reason_code rr ON rr.id = l.return_reason_id LEFT JOIN core.reason_code dr ON dr.id = l.discount_reason_id`,
+      LINE: { from: `JOIN core.sales_document_line l ON l.document_id = h.id AND l.counts_as_sale ${itemJoin} LEFT JOIN core.employee le ON le.id = l.employee_id LEFT JOIN core.reason_code rr ON rr.id = l.return_reason_id LEFT JOIN core.reason_code dr ON dr.id = l.discount_reason_id`,
         row: 'l.id', line: 'l.line_no', cols: [
         ['line_kind', 'text', 'l.line_kind'], ...itemCols, ['line_description', 'text', 'l.description'],
         ['sales_person_code', 'text', 'le.employee_code'], ['discount_reason', 'text', 'dr.code'], ['return_reason', 'text', 'rr.code'],

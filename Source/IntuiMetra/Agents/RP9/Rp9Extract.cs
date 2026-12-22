@@ -5,13 +5,17 @@ namespace IntuiMetra.Agent.RP9;
 /// <summary>
 /// RP9 to canonical records. The receipt rules are RP9's own (packages CMS_RP_SUMMARY and view
 /// INVOICE_OV), checked against its data on 2026-12-22:
-///   INVC_TYPE   0 sale, 2 return (quantities positive on the document), 3/4 check-in/out,
-///               6 lost sale, 7 high security (HISEC_TYPE 1 = Exit POS, a receipt abandoned at the till)
-///   STATUS 1    cancelled
+///   INVC_TYPE   0 sale, 2 return; the rest aren't sales (3/4 check-in/out, 6 lost sale, 7 high security...)
+///   QTY         signed within its document: a return's +1 adds stock, so net sold = sales - returns
+///   STATUS      1 cancelled, 2 normal, 0 changed
 ///   PROC_STATUS 65536 reversed, 131072 its reversal
-///   KIT_FLAG    2 broken kit, 3 package: header rows whose components carry the price
+///   KIT_FLAG    1 kit: sold and stocked as itself, its items (4) are neither
+///               3 package: sold at its own price but not stocked; its items (5) are stocked, not sold
+///               2 broken kit: taken as a package, since its items leave stock (RP9 groups 2 with 3)
 ///   USE_VAT     1 = prices include tax
-/// Orders: PO_ITEM and TORD_ITEM hold no quantity; it is the sum of PO_QTY / TORD_QTY.
+/// Orders: PO_ITEM and TORD_ITEM hold no quantity. A PO line's is the sum of PO_QTY (RP9's on-order counter
+/// adds them the same way). A TO line's is on the origin store's negative TORD_QTY row; Retail Pro lets the
+/// stores be allocated more than that.
 /// </summary>
 internal sealed class Rp9Extract(Rp9Source source, AgentWriter writer, int[] subsidiaries, DateTime? since)
 {
@@ -176,6 +180,8 @@ internal sealed class Rp9Extract(Rp9Source source, AgentWriter writer, int[] sub
             if (!po) row["ref_doc_type"] = Number(row, "ref_doc_type") switch { null => null, 3 => "PO", 7 => "VOUCHER", var other => other.ToString() };
 
             var byLine = quantities.Of(key).GroupBy(q => Number(q, "line_no")).ToDictionary(g => g.Key!.Value, g => g.ToList());
+            var singleMarkedFor = po && (string)row["type_key"]! is "PO:1" or "PO:3"
+                && byLine.Values.SelectMany(q => q).All(q => Number(q, "site_key") == Number(row, "ship_to_key"));
             var outLines = new List<Dictionary<string, object?>>();
             foreach (var line in lines.Of(key))
             {
@@ -185,9 +191,13 @@ internal sealed class Rp9Extract(Rp9Source source, AgentWriter writer, int[] sub
                 var origin = po ? [] : rows.Where(q => Number(q, "ordered") < 0).ToList();
                 var allocations = rows.Except(origin).ToList();
                 var ordered = allocations.Sum(q => Number(q, "ordered") ?? 0);
-                if (origin.Count > 0 && -origin.Sum(q => Number(q, "ordered")) != ordered)
-                    writer.Note("WARNING", "TO_ORIGIN_MISMATCH", "order_document", key,
-                        $"Transfer order {row["document_no"]} line {no}: the origin store gives {-origin.Sum(q => Number(q, "ordered"))}, but the stores are allocated {ordered}. Loaded as allocated.");
+                if (origin.Count > 0 && -origin.Sum(q => Number(q, "ordered") ?? 0) is var onLine && onLine != ordered)
+                {
+                    writer.Note("INFO", "ALLOCATED_NOT_ORDERED", "order_document", key, $"Transfer order {row["document_no"]} line {no}: {onLine} ordered, {ordered} allocated to stores.");
+                    ordered = onLine;
+                }
+                // A single-store marked-for PO holds its quantity at the ship-to store; the store it is for is on the header.
+                var markedFor = po && Number(row, "marked_for_key") is not null && singleMarkedFor;
                 var price = Number(line, "price") ?? 0;
                 var rate = 1 + (Number(line, "tax_perc") ?? 0) / 100;
                 outLines.Add(new()
@@ -197,7 +207,9 @@ internal sealed class Rp9Extract(Rp9Source source, AgentWriter writer, int[] sub
                     ["price"] = vat ? price / rate : price, ["price_wt"] = vat ? price : price * rate, ["cost"] = line["cost"],
                     ["allocations"] = allocations.Select(q => new Dictionary<string, object?>
                     {
-                        ["company"] = q["company"], ["site_key"] = q["site_key"], ["ordered_qty"] = Number(q, "ordered") ?? 0, ["fulfilled_qty"] = Number(q, "fulfilled") ?? 0,
+                        ["company"] = q["company"], ["site_key"] = markedFor ? row["marked_for_key"] : q["site_key"],
+                        ["held_at_key"] = markedFor ? q["site_key"] : null,
+                        ["ordered_qty"] = Number(q, "ordered") ?? 0, ["fulfilled_qty"] = Number(q, "fulfilled") ?? 0,
                     }).ToList(),
                 });
             }
@@ -213,14 +225,13 @@ internal sealed class Rp9Extract(Rp9Source source, AgentWriter writer, int[] sub
         var from = since?.AddDays(-1) ?? new DateTime(1900, 1, 1);
         var scope = $"h.sbs_no IN ({_sbs}) AND CAST(h.modified_date AS DATE) >= :since";
         // Only real sales become documents. Reversed receipts and their reversals are both kept: they net to nothing.
-        var sale = $"{scope} AND h.invc_type IN (0, 2) AND NVL(h.status, 0) = 0 AND h.held = 0";
+        var sale = $"{scope} AND h.invc_type IN (0, 2) AND NVL(h.status, 0) <> 1 AND h.held = 0";
 
         foreach (var row in source.Read($"""
             SELECT kind, COUNT(*) n FROM (
-                SELECT CASE WHEN h.held = 1 THEN 'held' WHEN h.invc_type = 7 AND h.hisec_type = 1 AND NVL(h.status, 0) = 0 THEN 'abandoned at the till (Exit POS)'
-                            WHEN h.invc_type = 7 THEN 'other high security' WHEN h.status = 1 THEN 'cancelled' WHEN h.invc_type = 6 THEN 'lost sale'
+                SELECT CASE WHEN h.held = 1 THEN 'held' WHEN h.invc_type = 7 THEN 'high security' WHEN h.status = 1 THEN 'cancelled' WHEN h.invc_type = 6 THEN 'lost sale'
                             WHEN h.invc_type IN (3, 4) THEN 'check-in or check-out' ELSE 'unknown type ' || h.invc_type END kind
-                FROM invoice h WHERE {scope} AND NOT (h.invc_type IN (0, 2) AND NVL(h.status, 0) = 0 AND h.held = 0)) GROUP BY kind ORDER BY kind
+                FROM invoice h WHERE {scope} AND NOT (h.invc_type IN (0, 2) AND NVL(h.status, 0) <> 1 AND h.held = 0)) GROUP BY kind ORDER BY kind
             """, ("since", from)))
             writer.Note("INFO", "NOT_A_SALE", "sales_document", null, $"{row["n"]} receipts not loaded: {row["kind"]}.");
 
@@ -228,6 +239,7 @@ internal sealed class Rp9Extract(Rp9Source source, AgentWriter writer, int[] sub
         const string net = "(1 - NVL(h.disc_perc, 0) / 100)";   // the receipt's % discount, spread over its lines as RP9's reports do
         var lines = new Children(source.Read($"""
             SELECT x.parent, x.line_no, x.variant_key, x.employee_key, x.sgn * x.qty line_qty, x.qty doc_line_qty,
+                   x.kit_flag, x.pkg_item_key, x.pkg_seq_no,
                    x.orig doc_line_orig_price, x.orig_wt doc_line_orig_price_wt, x.net * x.price doc_line_price, x.net * x.price_wt doc_line_price_wt,
                    x.sgn * x.qty * x.orig doc_line_ext_orig_price, x.sgn * x.qty * x.orig_wt doc_line_ext_orig_price_wt,
                    x.sgn * x.qty * (x.orig - x.net * x.price) doc_line_ext_discount, x.sgn * x.qty * (x.orig_wt - x.net * x.price_wt) doc_line_ext_discount_wt,
@@ -235,12 +247,13 @@ internal sealed class Rp9Extract(Rp9Source source, AgentWriter writer, int[] sub
                    x.cost doc_line_cost, x.sgn * x.qty * x.cost doc_line_ext_cost, x.sgn * x.qty * (x.net * x.price - x.cost) doc_line_ext_margin
             FROM (SELECT TO_CHAR(l.invc_sid) parent, l.invc_sid, l.item_pos line_no, TO_CHAR(l.item_sid) variant_key, l.clerk_id employee_key,
                          {sign} sgn, {net} net, l.qty, NVL(l.cost, 0) cost,
+                         NVL(l.kit_flag, 0) kit_flag, TO_CHAR(l.pkg_item_sid) pkg_item_key, l.pkg_seq_no,
                          CASE WHEN h.use_vat = 1 THEN l.price - NVL(l.tax_amt, 0) ELSE l.price END price,
                          CASE WHEN h.use_vat = 1 THEN l.price ELSE l.price + NVL(l.tax_amt, 0) + NVL(l.tax_amt2, 0) END price_wt,
                          CASE WHEN h.use_vat = 1 THEN l.orig_price - NVL(l.orig_tax_amt, 0) ELSE l.orig_price END orig,
                          CASE WHEN h.use_vat = 1 THEN l.orig_price ELSE l.orig_price + NVL(l.orig_tax_amt, 0) + NVL(l.orig_tax_amt2, 0) END orig_wt
                   FROM invc_item l JOIN invoice h ON h.invc_sid = l.invc_sid
-                  WHERE {sale} AND NVL(l.kit_flag, 0) NOT IN (2, 3)) x
+                  WHERE {sale}) x
             ORDER BY x.invc_sid, x.line_no
             """, ("since", from)));
         var tenders = new Children(source.Read($"""
@@ -263,11 +276,36 @@ internal sealed class Rp9Extract(Rp9Source source, AgentWriter writer, int[] sub
         {
             var key = (string)row["key"]!;
             if (row["source_modified"] is string modified && string.CompareOrdinal(modified, watermark) > 0) watermark = modified;
-            row["lines"] = lines.Of(key);
+            row["lines"] = KitRoles(key, row["document_no"], lines.Of(key));
             row["tenders"] = tenders.Of(key);
             Emit("sales_document", row);
         }
         writer.End("sales_document", watermark);
+    }
+
+    /// <summary>
+    /// What each line is to a kit or package, whether it is a sale and whether it moves stock. Header and
+    /// components carry the same money, so counting both would double it.
+    /// </summary>
+    private List<Dictionary<string, object?>> KitRoles(string key, object? documentNo, List<Dictionary<string, object?>> lines)
+    {
+        foreach (var line in lines)
+        {
+            var flag = (int)(Number(line, "kit_flag") ?? 0);
+            if (flag is >= 1 and <= 5)
+            {
+                var parent = flag < 4 ? null : lines.FirstOrDefault(p => (int)(Number(p, "kit_flag") ?? 0) is >= 1 and <= 3
+                    && Equals(p["pkg_item_key"], line["pkg_item_key"]) && Equals(p["pkg_seq_no"], line["pkg_seq_no"]));
+                if (flag >= 4 && parent is null)
+                    writer.Note("WARNING", "KIT_ITEM_ALONE", "sales_document", key, $"Receipt {documentNo} line {line["line_no"]} is a kit or package item without its kit or package.");
+                line["kit_role"] = flag switch { 1 => "KIT", 2 => "BROKEN_KIT", 3 => "PACKAGE", 4 => "KIT_ITEM", _ => "PACKAGE_ITEM" };
+                line["parent_line_no"] = parent?["line_no"];
+                line["counts_as_sale"] = flag < 4;
+                line["affects_stock"] = flag is 1 or 5 || (flag == 4 && parent is not null && Number(parent, "kit_flag") == 2);
+            }
+        }
+        foreach (var line in lines) { line.Remove("kit_flag"); line.Remove("pkg_item_key"); line.Remove("pkg_seq_no"); }
+        return lines;
     }
 
     private static decimal? Number(Dictionary<string, object?> row, string name) =>

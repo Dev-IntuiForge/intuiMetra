@@ -1195,4 +1195,12 @@ SELECT core.apply_scope_policy('core.order_document_line',
     '(' || core.scope_expr(ARRAY['site_id', 'counterpart_site_id'])
     || ' OR EXISTS (SELECT 1 FROM core.order_document h WHERE h.id = order_document_line.document_id))');
 
+-- Kits and packages (2026-12-22): which receipt lines are sales, and which move stock.
+ALTER TABLE core.sales_document_line
+    ADD COLUMN IF NOT EXISTS kit_role varchar(20) CHECK (kit_role IN ('KIT','BROKEN_KIT','PACKAGE','KIT_ITEM','PACKAGE_ITEM')),
+    ADD COLUMN IF NOT EXISTS parent_line_id core.id_t REFERENCES core.sales_document_line ON DELETE CASCADE,
+    ADD COLUMN IF NOT EXISTS counts_as_sale boolean NOT NULL DEFAULT true,
+    ADD COLUMN IF NOT EXISTS affects_stock boolean NOT NULL DEFAULT true;
+CREATE INDEX IF NOT EXISTS ix_sales_document_line_parent ON core.sales_document_line (parent_line_id) WHERE parent_line_id IS NOT NULL;
+
 \ir document_rows.sql

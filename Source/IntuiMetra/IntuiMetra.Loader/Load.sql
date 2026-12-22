@@ -255,8 +255,9 @@ SELECT core.new_id() AS id, c.old_id AS document_id, l.value AS data FROM change
 INSERT INTO core.order_document_line (id, document_id, source_system_id, line_no, variant_id, ordered_qty, fulfilled_qty, doc_line_cost, doc_line_price, doc_line_price_wt)
 SELECT s.id, s.document_id, current_setting('loader.source')::int, (s.data->>'line_no')::int, (SELECT x.id FROM core.product_variant x WHERE x.source_system_id = current_setting('loader.source')::int AND x.source_company = '' AND x.source_key = s.data->>'variant_key'), (s.data->>'ordered_qty')::numeric, (s.data->>'fulfilled_qty')::numeric, (s.data->>'cost')::numeric, (s.data->>'price')::numeric, (s.data->>'price_wt')::numeric
 FROM order_line s;
-INSERT INTO core.order_line_allocation (id, line_id, document_id, source_system_id, dest_site_id, ordered_qty, fulfilled_qty)
-SELECT core.new_id(), l.id, l.document_id, current_setting('loader.source')::int, (SELECT i.site_id FROM site_key i WHERE i.company = a.value->>'company' AND i.key = a.value->>'site_key'), (a.value->>'ordered_qty')::numeric, (a.value->>'fulfilled_qty')::numeric
+INSERT INTO core.order_line_allocation (id, line_id, document_id, source_system_id, dest_site_id, ordered_qty, fulfilled_qty, extra)
+SELECT core.new_id(), l.id, l.document_id, current_setting('loader.source')::int, (SELECT i.site_id FROM site_key i WHERE i.company = a.value->>'company' AND i.key = a.value->>'site_key'), (a.value->>'ordered_qty')::numeric, (a.value->>'fulfilled_qty')::numeric,
+       CASE WHEN a.value ? 'held_at_key' AND a.value->'held_at_key' <> 'null'::jsonb THEN jsonb_build_object('held_at_store', a.value->'held_at_key') END
 FROM order_line l, jsonb_array_elements(l.data->'allocations') a;
 UPDATE core.order_document d SET
        total_qty = t.qty, total_cost = t.cost, subtotal = t.net, subtotal_wt = t.gross, line_subtotal = t.net, line_subtotal_wt = t.gross,
@@ -309,10 +310,15 @@ UPDATE changed_sale s SET old_id = d.id FROM core.sales_document d WHERE d.sourc
 ANALYZE changed_sale;
 
 INSERT INTO core.sales_document_line (id, document_id, source_system_id, line_no, variant_id, employee_id, line_qty, doc_line_qty,
+       kit_role, counts_as_sale, affects_stock,
        doc_line_orig_price, doc_line_orig_price_wt, doc_line_price, doc_line_price_wt, doc_line_ext_orig_price, doc_line_ext_orig_price_wt, doc_line_ext_discount, doc_line_ext_discount_wt, doc_line_ext_price, doc_line_ext_price_wt, doc_line_cost, doc_line_ext_cost, doc_line_ext_margin)
 SELECT core.new_id(), s.document_id, current_setting('loader.source')::int, (s.data->>'line_no')::int, (SELECT x.id FROM core.product_variant x WHERE x.source_system_id = current_setting('loader.source')::int AND x.source_company = '' AND x.source_key = s.data->>'variant_key'), (SELECT x.id FROM core.employee x WHERE x.source_system_id = current_setting('loader.source')::int AND x.source_company = '' AND x.source_key = s.data->>'employee_key'), (s.data->>'line_qty')::numeric, (s.data->>'doc_line_qty')::numeric,
+       s.data->>'kit_role', coalesce((s.data->>'counts_as_sale')::boolean, true), coalesce((s.data->>'affects_stock')::boolean, true),
        (s.data->>'doc_line_orig_price')::numeric, (s.data->>'doc_line_orig_price_wt')::numeric, (s.data->>'doc_line_price')::numeric, (s.data->>'doc_line_price_wt')::numeric, (s.data->>'doc_line_ext_orig_price')::numeric, (s.data->>'doc_line_ext_orig_price_wt')::numeric, (s.data->>'doc_line_ext_discount')::numeric, (s.data->>'doc_line_ext_discount_wt')::numeric, (s.data->>'doc_line_ext_price')::numeric, (s.data->>'doc_line_ext_price_wt')::numeric, (s.data->>'doc_line_cost')::numeric, (s.data->>'doc_line_ext_cost')::numeric, (s.data->>'doc_line_ext_margin')::numeric
 FROM (SELECT c.old_id AS document_id, l.value AS data FROM changed_sale c, jsonb_array_elements(c.data->'lines') l) s;
+UPDATE core.sales_document_line l SET parent_line_id = p.id
+FROM changed_sale c, jsonb_array_elements(c.data->'lines') x, core.sales_document_line p
+WHERE l.document_id = c.old_id AND l.line_no = (x.value->>'line_no')::int AND p.document_id = c.old_id AND p.line_no = (x.value->>'parent_line_no')::int;
 INSERT INTO core.sales_tender (id, document_id, source_system_id, seq, tender_type_id, source_tender_code, amount, taken, given)
 SELECT core.new_id(), s.document_id, current_setting('loader.source')::int, s.seq, coalesce((SELECT x.id FROM {src}.lookup_map m JOIN core.tender_type x ON x.code = m.lookup_code WHERE m.lookup_table = 'tender_type' AND m.source_code = s.data->>'tender_key' ORDER BY m.source_company DESC LIMIT 1), 0), s.data->>'tender_key', (s.data->>'amount')::numeric, (s.data->>'taken')::numeric, (s.data->>'given')::numeric
 FROM (SELECT c.old_id AS document_id, t.ordinality AS seq, t.value AS data FROM changed_sale c, jsonb_array_elements(c.data->'tenders') WITH ORDINALITY t) s;
@@ -323,7 +329,7 @@ UPDATE core.sales_document d SET
        tender_total = coalesce((SELECT sum(x.amount) FROM core.sales_tender x WHERE x.document_id = d.id), 0)
 FROM changed_sale c
 LEFT JOIN (SELECT l.document_id, sum(l.line_ext_price) net, sum(l.line_ext_price_wt) gross, sum(l.line_ext_tax) tax, sum(l.line_ext_discount_wt) disc, sum(l.line_qty) qty
-           FROM core.sales_document_line l JOIN changed_sale c ON c.old_id = l.document_id GROUP BY 1) t ON t.document_id = c.old_id
+           FROM core.sales_document_line l JOIN changed_sale c ON c.old_id = l.document_id WHERE l.counts_as_sale GROUP BY 1) t ON t.document_id = c.old_id
 WHERE d.id = c.old_id;
 -- Reversals point at what they reverse, and back. The original may have arrived in an earlier run.
 UPDATE core.sales_document r SET reverses_document_id = o.id
