@@ -386,6 +386,8 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 | Below minimum with none on order | None | Min/max from the agent |
 | Sales below or above target | Bounds (§5.10) | Sales targets, not built |
 
+- **What earns a place (Jeff):** it notifies someone of a thing that needs attention **and that they would not otherwise be aware of.** Anything they'd see anyway stays a subject.
+- **One view, two uses (Jeff):** someone runs it daily or weekly as they always have, or automation runs it and, if there are any records, takes the next step and sends the data to a mail list (§5.10).
 - **Named as the retailer would say it,** not after the document or table.
 - **The settings are few and shared** (days, percentages), with a default, so an actionable works as installed.
 - **Actionables respect a user's data scope (M50),** so one view serves every store manager with only their own stores.
@@ -714,12 +716,13 @@ Safeguards:
 - **Built on automation (M40) and steps (M29), not a new mechanism.** **Recommended:** a job gets a *send only if* condition: the job runs on schedule, and the server evaluates the view's condition first. If nothing is anomalous, nothing is sent, and the run log records *ran, nothing to report*. That way a quiet run is still visible, and isn't mistaken for a job that never ran.
 - **The condition belongs to the Custom View**, so it travels in packages with the dashboard. **On an actionable view (§4.11) the condition is simply that it has rows,** so there is nothing to set up. **Recommended** for other dashboards: a check query (a count of the exception rows, under the same M50 scope as the recipient) or a threshold on a dashboard measure. Start with rules a person sets (below target by N%, negative on hand, overdue by N days). Detecting anomalies from the retailer's own history can come later, alongside the forecasting in M52's future addition.
 - **The appropriate people:** recipients come from IntuiMetra users and their scope (M50). Each store manager gets only their own stores' exceptions, and a store with nothing anomalous sends nothing, so one job can serve all stores. Head office gets the whole picture. Email goes through Central's delivery (Outlook or Microsoft 365, §5.2).
+- **Mail lists (Jeff):** the data can also go to a mail list. **Recommended:** a list is a named set of addresses, which can include people who don't use IntuiMetra. They have no scope of their own, so the list carries one (its stores, or all), chosen when it is made.
 - **The email carries the result, not just a notice:** a short summary in the body (what is anomalous, where, by how much) plus the dashboard as PDF and/or a link to the view (§5.4 links).
 - **Budget targets are the prime example, and it works both ways (Jeff 2026-12-21): good news as well as bad.** A target has a lower bound (a *condition not met*: sales below target) and can have an upper one (for example more than 5% over target). Below the lower bound sends a *bad news* email; above the upper bound sends a *good news* email; between the two, nothing is sent. **Recommended:**
   - The bounds are set per target, as percentages of the target (for example below 95%, above 105%), with a default for the whole business. Each direction can be turned on or off, and each has its own recipients and wording, so a store team might only get the good news while the area manager gets both.
   - Targets come from Central's sales targets (M52 keeps plain sales targets in core Central, because Business Pulse needs them everywhere), compared by store, by day, week or month to date, and against the pace to date as well as the full-period target, so that a month running behind shows up in week two rather than at month end.
   - The same evaluation feeds both emails, so the good and bad news can't contradict each other. Measures other than sales (margin, units, average sale) use the same bounds when they have targets.
-- **Repeats (open):** whether an exception that is still there the next day is sent again, sent as *still open*, or held until it changes.
+- **Repeats (open):** whether an exception that is still there the next day is sent again, sent as *still open*, or held until it changes. **Recommended:** send when there is something new, with the new rows first and the rest counted as *still open*, plus a weekly reminder of what is still open. An email that says the same thing every day stops being read, and then the alert is no longer one. It needs each row to have a stable key (store and item, or the document) and the last run's keys to be kept.
 
 ## 6. Data agents, maps and pipelines
 
