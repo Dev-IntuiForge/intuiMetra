@@ -450,10 +450,12 @@ A Custom View is a sequence of optional parts:
 | Inside `<CustomProperties>` | Plain text kept; **subnodes lost** |
 
 - **Our store takes the settings out first (Jeff, 2026-12-23: "preprocess by extracting settings before passing the xml to devexpress").** This is the main safeguard; `UserData` is the backstop for any path that misses it.
-  - **Load:** the store removes our node before DevExpress gets the XML, for the designer, viewer and exports. Bad settings then can't stop a dashboard opening, and they don't reach the browser with the dashboard.
-  - **Save:** DevExpress's XML has no settings, so the store puts back the ones already saved for that view, in the same transaction. It must never save without them.
-  - **Save as:** the new view is created empty and then saved, so it must be told which view to copy the settings from.
-  - **Editing them:** the Output tab reads and saves them through our own API, so they aren't in the designer's undo.
+  - **A settings object for each open view (Jeff, 2026-12-23: "maintain a settings xml for every custom view in memory and add to the dashboard on save. on load, extract the settings back into our own settings xml object").**
+  - **Load:** the store splits the saved XML in two: the dashboard, which goes to DevExpress, and our settings object. The designer, viewer, exports and automation all load this way. Bad settings then can't stop a dashboard opening.
+  - **In the designer:** the page holds the settings object for the view it has open, and the Output tab edits it. A change marks the view as unsaved, like a design change, but isn't in DevExpress's undo.
+  - **Save:** the page sends its settings with the design; the server checks them, adds them to DevExpress's XML and stores both as one definition. If a save arrives with no settings object, the server keeps the stored ones; it never treats *missing* as *empty*.
+  - **Save as:** the same, under the new code, unsaved settings changes included.
+  - **The working copy belongs to the open page, not to the server (recommended).** One shared copy per view on the server would mix two designers' unsaved changes and be lost at a restart. As with the design today, the last save wins.
   - **Edit XML and packages** show and carry the whole text, settings included.
 - `UserData` also survives `Validate` rewriting a dashboard that has no layout. Edit XML otherwise saves the text as typed. Packages copy the XML, so the settings go with it.
 - To test when it's built: Save, Save as, Edit XML, packages, and two people saving the design and the settings at once.
