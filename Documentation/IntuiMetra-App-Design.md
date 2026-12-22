@@ -459,8 +459,17 @@ So a setting never holds a user's or a site's own value, only a name for it:
   - **Printer 1 is the default printer until the user defines otherwise,** so printing works with no setup. By default printer means the one on the PC doing the printing.
   - **Every user can define their own printers,** web viewer users included, not only Central's: a *My printers* page in the viewer.
   - **An administrator sees and changes every user's printers in Central,** as back office work: on the user in Options → Users (§7.3b).
-  - **Printer 2, 3… with no definition (recommended):** ask when run by hand, with the choice offered to be saved as the user's definition; fail with a clear message when automatic. Not the default printer: a view names a second printer because it needs a different one, e.g. for labels.
-  - **Printing from the web viewer:** a web page can't list a PC's printers or choose one; the browser shows its own print window, which normally starts on the default or last used printer. So Printer 1 works as it is. For Printer 2 and up, something other than the page must print: **the server, to network printers it can reach (recommended)**, or a tray app on the user's PC for local ones. The user then picks from a list of the printers the server knows, rather than typing a name.
+  - **Running a view by hand is not automation (Jeff, 2026-12-23): printing is always previewed, so it can be redirected.** Only automation prints straight to a named printer.
+
+    | | Run by hand | Automation |
+    |---|---|---|
+    | Output | The user prints or exports what's on screen | The task's `Output` records |
+    | Preview | Always | Never |
+    | Printer | Chosen in the preview; starts on the user's Printer 1 where the program can set it (Central), else the browser's own choice | The named printer, as defined for the user the job runs as |
+    | A name with no definition | Doesn't matter: the user chooses | Printer 1: the PC's default printer. Printer 2 and up: fail with a clear message |
+
+  - **In the web viewer** the preview is a PDF and the browser's print window, which reaches any printer the PC has. So no server printing or tray app is needed for printing by hand.
+  - **So a user's printer definitions matter mainly to automation,** and to what Central's preview starts on. For someone who only uses the web viewer, *My printers* does nothing until a job runs as them: build it after Central's.
 - **Other names with no definition** (destinations, mail lists): fail with a clear message; the site must define them.
 - **An automation job uses the definitions of the user it runs as,** and prints from the runner's PC, so its Printer 1 is that PC's default printer.
 - Import lists the names a view uses that the site hasn't defined yet.
