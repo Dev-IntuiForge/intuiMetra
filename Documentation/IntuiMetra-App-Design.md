@@ -441,7 +441,30 @@ A Custom View is a sequence of optional parts:
 
 **Jeff:** an extra node in the dashboard XML is ignored when it's rendered, so our own settings (with subnodes), e.g. for automation, can travel with the dashboard definition.
 
-**Where the node goes (recommended): `<UserData><IntuiMetra version="1">…</IntuiMetra></UserData>`.** Our buttons and our store do the saving, but the XML they save is written by DevExpress: the browser sends its JSON, DevExpress's server code turns it into XML and hands that to `DesignerStorage.SaveDashboard`. So a node must also survive that rewrite. Tested on 25.2.5 with a load, a title change and a save:
+**The structure (decided, Jeff 2026-12-23): a `Custom` node with `Explore` and `Automation` subnodes, and others as required.** Names inside the subnodes are a draft:
+
+```xml
+<UserData>                                  <!-- the backstop: DevExpress keeps what's in here -->
+  <Custom version="1">
+    <Explore name="SalesLines">             <!-- what is produced: rows -->
+      <Sql>SELECT …</Sql>
+      <Layout>…</Layout>                    <!-- columns, order, filters, grouping, pivot -->
+    </Explore>
+    <Automation name="SAP sales">           <!-- what is sent, and how -->
+      <Source type="explore" ref="SalesLines" />   <!-- or type="widget" ref="gridDashboardItem1", or type="dashboard" -->
+      <Output format="csv" fileName="sales_{date}" />
+      <Method type="ftp" when="newRows" />  <!-- the address and login stay in the site's job -->
+    </Automation>
+  </Custom>
+</UserData>
+```
+
+- **Explore is the preferred source for data feeds (agreed, Jeff 2026-12-23);** widgets and whole dashboards are for reports.
+- **As read here, to confirm with Jeff:** a dashboard can carry its own Explore definitions, so a dashboard and its feeds travel as one Custom View. A stand-alone Explore view uses the same `Custom` node, so it can carry an `Automation` subnode too, and an Explore feed then arrives at another site with its output defined.
+- **SQL in the `Explore` subnode gets Explore's own checks** on save, import and run: one SELECT, the reader login, the user's or job's data scope. `DashboardPolicy` doesn't look there today, and Edit XML or a package can put anything in it.
+- Existing Explore views (SQL and layout in their own columns) keep working as they are.
+
+**Where the node goes (recommended): `<UserData><Custom version="1">…</Custom></UserData>`.** Our buttons and our store do the saving, but the XML they save is written by DevExpress: the browser sends its JSON, DevExpress's server code turns it into XML and hands that to `DesignerStorage.SaveDashboard`. So a node must also survive that rewrite. Tested on 25.2.5 with a load, a title change and a save:
 
 | Extra node | After saving |
 |---|---|
