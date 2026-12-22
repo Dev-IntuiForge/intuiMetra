@@ -313,11 +313,16 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **Prevent mistakes rather than explain them:** the summary is already filled in, and only summaries that make sense for the field are listed. On hand isn't added up across dates, and margin % is total margin over total sales.
 - **Count and *Number of different*:** counting SKU on sales lines gives lines, not items.
 - **Dates** also offer day, week, month, quarter and year.
-- **A period is asked for** when the view has a date, so a first result doesn't read ten years of lines.
 - **Header and line amounts (§4.6a):** an item field such as Category leaves header totals on a blank row. A canned query shows one or the other, e.g. *Sales by document* and *Sales, line by line*, both over `report.sales_rows` with a fixed `row_kind`.
 - **The field table** (`metra`): canned query, field, plain name, description, group, dimension or measure, default summary, allowed summaries, format, order. It is filled from the column captions (M37), `metra.metric` and `COMMENT ON` where those exist. A user's own `ud_` view gets a first guess from the column types. Most of the work is writing the plain names and descriptions: only `on_hand` and `sales_daily` have column descriptions so far.
 - **Applying to the dashboard:** the picker works on the dashboard as it is open, unsaved changes included. The server adds the data source and widget through the DevExpress object model, places the widget in the existing layout, and runs the Edit XML checks (§4.7). The designer reloads it as an unsaved change, so it can be discarded. (Edit XML today works on the saved dashboard.)
-- **Picking again** from the same canned query and period adds missing fields to the existing data source instead of making another.
+- **Picking again** from the same canned query adds missing fields to the existing data source instead of making another.
+
+**Dates: parked (Jeff, 2026-12-22).** The picker doesn't ask for a period. The likely direction is a standard for every new dashboard, not part of the picker:
+- **A template for new dashboards** already contains the date parameters, so nobody rebuilds them.
+- **Ranges are chosen by name:** Today, Yesterday, This week, Last week and so on. The user chooses the default, which applies when the dashboard opens.
+- **The SQL uses them through a snippet:** the dashboard's parameters are linked to the query's parameters.
+- *To work out then:* how the named ranges tie in with the calendar and administrators' own ranges (§4.2); whether the default belongs to the dashboard or to each user; dashboards made before the template; and what Explore uses, as it has no dashboard parameters.
 
 **To check before building:** whether DevExpress summarises these queries in PostgreSQL or loads every row into the server; and whether the designer can reload a changed dashboard without losing its undo history.
 
@@ -1307,6 +1312,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M12 | Custom View packages: file format, signing, and whether a site may re-export a partner's content (partners can't lock it at the site, M49) |
 | O-M14 | Field captions (M37): merge `metra.custom_field_label` (D80) into `metra.column_caption`? Where a user's language is set, and the language for automated runs. |
 | O-M21 | Field picker (M54): widget choice (grid, pivot, chart) in the first version or later; whether the field table and `metra.column_caption` (O-M14) are one table |
+| O-M22 | Dates in dashboards (§4.10, parked): a new-dashboard template with date parameters, named ranges, a default the user chooses, and the SQL snippet |
 | O-M15 | Automation settings in a Custom View's Settings (M39): which settings, and how *Auto* shows progress and errors while it runs |
 | O-M17 | Active Directory sign-in (§7.3a): Windows (Negotiate) or LDAP, mapping by `DOMAIN\user` or by AD group; needs a domain to test |
 | O-M16 | The automation runner (M40): can it work on a PC nobody is signed in to? (Task Scheduler's "run whether signed in or not" loses the desktop, printers and Office.) |
