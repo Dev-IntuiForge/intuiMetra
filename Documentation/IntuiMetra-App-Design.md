@@ -284,7 +284,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 
 ### 4.10 The field picker: results from a canned query (M54, Jeff 2026-12-22; first slice built the same day)
 
-**Built so far, as *Build your own…* (Jeff: BYO) on the designer's top bar:** Daily sales, Stock on hand and Negative stock, plus any `ud_` view; two lists with captions, summaries, visible, reordering and drill-down; result a grid. **Not built:** pivot and chart, the document views, Explore, dates and translations. The tables and their contents are in `Database/field_picker.sql`, which can be run by itself on an existing database.
+**Built so far, as *Build your own…* (Jeff: BYO) on the designer's top bar:** Daily sales, Stock on hand and Negative stock, plus any `ud_` view; two lists with captions, summaries, visible, reordering and drill-down; result a grid. Pivots and charts followed the same day (§5.1b). **Not built:** the document views, Explore, dates and translations. The tables and their contents are in `Database/field_picker.sql`, which can be run by itself on an existing database.
 
 **Jeff:** an unskilled user picks a ready-made ("canned") query, picks fields, and gets results fast. It is deliberately **not a visual query builder**: no tables, joins or SQL, and it shouldn't grow into one. After the first result, the designer has full control.
 
@@ -557,6 +557,8 @@ So a setting never holds a user's or a site's own value, only a name for it:
     - **To travel, a job must be exportable:** packages would need to carry the automation setting without its site-only parts, or an Explore feed arrives at the next site with no output defined.
     - Today a job holds a list of whole dashboards, one format (PDF, Excel, PNG) and a folder; jobs like that must keep working.
     - **Explore as a source needs building:** its SQL and layout are only put together in the browser. The server must apply the saved filters, column choice and order itself, and send every row (the page stops at 100,000). Filters are the part to get exactly right, or the feed won't match what the designer saw.
+
+**Don't key settings by an element's component name (2026-12-23).** Editing a pivot or chart, or turning an element into another kind, gives it a new one (§5.1b), as DevExpress's *Convert to* does.
 
 ### 5.1b The designer's ribbon (M57, Jeff 2026-12-23; first version built)
 

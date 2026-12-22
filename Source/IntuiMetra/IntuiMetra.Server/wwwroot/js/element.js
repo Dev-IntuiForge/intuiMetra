@@ -144,7 +144,7 @@ window.intuiMetraElement = (function () {
         const i = values(json.Items).find(x => x['@ComponentName'] === item.componentName());
         const type = i['@ItemType'], columns = bindings(i);
         if (!['Grid', 'Pivot', 'Chart'].includes(type)) return { problem: 'Only grids, pivots and charts can be edited here.' };
-        if (type === 'Chart' && values(i.Panes).filter(p => values(p.Series).length).length > 1) return { problem: 'It has more than one chart pane, which this form doesn’t show.' };
+        if (type === 'Chart' && values(i.Panes).slice(1).some(p => values(p.Series).length)) return { problem: 'It has more than one chart pane, which this form doesn’t show.' };
         if (type === 'Chart' && columns.some(b => 'Value' in b.holder ? b.holder['@ItemType'] !== 'Simple' : !b.id)) return { problem: 'It has a range, bubble or financial series, which this form doesn’t show.' };
         if (type === 'Grid' && values(i.GridColumns).some(c => !['GridDimensionColumn', 'GridMeasureColumn'].includes(c['@ItemType'])))
             return { problem: 'It has a comparison, sparkline or link column, which this form doesn’t show.' };
@@ -234,7 +234,7 @@ window.intuiMetraElement = (function () {
         item._removeFromFilters(d);
         item._removeDataItemCore(d);
         // Chart rules also name the series they colour, pivot rules the row or column they work at.
-        const by = f => [f.dataItemName?.(), f.dataItemApplyToName?.(), f.level?.row?.(), f.level?.column?.()];
+        const by = f => [f.dataItemName?.(), !f._dataItemApplyToName && f.dataItemApplyToName?.(), f.level?.row?.(), f.level?.column?.()];
         item.formatRules().filter(f => by(f).includes(id)).forEach(f => item.formatRules.remove(f));
         item.formatRules().filter(f => f._dataItemApplyToName?.() === id).forEach(f => f._dataItemApplyToName(undefined));
     }
