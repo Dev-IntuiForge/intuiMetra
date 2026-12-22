@@ -335,7 +335,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
   - Tested 2026-12-22: the first level asks PostgreSQL for sales by store only; opening a store asks for that store's employees only. So a level costs nothing until it is opened.
   - Explore has no drill-down; its grid can group rows instead.
 - **How captions behave:**
-  - The caption box starts with the field's default caption. The left list shows the same names, so nobody sees `net_sales`.
+  - The caption box starts with the field's default caption. **With no default set, it falls back to the field name (Jeff),** e.g. `net_sales`. The left list shows the same names.
   - **The default only fills in the caption when a field is picked (Jeff, 2026-12-22).** The widget's caption, filled in or typed, is then saved in the dashboard. Changing a default later doesn't change existing dashboards.
   - **Set as default** saves the caption to `metra.column_caption` for the column in every view, in the language being worked in. A caption for one view only is set on the *Captions* screen.
   - A site's own default is never replaced by an update (§4.8).
