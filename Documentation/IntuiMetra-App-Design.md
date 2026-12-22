@@ -441,6 +441,24 @@ A Custom View is a sequence of optional parts:
 
 **Jeff:** an extra node in the dashboard XML is ignored when it's rendered, so our own settings (with subnodes), e.g. for automation, can travel with the dashboard definition.
 
+**The rule (decided, Jeff 2026-12-23): a Custom View defines what can be done, and never by user.** Its settings are the same for everyone. What differs by user is:
+
+- **what is executed:** automatic filters from their data scope (§7.3c);
+- **what they can see:** the view's owners (§5.1);
+- **what the names in the settings mean for them.** The view says *Printer 1*, *Printer 2*, *Printer 3*; each user's own setup says which printer each one is (Jeff's example).
+
+So a setting never holds a user's or a site's own value, only a name for it:
+
+| Name in the Custom View | Defined by | As |
+|---|---|---|
+| Printer 1, 2, 3 | user (recommended: with a site default) | a printer, tray, paper |
+| A destination, e.g. *SAP* | site | FTP address and login, or folder |
+| A mail list, e.g. *Store managers* | site | recipients |
+
+- **A name with no definition (recommended):** the user's own, else the site's default; else ask when run by hand, and fail with a clear message when automatic. Never a guess, e.g. Windows' default printer.
+- **An automation job uses the definitions of the user it runs as,** and prints from the runner's PC. A web browser always shows its own print window and can't be told which printer to use, so named printers work from Central and the runner, not the web viewer.
+- Import lists the names a view uses that the site hasn't defined yet.
+
 **The structure (decided, Jeff 2026-12-23): a `Custom` node with `Explore` and `Automation` subnodes, and others as required.** Names inside the subnodes are a draft:
 
 ```xml
@@ -477,11 +495,9 @@ A Custom View is a sequence of optional parts:
 - **One Custom View can define several outputs (agreed, Jeff 2026-12-23).** Each task is one delivery with its own method; each `Output` in it is one file with its own source, format and name. So files that belong together go in one email, and different destinations are separate deliveries.
   - A site's job switches each delivery on or off and gives it its schedule and recipients, so an imported view sends nothing until the site sets it up.
   - Each delivery is logged and retried by itself: a failed FTP upload doesn't stop the email. Within a delivery, if one file fails nothing is sent, so nobody gets half a set.
-- **Explore definitions are an array of records too (Jeff, 2026-12-23):** each `Definition` has an `id`, a name, its SQL and its layout. The end user chooses one from a list, and can save. The view carries the definitions themselves, not links to other views, so they travel with it.
-  - **What an end user saves is their own (recommended, to confirm):** they choose a definition, change its layout (columns, filters, grouping, pivot) and save it under a name. It's kept per user in a table, pointing at the definition's `id`, not in the Custom View's XML: the viewer can never design (§7.2), and one person's save mustn't change everyone's view or a feed that uses it.
-  - **The SQL stays the designer's.** Explore SQL can read any `core` table, so an end user runs a definition's SQL but can't see or edit it. The server runs it by view and `id`, never from SQL sent by the browser, within the user's data scope (§7.3c).
-  - A designer can add a user's saved layout to the view as a new definition, for everyone or for automation.
-  - If a definition is deleted or its columns change, users' saved layouts keep what still fits; a missing definition is reported, not replaced by another.
+- **Explore definitions are an array of records too (Jeff, 2026-12-23):** each `Definition` has an `id`, a name, its SQL and its layout. The end user chooses one from a list. The view carries the definitions themselves, not links to other views, so they travel with it.
+  - **Saving a definition is a designer's change to the Custom View,** for everyone who uses it. An end user chooses a definition and may filter or regroup it on screen, but that isn't kept.
+  - **The SQL stays the designer's.** An end user runs a definition without seeing or editing its SQL. The server runs it by view and `id`, never from SQL sent by the browser, within the user's data scope (§7.3c).
   - Needs building: Explore's page is for designers and administrators only, and the viewer lists dashboards only (§4.9).
 - **SQL in the `Explore` subnode gets Explore's own checks** on save, import and run: one SELECT, the reader login, the user's or job's data scope. `DashboardPolicy` doesn't look there today, and Edit XML or a package can put anything in it.
 - Existing Explore views (SQL and layout in their own columns) keep working as they are.
