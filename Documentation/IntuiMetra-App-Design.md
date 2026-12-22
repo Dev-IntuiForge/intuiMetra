@@ -462,11 +462,14 @@ A Custom View is a sequence of optional parts:
 - **What travels:** what belongs to the view wherever it runs: output format and page setup, file name pattern, email subject and wording, and the suggested kind of send (every time, or only with new rows).
 - **What stays in our tables:** what belongs to the site: recipients, folders, FTP addresses, schedules, the runner PC. **Never passwords:** the definition can be read in Edit XML and goes to other sites in packages.
 - An automation job starts from the view's settings and may override them.
-- `DashboardPolicy` should check the node (known names, known version), as Edit XML and packages can put anything there.
-- **Export and import elsewhere (Jeff, 2026-12-23): a Custom View arrives with its settings defined.** Packages (§5.6) already carry the whole definition, so dashboards need no new package format. The receiving site only adds what's its own: owners, recipients, destination and schedule. To settle when it's built:
-  - **Compare the design and the settings separately (recommended).** "Changed here" is one hash of the whole definition, so a site that only changed a file name would stop getting the package's design updates (the drop folder keeps the site's). With two hashes the site takes the new design and keeps its own settings.
-  - **Explore views have no dashboard XML** (SQL and a JSON layout), so the same settings object needs a place beside them.
-  - **Import checks the settings** and reports what the site hasn't got; a newer settings version than the server knows is refused with a clear message.
+- **Backwards compatible by design (Jeff, 2026-12-23): new versions enhance, they don't break what came before.** XML is used so settings can be added or dropped with no schema change:
+  - A missing setting means its default, and the default is how IntuiMetra behaved before the setting existed.
+  - An unknown setting is ignored **and kept** on save, so an older server doesn't strip what a newer one added. The settings object therefore holds the whole XML, not only the settings this version knows.
+  - A setting is never renamed or given a new meaning; a new one is added beside it.
+  - A value that can't be used falls back to the default with a warning; it never stops a view opening or importing. The server still refuses anything that looks like a password.
+- **Export and import elsewhere (Jeff, 2026-12-23): a Custom View arrives with its settings defined.** Packages (§5.6) already carry the whole definition, so dashboards need no new package format. The receiving site only adds what's its own: owners, recipients, destination and schedule.
+  - **The design and its settings are one definition (Jeff).** Settings work as defined until a designer next saves the view. A site's settings change is a local change like any other: "changed here", with the usual keep / take / keep-both choice.
+  - **Explore views use the same settings XML (Jeff),** beside their SQL and layout: one column added once, then no schema changes for new settings. Their package file must carry it too.
 
 ### 5.1b The designer's ribbon (M57, Jeff 2026-12-23; proposed, not built)
 
