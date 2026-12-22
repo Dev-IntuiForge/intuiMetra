@@ -573,6 +573,7 @@ $fn$;
 -- Options' Users list, reports and the data scope (M50). No credential column:
 -- only whether a password is set.
 -- ---------------------------------------------------------------------------
+DROP VIEW IF EXISTS metra.v_app_user;   -- a re-run: the fuller version below has more columns
 CREATE OR REPLACE VIEW metra.v_app_user AS
 SELECT u.id,
        u.login_name,
@@ -1137,6 +1138,8 @@ CREATE TABLE IF NOT EXISTS core.order_line_allocation (
 );
 RESET ROLE;
 GRANT SELECT, INSERT, UPDATE ON core.order_line_allocation TO intui_pos;   -- as the other order tables
+-- On a fresh install the schema draft has already created the table, without site_id.
+ALTER TABLE core.order_line_allocation ADD COLUMN IF NOT EXISTS site_id core.id_t NOT NULL;
 CREATE INDEX IF NOT EXISTS ix_order_line_allocation_doc ON core.order_line_allocation (document_id, dest_site_id);
 CREATE INDEX IF NOT EXISTS ix_order_line_allocation_dest ON core.order_line_allocation (dest_site_id);
 CREATE INDEX IF NOT EXISTS order_line_allocation_site ON core.order_line_allocation (site_id);
@@ -1144,17 +1147,17 @@ CREATE INDEX IF NOT EXISTS order_line_allocation_site ON core.order_line_allocat
 -- An allocation's order and location from its line; a line that changes location takes its
 -- allocations with it (header_site_to_lines handles line_id children).
 CREATE OR REPLACE FUNCTION core.allocation_site_from_line() RETURNS trigger
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $$
 BEGIN
     SELECT l.document_id, l.site_id INTO NEW.document_id, NEW.site_id FROM core.order_document_line l WHERE l.id = NEW.line_id;
     RETURN NEW;
-END $;
+END $$;
 DROP TRIGGER IF EXISTS trg_line_site ON core.order_line_allocation;
 CREATE TRIGGER trg_line_site BEFORE INSERT OR UPDATE OF line_id, document_id, site_id ON core.order_line_allocation
     FOR EACH ROW EXECUTE FUNCTION core.allocation_site_from_line();
 
 CREATE OR REPLACE FUNCTION core.header_site_to_lines() RETURNS trigger
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $$
 DECLARE t text;
 BEGIN
     FOREACH t IN ARRAY TG_ARGV LOOP
@@ -1165,7 +1168,7 @@ BEGIN
         END IF;
     END LOOP;
     RETURN NULL;
-END $;
+END $$;
 DROP TRIGGER IF EXISTS trg_site_to_lines ON core.order_document_line;
 CREATE TRIGGER trg_site_to_lines AFTER UPDATE OF site_id ON core.order_document_line FOR EACH ROW
     WHEN (OLD.site_id IS DISTINCT FROM NEW.site_id) EXECUTE FUNCTION core.header_site_to_lines('order_line_allocation');
@@ -1173,9 +1176,9 @@ CREATE TRIGGER trg_site_to_lines AFTER UPDATE OF site_id ON core.order_document_
 -- How many stores an order allocates to, whatever the reader's scope: a store on a multi-store
 -- PO sees that it is multi-store (the count only, not the other stores).
 CREATE OR REPLACE FUNCTION core.order_store_count(p_document_id core.id_t) RETURNS int
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
     SELECT count(DISTINCT a.dest_site_id)::int FROM core.order_line_allocation a WHERE a.document_id = p_document_id
-$;
+$$;
 REVOKE ALL ON FUNCTION core.order_store_count(core.id_t) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION core.order_store_count(core.id_t) TO intuimetra_reader, intuimetra_author, intui_reader;
 
