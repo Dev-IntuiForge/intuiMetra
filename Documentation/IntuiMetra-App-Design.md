@@ -384,9 +384,18 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 | Sold below cost, or discounted heavily | Percent | Data held |
 | Stock that isn't selling | Days without a sale | Data held |
 | Below minimum with none on order | None | Min/max from the agent |
+| Sales different from last year (Jeff: e.g. 10%) | Percent, up and down | Data held, once a year of history is loaded |
+| Margin % down, or discount % up, on what is usual | Points of difference | Data held |
+| Stock turn slowing | Percent | Daily stock snapshots, not built |
 | Sales below or above target | Bounds (§5.10) | Sales targets, not built |
 
-- **What earns a place (Jeff):** it notifies someone of a thing that needs attention **and that they would not otherwise be aware of.** Anything they'd see anyway stays a subject.
+**Comparison alerts (Jeff: "sales are 10% different from last year").** One row per store (or department) outside its limits, with the measure, this period, the comparison and the difference. **Recommended:**
+- **Compared with** the same period last year, the recent usual (e.g. the last 8 weeks), or a target. Good news as well as bad, as for targets (§5.10).
+- **Like with like:** week to date or month to date rather than one day, matched by weekday and the retail calendar (§4.2), and only stores that traded in both periods. Otherwise a public holiday or a new store sets it off.
+- **A minimum size,** so 3 sales against 2 isn't reported as 50% up.
+- **What counts as a new row (§5.10):** the store, the measure and the direction, not the date. A store that stays 12% down is reported once, and again only after it has recovered or swung the other way. With the date in the key, every day would be new.
+
+- **What earns a place (Jeff):** it notifies someone of a thing that needs attention **and that they would not otherwise be aware of.** They look at yesterday's sales total anyway, but not so closely at the margin, stock turn or discounts behind it, so those earn a place.
 - **One view, two uses (Jeff):** someone runs it daily or weekly as they always have, or automation runs it and, if there are any records, takes the next step and sends the data to a mail list (§5.10).
 - **Named as the retailer would say it,** not after the document or table.
 - **The settings are few and shared** (days, percentages), with a default, so an actionable works as installed.
