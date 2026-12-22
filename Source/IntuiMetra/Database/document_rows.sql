@@ -639,6 +639,7 @@ LEFT JOIN core.document_status ds ON ds.id = h.status_id
 LEFT JOIN core.employee em ON em.id = h.employee_id
 LEFT JOIN core.vendor ve ON ve.id = h.vendor_id
 LEFT JOIN core.currency cur ON cur.id = h.currency_id
+WHERE NOT h.slip_flag
 UNION ALL
 SELECT 'LINE'::text AS row_kind,
        l.id::text AS row_id,
@@ -719,8 +720,9 @@ LEFT JOIN core.document_status ds ON ds.id = h.status_id
 LEFT JOIN core.employee em ON em.id = h.employee_id
 LEFT JOIN core.vendor ve ON ve.id = h.vendor_id
 LEFT JOIN core.currency cur ON cur.id = h.currency_id
-JOIN core.receipt_document_line l ON l.document_id = h.id LEFT JOIN core.v_variant_context vc ON vc.variant_id = l.variant_id;
-COMMENT ON VIEW report.receipt_rows IS 'Receipts (vouchers) for dashboards: a HEADER row per document (line 0, header totals once) and LINE rows.';
+JOIN core.receipt_document_line l ON l.document_id = h.id LEFT JOIN core.v_variant_context vc ON vc.variant_id = l.variant_id
+WHERE NOT h.slip_flag;
+COMMENT ON VIEW report.receipt_rows IS 'Receipts from vendors (vouchers) for dashboards; received transfers are in report.transfer_rows: a HEADER row per document (line 0, header totals once) and LINE rows.';
 GRANT SELECT ON report.receipt_rows TO intuimetra_reader, intuimetra_author, intui_reader;
 
 DROP VIEW IF EXISTS report.transfer_rows;

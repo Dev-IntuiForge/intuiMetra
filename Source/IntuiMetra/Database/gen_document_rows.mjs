@@ -97,8 +97,8 @@ const views = [
     },
   },
   {
-    name: 'report.receipt_rows', table: 'core.receipt_document',
-    comment: 'Receipts (vouchers) for dashboards: a HEADER row per document (line 0, header totals once) and LINE rows.',
+    name: 'report.receipt_rows', table: 'core.receipt_document', where: 'NOT h.slip_flag',
+    comment: 'Receipts from vendors (vouchers) for dashboards; received transfers are in report.transfer_rows: a HEADER row per document (line 0, header totals once) and LINE rows.',
     context: [...employee, ['vendor_code', 'text', 've.vendor_code'], ['vendor_name', 'text', 've.name'], ['vendor_invoice_no', 'text', 'h.vendor_invoice_no'],
       ['po_no', 'text', 'h.po_no'], ['arrived_date', 'date', 'h.arrived_date'], ['currency_code', 'text', 'cur.code']],
     joins: ['LEFT JOIN core.vendor ve ON ve.id = h.vendor_id', 'LEFT JOIN core.currency cur ON cur.id = h.currency_id'],

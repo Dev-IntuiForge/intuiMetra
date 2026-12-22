@@ -1243,6 +1243,10 @@ UNION ALL SELECT id, 'STOCK_BALANCE', document_type_id, document_no, status_id, 
 -- A transfer arrives when the source says so (D84), and items that are sold but not stocked are still sales.
 ALTER TABLE core.transfer_document ADD COLUMN IF NOT EXISTS in_stock_date date;
 ALTER TABLE core.transfer_document_line ADD COLUMN IF NOT EXISTS received_qty core.qty_t;
+-- Vouchers that receive a transfer are kept, but flagged: their slip carries the transfer (D85).
+ALTER TABLE core.receipt_document ADD COLUMN IF NOT EXISTS slip_flag boolean NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS transfer_document_id core.id_t REFERENCES core.transfer_document;
+CREATE INDEX IF NOT EXISTS ix_receipt_document_transfer ON core.receipt_document (transfer_document_id) WHERE transfer_document_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS ix_sales_document_line_not_stocked ON core.sales_document_line (document_id) WHERE counts_as_sale AND (NOT affects_stock OR variant_id IS NULL);
 CREATE OR REPLACE VIEW core.v_sales_line WITH (security_invoker = true) AS
 SELECT m.business_date, m.business_time, m.stock_date, m.occurred_local,

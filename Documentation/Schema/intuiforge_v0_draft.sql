@@ -1269,6 +1269,8 @@ CREATE TABLE core.receipt_document (
     order_document_id   core.id_t,                     -- PO / ASN it fulfils; FK in §5.5
     po_no               core.code_t,
     transfer_order_no   core.code_t,
+    slip_flag           boolean NOT NULL DEFAULT false, -- true = the receiving side of a transfer (D85), not a receipt from a vendor. Set by the agent even where the source left it blank; then extra.slip_flag_corrected = true
+    transfer_document_id core.id_t,                    -- the slip it received; FK in §5.3. NULL with slip_flag = no linked slip
     arrived_date        date,
     currency_id         int REFERENCES core.currency,
     -- Totals at cost (D60), same pattern as sales_document.
@@ -1409,6 +1411,9 @@ CREATE TABLE core.transfer_document_line (
     extra               jsonb,
     UNIQUE (document_id, line_no)
 );
+
+ALTER TABLE core.receipt_document ADD CONSTRAINT receipt_document_transfer_document_id_fkey FOREIGN KEY (transfer_document_id) REFERENCES core.transfer_document;
+CREATE INDEX ix_receipt_document_transfer ON core.receipt_document (transfer_document_id) WHERE transfer_document_id IS NOT NULL;
 
 -- 5.4 Adjustments — qty/count adjustments create movements; cost/price ones don't (D34).
 

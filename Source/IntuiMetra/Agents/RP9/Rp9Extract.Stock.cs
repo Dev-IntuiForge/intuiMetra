@@ -4,9 +4,9 @@ namespace IntuiMetra.Agent.RP9;
 /// Documents that move stock besides receipts, and RP9's own on hand. Rules checked against
 /// INVN_SBS_QTY on 2026-12-22:
 ///   VOUCHER     VOU_TYPE 0 receipt, 1 return to vendor (takes stock out); VOU_CLASS 0 received, others
-///               (pending, ASN) haven't moved stock. SLIP_FLAG 1 is a received transfer, so it is read
-///               with its slip and never as a receipt too. Retail Pro's importer of RP8 data leaves the
-///               flag null, so no vendor code means the same (Jeff, D85).
+///               (pending, ASN) haven't moved stock. SLIP_FLAG 1 is a received transfer: its slip moves
+///               the stock, not the voucher too. Retail Pro's importer of RP8 data leaves the flag null,
+///               so where there is no vendor code the agent sets it (Jeff, D85). RP9 itself isn't changed
 ///               STATUS 64 cancelled. A reversal is a voucher of the opposite type, so the type gives the
 ///               sign (RP9's Report_Modifier, view VOUCHER_V)
 ///   SLIP        takes stock from OUT_STORE_NO at once; it reaches IN_STORE_NO when its voucher (VOU_SID)
@@ -22,7 +22,7 @@ internal sealed partial class Rp9Extract
     private void Vouchers()
     {
         const string wanted = "NVL(h.held, 0) = 0 AND BITAND(NVL(h.status, 0), 64) = 0 AND h.vou_class = 0 AND h.vou_type IN (0, 1)";
-        var scope = $"h.sbs_no IN ({_sbs}) AND NOT {ReceivedTransfer("h")} AND {Changed("h")}";
+        var scope = $"h.sbs_no IN ({_sbs}) AND {Changed("h")}";
         foreach (var row in source.Read($"""
             SELECT CASE WHEN h.held = 1 THEN 'held' WHEN BITAND(NVL(h.status, 0), 64) <> 0 THEN 'cancelled' WHEN h.vou_class = 1 THEN 'pending' WHEN h.vou_class = 2 THEN 'ASN' ELSE 'class ' || h.vou_class || ', type ' || h.vou_type END kind, COUNT(*) n
             FROM voucher h WHERE {scope} AND NOT ({wanted})
@@ -30,30 +30,43 @@ internal sealed partial class Rp9Extract
             """, Since))
             writer.Note("INFO", "NOT_RECEIVED", "receipt_document", null, $"{row["n"]} vouchers not loaded: {row["kind"]}.");
 
-        // Imported data may hold a received transfer without the link to its slip.
-        foreach (var row in source.Read($"SELECT COUNT(*) n, MIN(h.vou_no) first_no FROM voucher h WHERE h.sbs_no IN ({_sbs}) AND {ReceivedTransfer("h")} AND {wanted} AND {Changed("h")} AND NOT EXISTS (SELECT 1 FROM slip s WHERE s.vou_sid = h.vou_sid)", Since))
-            if (Number(row, "n") > 0)
-                writer.Note("WARNING", "TRANSFER_WITHOUT_SLIP", "transfer_document", null, $"{row["n"]} received transfers (vouchers without a vendor, the first is {row["first_no"]}) have no linked slip. They are not loaded.");
-
+        // The slip that says it was received by this voucher, if it is one we load.
+        const string slip = "SELECT MIN(TO_CHAR(s.slip_sid)) FROM slip s WHERE s.vou_sid = h.vou_sid AND NVL(s.held, 0) = 0 AND BITAND(NVL(s.status, 0), 64) = 0 AND s.slip_type = 0";
         const string sign = "CASE WHEN h.vou_type = 1 THEN -1 ELSE 1 END";
         var lines = new Children(source.Read($"""
             SELECT TO_CHAR(l.vou_sid) parent, l.item_pos line_no, TO_CHAR(l.item_sid) variant_key, {sign} * l.qty line_qty, l.qty doc_line_qty,
                    NVL(l.cost, 0) cost, l.orig_cost, l.fc_cost, l.price / {PriceTax} price, l.price * {PriceTaxWt} price_wt, l.carton_no
             FROM vou_item l JOIN voucher h ON h.vou_sid = l.vou_sid WHERE {scope} AND {wanted} ORDER BY l.vou_sid, l.item_pos
             """, Since));
+        var flagged = 0;
         foreach (var row in source.Read($"""
             SELECT {Company("h.sbs_no")} company, TO_CHAR(h.vou_sid) key, CASE h.vou_type WHEN 1 THEN 'VENDOR_RETURN' ELSE 'RECEIPT' END document_type,
                    CASE WHEN BITAND(NVL(h.proc_status, 0), 16) <> 0 THEN 'REVERSED' ELSE 'POSTED' END status,
                    CASE WHEN BITAND(NVL(h.proc_status, 0), 32) <> 0 THEN TO_CHAR(h.ref_vou_sid) END reverses_key,
                    TO_CHAR(h.vou_no) document_no, h.store_no site_key, h.vend_code vendor_key, h.vend_invc_id vendor_invoice_no, h.po_no, h.to_no transfer_order_no,
+                   CASE WHEN {ReceivedTransfer("h")} THEN 1 ELSE 0 END slip_flag, NVL(h.slip_flag, 0) source_slip_flag, ({slip}) slip_key,
+                   CASE WHEN h.slip_store_no IS NOT NULL THEN {Company("NVL(h.slip_sbs_no, h.sbs_no)")} END slip_company, h.slip_store_no slip_site_key,
                    h.arrived_date, COALESCE(h.clerk_id, h.createdby_id) employee_key, h.created_date occurred, h.post_date posted, h.cms_post_date received_at_hq,
                    h.note notes, CAST(h.modified_date AS DATE) source_modified
             FROM voucher h WHERE {scope} AND {wanted} ORDER BY h.vou_sid
             """, Since))
         {
+            if (Number(row, "slip_flag") == 1)
+            {
+                if (Number(row, "source_slip_flag") != 1)
+                {
+                    flagged++;
+                    row["extra"] = new Dictionary<string, object?> { ["slip_flag_corrected"] = true };   // so an export can put it right in Retail Pro
+                }
+                if (row["slip_key"] is null)
+                    writer.Note("WARNING", "TRANSFER_WITHOUT_SLIP", "receipt_document", (string)row["key"]!, $"Voucher {row["document_no"]} received a transfer but has no linked slip. The stock is added to its store; if the slip is loaded, it stays in transit.");
+            }
+            row.Remove("source_slip_flag");
             row["lines"] = lines.Of((string)row["key"]!);
             Emit("receipt_document", row);
         }
+        if (flagged > 0)
+            writer.Note("INFO", "SLIP_FLAG_SET", "receipt_document", null, $"{flagged} vouchers had no slip flag and no vendor. They are loaded as received transfers, with the flag set.");
         _documents.Add("receipt_document");
     }
 

@@ -351,7 +351,7 @@ LEFT JOIN core.receipt_document d ON d.source_system_id = current_setting('loade
 WHERE s.entity = 'receipt_document' AND d.row_hash IS DISTINCT FROM s.hash;
 INSERT INTO counts SELECT 'receipt_document', count(*) FILTER (WHERE old_id IS NULL), count(old_id), (SELECT count(*) FROM staged WHERE entity = 'receipt_document') - count(*) FROM changed_receipt;
 DELETE FROM core.receipt_document_line l USING changed_receipt c WHERE l.document_id = c.old_id;
-INSERT INTO core.receipt_document AS c (id, source_system_id, source_company, source_key, last_run_id, row_hash, stock_date, document_type_id, status_id, document_no, site_id, business_date, occurred_local, posted_local, source_received_local, employee_id, notes, vendor_id, vendor_invoice_no, po_no, transfer_order_no, arrived_date, subtotal, subtotal_wt, line_subtotal, line_subtotal_wt, source_modified_local)
+INSERT INTO core.receipt_document AS c (id, source_system_id, source_company, source_key, last_run_id, row_hash, stock_date, document_type_id, status_id, document_no, site_id, business_date, occurred_local, posted_local, source_received_local, employee_id, notes, vendor_id, vendor_invoice_no, po_no, transfer_order_no, slip_flag, extra, arrived_date, subtotal, subtotal_wt, line_subtotal, line_subtotal_wt, source_modified_local)
 SELECT coalesce(s.old_id, core.new_id()), current_setting('loader.source')::int, s.company, s.key, current_setting('loader.run'), s.hash,
        coalesce((s.data->>'received_at_hq')::date, current_date),   -- D28; fixed at first load, so it isn't in the update below (D13)
        (SELECT id FROM core.document_type WHERE code = s.data->>'document_type'),
@@ -368,6 +368,8 @@ SELECT coalesce(s.old_id, core.new_id()), current_setting('loader.source')::int,
        s.data->>'vendor_invoice_no',
        s.data->>'po_no',
        s.data->>'transfer_order_no',
+       coalesce((s.data->>'slip_flag')::numeric, 0) <> 0,
+       s.data->'extra',
        (s.data->>'arrived_date')::date,
        0,
        0,
@@ -376,7 +378,7 @@ SELECT coalesce(s.old_id, core.new_id()), current_setting('loader.source')::int,
        (s.data->>'source_modified')::timestamp
 FROM changed_receipt s
 ON CONFLICT (source_system_id, source_company, source_key) DO UPDATE SET
-       document_type_id = EXCLUDED.document_type_id, status_id = EXCLUDED.status_id, document_no = EXCLUDED.document_no, site_id = EXCLUDED.site_id, business_date = EXCLUDED.business_date, occurred_local = EXCLUDED.occurred_local, posted_local = EXCLUDED.posted_local, source_received_local = EXCLUDED.source_received_local, employee_id = EXCLUDED.employee_id, notes = EXCLUDED.notes, vendor_id = EXCLUDED.vendor_id, vendor_invoice_no = EXCLUDED.vendor_invoice_no, po_no = EXCLUDED.po_no, transfer_order_no = EXCLUDED.transfer_order_no, arrived_date = EXCLUDED.arrived_date, subtotal = EXCLUDED.subtotal, subtotal_wt = EXCLUDED.subtotal_wt, line_subtotal = EXCLUDED.line_subtotal, line_subtotal_wt = EXCLUDED.line_subtotal_wt, source_modified_local = EXCLUDED.source_modified_local,
+       document_type_id = EXCLUDED.document_type_id, status_id = EXCLUDED.status_id, document_no = EXCLUDED.document_no, site_id = EXCLUDED.site_id, business_date = EXCLUDED.business_date, occurred_local = EXCLUDED.occurred_local, posted_local = EXCLUDED.posted_local, source_received_local = EXCLUDED.source_received_local, employee_id = EXCLUDED.employee_id, notes = EXCLUDED.notes, vendor_id = EXCLUDED.vendor_id, vendor_invoice_no = EXCLUDED.vendor_invoice_no, po_no = EXCLUDED.po_no, transfer_order_no = EXCLUDED.transfer_order_no, slip_flag = EXCLUDED.slip_flag, extra = EXCLUDED.extra, arrived_date = EXCLUDED.arrived_date, subtotal = EXCLUDED.subtotal, subtotal_wt = EXCLUDED.subtotal_wt, line_subtotal = EXCLUDED.line_subtotal, line_subtotal_wt = EXCLUDED.line_subtotal_wt, source_modified_local = EXCLUDED.source_modified_local,
        last_run_id = EXCLUDED.last_run_id, row_hash = EXCLUDED.row_hash, loaded_local = localtimestamp(0), row_version = c.row_version + 1, is_deleted = false;
 UPDATE changed_receipt s SET old_id = d.id FROM core.receipt_document d WHERE d.source_system_id = current_setting('loader.source')::int AND d.source_company = s.company AND d.source_key = s.key;
 ANALYZE changed_receipt;
@@ -443,6 +445,10 @@ FROM changed_transfer c JOIN core.transfer_document o ON o.source_system_id = cu
 WHERE r.id = c.old_id;
 UPDATE core.transfer_document o SET reversed_by_document_id = r.id FROM core.transfer_document r
 WHERE r.reverses_document_id = o.id AND r.source_system_id = current_setting('loader.source')::int AND o.reversed_by_document_id IS DISTINCT FROM r.id;
+-- A voucher that received a transfer points at its slip (D85).
+UPDATE core.receipt_document r SET transfer_document_id = (
+    SELECT d.id FROM core.transfer_document d WHERE d.source_system_id = r.source_system_id AND d.source_company = r.source_company AND d.source_key = c.data->>'slip_key')
+FROM changed_receipt c WHERE r.id = c.old_id AND r.slip_flag;
 
 -- Quantity adjustments and counts ------------------------------------------------
 CREATE TEMP TABLE changed_adjustment ON COMMIT DROP AS
@@ -517,9 +523,11 @@ WHERE l.affects_stock AND l.variant_id IS NOT NULL;
 -- The others carry cost only, signed like the quantity; the database rounds it (D81).
 INSERT INTO new_movement (document_id, line_id, side, movement_type, document_type_id, document_no, line_no, business_date, occurred_local, stock_date, site_id, counterpart_site_id, workstation_id, variant_id, employee_id,
                           qty, doc_line_qty, doc_line_cost, doc_line_ext_cost, line_ext_price, line_ext_price_wt, line_ext_tax)
-SELECT d.id, l.id, 'ONE', CASE WHEN t.document_type = 'VENDOR_RETURN' THEN 'VENDOR_RETURN' ELSE 'RECEIPT' END, d.document_type_id, d.document_no, l.line_no, d.business_date, d.occurred_local, d.stock_date, d.site_id, NULL, d.workstation_id, l.variant_id, d.employee_id,
+SELECT d.id, l.id, CASE WHEN d.slip_flag THEN 'IN' ELSE 'ONE' END, CASE WHEN d.slip_flag THEN 'TRANSFER_IN' WHEN t.document_type = 'VENDOR_RETURN' THEN 'VENDOR_RETURN' ELSE 'RECEIPT' END, d.document_type_id, d.document_no, l.line_no, d.business_date, d.occurred_local, d.stock_date, d.site_id,
+       CASE WHEN d.slip_flag THEN (SELECT i.site_id FROM changed_receipt c JOIN site_key i ON i.company = c.data->>'slip_company' AND i.key = c.data->>'slip_site_key' WHERE c.old_id = d.id) END, d.workstation_id, l.variant_id, d.employee_id,
        l.line_qty, l.doc_line_qty, l.doc_line_cost, l.doc_line_ext_cost, 0, 0, 0
 FROM touched t JOIN core.receipt_document d ON d.id = t.document_id JOIN core.receipt_document_line l ON l.document_id = d.id
+WHERE d.transfer_document_id IS NULL   -- a transfer's slip moves its stock; the voucher only does when there is no slip (D85)
 UNION ALL   -- Transfers leave one location at once...
 SELECT d.id, l.id, 'OUT', 'TRANSFER_OUT', d.document_type_id, d.document_no, l.line_no, d.business_date, d.occurred_local, d.stock_date, d.site_id, d.in_site_id, d.workstation_id, l.variant_id, d.employee_id,
        -l.line_qty, l.doc_line_qty, l.doc_line_cost, -l.line_qty * l.doc_line_cost, 0, 0, 0
