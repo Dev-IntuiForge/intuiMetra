@@ -14,8 +14,9 @@ window.intuiMetraElement = (function () {
 
     function unique(wanted, taken, join = ' ') {
         const used = taken.map(t => String(t).toLowerCase());
+        const first = wanted.replace(/ \d+$/, ''), base = used.includes(first.toLowerCase()) ? first : wanted;   // "Sales 2" is followed by "Sales 3"
         let name = wanted;
-        for (let n = 2; used.includes(name.toLowerCase()); n++) name = `${wanted}${join}${n}`;
+        for (let n = 2; used.includes(name.toLowerCase()); n++) name = `${base}${join}${n}`;
         return name;
     }
 
@@ -89,9 +90,28 @@ window.intuiMetraElement = (function () {
     });
     const queryModel = json => new (model().SqlDataSource)(sourceJson('x', 'x', [json])).queries()[0];
 
+    const fieldsIn = expression => [...(expression || '').matchAll(/\[(?:[^\]]*\.)?([^\]]+)\]/g)].map(m => m[1]);
+    const calculatedFor = (json, q) => values(values(json.DataSources).find(s => s['@ComponentName'] === q.source)?.CalculatedFields).filter(c => c['@DataMember'] === q.query);
+
+    // From another query (Save as): beside it, with its condition, sorting and calculated fields.
     function addQuery(dashboard, name, view, fields, filter, from) {
-        const json = queryJson(name, view, fields, filter, from);
-        const source = dashboard.dataSources().find(s => s.componentName() === SOURCE);
+        const all = dashboard.getJSON();
+        const old = from && values(values(all.DataSources).find(s => s['@ComponentName'] === from.source).Queries).find(x => x['@Name'] === from.query);
+        const json = queryJson(name, view, fields, filter, old);
+        const source = dashboard.dataSources().find(s => s.componentName() === (from ? from.source : SOURCE));
+        if (from) {
+            source.queries.push(queryModel(json));
+            // Their names are unique across the data source, so the copies get their own.
+            const calculated = calculatedFor(all, from), names = calculated.map(c => c['@Name']);
+            const taken = source.calculatedFields().map(c => c.name()), renamed = {};
+            const copied = calculated.filter(c => fieldsIn(c['@Expression']).every(f => fields.includes(f) || names.includes(f)));
+            copied.forEach(c => { taken.push(renamed[c['@Name']] = unique(c['@Name'], taken)); });
+            copied.forEach(c => source.calculatedFields.push(new (model().CalculatedField)({
+                ...c, '@Name': renamed[c['@Name']], '@DataMember': name,
+                '@Expression': c['@Expression'].replace(/\[([^\]]+)\]/g, (all, n) => renamed[n] ? `[${renamed[n]}]` : all)
+            })));
+            return { source: from.source, query: name, renamed };
+        }
         if (source) source.queries.push(queryModel(json));
         else dashboard.dataSources.push(new (model().SqlDataSource)(sourceJson(
             unique('IntuiMetra', dashboard.dataSources().map(s => s.name())), SOURCE, [json])));
@@ -117,6 +137,8 @@ window.intuiMetraElement = (function () {
         const q = queries(json).find(x => uses(i, x, json)) || null;
         if (columns.length && !q) return { problem: 'Its query isn’t in this dashboard.' };
         if (q && !q.plain) return { problem: 'It uses custom SQL or a query over several tables.' };
+        // DevExpress heads an uncaptioned value "net_sales (Sum)", but a calculation that sums by itself just by its name.
+        const totals = new Set(q ? calculatedFor(json, q).filter(c => /\b(Sum|Avg|Count|CountDistinct|CountNotNull|Min|Max|Median|Mode|StdDevp?|Varp?|Aggr)\s*\(/i.test(c['@Expression'] || '')).map(c => c['@Name']) : []);
         const data = Object.fromEntries(values(i.DataItems).map(d => [d['@DefaultId'], d]));
         const rows = columns.map(c => {
             const id = (c.Dimension || c.Measure)?.['@DefaultId'], d = data[id];
@@ -124,6 +146,7 @@ window.intuiMetraElement = (function () {
             const measure = d['@ItemType'] === 'Measure';
             return {
                 id, name: d['@DataMember'], caption: c['@Name'] || d['@Name'] || '', summary: measure ? d['@SummaryType'] || 'Sum' : '',
+                heading: measure && !totals.has(d['@DataMember']) ? `${d['@DataMember']} (${d['@SummaryType'] || 'Sum'})` : d['@DataMember'],
                 fixed: !!(d['@Expression'] || d.Calculation || d.WindowDefinition || d.FilterString || d['@FilterString'])   // a calculation: its summary stays as it is
             };
         }).filter(Boolean);
@@ -187,7 +210,10 @@ window.intuiMetraElement = (function () {
                 return item._createGridColumn(column(x, id));
             }
             const d = have.actualDataItem;
-            if (x.caption !== w.caption) (have.name() ? have : d).name(x.caption);
+            const field = at.renamed?.[x.field.name] || x.field.name;   // a calculated field's copy, after Save as
+            const caption = x.caption || (field !== d.dataMember() ? x.had.shown : '');   // it keeps its heading
+            if (field !== d.dataMember()) d.dataMember(field);
+            if (caption !== w.caption) (have.name() ? have : d).name(caption);
             if (x.summary !== w.summary) {
                 d.summaryType(x.summary);
                 const f = numberFormat(x.field, x.summary), n = d.numericFormat;
@@ -251,7 +277,14 @@ window.intuiMetraElement = (function () {
             save: (q, fields, removed) => step(control, () => { changeQuery(dashboard, q, fields); dropColumns(removed); }),
             saveAs: (name, view, fields, filter, from) => step(control, () => addQuery(dashboard, name, view, fields, filter, from)),
             filterOf: ready => condition(`report.${ready.view}`, ready.filter),
-            from: q => values(values(dashboard.getJSON().DataSources).find(s => s['@ComponentName'] === q.source)?.Queries).find(x => x['@Name'] === q.query)
+            calculated: (q, fields, shown, label) => {
+                const all = calculatedFor(dashboard.getJSON(), q);
+                for (const c of all.filter(c => shown.includes(c['@Name']))) {
+                    const missing = fieldsIn(c['@Expression']).find(f => !fields.includes(f) && !all.some(o => o['@Name'] === f));
+                    if (missing) return `“${c['@Name']}” is calculated from “${label(missing)}”, so the query needs that field too.`;
+                }
+                return null;
+            }
         };
         const r = await window.intuiMetraElementForm.open({ host, element: before });
         if (!r) { if (item) focus(control, item); return; }

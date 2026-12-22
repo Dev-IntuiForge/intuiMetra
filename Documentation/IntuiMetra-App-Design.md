@@ -567,8 +567,11 @@ So a setting never holds a user's or a site's own value, only a name for it:
   - DevExpress drops the focused element on a click outside the dashboard, so the ribbon keeps those clicks to itself, and the form focuses its element again afterwards.
   - Its Delete key deletes the focused element from anywhere on the page, so dialogs keep their keystrokes.
   - Hiding or removing a column takes its formatting rules, sorting by it and filters on it too, as nothing may point at a missing field. The message says so when a filter went, as the figures can change. Undo restores it all.
+  - Drill-down steps only through the fields above the first number, so the form says to put them there, and leaves the tick greyed out until they are.
+  - *Save as* on a query with calculated fields copies those too. DevExpress wants their names unique across the data source, so a copy is e.g. *PerUnit 2*; the column follows it and keeps its heading. It's refused if the new query lacks a field the calculation uses.
+  - A query saved from another goes beside it, in the same data source; one from the ready-made list goes in the template's.
   - Taking a field out of a query is also refused when a calculated field, or a filter or hidden item of the same element, uses it.
-- **Tested** in a copy of the database: add, edit, duplicate, reorder, change query, *Save*, *Save as* and the refusals, each undone and redone exactly in one step; a caption change on a grid with a formatting rule, sort, widths, totals and currency altered only the caption; a new Custom View was the same after saving and reopening; read-only view; 800 px window.
+- **Tested** in a copy of the database: add, edit, duplicate, reorder, change query, *Save*, *Save as* and the refusals, changed summaries and drill-down, each undone and redone exactly in one step; an element inserted empty from the *Insert* tab and then edited; default captions; page size, XML, data sources, Settings, Open and Save as from the ribbon; the result in the viewer; a caption change on a grid with a formatting rule, sort, widths, totals and currency altered only the caption; a new Custom View was the same after saving and reopening; read-only view; 800 px window.
 
 Tabs like DevExpress's desktop designer, in place of the single row of icons. DevExpress has no ribbon for the web, so it's ours, regrouping the buttons of the present bar. Designer only; about 75 px high, collapsible to its tabs.
 

@@ -46,13 +46,15 @@ window.intuiMetraElementForm = (function () {
         return ok ? input.value.trim() : null;
     }
     const freeName = (name, taken) => {
+        const used = n => taken.some(t => t.toLowerCase() === n.toLowerCase());
+        const first = name.replace(/ \d+$/, ''), base = used(first) ? first : name;   // "Sales 2" is followed by "Sales 3"
         let n = 2, free = name;
-        while (taken.some(t => t.toLowerCase() === free.toLowerCase())) free = `${name} ${n++}`;
+        while (used(free)) free = `${base} ${n++}`;
         return free;
     };
 
     async function open({ host, element }) {
-        const editing = !!element, title = editing ? `Edit “${element.title}”` : 'Add element';
+        const editing = !!element, blank = !element?.rows.length, title = editing ? `Edit “${element.title}”` : 'Add element';
         let ready;
         try { ready = await call('GET', '/queries'); }
         catch (e) { await imDialog({ title, body: `<p>${esc(e.message)}</p>` }); return null; }
@@ -139,8 +141,11 @@ window.intuiMetraElementForm = (function () {
             body.classList.toggle('im-none', !query);
             saveButton.disabled = !changed || !query.saved || !real().length;
             saveAsButton.disabled = !query || !real().length;
-            const levels = chosen.filter(c => c.visible && !c.summary).length > 1;
-            drill.hidden = !advanced || !(levels || drillBox.checked);
+            const can = levels() > 1;
+            drill.hidden = !advanced || !(chosen.filter(c => c.visible && !c.summary).length > 1 || drillBox.checked);
+            drillBox.disabled = !can && !drillBox.checked;
+            drill.querySelector('span').textContent = can ? 'Drill down: show one level at a time, and open a row to see the next'
+                : 'Drill down: put the fields to step through at the top, above the first number';
             more.setAttribute('aria-expanded', String(advanced));
             body.classList.toggle('im-advanced', advanced);
             if (!query) { about.textContent = 'Choose a query to start: it decides which fields there are.'; return; }
@@ -185,7 +190,9 @@ window.intuiMetraElementForm = (function () {
             }).join('') || `<p class="im-pick-none">${query ? 'Double-click a field to add it here.' : ''}</p>`;
         }
         const draw = () => { drawLeft(); drawRight(); drawState(); };
-        const drillDown = () => drillBox.checked && chosen.filter(c => c.visible && !c.summary).length > 1;
+        // DevExpress steps through the fields above the first number; any below it are plain columns.
+        const levels = () => { const shown = chosen.filter(c => c.visible), n = shown.findIndex(c => c.summary); return n < 0 ? shown.length : n; };
+        const drillDown = () => drillBox.checked && (levels() > 1 || !!element?.drillDown);
 
         // ---- Rows ----
 
@@ -252,7 +259,9 @@ window.intuiMetraElementForm = (function () {
                 });
                 if (!answer || (answer === 'yes' && !await save())) { pick.value = query.key; return; }
             }
-            const shown = chosen.filter(c => c.visible);
+            // Columns the form filled in itself, for an element with nothing in it yet, aren't worth asking about.
+            const touched = !blank || elementChanged();
+            const shown = touched ? chosen.filter(c => c.visible) : [];
             // Against the query's own fields, not the view's: choosing a query never changes it.
             const has = c => next.saved ? next.was.has(c.field.name) : !!same(c.field.name, next.fields);
             const lost = shown.filter(c => !has(c));
@@ -260,14 +269,15 @@ window.intuiMetraElementForm = (function () {
                 title: 'Change the query?', body: `<p>“${esc(next.name)}” doesn’t have ${lost.map(c => `“${esc(c.caption)}”`).join(', ')}, so ${lost.length > 1 ? 'those columns go' : 'that column goes'}.</p>`,
                 buttons: [{ text: 'Go back', value: null }, { text: 'Change', value: true, primary: true }]
             })) { pick.value = query.key; return; }
-            const touched = editing || shown.some(c => c.id || c.typed);
-            use(next, touched || !next.saved ? shown.filter(has) : []);
-            if (!editing && !shown.length) clean = state();
+            use(next, shown.filter(has));
+            if (!touched) clean = state();
         }
 
         // ---- Saving the query ----
 
         const fail = text => { box.showError(text); return false; };
+        // A calculated column can go along to a new query only with the fields it uses.
+        const calculatedProblem = () => query.saved && host.calculated(query.at, real(), chosen.filter(c => c.field.calculated).map(c => c.field.name), label);
         async function save() {
             const gone = removed(), problem = host.removable(query.at, gone, label);
             if (problem) return fail(problem);
@@ -280,12 +290,14 @@ window.intuiMetraElementForm = (function () {
             return true;
         }
         async function saveAs() {
+            const problem = calculatedProblem();
+            if (problem) return fail(problem);
             const name = await askName(freeName(query.name, host.names()), host.names(), 'The query keeps its fields in this dashboard, for other elements to use.');
             if (!name) return false;
-            const at = host.saveAs(name, query.view, real(), query.filter, query.saved ? host.from(query.at) : null);
+            const at = host.saveAs(name, query.view, real(), query.filter, query.saved ? query.at : null);
             const rows = chosen;
             query = { ...describe(keyOf(at)), justSaved: true };
-            chosen = rows;
+            chosen = rows.map(c => c.field.calculated && at.renamed?.[c.field.name] ? { ...c, field: { ...c.field, name: at.renamed[c.field.name] } } : c);
             drawQueries(); draw();
             box.showError('');
             return true;
@@ -391,13 +403,13 @@ window.intuiMetraElementForm = (function () {
                 const next = describe(keyOf(element.query));
                 use(next, element.rows.map(r => {
                     const field = same(r.name, next.fields) || { name: r.name, role: r.summary ? 'measure' : 'dimension', type: 'text', summary: r.summary, calculated: true };
-                    const shown = r.caption || (r.summary ? `${r.name} (${r.summary})` : r.name);   // with no caption, what DevExpress heads the column with
+                    const shown = r.caption || r.heading;   // with no caption, what DevExpress heads the column with
                     return { ...r, field, visible: true, caption: shown, typed: !!r.caption, asDefault: false, had: { shown, caption: r.caption } };
                 }));
             }
             drillBox.checked = element.drillDown;
         }
-        else drawQueries();
+        if (!query) drawQueries();   // Add, or an element with nothing in it yet
         draw();
         clean = state();
 
@@ -427,7 +439,7 @@ window.intuiMetraElementForm = (function () {
                     if (!q && !e) return true;
                     const answer = await imDialog({
                         title: 'Discard the changes?',
-                        body: `<p>${q ? `The fields of “${esc(query.name)}” have changed and aren’t saved.` : editing ? 'The changes to this element haven’t been applied.' : 'The element hasn’t been added yet.'}</p>`,
+                        body: `<p>${q ? `The fields of “${esc(query.name)}” have changed and aren’t saved.${e ? ' The changes to the element are lost either way.' : ''}` : editing ? 'The changes to this element haven’t been applied.' : 'The element hasn’t been added yet.'}</p>`,
                         buttons: [{ text: 'Go back', value: null, primary: !q }, { text: 'Discard', value: 'discard', danger: true }, ...(q ? [{ text: 'Save the query', value: 'save', primary: true }] : [])]
                     });
                     return answer === 'discard' || (answer === 'save' && await save());
@@ -437,15 +449,17 @@ window.intuiMetraElementForm = (function () {
                     if (!chosen.length) return 'Choose at least one field.';
                     if (!chosen.some(c => c.visible)) return 'Tick at least one field to show.';
                     const r = { rows: chosen.map(c => ({ ...c, caption: c.had && c.caption === c.had.shown ? c.had.caption : c.caption.trim() })), drillDown: drillDown(), at: query.at };
-                    if (editing && !queryChanged() && !elementChanged()) { result = null; return null; }
+                    if (!blank && !queryChanged() && !elementChanged()) { result = null; return null; }
                     if (queryChanged()) {
                         const as = async () => {
+                            const problem = calculatedProblem();
+                            if (problem) return problem;
                             const name = await askName(freeName(query.name, host.names()), host.names(), query.saved ? 'This element will use the new query; the old one stays as it was.' : 'Name this query. You can choose it again for other elements in this dashboard.');
                             if (!name) return false;
-                            r.saveAs = { name, view: query.view, fields: real(), filter: query.filter, from: query.saved ? host.from(query.at) : null };
+                            r.saveAs = { name, view: query.view, fields: real(), filter: query.filter, from: query.saved ? query.at : null };
                             return true;
                         };
-                        if (!query.saved) { if (!await as()) return false; }
+                        if (!query.saved) { const named = await as(); if (named !== true) return named; }
                         else {
                             const answer = await imDialog({
                                 title: 'Save the query?',
@@ -453,7 +467,7 @@ window.intuiMetraElementForm = (function () {
                                 buttons: [{ text: 'Go back', value: null }, { text: 'Save as…', value: 'as' }, { text: 'Save', value: 'save', primary: true }]
                             });
                             if (!answer) return false;
-                            if (answer === 'as') { if (!await as()) return false; }
+                            if (answer === 'as') { const named = await as(); if (named !== true) return named; }
                             else {
                                 const problem = host.removable(query.at, removed(), label);
                                 if (problem) return problem;
