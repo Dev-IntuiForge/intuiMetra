@@ -329,6 +329,9 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
   - Pivot: the first dimension as rows, the second as columns, the measures as values.
   - Chart: the first dimension along the axis, the second as the series, the measures as values. A line if the first is a date, otherwise bars.
   - Pivot and chart are offered only once a dimension and a measure are visible.
+- **Drill-down (Jeff: a store summary, drilled down to that store's employees)** is a standard dashboard feature, so the picker only has to turn it on: one *Drill down* checkbox, offered when two or more dimensions are visible. The dimensions become the levels, in the chosen order, and the user sees one level at a time.
+  - Tested 2026-12-22: the first level asks PostgreSQL for sales by store only; opening a store asks for that store's employees only. So a level costs nothing until it is opened.
+  - Explore has no drill-down; its grid can group rows instead.
 - **Prevent mistakes rather than explain them:** the summary is already filled in, and only summaries that make sense for the field are listed. On hand isn't added up across dates, and margin % is total margin over total sales.
 - **Count and *Number of different*:** counting SKU on sales lines gives lines, not items.
 - **Dates** also offer day, week, month, quarter and year.
