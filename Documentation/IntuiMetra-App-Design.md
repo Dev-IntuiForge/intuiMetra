@@ -785,7 +785,10 @@ Safeguards:
 - **Email goes through an IntuiForge mail service,** which the portal's Postmark account could provide. The server hands each email to IntuiPortal, which checks the client's key, sends it and counts it.
   - **That is where the billing count belongs:** one place for all clients, and the client can't change it. The server keeps its own log too, so a query on a bill can be answered line by line.
   - **What counts (Jeff, 2026-12-22): the portal records a count for every successful email,** one per recipient. Retries and refused emails aren't counted. *To settle:* whether successful means accepted by Postmark (known at once) or delivered (needs Postmark's delivery webhook, which the portal doesn't handle yet).
-  - **Monthly** per client and product, to go on the invoice like other usage.
+  - **Recipients are the company's contacts in IntuiPortal (Jeff, 2026-12-22).** The count is kept per contact's email address and summarised monthly by company, for the invoice. **Recommended:**
+    - The service sends only to a company's contacts, so a mistyped or unknown address is refused.
+    - IntuiMetra adds its users and mail list addresses as contacts itself; nobody types hundreds in. They are marked *reports only*: no portal sign-in and no IntuiForge campaigns.
+  - **Alerts and events are part of the helpdesk subscription (Jeff).** Not every alert is actionable, so an alert can go to contacts by email instead of opening a ticket. **Recommended:** those emails are included in the subscription and counted separately from billed report and feed emails.
   - A warning near an agreed limit, and a hard stop well above it, so a badly set-up job can't send thousands.
 - **Or the client's own mail** (Microsoft 365 or SMTP). It isn't billed, and personal details don't pass through IntuiForge, but it has the client's sending limits. The server can still count it for information.
 - **Emails to IntuiMetra users and mail lists only.** Sending marketing to customers stays with the marketing system the feed supplies.
