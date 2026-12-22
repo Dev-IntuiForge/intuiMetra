@@ -10,6 +10,9 @@
 .im-pick select, .im-pick input[type=search], .im-pick input[type=text] { height: 30px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--im-border);
     border-radius: 4px; background: var(--im-input-bg); color: var(--im-fg); font: inherit; min-width: 0; }
 .im-pick-query select { flex: 0 1 360px; }
+.im-pick-as { display: flex; align-items: center; gap: 16px; }
+.im-pick-kind { display: flex; align-items: center; gap: 8px; color: var(--im-label); }
+.im-pick-kind[hidden] { display: none; }
 .im-pick-type { display: flex; align-items: center; height: 28px; }
 .im-pick-type i { display: grid; width: 32px; place-items: center; flex: none; }
 .im-pick-type svg { width: 18px; height: 18px; }
@@ -53,6 +56,14 @@
 .im-pick-dup { display: none; height: 26px; border: 0; border-radius: 4px; background: none; color: var(--im-muted); font-size: 15px; cursor: pointer; }
 .im-pick-dup:hover { background: var(--im-chip-bg); }
 .im-advanced .im-pick-dup { display: block; }
+/* Pivots and charts also have where each field goes. */
+.im-placed .im-pick-row { grid-template-columns: 16px 18px minmax(0, 1fr) 146px 76px; }
+.im-pick.im-placed.im-advanced .im-pick-row { grid-template-columns: 16px 18px minmax(0, 1fr) 146px 112px 24px; }
+@media (max-width: 960px) {
+    .im-placed .im-pick-lists { grid-template-columns: minmax(0, 3fr) auto minmax(0, 8fr); }
+    .im-placed .im-pick-row { grid-template-columns: 16px 18px minmax(0, 1fr) 136px 70px; }
+    .im-pick.im-placed.im-advanced .im-pick-row { grid-template-columns: 16px 18px minmax(0, 1fr) 136px 100px 24px; }
+}
 .im-pick-foot { display: flex; align-items: center; gap: 20px; min-height: 28px; margin-top: 8px; }
 .im-pick-more { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border: 0; border-radius: 4px; background: none; color: var(--im-fg); font: inherit; cursor: pointer; }
 .im-pick-more:hover { background: var(--im-hover); }

@@ -360,7 +360,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **The SQL uses them through a snippet:** the dashboard's parameters are linked to the query's parameters.
 - *To work out then:* how the named ranges tie in with the calendar and administrators' own ranges (§4.2); whether the default belongs to the dashboard or to each user; dashboards made before the template; and what Explore uses, as it has no dashboard parameters.
 
-**Since 2026-12-23** *Build your own…* is *Add element* and *Edit element* on the ribbon (§5.1b). **Next:** the document views, pivot and chart, and Explore.
+**Since 2026-12-23** *Build your own…* is *Add element* and *Edit element* on the ribbon (§5.1b). **Pivot and chart built 2026-12-23. Next:** the document views, and Explore.
 
 ### 4.11 The range of views we supply (Jeff, 2026-12-22; the list is a draft)
 
@@ -603,7 +603,11 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
   - **Query:** a drop-down, with *Save* and *Save as* buttons beside it at the drop-down's height. *Add* starts on the prompt *Select a query*, with the rest greyed out until one is chosen. *Edit* fills the form from the focused element. The list has the queries already in this dashboard first, then the ready-made ones by category.
   - **Show as:** a drop-down with icons, on Grid for a new element. The icons are DevExpress's own, copied as the Insert tab's are, so the same picture means the same thing in both. Types not built yet aren't listed.
   - **Which elements the form offers (decided, Jeff 2026-12-23): grid, pivot and chart only,** for unskilled users. Everything else (cards, gauges, maps, filters and so on) stays with advanced users, on the *Insert* tab with DevExpress's own options.
-    - *Proposed, not built:* the same form and field list, with one more choice per field, *Where*. Pivot: Rows, Columns or Values. Chart: Along the bottom, Split by or Values, plus a kind of chart (bar, line, area and so on). It's filled in by default: text and dates go to Rows or Along the bottom, numbers to Values. *Where* belongs to the element, so it never changes the query. Changing *Show as* keeps the fields, captions and summaries.
+    - **Built 2026-12-23:** the same form and field list, with one more choice per field, *Where*. Pivot: Rows, Columns or Values. Chart: Along the bottom, Split by or Values, plus how it's drawn (bars, stacked bars, lines, smooth lines, areas). It's filled in by default: text and dates go to Rows or Along the bottom, numbers to Values. Text put in Values is counted. *Where* belongs to the element, so it never changes the query. A pivot or chart needs at least one value.
+    - **Changing *Show as* on an element** keeps its place, name, fields, captions, summaries and filters. The form says first if formatting rules or filtering other elements would be lost, and refuses if a column is calculated across the element (percent of total, running total).
+    - **Too much to read:** once drawn, a chart with over 60 points along the bottom or over 15 colours says so, names the field to untick and offers *Edit element*. Dates alone along the bottom are left out: they're drawn to scale.
+    - **Left to DevExpress's own options:** charts with more than one pane, or range, bubble or financial series. Anything set there (axes, legend, second axis, labels) is kept when the element is edited here.
+    - *How:* a pivot or chart is made again from its own description and swapped in with `_changeItem`, as DevExpress's *Convert to* does, under a component name not used before; under its old one the screen isn't redrawn. A grid that stays a grid is still changed in place.
   - **Changes to the query are detected.** Choosing another query, Cancel or closing asks first if a change would be lost.
   - **Apply finishes:** it creates or updates the element. With unsaved query changes it asks first: *Save*, *Save as* or *Go back*.
 - **Two kinds of change, two flags (decided, Jeff 2026-12-23).** *A query is changed if its set of fields is changed.* Everything else is a change to the element's own field collection:

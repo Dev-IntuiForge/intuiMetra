@@ -1,9 +1,9 @@
 // The Add element / Edit element form (M57, design note §5.1b): choose a query by name, what to
 // show it as and the fields. Deliberately not a query builder: no tables, joins or SQL.
 // open() resolves with the result, or null when cancelled:
-//   { rows: [{ id, field, visible, caption, summary }], drillDown, at | saveAs, save }
+//   { type, kind, rows: [{ id, field, visible, caption, summary, across }], drillDown, at | saveAs, save }
 // Two kinds of change (Jeff, 2026-12-23): the query has changed when its set of fields has; visible,
-// caption, summary, order, Show as and drill-down only change the element. element.js does the rest.
+// caption, summary, order, where, Show as and drill-down only change the element. element.js does the rest.
 window.intuiMetraElementForm = (function () {
     const api = '/api/picker';
     const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -13,6 +13,10 @@ window.intuiMetraElementForm = (function () {
     const DIMENSION = [['', 'Show each'], ...COUNTS];
     const MEASURE = [['Sum', 'Sum'], ['Average', 'Average'], ['Min', 'Lowest'], ['Max', 'Highest'], ...COUNTS,
         ['Mode', 'Most common'], ['StdDev', 'Standard deviation'], ['StdDevp', 'Standard deviation (all)'], ['Var', 'Variance'], ['Varp', 'Variance (all)']];
+    // Where a field goes. Numbers, and counts of anything else, are always values.
+    const TYPES = [{ type: 'Grid', text: 'Grid' }, { type: 'Pivot', text: 'Pivot' }, { type: 'Chart', text: 'Chart' }];
+    const WHERE = { Pivot: ['Rows', 'Columns'], Chart: ['Along the bottom', 'Split by'] };
+    const KINDS = [['Bar', 'Bars'], ['StackedBar', 'Stacked bars'], ['FullStackedBar', 'Stacked bars to 100%'], ['Line', 'Lines'], ['Spline', 'Smooth lines'], ['Area', 'Areas'], ['StackedArea', 'Stacked areas']];
     const summaries = f => f.role === 'measure' ? MEASURE : DIMENSION;
     const usual = f => f.role === 'measure' ? f.summary : '';
     const named = f => f.caption || f.name;   // no default set: the field name (Jeff)
@@ -69,6 +73,7 @@ window.intuiMetraElementForm = (function () {
         let chosen = [];        // the element's rows: { id, field, visible, caption, typed, summary, asDefault, fixed }
         let left = null, right = null;   // the selected rows
         let nameMatch = true, clean = '';
+        let type = element?.type || 'Grid', kind = element?.kind || 'Bar';
         let advanced = false;
         try { advanced = localStorage.getItem('im-element-advanced') === '1'; } catch { /* private window */ }
         const closed = new Set();
@@ -82,7 +87,8 @@ window.intuiMetraElementForm = (function () {
                     <button type="button" data-do="save" title="Save the query’s fields under its own name">Save</button>
                     <button type="button" data-do="saveAs" title="Save these fields as another query">Save as…</button></div>
                 <label id="im-show-label">Show as</label>
-                <div class="im-pick-show"></div>
+                <div class="im-pick-as"><div class="im-pick-show"></div>
+                    <label class="im-pick-kind"><span>drawn as</span> <select></select></label></div>
             </div>
             <p class="im-pick-about"></p>
             <div class="im-pick-lists">
@@ -95,7 +101,7 @@ window.intuiMetraElementForm = (function () {
                     <button type="button" data-move="clear" title="Take all fields off" aria-label="Take all fields off">«</button>
                     <button type="button" data-move="up" title="Move the selected field up" aria-label="Move the selected field up">↑</button>
                     <button type="button" data-move="down" title="Move the selected field down" aria-label="Move the selected field down">↓</button></div>
-                <section><h3>Fields in the query <small>ticked ones are shown, from top to bottom as columns</small></h3>
+                <section><h3>Fields in the query <small></small></h3>
                     <div class="im-pick-list im-dlg-list" data-side="right" aria-label="Fields in the query"></div></section>
             </div>
             <div class="im-pick-foot"><button type="button" class="im-pick-more" aria-expanded="false"><i></i>Advanced</button>
@@ -110,6 +116,13 @@ window.intuiMetraElementForm = (function () {
         const more = body.querySelector('.im-pick-more');
         const drill = body.querySelector('.im-pick-drill');
         const drillBox = drill.querySelector('input');
+        const kindLabel = body.querySelector('.im-pick-kind'), kindPick = kindLabel.querySelector('select');
+        const hint = body.querySelector('[data-side=right]').parentElement.querySelector('small');
+        // One set in DevExpress's own options that isn't in our list stays as it is until another is chosen.
+        const others = KINDS.some(k => k[0] === kind) ? [] : [[kind, kind === 'Mixed' ? 'Mixed (as they are)' : kind.replace(/(?!^)([A-Z])/g, ' $1').toLowerCase().replace(/^./, c => c.toUpperCase())]];
+        kindPick.innerHTML = [...others, ...KINDS].map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+        kindPick.value = kind;
+        kindPick.addEventListener('change', () => { kind = kindPick.value; });
         let box = null;
 
         // ---- What has changed ----
@@ -120,7 +133,7 @@ window.intuiMetraElementForm = (function () {
         const label = name => named(query.fields.find(f => f.name === name) || { name });
         const removed = () => query ? [...query.was].filter(f => !real().includes(f)) : [];
         const queryChanged = () => !!query && (added().length > 0 || removed().length > 0);
-        const state = () => JSON.stringify([chosen.filter(c => c.visible).map(c => [c.id, c.field.name, c.caption, c.summary]), drillDown(), query && query.key]);
+        const state = () => JSON.stringify([chosen.filter(c => c.visible).map(c => [c.id, c.field.name, c.caption, c.summary, type !== 'Grid' && !c.summary && !!c.across]), type, type === 'Chart' && kind, drillDown(), query && query.key]);
         const elementChanged = () => state() !== clean;
 
         // ---- Drawing ----
@@ -142,10 +155,13 @@ window.intuiMetraElementForm = (function () {
             saveButton.disabled = !changed || !query.saved || !real().length;
             saveAsButton.disabled = !query || !real().length;
             const can = levels() > 1;
-            drill.hidden = !advanced || !(chosen.filter(c => c.visible && !c.summary).length > 1 || drillBox.checked);
+            kindLabel.hidden = type !== 'Chart';
+            body.classList.toggle('im-placed', type !== 'Grid');
+            hint.textContent = type === 'Grid' ? 'ticked ones are shown, from top to bottom as columns' : 'ticked ones are shown, where you choose';
+            drill.hidden = !advanced || type === 'Pivot' || !(chosen.filter(c => c.visible && !c.summary).length > 1 || drillBox.checked);
             drillBox.disabled = !can && !drillBox.checked;
             drill.querySelector('span').textContent = can ? 'Drill down: show one level at a time, and open a row to see the next'
-                : 'Drill down: put the fields to step through at the top, above the first number';
+                : type === 'Chart' ? 'Drill down: put the fields to step through along the bottom' : 'Drill down: put the fields to step through at the top, above the first number';
             more.setAttribute('aria-expanded', String(advanced));
             body.classList.toggle('im-advanced', advanced);
             if (!query) { about.textContent = 'Choose a query to start: it decides which fields there are.'; return; }
@@ -176,13 +192,16 @@ window.intuiMetraElementForm = (function () {
 
         const summaryText = c => (summaries(c.field).find(s => s[0] === c.summary) || ['', c.summary])[1];
         const offered = c => c.summary === usual(c.field) && c.caption.trim() && c.caption.trim() !== named(c.field) && c.caption !== c.had?.shown && !c.field.calculated;
+        const place = (c, name) => c.field.role === 'measure' || c.fixed && c.summary ? '<span class="im-pick-sum im-pick-where">Values</span>'
+            : `<select class="im-pick-where" data-set="where" title="Where this field goes" aria-label="Where ${name} goes">${[...WHERE[type], ...(c.fixed ? [] : ['Values'])].map((t, i) => `<option value="${i}"${i === (c.summary ? 2 : c.across ? 1 : 0) ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
         function drawRight() {
             to.innerHTML = chosen.map((c, i) => {
                 const name = esc(named(c.field)), can = summaries(c.field).some(s => s[0] === c.summary);
                 return `<div class="im-pick-row${c === right ? ' im-on' : ''}${c.visible ? '' : ' im-hid'}" data-i="${i}">
                     <span class="im-pick-grip" title="Drag to reorder" aria-hidden="true">⠿</span>
-                    <input type="checkbox" data-set="visible" title="Visible: this element shows it as a column. Unticked fields stay in the query for other elements." aria-label="${name} visible"${c.visible ? ' checked' : ''}>
+                    <input type="checkbox" data-set="visible" title="Visible: this element shows it. Unticked fields stay in the query for other elements." aria-label="${name} visible"${c.visible ? ' checked' : ''}>
                     <input type="text" data-set="caption" maxlength="100" value="${esc(c.caption)}" title="${esc('Caption. Field: ' + c.field.name)}" aria-label="Caption for ${name}">
+                    ${type === 'Grid' ? '' : place(c, name)}
                     ${advanced && can && !c.fixed ? `<select data-set="summary" title="How it is summarised" aria-label="Summary for ${name}">${summaries(c.field).map(([v, t]) => `<option value="${v}"${v === c.summary ? ' selected' : ''}>${t}</option>`).join('')}</select>`
                         : `<span class="im-pick-sum">${esc(c.fixed ? 'Calculated' : summaryText(c))}</span>`}
                     <button type="button" class="im-pick-dup" data-dup title="Show this field again, e.g. as an average" aria-label="Show ${name} again">⧉</button>
@@ -191,8 +210,9 @@ window.intuiMetraElementForm = (function () {
         }
         const draw = () => { drawLeft(); drawRight(); drawState(); };
         // DevExpress steps through the fields above the first number; any below it are plain columns.
-        const levels = () => { const shown = chosen.filter(c => c.visible), n = shown.findIndex(c => c.summary); return n < 0 ? shown.length : n; };
-        const drillDown = () => drillBox.checked && (levels() > 1 || !!element?.drillDown);
+        // In a chart they are the ones along the bottom.
+        const levels = () => { const shown = chosen.filter(c => c.visible); if (type === 'Chart') return shown.filter(c => !c.summary && !c.across).length; const n = shown.findIndex(c => c.summary); return n < 0 ? shown.length : n; };
+        const drillDown = () => type !== 'Pivot' && drillBox.checked && (levels() > 1 || !!element?.drillDown);
 
         // ---- Rows ----
 
@@ -216,7 +236,9 @@ window.intuiMetraElementForm = (function () {
             draw();
         }
         function duplicate(c) {
-            const summary = c.field.role === 'measure' ? (c.summary === 'Average' ? 'Sum' : 'Average') : 'CountDistinct';
+            // The next usual summary it isn't shown with yet: average, lowest, highest.
+            const used = chosen.filter(x => x.field === c.field).map(x => x.summary);
+            const summary = c.field.role !== 'measure' ? 'CountDistinct' : ['Sum', 'Average', 'Min', 'Max'].find(x => !used.includes(x)) || 'Average';
             right = { ...fresh(c.field), summary, caption: captionFor(c.field, summary) };
             chosen.splice(chosen.indexOf(c) + 1, 0, right);
             draw();
@@ -359,6 +381,11 @@ window.intuiMetraElementForm = (function () {
             if (what === 'visible') c.visible = e.target.checked;
             if (what === 'asDefault') c.asDefault = e.target.checked;
             if (what === 'summary') { c.summary = e.target.value; if (!c.typed) c.caption = captionFor(c.field, c.summary); }
+            if (what === 'where') {   // text among the values is counted
+                c.across = e.target.value === '1';
+                const summary = e.target.value === '2' ? 'Count' : '';
+                if (summary !== c.summary) { c.summary = summary; if (!c.typed) c.caption = captionFor(c.field, summary); }
+            }
             if (what === 'caption' && !c.caption.trim()) { c.typed = false; c.caption = captionFor(c.field, c.summary); }   // emptied: back to the default
             if (what !== 'asDefault') setTimeout(() => { drawRight(); drawState(); });
         });
@@ -396,6 +423,17 @@ window.intuiMetraElementForm = (function () {
         drillBox.addEventListener('change', drawState);
         to.addEventListener('click', e => { if (e.target.closest('[data-dup]')) duplicate(rowOf(e)); });
 
+        // Another kind of element can't take everything with it: says so before it changes.
+        async function mayBecome(to) {
+            if (!editing || blank || to === element.type) return true;
+            const stuck = chosen.find(c => c.windowed);
+            const loses = [element.filters && to === 'Pivot' && 'Clicking it filters other elements. A pivot can’t do that, so it stops.', element.rules && 'Its formatting rules go.'].filter(Boolean);
+            if (!stuck && !loses.length) return true;
+            return !!await imDialog(stuck
+                ? { title: 'Show it differently?', body: `<p>“${esc(stuck.caption)}” is calculated across this ${element.type.toLowerCase()}, so it can’t become a ${to.toLowerCase()}. Add a new element instead.</p>` }
+                : { title: 'Show it differently?', body: `<p>${loses.join(' ')}</p>`, buttons: [{ text: 'Go back', value: null }, { text: 'Change', value: true, primary: true }] }) && !stuck;
+        }
+
         // ---- Opening, applying, cancelling ----
 
         if (editing) {
@@ -420,16 +458,19 @@ window.intuiMetraElementForm = (function () {
                 buttons: [{ text: 'Cancel', value: null }, { text: 'Apply', value: true, primary: true }],
                 onOpen: (_, b) => {
                     box = b;
-                    // Show as: only grids so far. Its icon is the one on the Insert tab.
+                    // Their icons are the ones on the Insert tab.
                     const icon = type => document.querySelector(`.dx-dashboard-toolbox-item[data-item-type="${type}"] svg`)?.outerHTML || '';
                     const show = DevExpress.ui.dxSelectBox;
                     new show(body.querySelector('.im-pick-show'), {
-                        items: [{ type: 'Grid', text: 'Grid' }], value: 'Grid', valueExpr: 'type', displayExpr: 'text', width: 220, height: 30,
+                        items: TYPES, value: type, onValueChanged: async e => {
+                            if (e.value === type) return;
+                            if (await mayBecome(e.value)) { type = e.value; draw(); } else e.component.option('value', type);
+                        }, valueExpr: 'type', displayExpr: 'text', width: 220, height: 30,
                         inputAttr: { 'aria-labelledby': 'im-show-label' }, dropDownOptions: { container: body, wrapperAttr: { class: 'im-pick-types' } },
                         itemTemplate: (d, i, el) => { (el.jquery ? el[0] : el).innerHTML = `<span class="im-pick-type"><i>${icon(d.type)}</i>${d.text}</span>`; },
                         fieldTemplate: (d, el) => {
                             const host = el.jquery ? el[0] : el;
-                            host.innerHTML = `<span class="im-pick-type"><i>${icon('Grid')}</i><b></b></span>`;
+                            host.innerHTML = `<span class="im-pick-type"><i>${icon(d?.type || type)}</i><b></b></span>`;
                             new DevExpress.ui.dxTextBox(host.querySelector('b'), { value: d?.text, readOnly: true });
                         }
                     });
@@ -448,7 +489,8 @@ window.intuiMetraElementForm = (function () {
                     if (!query) return 'Select a query.';
                     if (!chosen.length) return 'Choose at least one field.';
                     if (!chosen.some(c => c.visible)) return 'Tick at least one field to show.';
-                    const r = { rows: chosen.map(c => ({ ...c, caption: c.had && c.caption === c.had.shown ? c.had.caption : c.caption.trim() })), drillDown: drillDown(), at: query.at };
+                    if (type !== 'Grid' && !chosen.some(c => c.visible && c.summary)) return `A ${type.toLowerCase()} needs at least one number under Values. A text field can go there too: it’s counted.`;
+                    const r = { type, kind, rows: chosen.map(c => ({ ...c, caption: c.had && c.caption === c.had.shown ? c.had.caption : c.caption.trim() })), drillDown: drillDown(), at: query.at };
                     if (!blank && !queryChanged() && !elementChanged()) { result = null; return null; }
                     if (queryChanged()) {
                         const as = async () => {
