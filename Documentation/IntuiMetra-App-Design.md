@@ -575,19 +575,32 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 **Add element and Edit element (Jeff, 2026-12-23): replaces *Build your own…*.** A low-level user works on one element at a time, with no confusion over data sources. **Element** is the word used on screen (DevExpress says *dashboard item*, we've said *widget*).
 
 - **One place on the Home tab, two buttons:** *Add element* always works; *Edit element* becomes active when an element is focused, and edits that one. (Not one button that changes: a new element is focused as soon as it's added, so Add would vanish.) DevExpress's layout has `selectedDashboardItem` to follow; not tried yet.
-- **The same dialog for both,** in the order a user thinks:
-  1. **What do you want to see?** A query by name: those already in this dashboard first, then the ready-made ones by category. Or **New query**: start from a ready-made one, set a condition, and save it under a name.
-  2. **Show it as:** grid, chart, pivot or a single figure (grid only at first).
-  3. **Which fields?** The two lists, as built.
-  4. The element is created. The user moves and sizes it afterwards.
+- **The same form for both (Jeff, 2026-12-23):**
+
+  ```
+  Query    [ Select a query…                    ▾ ] [Save] [Save as]
+  Show as  [ ▦ Grid                             ▾ ]
+  Available fields          Chosen fields (caption, summary, visible)
+  ▸ Advanced
+                                             [Cancel] [Apply]
+  ```
+
+  - **Query:** a drop-down, with *Save* and *Save as* buttons beside it at the drop-down's height. *Add* starts on the prompt *Select a query*, with the rest greyed out until one is chosen. *Edit* fills the form from the focused element. The list has the queries already in this dashboard first, then the ready-made ones by category.
+  - **Show as:** a drop-down with icons, on Grid for a new element. The icons are DevExpress's own, copied as the Insert tab's are, so the same picture means the same thing in both. Types not built yet aren't listed.
+  - **Changes to the query are detected.** Choosing another query, Cancel or closing asks first if a change would be lost.
+  - **Apply finishes:** it creates or updates the element. With unsaved query changes it asks first: *Save*, *Save as* or *Go back*.
+- **What counts as a change to the query (recommended):** its conditions, and later its dates. Fields, captions, summaries, order and *Show as* belong to the element, and *Apply* keeps them. So someone who picks a ready-made query and a few fields is never asked to save a query; only Advanced users see the question.
+- **Save and Save as (recommended):**
+  - *Save* is greyed out when nothing has changed, and for queries that come with IntuiMetra (*Save as* only), as for Custom Views (M49).
+  - *Save* changes the query for every element using it in this dashboard, and says so when there are others. *Save as* gives this element its own. This replaces making a copy silently.
+  - Both keep the query in the open dashboard; saving the Custom View makes it permanent. *Save as* asks for the name and has the tick box *Offer it in other dashboards too*.
+- **Choosing another query while editing** keeps the chosen fields the new query also has, and lists the ones it would drop before going ahead.
 - **The data source is made or reused without being mentioned.**
 - **Simple first, Advanced when ready (Jeff):** Simple has the query, the kind of element, fields, captions and the usual summary. *Advanced* opens in the same dialog: other summaries, hidden fields, drill-down, more conditions, *Set as default caption*. Skilled users save time with it too, and still have the other tabs.
 - **Recommended rules for Edit:**
   - It changes only what the dialog shows. Colours, conditional formats, sorting and anything else done in the designer are kept.
-  - Several elements can share a query. Adding a field is safe; changing the query or its condition gives this element its own copy, so the others don't change.
   - An element the dialog can't show properly (a gauge, a map, custom SQL) says so and offers DevExpress's own options, rather than opening half of it.
   - One undo step, as now.
-- **Where a new query is saved (recommended):** in the dashboard, so it travels with it, with a tick box *Offer it in other dashboards too* that adds it to the site's list beside ours.
 
 - **Output rather than Automation (recommended):** the tab says *what* the view produces, by hand or automatically. *When*, *where to* and *to whom* are jobs, on Central's Automation page (§5.2); the tab can list the jobs that use the view and link to them.
 
