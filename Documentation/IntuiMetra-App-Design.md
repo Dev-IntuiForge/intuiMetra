@@ -294,7 +294,13 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 | Query time in PostgreSQL | 846 ms | 347 ms |
 | Estimated row width | 2,860 bytes | 132 bytes |
 
-- **So the picker never writes `SELECT *`,** and only chosen fields reach the query, hidden ones included. Adding every field "just in case" loses the benefit.
+- **In a dashboard, DevExpress totals in PostgreSQL** (its *server mode*, the default for SQL data sources). Tested 2026-12-22 with 25.2.5 through the exporter, recording the SQL PostgreSQL received. For a grid of net sales by store on a 7-field query it sent only `select site_name, sum(net_sales) … group by site_name`.
+  - Each widget gets its own small query with only the fields it uses, so hidden fields cost nothing until something uses them.
+  - Works for query builder queries and custom SQL (wrapped as a subquery), and for sum, average, count distinct and dates by month.
+  - **Median isn't supported** on PostgreSQL in this mode, so the picker doesn't offer it. Stored procedures aren't either (we refuse them anyway), nor some calculated fields.
+  - *Client mode* (`DataProcessingMode="Client"`) loads every row of every field into the server. Don't use it for the document views.
+  - Still to check: the same in the web viewer, and what it caches between viewers in server mode (§5.3a assumes one shared cache per data source, which is how client mode works).
+- **In Explore the picker's own SQL is what runs,** so it lists only the fields it needs, never `SELECT *`.
 - **A canned query fixes its `row_kind`:** without it, the same 5 fields read 16 tables instead of 9.
 - **Views for the picker** keep look-ups as LEFT JOINs on a unique key, so PostgreSQL can drop them. A view that groups first (`sales_daily`) does all its work whatever is picked: 28 tables with 2 fields or 10. It is still a good source, because it returns few rows.
 
@@ -337,7 +343,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **The SQL uses them through a snippet:** the dashboard's parameters are linked to the query's parameters.
 - *To work out then:* how the named ranges tie in with the calendar and administrators' own ranges (§4.2); whether the default belongs to the dashboard or to each user; dashboards made before the template; and what Explore uses, as it has no dashboard parameters.
 
-**To check before building:** whether DevExpress summarises these queries in PostgreSQL or loads every row into the server; and whether the designer can reload a changed dashboard without losing its undo history.
+**To check before building:** whether the designer can reload a changed dashboard without losing its undo history.
 
 **Suggested first slice:** the field table for `sales_daily` and `on_hand`, the two lists, and a grid in the designer. Then the document views, pivot and chart, and Explore.
 
