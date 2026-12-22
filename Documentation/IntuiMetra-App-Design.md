@@ -360,7 +360,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **The SQL uses them through a snippet:** the dashboard's parameters are linked to the query's parameters.
 - *To work out then:* how the named ranges tie in with the calendar and administrators' own ranges (§4.2); whether the default belongs to the dashboard or to each user; dashboards made before the template; and what Explore uses, as it has no dashboard parameters.
 
-**Next:** the document views, then pivot and chart, then Explore.
+**Next:** *Build your own…* becomes *Add element* and *Edit element* on the ribbon (§5.1b); then the document views, pivot and chart, and Explore.
 
 ### 4.11 The range of views we supply (Jeff, 2026-12-22; the list is a draft)
 
@@ -564,13 +564,30 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 
 | Tab | Contents |
 |---|---|
-| **Home** | Save, Save as, Open, Delete, Settings, Undo, Redo, Build your own… |
+| **Home** | Add element, Edit element; Save, Save as, Open, Delete, Settings; Undo, Redo |
 | **Insert** | Dashboard items, maps, filters, layout |
 | **Data** | Data sources |
 | **Dashboard** | Title, currency, colours, sizing |
 | **Output** | Print setup, file format and name, email wording, kind of send (saved by M56), send a test |
 | **Advanced** (Jeff) | Edit XML, custom SQL, parameters; may be hidden by user or role, with the server refusing too |
 | **Item** (later, when one is selected) | Duplicate, Delete, Convert to, the item's own options |
+
+**Add element and Edit element (Jeff, 2026-12-23): replaces *Build your own…*.** A low-level user works on one element at a time, with no confusion over data sources. **Element** is the word used on screen (DevExpress says *dashboard item*, we've said *widget*).
+
+- **One place on the Home tab, two buttons:** *Add element* always works; *Edit element* becomes active when an element is focused, and edits that one. (Not one button that changes: a new element is focused as soon as it's added, so Add would vanish.) DevExpress's layout has `selectedDashboardItem` to follow; not tried yet.
+- **The same dialog for both,** in the order a user thinks:
+  1. **What do you want to see?** A query by name: those already in this dashboard first, then the ready-made ones by category. Or **New query**: start from a ready-made one, set a condition, and save it under a name.
+  2. **Show it as:** grid, chart, pivot or a single figure (grid only at first).
+  3. **Which fields?** The two lists, as built.
+  4. The element is created. The user moves and sizes it afterwards.
+- **The data source is made or reused without being mentioned.**
+- **Simple first, Advanced when ready (Jeff):** Simple has the query, the kind of element, fields, captions and the usual summary. *Advanced* opens in the same dialog: other summaries, hidden fields, drill-down, more conditions, *Set as default caption*. Skilled users save time with it too, and still have the other tabs.
+- **Recommended rules for Edit:**
+  - It changes only what the dialog shows. Colours, conditional formats, sorting and anything else done in the designer are kept.
+  - Several elements can share a query. Adding a field is safe; changing the query or its condition gives this element its own copy, so the others don't change.
+  - An element the dialog can't show properly (a gauge, a map, custom SQL) says so and offers DevExpress's own options, rather than opening half of it.
+  - One undo step, as now.
+- **Where a new query is saved (recommended):** in the dashboard, so it travels with it, with a tick box *Offer it in other dashboards too* that adds it to the site's list beside ours.
 
 - **Output rather than Automation (recommended):** the tab says *what* the view produces, by hand or automatically. *When*, *where to* and *to whom* are jobs, on Central's Automation page (§5.2); the tab can list the jobs that use the view and link to them.
 
