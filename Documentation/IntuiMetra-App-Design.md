@@ -469,10 +469,12 @@ A Custom View is a sequence of optional parts:
   - A value that can't be used falls back to the default with a warning; it never stops a view opening or importing. The server still refuses anything that looks like a password.
 - **Export and import elsewhere (Jeff, 2026-12-23): a Custom View arrives with its settings defined.** Packages (§5.6) already carry the whole definition, so dashboards need no new package format. The receiving site only adds what's its own: owners, recipients, destination and schedule.
   - **The design and its settings are one definition (Jeff).** Settings work as defined until a designer next saves the view. A site's settings change is a local change like any other: "changed here", with the usual keep / take / keep-both choice.
-  - **Explore views use the same settings XML (Jeff),** beside their SQL and layout: one column added once, then no schema changes for new settings. Their package file must carry it too.
-  - **Explore has its own settings, so automation can use it for output as it does dashboards (Jeff, 2026-12-23).** Shared settings (file name, email wording, kind of send) have the same names in both; each kind adds its own: page setup for a dashboard; columns, headings, delimiter and date format for Explore's rows.
-    - Explore suits **data feeds** (§5.11), which want plain rows (Excel, text, JSON, XML); dashboards suit laid-out reports (PDF, image, Excel).
-    - Today automation skips Explore views (§4.9). To allow them, the server must run the SQL without the page, under the job's identity and data scope, and must never send a file cut short at the page's 100,000-row limit without saying so.
+  - **Explore needs no separate settings (Jeff, 2026-12-23; replaces an earlier draft).** An Explore view already saves what it *produces*: its SQL and its layout (columns, order, filters, grouping, pivot). It doesn't repeat output format or method, so there is no new column. Calculated fields are written in the SQL; the grid has none of its own.
+  - **An automation setting names its source (Jeff):** an **Explore view**, **one item of a dashboard**, or the **whole dashboard**. With the source go the output (format, file name) and the method (email, FTP, folder).
+    - **Where it's kept (recommended):** the same XML block in either place. A dashboard can carry one in its settings (M56), so it travels; an automation job holds its own, starting from the dashboard's if there is one. An Explore source is always set up in the job. The site-only parts (recipients, addresses, schedules) stay in the job.
+    - **To travel, a job must be exportable:** packages would need to carry the automation setting without its site-only parts, or an Explore feed arrives at the next site with no output defined.
+    - Today a job holds a list of whole dashboards, one format (PDF, Excel, PNG) and a folder; jobs like that must keep working.
+    - **Explore as a source needs building:** its SQL and layout are only put together in the browser. The server must apply the saved filters, column choice and order itself, and send every row (the page stops at 100,000). Filters are the part to get exactly right, or the feed won't match what the designer saw.
 
 ### 5.1b The designer's ribbon (M57, Jeff 2026-12-23; proposed, not built)
 
