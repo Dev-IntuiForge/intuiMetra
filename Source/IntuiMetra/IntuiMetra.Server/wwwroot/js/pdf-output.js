@@ -121,9 +121,12 @@ window.intuiMetraPdf = (function () {
 
     // The dashboard as a PDF in its own tab, to look at and print. The tab opens on the click
     // itself (later, the browser would block it as a pop-up); where tabs are blocked it's downloaded.
+    // IntuiMetra Central opens its window once the PDF is ready: WebView2 leaves Central's admin key
+    // off a request sent just after a window opens, and the server refuses it.
     function print(control, name, done) {
         const pdf = control.findExtension('dashboardExport');
-        const tab = window.open('', '_blank');
+        const inCentral = window.intuiMetraCentral === true;
+        const tab = inCentral ? null : window.open('', '_blank');
         if (tab) {
             tab.document.title = name;
             tab.document.body.textContent = 'Preparing ' + name + '…';
@@ -142,7 +145,7 @@ window.intuiMetraPdf = (function () {
                 }
                 const file = URL.createObjectURL(await r.blob());
                 if (tab && !tab.closed) tab.location.replace(file);
-                else if (!tab) save(file, name);
+                else if (!tab && !(inCentral && window.open(file, '_blank'))) save(file, name);
             } catch (e) { fail(e.message); }
             finally { done(); }
         };
