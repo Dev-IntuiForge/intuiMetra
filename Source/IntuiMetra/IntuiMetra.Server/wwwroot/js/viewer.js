@@ -46,11 +46,43 @@ window.intuiMetra = (function () {
         if (!control) return;
         if (loaded === code) control.reloadData();
         else control.loadDashboard(code);
+        if (loaded !== code && btnDates) btnDates.hidden = true;   // until the new view says it has dates
         loaded = code;
         updatePrint();
         play.classList.remove('ready', 'pulse');
         startAuto();
     }
+
+    // ---- Dates (M59) ----
+    // Shown when the view's queries follow the dashboard's dates; the server says so, as the browser
+    // isn't told what the queries are. Setting all five parameters at once reads the data once.
+    const btnDates = $('dates'), dates = window.intuiMetraDates;
+    let follows = {};   // by view, for this visit
+    const periodNow = () => {
+        const p = JSON.parse(control?.getDashboardState() || '{}').Parameters;
+        return p && dates.NAMES.range in p ? dates.read(n => p[n]) : null;
+    };
+    async function showDates() {
+        if (!btnDates || !dates) return;
+        const code = loaded;
+        if (!code || !control?.dashboard?.()) { btnDates.hidden = true; return; }
+        try { follows[code] ??= (await (await fetch('/api/dates/view/' + encodeURIComponent(code))).json()).uses === true; }
+        catch { btnDates.hidden = true; return; }
+        if (code !== loaded) return;   // another view was opened meanwhile
+        const p = follows[code] ? periodNow() : null;
+        btnDates.hidden = !p;
+        if (!p) return;
+        $('datesLabel').textContent = dates.label(p);
+        btnDates.title = 'Change the dates';
+        btnDates.setAttribute('aria-label', 'Dates: ' + dates.label(p) + '. Change them');
+        dates.resolve(p).then(d => { btnDates.title = dates.between(d) + '. Click to change the dates.'; }, () => { });
+    }
+    btnDates?.addEventListener('click', async () => {
+        const code = loaded, p = await dates.choose({ period: periodNow(), original: dates.starts(control.dashboard()), apply: 'Show' });
+        if (!p || code !== loaded) return;
+        control.setDashboardState({ Parameters: dates.state(p) });   // filters and selections stay
+        showDates();
+    });
 
     // ---- Automatic refresh ----
     const minGap = (window.intuiMetraMinRefreshSeconds || 30) * 1000;
@@ -231,6 +263,7 @@ window.intuiMetra = (function () {
         onBeforeRender: dashboardControl => {
             control = dashboardControl;
             window.intuiMetraPdf.attach(control);
+            control.on('dashboardInitialized', () => setTimeout(showDates));
             updatePrint();
             const choice = localStorage.getItem(layoutKey);
             if (choice) control.option('extensions.mobileLayout.mobileLayoutEnabled', choice === 'mobile' ? 'Always' : 'Never');

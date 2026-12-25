@@ -1,0 +1,7 @@
+/* The Dates window (dates.js, M59) in the viewer, designer and Explore. */
+.im-dates [hidden] { display: none; }
+.im-dates select { display: block; width: 100%; box-sizing: border-box; height: 30px; margin-top: 3px; padding: 0 6px; border: 1px solid var(--im-border);
+                   border-radius: 4px; font: inherit; color: var(--im-fg); background: var(--im-input-bg); }
+.im-dates-xy { margin-bottom: 10px; color: var(--im-label); }
+.im-dates-xy input { display: inline-block; width: 64px; margin: 0; }
+.im-dates-shown { min-height: 1.4em; font-weight: 600; }

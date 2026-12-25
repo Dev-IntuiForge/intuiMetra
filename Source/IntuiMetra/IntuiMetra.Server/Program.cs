@@ -101,6 +101,9 @@ DevExpress.Security.Resources.AccessSettings.DataResources.TrySetRules(
     DevExpress.Security.Resources.DirectoryAccessRule.Deny(),
     DevExpress.Security.Resources.UrlAccessRule.Deny());
 
+// The date condition Add element puts in its queries (M59).
+InPeriodFunction.Register();
+
 var app = builder.Build();
 
 app.UseAuthentication();
@@ -128,6 +131,7 @@ ManagementApi.Map(app);
 IntuiMetra.Server.Refresh.RefreshHub.Map(app);
 IntuiMetra.Server.Appearance.AppearanceApi.Map(app);
 AboutApi.Map(app);
+DateRanges.Map(app);
 IntuiMetra.Server.Automation.AutomationApi.Map(app);
 
 app.Run();

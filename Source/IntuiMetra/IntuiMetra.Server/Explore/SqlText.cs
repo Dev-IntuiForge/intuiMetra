@@ -9,7 +9,23 @@ public static class SqlText
 {
     /// <summary>Null if the SQL is one statement, with <paramref name="body"/> the SQL without a
     /// trailing semicolon; otherwise what's wrong. Offsets in <paramref name="body"/> match the input.</summary>
-    public static string? CheckSingle(string? sql, out string body)
+    public static string? CheckSingle(string? sql, out string body) => Scan(sql, out body, null);
+
+    /// <summary>Where the SQL uses these parameters, as @Name (any case), outside text, quoted names and comments.</summary>
+    public static IReadOnlyList<(string Name, int At, int Length)> Parameters(string sql, IReadOnlyList<string> names)
+    {
+        var found = new List<(string, int, int)>();
+        Scan(sql, out _, i =>
+        {
+            if (sql[i] != '@' || i > 0 && (IsWordChar(sql[i - 1]) || sql[i - 1] == '@')) return;
+            var end = i + 1;
+            while (end < sql.Length && IsWordChar(sql[end])) end++;
+            if (names.FirstOrDefault(n => sql.AsSpan(i + 1, end - i - 1).Equals(n, StringComparison.OrdinalIgnoreCase)) is { } name) found.Add((name, i, end - i));
+        });
+        return found;
+    }
+
+    private static string? Scan(string? sql, out string body, Action<int>? plain)
     {
         body = "";
         if (string.IsNullOrWhiteSpace(sql)) return "There's no SQL to run.";
@@ -83,6 +99,7 @@ public static class SqlText
                     continue;
                 }
             }
+            plain?.Invoke(i);
             if (c == ';') semicolons.Add(i);
             significant[i] = !char.IsWhiteSpace(c);
             i++;

@@ -18,6 +18,7 @@ public static class DashboardSql
     public static void Validate(ValidateDashboardCustomSqlQueryEventArgs e)
     {
         var problem = Check(e.CustomSqlQuery?.Sql);
+        if (problem is null) DateRanges.Link(e.CustomSqlQuery);
         e.Valid = problem is null;
         if (problem is not null) e.ExceptionMessage = problem;
     }
@@ -26,6 +27,7 @@ public static class DashboardSql
     public static void Validate(DevExpress.DashboardWeb.ValidateDashboardCustomSqlQueryWebEventArgs e)
     {
         var problem = Check(e.CustomSqlQuery?.Sql);
+        if (problem is null) DateRanges.Link(e.CustomSqlQuery);
         e.Valid = problem is null;
         if (problem is not null) e.ExceptionMessage = problem;
     }

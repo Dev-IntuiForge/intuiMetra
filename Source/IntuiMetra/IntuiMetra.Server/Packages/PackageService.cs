@@ -407,7 +407,8 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
                     var e = PackageFile.ReadExplore(p.Text(i));
                     if (SqlText.CheckSingle(e.Sql, out var body) is { } bad) { problems.Add($"{i.Name}: {bad}"); continue; }
                     Exec(c, tx, "SAVEPOINT cv");
-                    try { Exec(c, tx, $"SELECT * FROM (\n{body}\n) AS x LIMIT 0"); Exec(c, tx, "RELEASE SAVEPOINT cv"); }
+                    var bound = IntuiMetra.Server.Dashboards.DateRanges.Bind(body);   // any dates will do for a check (M59)
+                    try { Exec(c, tx, $"SELECT * FROM (\n{bound.Sql}\n) AS x LIMIT 0", bound.UsesDates ? IntuiMetra.Server.Dashboards.DateRanges.Values(new(IntuiMetra.Server.Dashboards.DateRanges.Default)) : []); Exec(c, tx, "RELEASE SAVEPOINT cv"); }
                     catch (PostgresException pg) { Exec(c, tx, "ROLLBACK TO SAVEPOINT cv"); problems.Add($"{i.Name}: {pg.MessageText}"); }
                 }
                 catch (Exception ex) when (ex is PackageException or JsonException) { problems.Add($"{i.Name}: {ex.Message}"); }
@@ -742,9 +743,10 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
         return cmd.ExecuteScalar() is string s ? [s] : [];
     }
 
-    private static void Exec(NpgsqlConnection c, NpgsqlTransaction tx, string sql)
+    private static void Exec(NpgsqlConnection c, NpgsqlTransaction tx, string sql, IEnumerable<NpgsqlParameter>? parameters = null)
     {
         using var cmd = new NpgsqlCommand(sql, c, tx) { CommandTimeout = 120 };
+        foreach (var p in parameters ?? []) cmd.Parameters.Add(p);
         cmd.ExecuteNonQuery();
     }
 }

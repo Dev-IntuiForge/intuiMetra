@@ -89,6 +89,8 @@ window.intuiMetraElementForm = (function () {
                 <label id="im-show-label">Show as</label>
                 <div class="im-pick-as"><div class="im-pick-show"></div>
                     <label class="im-pick-kind"><span>drawn as</span> <select></select></label></div>
+                <label for="im-pick-dates">Dates</label>
+                <div class="im-pick-query"><select id="im-pick-dates" title="Whether these rows follow the dates chosen for the dashboard"></select></div>
             </div>
             <p class="im-pick-about"></p>
             <div class="im-pick-lists">
@@ -108,6 +110,7 @@ window.intuiMetraElementForm = (function () {
                 <label class="im-pick-drill"><input type="checkbox"> <span>Drill down: show one level at a time, and open a row to see the next</span></label></div>`;
         const pick = body.querySelector('#im-pick-query');
         const saveButton = body.querySelector('[data-do=save]'), saveAsButton = body.querySelector('[data-do=saveAs]');
+        const datesPick = body.querySelector('#im-pick-dates'), datesLabel = body.querySelector('[for=im-pick-dates]');
         const about = body.querySelector('.im-pick-about');
         const lists = body.querySelector('.im-pick-lists');
         const search = body.querySelector('input[type=search]');
@@ -132,7 +135,11 @@ window.intuiMetraElementForm = (function () {
         const added = () => query ? real().filter(f => !query.was.has(f)) : [];
         const label = name => named(query.fields.find(f => f.name === name) || { name });
         const removed = () => query ? [...query.was].filter(f => !real().includes(f)) : [];
-        const queryChanged = () => !!query && (added().length > 0 || removed().length > 0);
+        const fieldsChanged = () => !!query && (added().length > 0 || removed().length > 0);
+        // The date field it follows is part of the query too (M59), so other elements using it change with it.
+        const datesChanged = () => !!query && query.period !== query.hadPeriod;
+        const queryChanged = () => fieldsChanged() || datesChanged();
+        const whatChanged = () => [fieldsChanged() && 'fields', datesChanged() && 'dates'].filter(Boolean).join(' and ');
         const state = () => JSON.stringify([chosen.filter(c => c.visible).map(c => [c.id, c.field.name, c.caption, c.summary, type !== 'Grid' && !c.summary && !!c.across]), type, type === 'Chart' && kind, drillDown(), query && query.key]);
         const elementChanged = () => state() !== clean;
 
@@ -146,6 +153,15 @@ window.intuiMetraElementForm = (function () {
                 + folders.map(f => `<optgroup label="Ready-made: ${esc(f.replace('/', ' › '))}">${ready.map((q, i) => (q.folder || 'General') === f ? `<option value="r${i}">${esc(q.name)}</option>` : '').join('')}</optgroup>`).join('');
             pick.value = query ? query.key : '';
         }
+        // Only a query with a date in it can follow the dashboard's dates.
+        const dateFields = q => host.dates && q ? q.fields.filter(f => f.type === 'date' || f.type === 'datetime') : [];
+        function drawDates() {
+            const all = dateFields(query);
+            datesLabel.hidden = datesPick.parentElement.hidden = !all.length && !query?.period;
+            datesPick.innerHTML = all.map(f => `<option value="${esc(f.name)}">Follow the dashboard’s dates, by ${esc(named(f))}</option>`).join('') + '<option value="">Every date</option>';
+            datesPick.value = query?.period || '';
+        }
+        datesPick.addEventListener('change', () => { query.period = datesPick.value || null; drawState(); });
         const keyOf = q => `d${JSON.stringify([q.source, q.query])}`;
 
         function drawState() {
@@ -168,7 +184,7 @@ window.intuiMetraElementForm = (function () {
             const others = query.saved ? host.others(query.at) : [];
             const rows = query.filter ? ` Only rows where ${query.filter.replace(/\[(?:[^\]]*\.)?([^\]]+)\]/g, (_, n) => named(query.fields.find(f => f.name === n) || { name: n }))}.` : '';
             about.textContent = (query.saved ? (others.length ? `Also used by ${others.map(o => `“${o}”`).join(', ')}.` : 'A query in this dashboard.') : query.description || '') + rows
-                + (changed && query.saved ? ' Its fields have changed: not saved yet.' : query.justSaved ? ' Saved: now save the Custom View to keep it.' : '');
+                + (changed && query.saved ? ` Its ${whatChanged()} have changed: not saved yet.` : query.justSaved ? ' Saved: now save the Custom View to keep it.' : '');
         }
 
         function drawLeft() {
@@ -256,10 +272,11 @@ window.intuiMetraElementForm = (function () {
         function describe(key) {
             if (key.startsWith('r')) {
                 const r = ready[+key.slice(1)];
-                return { key, saved: false, name: r.name, view: r.view, description: r.description, filter: host.filterOf(r), fields: r.fields, was: new Set() };
+                return { key, saved: false, name: r.name, view: r.view, description: r.description, filter: host.filterOf(r), fields: r.fields, was: new Set(),
+                    period: dateFields(r).find(f => f.name === 'business_date')?.name || null, hadPeriod: null };
             }
             const q = host.queries().find(x => keyOf(x) === key), fields = view(q.view).fields;
-            return { key, saved: true, name: q.query, view: q.view, filter: q.filter, fields, all: q.all, at: q, was: new Set(q.all ? fields.map(f => f.name) : q.fields) };
+            return { key, saved: true, name: q.query, view: q.view, filter: q.filter, fields, all: q.all, at: q, was: new Set(q.all ? fields.map(f => f.name) : q.fields), period: q.period, hadPeriod: q.period };
         }
         // Rows the element already has are kept where the query has their field; a saved query's
         // other fields follow. A new element shows them all, unless the query takes the whole view.
@@ -269,14 +286,14 @@ window.intuiMetraElementForm = (function () {
             const rest = [...next.was].filter(n => !kept.some(c => c.field.name === n)).map(n => same(n, next.fields) || { name: n, role: 'dimension', type: 'text', summary: '' });
             chosen = [...kept, ...rest.map(f => fresh(f, !rows.length && !next.all))];
             left = right = null; search.value = ''; closed.clear();
-            drawQueries(); draw();
+            drawQueries(); drawDates(); draw();
         }
 
         async function switchTo(key) {
             const next = describe(key);
             if (queryChanged() && query.saved) {
                 const answer = await imDialog({
-                    title: 'Save the query first?', body: `<p>The fields of “${esc(query.name)}” have changed.</p>`,
+                    title: 'Save the query first?', body: `<p>The ${whatChanged()} of “${esc(query.name)}” have changed.</p>`,
                     buttons: [{ text: 'Go back', value: null }, { text: 'Don’t save', value: 'no' }, { text: 'Save', value: 'yes', primary: true }]
                 });
                 if (!answer || (answer === 'yes' && !await save())) { pick.value = query.key; return; }
@@ -303,7 +320,7 @@ window.intuiMetraElementForm = (function () {
         async function save() {
             const gone = removed(), problem = host.removable(query.at, gone, label);
             if (problem) return fail(problem);
-            host.save(query.at, real(), gone);
+            host.save(query.at, real(), gone, query.period);
             box.showError('');
             const key = query.key, rows = chosen;
             query = { ...describe(key), justSaved: true };
@@ -316,7 +333,7 @@ window.intuiMetraElementForm = (function () {
             if (problem) return fail(problem);
             const name = await askName(freeName(query.name, host.names()), host.names(), 'The query keeps its fields in this dashboard, for other elements to use.');
             if (!name) return false;
-            const at = host.saveAs(name, query.view, real(), query.filter, query.saved ? query.at : null);
+            const at = host.saveAs(name, query.view, real(), query.filter, query.saved ? query.at : null, query.period);
             const rows = chosen;
             query = { ...describe(keyOf(at)), justSaved: true };
             chosen = rows.map(c => c.field.calculated && at.renamed?.[c.field.name] ? { ...c, field: { ...c.field, name: at.renamed[c.field.name] } } : c);
@@ -447,7 +464,7 @@ window.intuiMetraElementForm = (function () {
             }
             drillBox.checked = element.drillDown;
         }
-        if (!query) drawQueries();   // Add, or an element with nothing in it yet
+        if (!query) { drawQueries(); drawDates(); }   // Add, or an element with nothing in it yet
         draw();
         clean = state();
 
@@ -480,7 +497,7 @@ window.intuiMetraElementForm = (function () {
                     if (!q && !e) return true;
                     const answer = await imDialog({
                         title: 'Discard the changes?',
-                        body: `<p>${q ? `The fields of “${esc(query.name)}” have changed and aren’t saved.${e ? ' The changes to the element are lost either way.' : ''}` : editing ? 'The changes to this element haven’t been applied.' : 'The element hasn’t been added yet.'}</p>`,
+                        body: `<p>${q ? `The ${whatChanged()} of “${esc(query.name)}” have changed and aren’t saved.${e ? ' The changes to the element are lost either way.' : ''}` : editing ? 'The changes to this element haven’t been applied.' : 'The element hasn’t been added yet.'}</p>`,
                         buttons: [{ text: 'Go back', value: null, primary: !q }, { text: 'Discard', value: 'discard', danger: true }, ...(q ? [{ text: 'Save the query', value: 'save', primary: true }] : [])]
                     });
                     return answer === 'discard' || (answer === 'save' && await save());
@@ -498,14 +515,14 @@ window.intuiMetraElementForm = (function () {
                             if (problem) return problem;
                             const name = await askName(freeName(query.name, host.names()), host.names(), query.saved ? 'This element will use the new query; the old one stays as it was.' : 'Name this query. You can choose it again for other elements in this dashboard.');
                             if (!name) return false;
-                            r.saveAs = { name, view: query.view, fields: real(), filter: query.filter, from: query.saved ? query.at : null };
+                            r.saveAs = { name, view: query.view, fields: real(), filter: query.filter, from: query.saved ? query.at : null, period: query.period };
                             return true;
                         };
                         if (!query.saved) { const named = await as(); if (named !== true) return named; }
                         else {
                             const answer = await imDialog({
                                 title: 'Save the query?',
-                                body: `<p>The fields of “${esc(query.name)}” have changed${added().length ? `: ${added().length} added` : ''}${removed().length ? `${added().length ? ', ' : ': '}${removed().length} removed` : ''}. The element needs them saved.</p>`,
+                                body: `<p>The ${whatChanged()} of “${esc(query.name)}” have changed${added().length ? `: ${added().length} added` : ''}${removed().length ? `${added().length ? ', ' : ': '}${removed().length} removed` : ''}. The element needs them saved.</p>`,
                                 buttons: [{ text: 'Go back', value: null }, { text: 'Save as…', value: 'as' }, { text: 'Save', value: 'save', primary: true }]
                             });
                             if (!answer) return false;
@@ -513,7 +530,7 @@ window.intuiMetraElementForm = (function () {
                             else {
                                 const problem = host.removable(query.at, removed(), label);
                                 if (problem) return problem;
-                                r.save = { fields: real() };
+                                r.save = { fields: real(), period: query.period };
                             }
                         }
                     }

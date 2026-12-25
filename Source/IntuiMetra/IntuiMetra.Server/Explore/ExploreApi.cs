@@ -10,7 +10,7 @@ namespace IntuiMetra.Server.Explore;
 /// </summary>
 public static class ExploreApi
 {
-    public sealed record RunRequest(string? Sql, int? MaxRows);
+    public sealed record RunRequest(string? Sql, int? MaxRows, IntuiMetra.Server.Dashboards.Period? Period = null);
     public sealed record ViewRequest(string? Name, string? Sql, string? Description, bool Replace = false, string? MadeBy = "user");
     public sealed record ReadOnlyRequest(bool ReadOnly);
     public sealed record CopyRequest(string? Source, string? Name, string? Description);
@@ -35,7 +35,7 @@ public static class ExploreApi
             }
         }
 
-        g.MapPost("/run", (RunRequest req, ExploreService x) => Do(() => x.Run(req.Sql, req.MaxRows)));
+        g.MapPost("/run", (RunRequest req, ExploreService x) => Do(() => x.Run(req.Sql, req.MaxRows, req.Period)));
         g.MapGet("/catalog", (ExploreService x) => Results.Ok(x.Catalog()));
 
         // The site's own views, report.ud_* (names without the prefix).

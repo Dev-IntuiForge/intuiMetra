@@ -18,7 +18,8 @@ public sealed class DashboardDataCheck(ServerSettings settings, IntuiMetra.Serve
     {
         var problems = new List<string>();
         using var dashboard = new Dashboard();
-        dashboard.LoadFromXDocument(doc);
+        // The date parameters are filled in when it is opened (M59), so a design without them is not a fault.
+        dashboard.LoadFromXDocument(DateRanges.UsedBy(doc) ? DateRanges.Complete(new XDocument(doc)) : doc);
         var provider = new IntuiMetraConnectionProvider(settings, scope);
         var exporter = new DashboardExporter();
         // The same connection rule as the viewer and designer (LockDown): only the IntuiMetra connection.

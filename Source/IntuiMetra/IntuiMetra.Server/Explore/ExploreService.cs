@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using IntuiMetra.Server.Dashboards;
 using IntuiMetra.Server.Storage;
 using Npgsql;
 
@@ -36,16 +37,21 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
     /// a subquery so only a query can run and the row count is capped. The time limit is a cancel
     /// from Npgsql, which the SQL itself can't turn off.
     /// </summary>
-    public Result Run(string? sql, int? maxRows = null)
+    public Result Run(string? sql, int? maxRows = null, Period? period = null)
     {
         if (SqlText.CheckSingle(sql, out var body) is { } bad) throw new Problem(bad);
         var limit = Math.Clamp(maxRows ?? DefaultRows, 0, MaxRows);   // 0: check the query and its columns only
+        // Dates (M59). Without a period the SQL can only be checked.
+        var bound = DateRanges.Bind(body);
+        if (bound.UsesDates && period is null && limit > 0) throw new Problem("This SQL uses the date range (@DateRange), so choose one with Dates first.");
+        period ??= new(DateRanges.Default);
         var watch = Stopwatch.StartNew();
         using var c = new NpgsqlConnection(scope.Reporting());
         c.Open();
         using var tx = c.BeginTransaction();
         using (var ro = new NpgsqlCommand("SET TRANSACTION READ ONLY", c, tx)) ro.ExecuteNonQuery();
-        using var cmd = new NpgsqlCommand($"{WrapStart}{body}\n) AS explore LIMIT {(limit == 0 ? 0 : limit + 1)}", c, tx) { CommandTimeout = TimeoutSeconds };
+        using var cmd = new NpgsqlCommand($"{WrapStart}{bound.Sql}\n) AS explore LIMIT {(limit == 0 ? 0 : limit + 1)}", c, tx) { CommandTimeout = TimeoutSeconds };
+        if (bound.UsesDates) foreach (var p in DateRanges.Values(period)) cmd.Parameters.Add(p);
         try
         {
             using var r = cmd.ExecuteReader();
@@ -62,7 +68,11 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
             }
             return new Result(columns, rows, truncated, watch.ElapsedMilliseconds);
         }
-        catch (Exception ex) { throw Translate(ex, WrapStart.Length); }
+        catch (Exception ex)
+        {
+            var told = Translate(ex, WrapStart.Length);
+            throw told is Problem p ? new Problem(p.Message, p.Status, bound.Written(p.Position), p.Detail, p.Hint) : told;
+        }
     }
 
     private static string DataType(Type t) =>
@@ -200,6 +210,8 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
     {
         var view = ViewName(name) ?? throw new Problem("A view name starts with a letter and has only letters, digits and underscores (up to 60).");
         if (SqlText.CheckSingle(sql, out var body) is { } bad) throw new Problem(bad);
+        if (DateRanges.Uses(body))
+            throw new Problem("A view can't take a date range, because PostgreSQL views have no parameters. Leave the dates out of the view (keep the date column) and choose them where it's used, or save this as an Explore view instead.");
         EnsureNotReadOnly(view);
         Run(body, 0);   // checks it as a query, as the dashboards will read it
 

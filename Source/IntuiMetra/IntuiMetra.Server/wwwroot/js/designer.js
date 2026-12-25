@@ -25,6 +25,7 @@ window.intuiMetraDesigner = (function () {
         xml: line('M8 7l-5 5 5 5 M16 7l5 5-5 5 M13.500 5l-3 14'),
         data: '<ellipse cx="12" cy="6" rx="7" ry="2.500" fill="none" stroke="currentColor" stroke-width="1.6"/>' + line('M5 6v12c0 1.400 3.100 2.500 7 2.500s7-1.100 7-2.500V6 M5 12c0 1.400 3.100 2.500 7 2.500s7-1.100 7-2.500'),
         parameters: line('M5 5h14v5H5z M5 14h14v5H5z M8 7.500h3 M8 16.500h6'),
+        dates: line('M4 6h16v14H4z M4 10h16 M8 3v5 M16 3v5'),
         chevron: line('M7 14l5-5 5 5')
     };
     const svg = icon => `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[icon]}</svg>`;
@@ -104,6 +105,25 @@ window.intuiMetraDesigner = (function () {
         finally { undo?.end(); }
     }
 
+    // The range the dashboard starts with (M59), wherever it's opened, printed or sent by automation.
+    async function startDates(control) {
+        const dashboard = control.dashboard(), dates = window.intuiMetraDates;
+        const now = dates.starts(dashboard);
+        if (!now) { imDialog({ title: 'Dates', body: '<p>This dashboard doesn’t have the date parameters. Close it and open it again to add them.</p>' }); return; }
+        const queries = Object.values(dashboard.getJSON().DataSources || {}).flatMap(s => Object.values(s.Queries || {}));
+        const used = queries.some(q => /[@?]DateRange\b/i.test(JSON.stringify(q)));
+        const p = await dates.choose({
+            title: 'Dates', period: now,
+            note: 'The date range this dashboard starts with. People can choose another in the viewer; scheduled reports use this one.'
+                + (used ? '' : ' None of its queries follow the dates yet: choose the date field in Add element, or use @DateRange in custom SQL.')
+        });
+        if (!p) return;
+        const undo = control.findExtension('undoRedo')?._undoEngine?.();
+        undo?.start();
+        try { dates.setStart(dashboard, p); }
+        finally { undo?.end(); }
+    }
+
     function build(control, toolbox) {
         const f = window.intuiMetraFile, undo = control.findExtension('undoRedo');
         const selected = () => control._actualLayoutController()?.selectedDashboardItem() || null;
@@ -129,6 +149,7 @@ window.intuiMetraDesigner = (function () {
                 { label: 'Custom View', buttons: fileButtons() }] },
             { name: 'Insert', groups: [insert('Elements', 'common'), insert('Maps', 'maps'), insert('Filters', 'filter'), insert('Layout', 'layout')] },
             { name: 'Dashboard', groups: [{ label: 'Dashboard', buttons: [
+                ...(window.intuiMetraDates ? [{ name: 'dates', label: 'Dates', tip: 'The date range this dashboard starts with', icon: 'dates', click: () => { closePanel(); startDates(control); } }] : []),
                 { name: 'title', label: 'Title', icon: 'title', click: panel('dashboard-title-editor') },
                 { name: 'currency', label: 'Currency', icon: 'currency', click: panel('dashboard-currency-editor') },
                 { name: 'colours', label: 'Colours', icon: 'colours', click: panel('dashboard-color-scheme-editor') },

@@ -4,6 +4,7 @@
 .im-pick-top { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 12px; }
 .im-pick-top > label { color: var(--im-label); }
 .im-pick-query { display: flex; gap: 6px; }
+.im-pick-query[hidden] { display: none; }
 .im-pick-query button { height: 30px; padding: 0 12px; border: 1px solid var(--im-border); border-radius: 4px; background: var(--im-input-bg); color: var(--im-fg); font: inherit; white-space: nowrap; cursor: pointer; }
 .im-pick-query button:hover:enabled { background: var(--im-hover); }
 .im-pick-query button:disabled { opacity: .45; cursor: default; }

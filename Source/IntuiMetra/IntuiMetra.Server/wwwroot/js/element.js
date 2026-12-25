@@ -46,18 +46,46 @@ window.intuiMetraElement = (function () {
         return `[${view}.${filter.column}] ${filter.operator} ${value}`;
     }
 
+    // The dashboard's dates (M59): a query follows them through one condition on a date field, which the
+    // server turns into PostgreSQL's date functions, and five parameters linked to the dashboard's own.
+    const DATES = [['DateRange', 'System.String'], ['X', 'System.Int32'], ['Y', 'System.Int32'], ['CustomStartDate', 'System.DateTime'], ['CustomEndDate', 'System.DateTime']];
+    const inPeriod = (view, column) => `InPeriod([report.${view}.${column}], ${DATES.map(([n]) => '?' + n).join(', ')})`;
+    const dateParameters = () => items(DATES.map(([n, type]) => ({ '@Type': 'DevExpress.DataAccess.Expression', '@ResultType': type, '@Name': n, '#text': '?' + n, '@ItemType': 'Parameter' })));
+    const ownDates = q => values(q.Parameters).every(p => DATES.some(([n]) => n === p['@Name'] && p['#text'] === '?' + n));
+    // The parts of a condition outside any brackets or quotes, to see what joins it together.
+    function outside(text) {
+        let depth = 0;
+        return text.replace(/'(?:[^']|'')*'|\[[^\]]*\]/g, m => '_'.repeat(m.length)).replace(/[()]|[^()]+/g, m => {
+            if (m === '(') return depth++ ? '_' : '(';
+            if (m === ')') return --depth ? '_' : ')';
+            return depth ? '_'.repeat(m.length) : m;
+        });
+    }
+    const hasOr = text => /\bor\b/i.test(outside(text));
+    // A condition as the form shows it: the date field it follows, if any, and the rest.
+    function splitFilter(text) {
+        const m = /^\s*InPeriod\(\[(?:[^\]]*\.)?([^\].]+)\]((?:\s*,\s*\?\w+){5})\s*\)(?:\s+And\s+([\s\S]+?))?\s*$/i.exec(text || '');
+        // "dates And a Or b" isn't the dates and the rest: b would come through on any date.
+        if (!m || m[2].replace(/\s/g, '') !== ',?' + DATES.map(d => d[0]).join(',?') || hasOr(m[3] || '')) return { period: null, rest: text || null };
+        const rest = m[3] || null, wrapped = rest && /^\(_*\)$/.test(outside(rest)) && hasOr(rest.slice(1, -1));
+        return { period: m[1], rest: wrapped ? rest.slice(1, -1).trim() : rest };
+    }
+    const joinFilter = (view, period, rest) => !period ? rest : inPeriod(view, period) + (!rest ? '' : hasOr(rest) ? ` And (${rest})` : ` And ${rest}`);
+
     // What the form can work with: one report view, plain fields. Joins, custom SQL, aliases,
     // grouping and the rest stay with DevExpress's own query editor.
     function readQuery(source, q) {
         const tables = values(q.Tables?.SelectedTables), columns = values(q.Columns);
         const at = { source: source['@ComponentName'], query: q['@Name'] };
+        // A date condition written another way, or beside a mention of it, isn't the form's to change.
+        if (/InPeriod/i.test(splitFilter(filterText(q)).rest || '')) return { ...at, plain: false };
         const plain = source['@ItemType'] === 'SqlDataSource' && q['@Type'] === 'SelectQuery' && tables.length === 1
             && !values(q.Tables?.Relations).length && !tables[0]['@Alias'] && /^report\./.test(tables[0]['@Name'] || '')
-            && !values(q.Grouping).length && !values(q.Parameters).length && !q.GroupFilter && !q['@Distinct']
+            && !values(q.Grouping).length && ownDates(q) && !q.GroupFilter && !q['@Distinct']
             && columns.every(c => c['@ItemType'] === 'AllColumns' || (c['@ItemType'] === 'Column' && !c['@Alias'] && !c['@Aggregate']));
         if (!plain) return { ...at, plain: false };
         const all = !columns.length || columns.some(c => c['@ItemType'] === 'AllColumns');
-        return { ...at, plain: true, view: tables[0]['@Name'].slice('report.'.length), all, fields: all ? null : columns.map(c => c['@Name']), filter: filterText(q) };
+        return { ...at, plain: true, view: tables[0]['@Name'].slice('report.'.length), all, fields: all ? null : columns.map(c => c['@Name']), filter: splitFilter(filterText(q)).rest, period: splitFilter(filterText(q)).period };
     }
     const queries = json => values(json.DataSources).flatMap(s => values(s.Queries).map(q => readQuery(s, q)));
     const uses = (item, q, json) => item['@DataSource'] === q.source
@@ -89,11 +117,13 @@ window.intuiMetraElement = (function () {
         return calculated ? `the calculated field “${calculated['@Name']}”` : null;
     }
 
-    function queryJson(name, view, fields, filter, from) {
+    function queryJson(name, view, fields, filter, from, period) {
         const table = `report.${view}`;
         const q = { ...(from || { '@Type': 'SelectQuery', '@ItemType': 'Query', Tables: { SelectedTables: items([{ '@Name': table, '@ItemType': 'Table' }]) } }), '@Name': name,
             Columns: items(fields.map(f => ({ '@Table': table, '@Name': f, '@ItemType': 'Column' }))) };
-        if (!from && filter) q.Filter = { '#text': filter };
+        const rest = from ? splitFilter(filterText(from)).rest : filter, text = joinFilter(view, period, rest);
+        if (text) q.Filter = { '#text': text }; else delete q.Filter;
+        if (period) q.Parameters = dateParameters(); else delete q.Parameters;
         return q;
     }
     const sourceJson = (name, component, list) => ({
@@ -106,10 +136,10 @@ window.intuiMetraElement = (function () {
     const calculatedFor = (json, q) => values(values(json.DataSources).find(s => s['@ComponentName'] === q.source)?.CalculatedFields).filter(c => c['@DataMember'] === q.query);
 
     // From another query (Save as): beside it, with its condition, sorting and calculated fields.
-    function addQuery(dashboard, name, view, fields, filter, from) {
+    function addQuery(dashboard, name, view, fields, filter, from, period) {
         const all = dashboard.getJSON();
         const old = from && values(values(all.DataSources).find(s => s['@ComponentName'] === from.source).Queries).find(x => x['@Name'] === from.query);
-        const json = queryJson(name, view, fields, filter, old);
+        const json = queryJson(name, view, fields, filter, old, period);
         const source = dashboard.dataSources().find(s => s.componentName() === (from ? from.source : SOURCE));
         if (from) {
             source.queries.push(queryModel(json));
@@ -130,11 +160,11 @@ window.intuiMetraElement = (function () {
         return { source: SOURCE, query: name };
     }
 
-    function changeQuery(dashboard, q, fields) {
+    function changeQuery(dashboard, q, fields, period) {
         const source = dashboard.dataSources().find(s => s.componentName() === q.source);
         const at = source.queries().findIndex(x => x.name() === q.query);
         const old = values(values(dashboard.getJSON().DataSources).find(s => s['@ComponentName'] === q.source).Queries).find(x => x['@Name'] === q.query);
-        source.queries.splice(at, 1, queryModel(queryJson(q.query, q.view, fields, null, old)));
+        source.queries.splice(at, 1, queryModel(queryJson(q.query, q.view, fields, null, old, period)));
     }
 
     // ---- Elements ----
@@ -412,8 +442,9 @@ window.intuiMetraElement = (function () {
             names: () => read().map(q => q.query),
             others: q => values(dashboard.getJSON().Items).filter(i => i['@ComponentName'] !== item?.componentName() && uses(i, q, dashboard.getJSON())).map(i => i['@Name']),
             removable: problems,
-            save: (q, fields, removed) => step(control, () => { changeQuery(dashboard, q, fields); dropColumns(removed); }),
-            saveAs: (name, view, fields, filter, from) => step(control, () => addQuery(dashboard, name, view, fields, filter, from)),
+            dates: !!window.intuiMetraDates?.complete(dashboard),
+            save: (q, fields, removed, period) => step(control, () => { changeQuery(dashboard, q, fields, period); dropColumns(removed); }),
+            saveAs: (name, view, fields, filter, from, period) => step(control, () => addQuery(dashboard, name, view, fields, filter, from, period)),
             filterOf: ready => condition(`report.${ready.view}`, ready.filter),
             calculated: (q, fields, shown, label) => {
                 const all = calculatedFor(dashboard.getJSON(), q);
@@ -429,8 +460,8 @@ window.intuiMetraElement = (function () {
         // The query (if it has to be saved) and the element are one step together.
         let filterGone = false;
         const title = step(control, () => {
-            const at = r.saveAs ? addQuery(dashboard, r.saveAs.name, r.saveAs.view, r.saveAs.fields, r.saveAs.filter, r.saveAs.from) : r.at;
-            if (r.save) changeQuery(dashboard, r.at, r.save.fields);
+            const at = r.saveAs ? addQuery(dashboard, r.saveAs.name, r.saveAs.view, r.saveAs.fields, r.saveAs.filter, r.saveAs.from, r.saveAs.period) : r.at;
+            if (r.save) changeQuery(dashboard, r.at, r.save.fields, r.save.period);
             if (item) {
                 const filters = () => (item.filterString() || '') + (item.visibleDataFilterString?.() || '');
                 const had = filters();

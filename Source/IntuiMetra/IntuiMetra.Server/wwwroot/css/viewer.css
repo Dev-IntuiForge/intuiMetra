@@ -36,6 +36,12 @@ html, body { margin: 0; height: 100%; font-family: "Segoe UI", system-ui, sans-s
 .play:hover:not(:disabled) { background: #36b368; }
 .play:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .play:disabled { background: var(--navy-2); color: #6f86a6; cursor: default; }
+.dates { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; max-width: 45%; height: 28px; padding: 0 10px; border: 0; border-radius: 6px;
+         background: var(--navy-2); color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
+.dates svg { flex: 0 0 auto; }
+.dates span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dates:hover { background: #2b4f80; }
+.dates:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* One gentle pulse each time a different view is chosen: points a new user at the button
    without nagging. Reduced-motion users get a brief colour flash instead. */
 .play.ready { background: #36b368; }

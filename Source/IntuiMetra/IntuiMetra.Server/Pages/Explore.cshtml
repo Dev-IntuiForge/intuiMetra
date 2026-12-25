@@ -10,6 +10,7 @@
     <title>Explore — IntuiMetra Central</title>
     <partial name="_DashboardHead" />
     <link rel="stylesheet" href="/css/dialog.css" asp-append-version="true" />
+    <link rel="stylesheet" href="/css/dates.css" asp-append-version="true" />
     <link rel="stylesheet" href="/css/explore.css" asp-append-version="true" />
     <link rel="stylesheet" href="/css/explore-grid.css" asp-append-version="true" />
     <script src="/lib/exceljs.min.js" asp-append-version="true"></script>
@@ -47,6 +48,7 @@
             <button type="button" class="ex-btn ex-primary" id="cmdRun" title="Run the selected SQL, or all of it (Ctrl+Enter or F5)">
                 <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg> Run
             </button>
+            <button type="button" class="ex-btn" id="cmdDates" title="Choose the dates for SQL that uses @@DateRange">Dates…</button>
             <label class="ex-rows">Up to
                 <select id="maxRows"><option>1000</option><option selected>10000</option><option>100000</option></select> rows</label>
             <span class="ex-status" id="status" aria-live="polite">Read-only: Explore can't change data.</span>
@@ -68,6 +70,7 @@
 </div>
 <div class="ex-blocked" id="blocked" hidden></div>
 <script src="/js/dialog.js" asp-append-version="true"></script>
+<script src="/js/dates.js" asp-append-version="true"></script>
 <script src="/js/explore-grid.js" asp-append-version="true"></script>
 <script>window.intuiMetraExploreCode = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Request.Query["code"].ToString()));</script>
 <script src="/js/explore.js" asp-append-version="true"></script>

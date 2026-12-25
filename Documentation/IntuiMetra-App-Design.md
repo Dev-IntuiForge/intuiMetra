@@ -1,6 +1,6 @@
 # IntuiMetra — application design note
 
-**Status:** draft for review. First written 2026-12-13, revised 2026-12-21.
+**Status:** draft for review. First written 2026-12-13, revised 2026-12-26.
 **Scope:** the IntuiMetra application layer on the `intuiforge` PostgreSQL datastore: designing dashboards, Custom Views, data agents, automation, the web viewer, security and licensing.
 **Companion documents:**
 - `RP8Datastore-NET8-Conversion-Analysis.md`: the datastore and its decisions D1–D82.
@@ -133,7 +133,7 @@ FQ360 assembled SQL from macro snippets that allowed for different source databa
 - **The `report` views are the documented layer,** listed first for designers and AI agents. Dashboards can also bind to `core` tables and join them to views in the visual query builder, since the dashboard login reads both (§7.1a).
 - **Helper data:**
   - a calendar (one row per date with fiscal year, period, week and 4-5-4 position) is business data shared with IntuiPOS, so it's a `core` table, filled by the loaders or a generator;
-  - named relative date ranges (today, week to date, month to date, last week, same period last year) are a `report` view or function worked out from `current_date` and the calendar, never stored rows that go stale;
+  - named relative date ranges (today, week to date, month to date, last week, same period last year) are `report` functions worked out from today's date, never stored rows that go stale (built, M59, §5.12);
   - date ranges administrators define themselves are app settings in `metra`, turned into dates by a `report` view.
 - **Views saved from Explore or by an AI agent** go in `report` with the `ud_` (user defined) prefix (M48, §4.9). Views IntuiMetra ships are locked; packaged views are `ud_` and editable (M49, §5.6a, §7.1a).
 
@@ -356,11 +356,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **Picking again** from the same canned query uses the data source already there if it has the fields; otherwise it adds another. Adding fields to the existing one is possible later.
 - **Numbers are plain, not money** (14,119.16), because stores can trade in different currencies and DevExpress would show every number in the page's.
 
-**Dates: parked (Jeff, 2026-12-22).** The picker doesn't ask for a period. The likely direction is a standard for every new dashboard, not part of the picker:
-- **A template for new dashboards** already contains the date parameters, so nobody rebuilds them.
-- **Ranges are chosen by name:** Today, Yesterday, This week, Last week and so on. The user chooses the default, which applies when the dashboard opens.
-- **The SQL uses them through a snippet:** the dashboard's parameters are linked to the query's parameters.
-- *To work out then:* how the named ranges tie in with the calendar and administrators' own ranges (§4.2); whether the default belongs to the dashboard or to each user; dashboards made before the template; and what Explore uses, as it has no dashboard parameters.
+**Dates (parked 2026-12-22, built 2026-12-26 as M59, §5.12).** The form has a *Dates* choice: follow the dashboard's dates by one of the query's date fields, or every date.
 
 **Since 2026-12-23** *Build your own…* is *Add element* and *Edit element* on the ribbon (§5.1b). **Pivot and chart built 2026-12-23. Next:** the document views, and Explore.
 
@@ -633,7 +629,7 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
     - The list gets *Duplicate* on a row (Advanced). Adding or removing a duplicate changes the element only; the query changes when a field's first row is added or its last row is removed.
 - **A new Custom View starts from a template dashboard (Jeff, 2026-12-23)** that already contains the one data source, with no queries in it. Queries are added inside it, instead of a data source for each query as now.
   - **It has no queries of its own to choose until one is saved,** so the drop-down shows only *Start from a ready-made query*, by category. The first Apply asks for a name, filled in with the ready-made one's, so Enter is enough.
-  - The template is `NewDashboard.Create`, and is the place for the date parameters (§4.10, parked).
+  - The template is `NewDashboard.Create`. It always contains the date parameters (M59, §5.12).
   - Existing dashboards without that data source get it with their first new query; their own data sources stay.
 - **Save and Save as (recommended):**
   - *Save* is greyed out when nothing has changed, and for queries that come with IntuiMetra (*Save as* only), as for Custom Views (M49).
@@ -650,6 +646,22 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 - **Output rather than Automation (recommended):** the tab says *what* the view produces, by hand or automatically. *When*, *where to* and *to whom* are jobs, on Central's Automation page (§5.2); the tab can list the jobs that use the view and link to them.
 
 ### 5.2 Automation (M12, decided)
+
+**What a Custom View can send, and where (M60, Jeff 2026-12-26; not built).** Automation happens only in Central.
+
+| What is sent | As |
+|---|---|
+| The whole dashboard | PDF, image |
+| One element | PDF, image, or its data as Excel, CSV, XML or JSON |
+| An Explore view | Its data, every row. The saved layout may include a filter; XML and JSON may nest by the grid's grouping |
+
+- **Where to:** a printer (PDF), a file in a folder, email or FTP. Email and FTP come second: the file is made first, then sent.
+- **HTML is new, for a group's intranet:** a page with a fixed name that each run replaces. It shows when it was updated and reloads itself. *Note:* anyone who can open the folder sees it, with no sign-in and no seat.
+- **A Custom View has a list of named tasks,** as many as it needs, kept in its definition's `Custom` node (M56, §5.1a), so they travel with it.
+- **Email lists and FTP sites are kept separately, by name, for the site.** A task picks the name, so changing a list changes every task that uses it, and no password is in a dashboard.
+- **Running:** the tray runner and the DevExpress schedule. A job names a Custom View; the runner reads that view's tasks and does them.
+- **Dates aren't automation's concern.** A dashboard and an Explore view each have their own starting range (M59, §5.12), and a run uses it. SQL that needs different dates doesn't use the parameters.
+- **Recommended:** a job can tick only some of a view's tasks; *Copy task from another view*; when to send (always, only with rows, only with new rows); a task's link to an element survives renaming it; a run sees the data of the person who last saved the job (M50).
 
 **Automation means running one or more Custom Views automatically instead of interactively**, using what each one stores. For example:
 - A Custom View with a default printer and print setup **prints**.
@@ -1021,6 +1033,39 @@ Safeguards:
 - **Each is estimated on its own,** from a sample file, its SQL and its schedule.
 
 - **To start:** list the feeds running now (receiver, contents, format, schedule, delivery, all or changes only). They are the test: each old file can be compared with the new one before switching over.
+
+### 5.12 Dates: one choice for a dashboard or Explore view (M59, Jeff 2026-12-26; built)
+
+**People choose a range by name (Last Month, This Week To Date, X Weeks Starting Y Weeks Ago, Custom Date Range…) and PostgreSQL works out the days.** The names are FQ360's.
+
+**The functions** (`Database/date_ranges.sql`, schema `report`): `period_start`, `period_end` and `period_bounds`. In custom SQL:
+
+```sql
+WHERE business_date BETWEEN report.period_start(@DateRange, @X, @Y, @CustomStartDate, @CustomEndDate)
+                        AND report.period_end  (@DateRange, @X, @Y, @CustomStartDate, @CustomEndDate)
+```
+
+- For a column with a time, use `>= period_start(…)` and `< period_end(…) + 1`.
+- **A name it doesn't know is an error, not every date,** and so are a missing X or Y and custom dates that are missing or backwards. Only *Undefined Date Range* means every date.
+- *This Week*, *Month*, *Quarter* and *Year To Date* are new. Weeks start on Monday for now (O-M22).
+
+**Dashboards**
+- **Five parameters, always there:** `DateRange`, `X`, `Y`, `CustomStartDate`, `CustomEndDate`. The template has them, and an older dashboard gets them when it is opened in the designer, or in the viewer if it uses them.
+- **They are hidden from DevExpress's own parameter window; ours replaces it.** X and Y, and the custom dates, appear only when the range needs them, which FQ360 couldn't do.
+- **Linking is automatic.** In custom SQL, write `@DateRange` and the rest; the server links them to the dashboard's parameters. In *Add element*, choose the date field in *Dates*.
+- **A query that needs other dates doesn't use the parameters.** One dashboard can have both kinds.
+- **Viewer:** a dates button, shown only when the view uses the dates. A change redraws each element once and keeps the filters.
+- **Designer:** *Dates* on the *Dashboard* tab sets the range the dashboard starts with. Scheduled exports use it too.
+- **PDFs** show the range above the title when the view uses the dates.
+
+**Explore**
+- The same window, from the button beside *Run*. If the SQL doesn't use the dates, *Add to the SQL* puts the condition at the cursor.
+- **The range is saved with the Explore view,** in its layout, and it opens with it. It travels in packages.
+- A PostgreSQL view can't take a range, so *Save as view* refuses SQL that uses one and says why.
+
+**How it works:** `DateRanges.cs` (parameters, linking, `/api/dates`), `dates.js` (the window), and a DevExpress criteria function, `InPeriod`, for queries made in *Add element*. Today's date is part of the dashboard cache key, so *Today* moves on at midnight.
+
+**Not built:** fiscal periods and administrators' own ranges (§4.2), the first day of the week as a setting, and range names in other languages.
 
 ## 6. Data agents, maps and pipelines
 
@@ -1676,7 +1721,8 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M14 | Field captions (M37): merge `metra.custom_field_label` (D80) into `metra.column_caption`? Where a user's language is set, and the language for automated runs. |
 | O-M23 | Captions and translations: the picker saves captions in the dashboard (§4.10), but §4.8 translates only fields without one. Likely answer: a saved caption that equals a default is still translated, a typed one isn't. Also whether §4.8's load-time defaults are still wanted for fields added by hand |
 | O-M21 | Field picker (M54): whether default captions are for the whole site (as built) or each user's own; whether one caption for a field suits every view (*Units short* for negative stock also becomes the default in Stock on hand); whether field descriptions are translated as captions are |
-| O-M22 | Dates in dashboards (§4.10, parked): a new-dashboard template with date parameters, named ranges, a default the user chooses, and the SQL snippet |
+| O-M22 | Dates (built, M59, §5.12). Still open: a site setting for the first day of the week (Monday now), fiscal periods, and what FQ360's hidden *Custom1* and *Custom2* parameters were for |
+| O-M26 | Automation tasks (M60, §5.2): whether email and FTP must run when the Central PC is off (see O-M24); where an Explore view keeps its task list, as it has no dashboard XML |
 | O-M24 | Data feeds (M55): which feeds run today and for whom; where the marketing opt-in is held in RP8 and RP9. **Leaning (Jeff 2026-12-22: "could be done"):** the server delivers email and FTP itself, so they don't depend on a PC with the runner signed in; §5.2 has Central deliver, so it changes if confirmed. Printing and Office stay with the runner |
 | O-M25 | Email billing (§5.11): IntuiForge's mail service, the client's own mail, or a choice; price per email or a monthly allowance |
 | O-M15 | Automation settings in a Custom View's Settings (M39): which settings, and how *Auto* shows progress and errors while it runs |

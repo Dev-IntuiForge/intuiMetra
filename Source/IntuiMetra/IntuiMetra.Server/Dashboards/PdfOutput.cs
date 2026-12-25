@@ -19,7 +19,11 @@ namespace IntuiMetra.Server.Dashboards;
 /// </summary>
 internal static class PdfOutput
 {
-    public static void Apply(DashboardConfigurator configurator, Func<string, string?> viewName) =>
+    public static void Apply(DashboardConfigurator configurator, Func<string, string?> viewName, Func<string, Period, string?> dates)
+    {
+        // The dates in use, as each request brings them: a configurator serves one request.
+        Period? period = null;
+        configurator.CustomParameters += (_, e) => period = DateRanges.From(e.Parameters);
         configurator.CustomExport += (_, e) =>
         {
             // The same event serves image exports, which have no pages.
@@ -29,7 +33,9 @@ internal static class PdfOutput
             // Set by pdf-output.js: only the browser knows which rows were showing.
             var rowsLeftOut = new HttpContextAccessor().HttpContext?.Request.Query["rowsLeftOut"].ToString() == "true";
             AddFooter(e.Report, name, DateTime.Now, rowsLeftOut);
+            if (period is { } p && e.DashboardId is { } code && dates(code, p) is { } text) AddDates(e.Report, text);
         };
+    }
 
     /// <summary>A whole dashboard with nobody there to choose: DevExpress picks the orientation and fits it to the page.</summary>
     public static DashboardPdfExportOptions WholeDashboard() => new()
@@ -53,6 +59,23 @@ internal static class PdfOutput
             PageLayout = narrow ? DashboardExportPageLayout.Portrait : DashboardExportPageLayout.Landscape,
             ShowTitle = DevExpress.Utils.DefaultBoolean.True,
         });
+    }
+
+    /// <summary>The dates it covers (M59), above the title: on paper nothing else says so.</summary>
+    private static void AddDates(XtraReport report, string text)
+    {
+        if (report.Bands[BandKind.TopMargin] is not TopMarginBand band)
+            report.Bands.Add(band = new TopMarginBand { HeightF = report.Margins.Top });
+        var label = new XRLabel { Text = text };
+        band.Controls.Add(label);   // first: it takes the report's units from here
+        label.BoundsF = new RectangleF(0, Math.Max(0, band.HeightF - 24), report.PageWidth - report.Margins.Left - report.Margins.Right, 20);
+        label.TextAlignment = TextAlignment.TopLeft;
+        label.Font = new DXFont("Tahoma", 9);
+        label.ForeColor = Color.DimGray;
+        label.Borders = BorderSide.None;
+        label.Padding = new PaddingInfo(0, 0, 0, 0);
+        label.CanGrow = false;
+        label.WordWrap = false;
     }
 
     private static readonly string[] FilterElements = ["ComboBox", "ListBox", "TreeView", "RangeFilter", "DateFilter"];

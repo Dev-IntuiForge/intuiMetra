@@ -1349,5 +1349,8 @@ WHERE l.counts_as_sale AND (NOT l.affects_stock OR l.variant_id IS NULL);
 
 \ir document_rows.sql
 
+-- M59 (§5.12): date ranges by name, for dashboards and Explore.
+\ir date_ranges.sql
+
 -- M54 (§4.10): the field picker's canned queries, fields and captions.
 \ir field_picker.sql

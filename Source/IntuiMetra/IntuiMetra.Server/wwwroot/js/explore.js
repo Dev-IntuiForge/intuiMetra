@@ -41,7 +41,7 @@
         theme: document.documentElement.dataset.imTone === 'dark' ? 'ace/theme/tomorrow_night' : 'ace/theme/sqlserver',
     });
     editor.setValue('-- Write a query over the report views and core tables, then press Ctrl+Enter.\n-- Select part of the text to run just that.\n', 1);
-    editor.session.on('change', () => { markDirty(); clearError(); });
+    editor.session.on('change', () => { markDirty(); clearError(); showDates(); });
     editor.commands.addCommand({ name: 'run', bindKey: { win: 'Ctrl-Enter|F5', mac: 'Command-Enter' }, exec: run });
     editor.commands.addCommand({ name: 'save', bindKey: { win: 'Ctrl-S', mac: 'Command-S' }, exec: () => save() });
 
@@ -52,6 +52,34 @@
 
     function markDirty() { dirty = true; $('dirty').hidden = false; }
     function markClean() { dirty = false; $('dirty').hidden = true; }
+
+    // ---- dates (M59): @DateRange and the rest in the SQL take their values from the Dates window ----
+    const dates = window.intuiMetraDates, btnDates = $('cmdDates');
+    const DATE_ARGS = '@DateRange, @X, @Y, @CustomStartDate, @CustomEndDate';
+    const DATE_CONDITION = `business_date BETWEEN report.period_start(${DATE_ARGS})\n                      AND report.period_end(${DATE_ARGS})`;
+    const FIRST_DATES = { range: 'This Month To Date', x: 1, y: 1, start: null, end: null };
+    let period = { ...FIRST_DATES };   // saved with the view: the dates it opens with
+    const usesDates = () => /@(DateRange|X|Y|CustomStartDate|CustomEndDate)\b/i.test(editor.getValue());
+    function showDates() {
+        if (!btnDates || !dates) return;
+        btnDates.textContent = usesDates() ? 'Dates: ' + dates.label(period) : 'Dates…';
+    }
+    btnDates?.addEventListener('click', async () => {
+        const uses = usesDates();
+        const p = await dates.choose({
+            period, apply: uses ? 'Run' : 'OK', extra: uses ? null : 'Add to the SQL',
+            note: uses ? 'Save keeps these dates with the Explore view, and it opens with them.'
+                : 'The SQL doesn’t use the dates yet. Add to the SQL puts a condition on business_date where the cursor is; change the column to the one you need.'
+        });
+        if (!p) return;
+        const { extra, ...chosen } = p;
+        const changed = JSON.stringify(chosen) !== JSON.stringify(period);
+        period = chosen;
+        if (extra) { editor.insert(DATE_CONDITION); editor.focus(); }
+        showDates();
+        if (changed) markDirty();
+        if (uses) run();
+    });
 
     // ---- results ----
     const results = IntuiMetraExploreGrid.create($('results'), {
@@ -100,7 +128,7 @@
         $('status').textContent = 'Running…';
         $('cmdRun').disabled = true;
         try {
-            const result = await call('POST', '/api/explore/run', { sql, maxRows: Number($('maxRows').value) });
+            const result = await call('POST', '/api/explore/run', { sql, maxRows: Number($('maxRows').value), period: dates ? period : undefined });
             const keepLayout = lastRun && sameColumns(lastRun.result, result) ? results.layout() : pendingLayout;
             pendingLayout = null;
             lastRun = { sql, result };
@@ -139,6 +167,8 @@
             .concat(o.columns.map(c => ({ caption: c.name, value: c.name, meta: o.name, score: 500 }))));
         // A column name in several tables is offered once.
         const seen = new Set();
+        if (dates) completions.push({ caption: 'dates condition', value: DATE_CONDITION, meta: 'date range', score: 900 },
+            ...DATE_ARGS.split(', ').map(n => ({ caption: n, value: n, meta: 'date range', score: 400 })));
         completions = completions.filter(c => { const k = c.value + '|' + c.meta; if (seen.has(k)) return false; seen.add(k); return true; });
         if (catalog) { catalog.option('items', items); return; }
         catalog = new DevExpress.ui.dxTreeView($('catalog'), {
@@ -346,11 +376,15 @@
         current = r.view;
         setView(null);
         udBox.option('value', null);
+        // The layout and the dates it opens with are saved together.
+        const { period: saved, ...layout } = r.layout ? JSON.parse(r.layout) : {};
+        period = saved || { ...FIRST_DATES };
         editor.setValue((r.sql || '') + '\n', -1);
+        showDates();
         lastRun = null;
         results.clear();
         $('empty').hidden = false;
-        pendingLayout = r.layout ? JSON.parse(r.layout) : null;
+        pendingLayout = Object.keys(layout).length ? layout : null;
         showCurrent();
         markClean();
         await run();
@@ -364,7 +398,10 @@
         }));
     }
 
-    const content = () => ({ sql: editor.getValue().trim(), layout: lastRun ? JSON.stringify(results.layout()) : (pendingLayout ? JSON.stringify(pendingLayout) : null) });
+    const content = () => {
+        const layout = { ...(lastRun ? results.layout() : pendingLayout), ...(dates && usesDates() ? { period } : {}) };
+        return { sql: editor.getValue().trim(), layout: Object.keys(layout).length ? JSON.stringify(layout) : null };
+    };
 
     async function save() {
         if (!current) return saveAs();
@@ -424,7 +461,7 @@
 
     $('cmdNew').addEventListener('click', async () => {
         if (dirty && !(await confirmDiscard())) return;
-        current = null; setView(null); lastRun = null; pendingLayout = null;
+        current = null; setView(null); lastRun = null; pendingLayout = null; period = { ...FIRST_DATES };
         udBox.option('value', null);
         editor.setValue('', -1);
         results.clear();

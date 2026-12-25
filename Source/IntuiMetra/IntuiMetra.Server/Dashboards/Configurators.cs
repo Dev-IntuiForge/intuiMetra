@@ -13,13 +13,17 @@ public sealed class DesignerConfigurator : DashboardConfigurator
     {
         SetDashboardStorage(new DesignerStorage(store));
         // The data scope (M50) is part of the cache key: one scope is never served another's data.
-        DataSourceCacheKeyCreated += (_, e) => e.Key.CustomData["intuimetra-scope"] = scope.Current() + "|" + scope.AppName();
+        DataSourceCacheKeyCreated += (_, e) =>
+        {
+            e.Key.CustomData["intuimetra-scope"] = scope.Current() + "|" + scope.AppName();
+            e.Key.CustomData["intuimetra-day"] = DateTime.Today.ToString("yyyyMMdd");   // M59: "Today" is other data tomorrow
+        };
         SetConnectionStringsProvider(new IntuiMetraConnectionProvider(settings, scope));
         // Custom SQL allowed: it runs as the read-only reporting login, which reads the report
         // views and core (M47) and can't write, and DevExpress's own validator accepts SELECT only.
         AllowExecutingCustomSql = true;
         LockDown.Apply(this, settings, scope);
-        PdfOutput.Apply(this, code => store.Get(code)?.Name);
+        PdfOutput.Apply(this, code => store.Get(code)?.Name, (code, period) => DateRanges.Printed(store.Load(code), period, settings.ReportingConnection));
     }
 }
 
@@ -35,13 +39,14 @@ public sealed class ViewerConfigurator : DashboardConfigurator
         {
             e.Key.CustomData["intuimetra-data"] = versions.Get(e.Key.DashboardId).ToString();
             e.Key.CustomData["intuimetra-scope"] = scope.Current() + "|" + scope.AppName();   // M50: per scope and session
+            e.Key.CustomData["intuimetra-day"] = DateTime.Today.ToString("yyyyMMdd");   // M59: "Today" is other data tomorrow
         };
         // Each request sees only the views its user may see (M45); the public PC session sees published ones.
         SetDashboardStorage(new ViewerStorage(store, () => http.HttpContext is { } c ? IntuiMetra.Server.Auth.Session.User(c, users) : null));
         SetConnectionStringsProvider(new IntuiMetraConnectionProvider(settings, scope));
         AllowExecutingCustomSql = true;
         LockDown.Apply(this, settings, scope);
-        PdfOutput.Apply(this, code => store.Get(code)?.Name);
+        PdfOutput.Apply(this, code => store.Get(code)?.Name, (code, period) => DateRanges.Printed(store.Load(code), period, settings.ReportingConnection));
     }
 }
 
@@ -54,7 +59,8 @@ internal sealed class DesignerStorage(CustomViewStore store) : IEditableDashboar
     {
         if (store.Get(dashboardID) is { IsExplore: true } explore)
             throw new InvalidOperationException($"{explore.Name} is an Explore view: open it in Explore");
-        return store.Load(dashboardID) ?? NewDashboard.Create(store.Get(dashboardID)?.Name ?? dashboardID);
+        // The date parameters are there to use in any dashboard, however old (M59); kept when it's saved.
+        return store.Load(dashboardID) is { } saved ? DateRanges.Complete(saved) : NewDashboard.Create(store.Get(dashboardID)?.Name ?? dashboardID);
     }
 
     public void SaveDashboard(string dashboardID, XDocument dashboard)
@@ -81,7 +87,7 @@ internal sealed class ViewerStorage(CustomViewStore store, Func<IntuiMetra.Serve
             throw new KeyNotFoundException($"'{dashboardID}' isn't available to this user");
         var d = store.Load(dashboardID) ?? throw new KeyNotFoundException($"'{dashboardID}' has no saved design");
         DashboardPolicy.EnsureAllowed(d, dashboardID);
-        return d;
+        return DateRanges.UsedBy(d) ? DateRanges.Complete(d) : d;
     }
 
     public void SaveDashboard(string dashboardID, XDocument dashboard) =>
