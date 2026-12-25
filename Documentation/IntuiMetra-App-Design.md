@@ -668,7 +668,7 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 - A Custom View that updates RP9 stores its **map**. The engine reads the source, applies the map and calls the RP9 data agent's output.
 - Update the Shopify schema, select the new records, and export them through another data agent's output (§6.5).
 
-An **automation job** is a schedule, an ordered list of Custom Views, parameter values for the run, the identity it runs as and the host it runs on. Every run writes a run log (§6.7).
+An **automation job** is a schedule, an ordered list of Custom Views, the identity it runs as and the host it runs on. Every run writes a run log (§6.7).
 
 **Central runs automation (Jeff, 2026-12-19).** Automation is only in IntuiMetra Central, and Central executes the jobs; a scheduled job depends on a Central PC being on.
 - **The split:** Central holds no database credentials, so the server still queries the data and builds the exports (PDF, Excel, files) through the management API. Central delivers them: printing, email, FTP, file shares, Office.
@@ -713,7 +713,7 @@ An **automation job** is a schedule, an ordered list of Custom Views, parameter 
     - Saving a job restarts its schedule, so a run that is due but not yet started (in its 15 minutes) is dropped, neither run nor missed.
     - A job set in the hour skipped when daylight saving starts (02:00–02:59 on the last Sunday of September) is recorded as missed that night instead of running at 03:00.
     - A run left *running* by a runner that stopped mid-run never times out.
-  - **Not built:** alerts to IntuiPortal through IFAgent, printing, email, FTP and Office delivery, steps and maps (M12, M29), parameter values, *run now* from the Automation page (it's in the tray), starting at sign-in (the installer's job; the spike writes no Run key), IFAgent restarting the runner, and running with nobody signed in (O-M16). Ical.Net (5.2.4, from nuget.org, MIT) is a new third-party dependency, outside the DevExpress offline packages; the installer build must restore it. (The runner uses the admin port since 2026-12-20, §7.2b.)
+  - **Not built:** alerts to IntuiPortal through IFAgent, printing, email, FTP and Office delivery, steps and maps (M12, M29), *run now* from the Automation page (it's in the tray), starting at sign-in (the installer's job; the spike writes no Run key), IFAgent restarting the runner, and running with nobody signed in (O-M16). Ical.Net (5.2.4, from nuget.org, MIT) is a new third-party dependency, outside the DevExpress offline packages; the installer build must restore it. (The runner uses the admin port since 2026-12-20, §7.2b.)
 
 ### 5.3 Pre- and post-process steps (M29)
 
