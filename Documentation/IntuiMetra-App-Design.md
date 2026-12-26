@@ -731,11 +731,11 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 - **Archive:** Options → *Where to send*. Left blank, it is `C:\ProgramData\IF\IntuiMetra\Automation\Archive`, open to the PC's administrators only. Clean-up takes only the files a run recorded, never anything else in the folder. If the files can't be archived, the run still counts as done, with a warning.
 - **Files take the server account's rights:** a shared folder has to let that account write to it (§7.4).
 - **Database:** `Database/automation_runs.sql`, run as postgres: `metra.task_run` and `metra.event_log`. Both are kept for a year. The log has no page of its own yet; a run's results are under *Results…*.
-- **New rows (Jeff, 2026-12-27; not built): a unique ID together with a last-modified date.** The ID says which row it is, and the date says whether it has changed since it was sent.
-  - **Recommended: remember the ID and date of each row sent, for each task,** rather than looking for dates after the last run. A store that was offline sends yesterday's sales today, with yesterday's dates, and a date cut-off would miss them.
+- **New rows (Jeff, 2026-12-27; not built): a unique ID together with the date IntuiMetra last wrote the row** (`loaded_local`), not the source's modified date. The loader compares `row_hash` and writes a row only when something in it changed, so re-reading the same data doesn't move the date. Every source has it, whereas a source's own modified date can be missing. The ID says which row it is, and the date says whether it has changed since it was sent.
+  - **Recommended: remember the ID and date of each row sent, for each task,** rather than looking for dates after the last run. The written date is when a load started, to the second, so rows from a load still running during an export would fall before the next cut-off and be missed.
   - **Recommended: two choices on the task,** *new rows* (an ID not sent before; alerts, §5.10) and *new or changed rows* (also an ID whose date has changed; data feeds, §5.11).
   - **What was sent is remembered only once the steps have worked,** so a failed send isn't lost.
-  - **What we have:** `core`'s documents, customers and items carry `id` and `source_modified_local`. The `report` row views have `row_id` and `document_id` but no modified date, so it has to be added to them. Lines take their document's.
+  - **What we have:** `core`'s documents, customers and items carry `id` and `loaded_local`. The `report` row views have `row_id` and `document_id` but not the written date, so it has to be added to them. Lines take their document's.
   - **Totals and summaries have neither,** so the task must be given the columns that identify a row (such as store and item) and can offer new rows only.
 
 **The task lists, as built (2026-12-26; steps 2026-12-27).**
