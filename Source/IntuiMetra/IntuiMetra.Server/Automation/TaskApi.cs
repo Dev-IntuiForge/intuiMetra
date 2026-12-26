@@ -6,7 +6,7 @@ namespace IntuiMetra.Server.Automation;
 
 /// <summary>
 /// The task lists (M60, M61): each Custom View's tasks, and the site's email lists, FTP sites and folders.
-/// Central's windows only, for a signed-in designer (PortGate). Defining only: nothing is sent from here.
+/// Central's windows only, for a signed-in designer (PortGate). Defining only: nothing runs from here.
 /// </summary>
 public static class TaskApi
 {

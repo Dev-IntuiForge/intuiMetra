@@ -485,12 +485,16 @@ So a setting never holds a user's or a site's own value, only a name for it:
       <Definition id="2" name="Returns by reason">…</Definition>
     </Explore>
     <Automation>                            <!-- an array of task records -->
-      <Task id="1" name="SAP sales" method="ftp" when="newRows" test="1">   <!-- address and login stay in the site's job -->
+      <Task id="1" name="SAP sales" when="newRows" test="1">
         <Outputs>                           <!-- each task: an array of output records -->
           <Output id="1" source="explore" ref="1" format="csv" fileName="sales_{date}" />
         </Outputs>
+        <Steps>                             <!-- then, in order (M62); address and login stay with the site -->
+          <Step id="1" kind="ftp" to="SAP" />
+          <Step id="2" kind="email" to="Accounts" onFail="continue"><Subject>…</Subject></Step>
+        </Steps>
       </Task>
-      <Task id="2" name="Weekly summary" method="email" when="always">
+      <Task id="2" name="Weekly summary" when="always">
         <Outputs>
           <Output id="1" source="dashboard" format="pdf" fileName="summary_{date}" />
           <Output id="2" source="widget" ref="chartDashboardItem1" format="xlsx" fileName="tenders_{date}" />
@@ -671,7 +675,7 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 | One element | PDF, image, or its data as Excel, CSV, XML or JSON |
 | An Explore view | Its data, every row. The saved layout may include a filter; XML and JSON may nest by the grid's grouping |
 
-- **Where to:** a printer (PDF), a file in a folder, email or FTP. Email and FTP come second: the file is made first, then sent.
+- **Where to:** a printer (PDF), a folder, email or FTP, as steps after the files are made (M62, below).
 - **HTML is new, for a group's intranet:** a page with a fixed name that each run replaces. It shows when it was updated and reloads itself. *Note:* anyone who can open the folder sees it, with no sign-in and no seat.
 - **A Custom View has a list of named tasks,** as many as it needs, kept in its definition's `Custom` node (M56, §5.1a), so they travel with it.
 - **Email lists and FTP sites are kept separately, by name, for the site.** A task picks the name, so changing a list changes every task that uses it, and no password is in a dashboard.
@@ -679,14 +683,45 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 - **Dates aren't automation's concern.** A dashboard and an Explore view each have their own starting range (M59, §5.12), and a run uses it. SQL that needs different dates doesn't use the parameters.
 - **Recommended:** a job can tick only some of a view's tasks; *Copy task from another view*; when to send (always, only with rows, only with new rows); a task's link to an element survives renaming it; a run sees the data of the person who last saved the job (M50).
 
-**The task lists, as built (2026-12-26).** Defining only: nothing is sent yet, and the window says so.
+**M62 (Jeff, 2026-12-27): export first, then steps.** A task makes its files; once they are made, its steps run in order. This replaces one destination per task, which needed two tasks, and two exports, to email and FTP the same file.
+1. **Check:** every time, only with rows, or only with new rows.
+2. **Export:** all the files, into the run's own working folder. If one fails, no step runs.
+3. **Steps, in the task's order:** email, FTP, copy to a folder, print. *Later:* a send-once confirmation, and custom steps (§6.4).
+4. **Finish:** the files move to the archive if every step worked, or to *Failed* if one didn't.
+
+*Built 2026-12-27: defining the files and steps, on the task form. The rest of this section isn't built.*
+- **These are M29's post-process steps,** not a second kind. A step runs when those before it succeeded, or failed with *carry on* ticked (`onFail="continue"`). A step that runs only on failure isn't needed: failures raise an alert (below).
+- **Which files a step takes** is a fixed rule: printing takes the PDFs, a web page goes only to folders, and everything else takes every file. The form says so when a step doesn't take them all.
+- **Retries** use the same files and start at the step that failed, so nothing is sent twice. So each step's result is logged by its id, which is never reused.
+- **A copy to a folder writes a temporary name, then renames.** Only a move on the same drive is instant (to a share it's a copy), so this is what keeps a program watching the folder from picking up half a file (Jeff). FTP does the same where the receiving server allows renaming.
+- **Send once (later):** the export records exactly which transactions went into the file, and the confirm step flags those, not whatever the query would return by then. The flags are IntuiMetra's own (§6.7); Retail Pro isn't written to.
+- **"New rows"** counts from the last run in which no *stop* step failed. **Recommended.**
+- **Archive:** one folder for the site, set in Options, never in a definition. Each run gets its own subfolder, so fixed file names don't overwrite each other. Files are deleted after a set time (recommended: 90 days), as they can hold customer details. A web page on an intranet stays where it is.
+- **Print steps** wait for the tray app. *To decide:* how long to wait when that PC is off, before the step counts as failed.
+- **A step it doesn't know,** from a newer version, is kept and shown as a problem, and the task doesn't run.
+
+**Everything is logged as events (Jeff, 2026-12-27; not built).** One log for the server: each run, file and step, with times, row counts, destination, result and error. Never the contents of a file or a password. **An alert is an event that needs someone to act,** so alerts come from the log and nothing is reported twice.
+
+| What happened | Logged as |
+|---|---|
+| Sent, or nothing to send | Information |
+| Failed, then a retry worked | Warning |
+| Still failing after the retries, or never ran | Alert, to IntuiPortal |
+| The next run works | Clears the alert |
+
+- **The route is the one designed for IntuiPay:** through IFAgent, signed with the site's `AlertsKey`. The log is also the queue: an alert is marked as passed on, so none is lost while the connection is down.
+- **IFAgent's relay for other products isn't built,** so this includes work outside IntuiMetra. The events come first and don't depend on it.
+- **Severity is set per task (recommended),** so a failed SAP feed can open a ticket, and a missed weekly summary emails a contact.
+- **Business alerts** such as negative stock still go to the retailer's own people (§5.10).
+
+**The task lists, as built (2026-12-26; steps 2026-12-27).** Defining only: nothing runs yet, and the window says so.
 - **Where:** *Tasks* on the designer's Home tab, and *Tasks…* on Explore's bar. Email lists, FTP sites and folders are in Options → *Where to send*, and can also be added from inside a task. Designers and administrators can change both.
 - **Stored in the view's definition:** a dashboard's in `UserData` → `Custom` → `Automation` (§5.1a). **An Explore view has no XML, so it keeps the same `Custom` node in its own column** (`metra.custom_view.settings_xml`); this settles O-M26.
 - **DevExpress never sees them.** The designer's and viewer's storages take the node out on load; saving a design puts the stored one back. Edit XML, packages, *Save as* and *keep both* carry it.
 - **Each task change saves at once, apart from the design** (as Settings does). This replaces §5.1a's plan for the open page to hold the settings until the design is saved: a design save and a task save then can't undo each other. Unsaved design changes are offered for saving first, because a task can name any element.
 - **Folders are named too,** like email lists and FTP sites, so a definition never holds a site's own path (§5.1a's rule).
 - **A task's link to an element:** by component name, with its caption. Renaming the element updates the task when the design is saved. If it's deleted, the task drops the component name and shows as broken: DevExpress may give a later element the same name, and the task would have sent that instead. An element changed into another kind is found again by its caption.
-- **Ids are never reused** (`nextId`), for tasks and for files, so a schedule can't end up pointing at another task.
+- **Ids are never reused** (`nextId`), for tasks, files and steps, so a schedule can't end up pointing at another task.
 - **Settings a server doesn't know are kept** when a task is changed. Any name containing *password* is refused in Edit XML and in packages.
 - **Views that come with IntuiMetra, and read-only ones, are locked (M49):** tasks are part of the definition, so *Save as* first.
 - **A list, site or folder in use** can't be renamed or deleted. A package's preview names those its tasks need that the site hasn't set up.
@@ -1047,7 +1082,14 @@ Safeguards:
 **Sending email to many people (Jeff: what if there are hundreds of users? Emails sent need counting per client, to be billed monthly).** **Recommended:**
 - **The work is per result, not per person.** Users with the same data scope get the same file, so it is made once and sent to all of them: 300 users in 20 stores is 20 files.
 - **A queue in the server** sends at a steady rate and retries, so a large run doesn't hold up dashboards, and a restart neither loses nor repeats an email.
-- **Email goes through an IntuiForge mail service,** which the portal's Postmark account could provide. The server hands each email to IntuiPortal, which checks the client's key, sends it and counts it.
+- **The client's own mail comes first (Jeff, 2026-12-27).** Sending through IntuiPortal is **a future possibility, on hold**; the email step is built so either route can sit behind it. What follows is kept for then, with these points to settle:
+  - Postmark's terms on sending for clients.
+  - A separate Postmark server for client reports, so one client's bounces don't affect ticket and invoice emails.
+  - The From address: IntuiForge's with replies to the client, or the client's own domain, which needs DNS records.
+  - Attachment size: about 10 MB an email, to be checked. Larger files go by FTP or to a folder.
+  - Privacy: reports pass through IntuiForge and Postmark, which keeps the content for a time. Feeds with customer details are better sent by SFTP.
+  - Price: a volume charge on top of the helpdesk subscription, with an allowance included, then blocks. Alert emails aren't charged.
+- **In future, email could go through an IntuiForge mail service,** which the portal's Postmark account could provide. The server hands each email to IntuiPortal, which checks the client's key, sends it and counts it.
   - **That is where the billing count belongs:** one place for all clients, and the client can't change it. The server keeps its own log too, so a query on a bill can be answered line by line.
   - **What counts (Jeff, 2026-12-22): the portal records a count for every successful email,** one per recipient. Retries and refused emails aren't counted. *To settle:* whether successful means accepted by Postmark (known at once) or delivered (needs Postmark's delivery webhook, which the portal doesn't handle yet).
   - **Recipients are the company's contacts in IntuiPortal (Jeff, 2026-12-22).** The count is kept per contact's email address and summarised monthly by company, for the invoice. **Recommended:**
@@ -1782,7 +1824,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M22 | Dates (built, M59, §5.12). Still open: a site setting for the first day of the week (Monday now), and fiscal periods. FQ360's hidden *Custom1* and *Custom2* were for a site's own ranges; left out for now (Jeff, 2026-12-26) |
 | O-M26 | Settled 2026-12-26: an Explore view keeps its task list in its own column, as the same XML node a dashboard has (§5.2) |
 | O-M24 | Data feeds (M55): which feeds run today and for whom; where the marketing opt-in is held in RP8 and RP9. Who delivers is settled: the server sends email and FTP (M61) |
-| O-M25 | Email billing (§5.11): IntuiForge's mail service, the client's own mail, or a choice; price per email or a monthly allowance |
+| O-M25 | On hold (Jeff, 2026-12-27): the client's own mail first. Sending through IntuiPortal and Postmark, and its price, is a future possibility (§5.11) |
 | O-M15 | Automation settings in a Custom View's Settings (M39): which settings, and how *Auto* shows progress and errors while it runs |
 | O-M17 | Active Directory sign-in (§7.3a): Windows (Negotiate) or LDAP, mapping by `DOMAIN\user` or by AD group; needs a domain to test |
 | O-M16 | The automation runner (M40): for printing and Office only, since M61: can it work on a PC nobody is signed in to? (Task Scheduler's "run whether signed in or not" loses the desktop, printers and Office.) |
@@ -1798,7 +1840,7 @@ Closed: O-M20 (data scope, M50) on 2026-12-21; O-M3 (the viewer product name) by
 5. **Custom View table** and its manager in Central, including pre- and post-process steps.
 6. **Web viewer:** the selector, dashboard URLs, viewer-only, HTTPS, sign-in, floating seats, device tokens.
 7. **RP9 data agent input** (D82) with run logging (§6.7). *First slice built 2026-12-22: masters, receipts, POs and TOs (§6.1b). Next: vouchers, slips and adjustments, with stock movements.*
-8. **Automation (§5.2, M61):** task lists in Central (built 2026-12-26); the schedule, delivery (email, FTP, folders) and run log in the server; the tray app for the schedule, printing and Office; steps. *Spike: the Automation page, the runner, file output and the run log are built (§5.2).*
+8. **Automation (§5.2, M61):** task lists in Central (built 2026-12-26), files then steps (M62, built 2026-12-27); the schedule, then in order: the event log, running to folders and the archive; email and FTP; alerts to IntuiPortal; the tray app for the schedule, printing and Office; steps. *Spike: the Automation page, the runner, file output and the run log are built (§5.2).*
 9. **Output layers:** map designer, formats (XML, fixed format), delivery (folder, FTP), confirmation, custom steps, dry run. First targets: RP9 ECM, then Shopify and SAP-style files.
 10. **Custom View packages:** export and import in Central, server-side import for canned installs, versions and conflict handling (§5.6).
 11. **AI agent tooling** on top of the validator.

@@ -95,7 +95,7 @@ public sealed class DestinationStore(ServerSettings settings, CustomViewStore vi
         views.WithSettings().Select(v => (v.View, TaskList.Read(v.Settings))).Where(v => v.Item2.Count > 0).ToList();
 
     public static List<string> UsedBy(IEnumerable<(CustomViewInfo View, List<TaskItem> Tasks)> use, string kind, string name) =>
-        use.Where(v => v.Tasks.Any(t => t.Method == kind && string.Equals(t.To, name, StringComparison.OrdinalIgnoreCase))).Select(v => v.View.Name).ToList();
+        use.Where(v => v.Tasks.SelectMany(t => t.Steps ?? []).Any(s => s.Kind == kind && string.Equals(s.To, name, StringComparison.OrdinalIgnoreCase))).Select(v => v.View.Name).ToList();
 
     // ---- saving ----
 

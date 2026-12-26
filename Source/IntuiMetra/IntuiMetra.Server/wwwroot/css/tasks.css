@@ -38,3 +38,14 @@
 .im-dest-part th:nth-child(4) { width: 180px; }
 .im-dest-part td { overflow-wrap: anywhere; }
 .im-dest-act button:disabled { opacity: .4; cursor: default; }
+.im-task-step { display: grid; grid-template-columns: 18px 170px minmax(0, 1fr) auto; gap: 6px; align-items: center; padding: 8px 0; border-top: 1px solid var(--im-border); }
+.im-task-step:last-child { margin-bottom: 6px; }
+.im-task-step b { color: var(--im-muted); font-weight: 600; }
+.im-task-step > select { margin: 0; }
+.im-task-moves { display: flex; gap: 4px; }
+.im-task-moves button { width: 28px; height: 28px; padding: 0; border: 1px solid var(--im-border); border-radius: 4px; background: var(--im-input-bg); color: var(--im-fg); cursor: pointer; font: inherit; }
+.im-task-moves button:hover:enabled { background: var(--im-hover); }
+.im-task-moves button:disabled { opacity: .4; cursor: default; }
+.im-task-more { grid-column: 2 / -1; }
+.im-task-more:empty, .im-task-takes:empty { display: none; }
+.im-task-more .im-check, .im-task-more .im-form-note { margin-bottom: 0; }

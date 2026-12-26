@@ -1,11 +1,13 @@
-// A Custom View's automation tasks (M60, M61): what is sent, as what, and where to. Opened from the
+// A Custom View's automation tasks (M60 to M62): the files each makes, then the steps done with them, in order. Opened from the
 // designer and from Explore. The tasks are part of the view's definition; each change here saves at once,
 // apart from the design. The schedule is the server's, and is given elsewhere.
 window.intuiMetraTasks = (function () {
     const D = () => window.intuiMetraDestinations;
     const send = (...a) => D().send(...a), esc = s => D().esc(s);
     const formatNames = { pdf: 'PDF', png: 'Image (PNG)', html: 'Web page (HTML)', xlsx: 'Excel', csv: 'CSV', xml: 'XML', json: 'JSON' };
-    const methods = { folder: 'A folder', email: 'Email', ftp: 'FTP site', printer: 'Printer' };
+    const kinds = { email: 'Email', ftp: 'Send to FTP', folder: 'Copy to a folder', printer: 'Print' };
+    // As the server's rule: printing takes the PDFs, a web page goes only to folders.
+    const takes = (kind, format) => kind === 'printer' ? format === 'pdf' : kind === 'folder' || format !== 'html';
     const whens = { always: 'Every time', rows: 'Only when there are rows', newRows: 'Only when there are new rows' };
     const dataFormats = ['xlsx', 'csv', 'xml', 'json'];
     const safe = s => String(s || '').replace(/[\\/:*?"<>|{}]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
@@ -13,8 +15,8 @@ window.intuiMetraTasks = (function () {
     const sourceName = (o, info) => o.source === 'dashboard' ? 'Whole dashboard' : o.source === 'explore' ? 'All its rows' : o.caption || o.ref || '(nothing chosen)';
     const summary = (t, info) => {
         const files = t.outputs.map(o => `${sourceName(o, info)} as ${formatNames[o.format] || o.format || '?'}`).join(', ');
-        const to = t.method === 'printer' ? t.to : t.method === 'email' ? `email to ${t.to}` : t.method === 'ftp' ? `FTP to ${t.to}` : `folder ${t.to}`;
-        return `${files} → ${to}${t.when !== 'always' ? `. ${whens[t.when] || t.when}` : ''}`;
+        const steps = t.steps.map(s => s.kind === 'printer' ? `print on ${s.to}` : s.kind === 'email' ? `email ${s.to}` : s.kind === 'ftp' ? `FTP to ${s.to}` : s.kind === 'folder' ? `copy to ${s.to}` : s.kind || '?').join(', then ');
+        return `${files} → ${steps || 'no steps yet'}${t.when !== 'always' ? `. ${whens[t.when] || t.when}` : ''}`;
     };
 
     // ---- the list ----
@@ -29,9 +31,9 @@ window.intuiMetraTasks = (function () {
         const body = document.createElement('div');
         body.className = 'im-tasks';
         const locked = !v.isEditable;
-        body.innerHTML = `<p class="im-form-note">What IntuiMetra sends from “${esc(v.name)}” by itself, and where to. Each change is saved straight away.</p>
+        body.innerHTML = `<p class="im-form-note">The files IntuiMetra makes from “${esc(v.name)}” by itself, and what it does with them. Each change is saved straight away.</p>
             ${locked ? `<p class="im-form-note im-tasks-locked">${v.isUserDefined ? 'This view is set read-only, so its tasks can’t be changed. Set it back first, or use Save as to make a copy.' : 'This view comes with IntuiMetra, so its tasks can’t be changed. Use Save as to make your own copy, then add tasks to that.'}</p>` : ''}
-            <p class="im-form-note im-tasks-soon">Nothing is sent yet: the schedule and the sending are the next parts to be built.</p>
+            <p class="im-form-note im-tasks-soon">Tasks don’t run yet: running them on a schedule is the next part to be built.</p>
             <div class="im-task-list"></div>
             <div class="im-task-add"><button type="button" data-act="add">Add task…</button><button type="button" data-act="from">Copy from another view…</button></div>
             <div class="im-dlg-error im-task-error" role="alert"></div>`;
@@ -105,17 +107,15 @@ window.intuiMetraTasks = (function () {
         const body = document.createElement('div');
         body.className = 'im-form im-task-form';
         body.innerHTML = `<label>Task name<input name="name" maxlength="100" autocomplete="off" autofocus value="${esc(t?.name)}" placeholder="Such as Weekly sales to managers"></label>
-            <div class="im-form-row"><label>Send to<select name="method">${Object.entries(methods).filter(([k]) => !explore || k !== 'printer').map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
-            <label class="im-task-to"><span></span><select name="to"></select></label></div>
-            <div class="im-task-email"><label>Subject<input name="subject" maxlength="200" autocomplete="off" value="${esc(t?.subject)}"></label>
-            <label>Message<textarea name="body" rows="3">${esc(t?.body)}</textarea></label></div>
-            <div class="im-form-label">What to send</div><div class="im-task-files"></div>
+            <div class="im-form-label">Files to make</div><div class="im-task-files"></div>
             <button type="button" class="im-link" data-act="add-file">Add another file</button>
-            <p class="im-form-note im-task-names">In a file name, <code>{date}</code>, <code>{time}</code> and <code>{view}</code> are filled in when it runs.<span> Without them, each run replaces the last file.</span></p>
-            <p class="im-form-note im-task-page">A web page keeps its name and each run replaces it. Anyone who can open the folder can read it, with no sign-in.</p>
+            <p class="im-form-note">In a file name, <code>{date}</code>, <code>{time}</code> and <code>{view}</code> are filled in when it runs.</p>
+            <p class="im-form-note im-task-page">A web page keeps its name and each run replaces it. It only goes in a folder, and anyone who can open the folder can read it, with no sign-in.</p>
             <div class="im-form-row im-task-when"><label>When<select name="when">${Object.entries(whens).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
-            <label class="im-task-test">Look for rows in<select name="test"></select></label></div>`;
-        const get = n => body.querySelector(`[name=${n}]`), files = body.querySelector('.im-task-files');
+            <label class="im-task-test">Look for rows in<select name="test"></select></label></div>
+            <div class="im-form-label">Then, once every file is made</div><div class="im-task-steps"></div>
+            <button type="button" class="im-link" data-act="add-step">Add another step</button>`;
+        const get = n => body.querySelector(`[name=${n}]`), files = body.querySelector('.im-task-files'), stepBox = body.querySelector('.im-task-steps');
         const NEW = '\u0000new';
 
         const elementOf = o => info.elements.find(e => e.ref === o.ref);
@@ -126,34 +126,81 @@ window.intuiMetraTasks = (function () {
         const first = () => { const o = { id: null, source: explore ? 'explore' : 'dashboard', ref: null, caption: null, format: explore ? 'xlsx' : 'pdf', nest: false, auto: true }; o.fileName = usual(o); return o; };
         if (!outputs.length) outputs.push(first());
 
-        function drawTo(value) {
-            const kind = get('method').value, sel = get('to');
-            body.querySelector('.im-task-to span').textContent = { folder: 'Folder', email: 'Email list', ftp: 'FTP site', printer: 'Printer' }[kind];
-            sel.replaceChildren();
-            if (kind === 'printer') sel.append(...['Printer 1', 'Printer 2', 'Printer 3'].map(p => new Option(p, p)));
-            else {
-                sel.append(new Option(`Choose ${D().kinds[kind].a}…`, ''), ...places[kind].map(x => new Option(x.name, x.name)));
-                if (value && !places[kind].some(x => x.name.toLowerCase() === value.toLowerCase())) sel.append(new Option(`${value} (not set up here)`, value));
-                sel.append(new Option(`New ${D().kinds[kind].one}…`, NEW));
-            }
-            const match = [...sel.options].find(o => o.value.toLowerCase() === (value || '').toLowerCase());
-            sel.value = match ? match.value : sel.options[0].value;
-            sel.dataset.last = sel.value;
+        let steps = t ? t.steps.map(s => ({ ...s })) : [];
+        const newStep = kind => ({ id: null, kind, to: kind === 'printer' ? 'Printer 1' : '', subject: '', body: '', onFail: 'stop' });
+        if (!steps.length) steps.push(newStep('email'));
+
+        // Each step's values stay in `steps`, so adding, moving or redrawing never loses what was typed.
+        function drawSteps(row, control) {
+            stepBox.replaceChildren(...steps.map((s, i) => {
+                const row = document.createElement('div'), known = !!kinds[s.kind], last = steps.length - 1;
+                row.className = 'im-task-step';
+                const offered = Object.entries(kinds).filter(([k]) => k !== 'printer' || !explore || s.kind === 'printer');
+                const places_ = s.kind === 'printer' ? ['Printer 1', 'Printer 2', 'Printer 3'] : (places[s.kind] || []).map(x => x.name);
+                const at = places_.find(p => p.toLowerCase() === (s.to || '').toLowerCase());
+                if (at) s.to = at;
+                row.innerHTML = `<b>${i + 1}</b>
+                    <select data-in="kind" aria-label="Step ${i + 1}">${known ? '' : `<option value="${esc(s.kind)}">${esc(s.kind || 'Choose…')}</option>`}${offered.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select>
+                    <select data-in="to" aria-label="Step ${i + 1}: where to">${s.kind === 'printer' ? '' : known ? `<option value="">Choose ${D().kinds[s.kind].a}…</option>` : ''}${places_.map(p => `<option>${esc(p)}</option>`).join('')}${s.to && !at ? `<option value="${esc(s.to)}">${esc(s.to)} (not set up here)</option>` : ''}${known && s.kind !== 'printer' ? `<option value="new">New ${D().kinds[s.kind].one}…</option>` : ''}</select>
+                    <span class="im-task-moves"><button type="button" data-do="up" title="Move up" aria-label="Move step ${i + 1} up"${i ? '' : ' disabled'}>↑</button>
+                    <button type="button" data-do="down" title="Move down" aria-label="Move step ${i + 1} down"${i < last ? '' : ' disabled'}>↓</button>
+                    <button type="button" data-do="remove" title="Remove" aria-label="Remove step ${i + 1}"${last ? '' : ' disabled'}>×</button></span>
+                    <div class="im-task-more">${s.kind === 'email' ? `<label>Subject<input data-in="subject" maxlength="200" autocomplete="off" value="${esc(s.subject)}"></label>
+                        <label>Message<textarea data-in="body" rows="2">${esc(s.body)}</textarea></label>` : ''}
+                        <p class="im-form-note im-task-takes"></p>
+                        ${i < last ? `<label class="im-check"><input type="checkbox" data-in="onFail"${s.onFail === 'continue' ? ' checked' : ''}> <span>If this fails, carry on with the next step</span></label>` : ''}</div>`;
+                const part = n => row.querySelector(`[data-in=${n}]`), kind = part('kind'), to = part('to');
+                const news = to.querySelector('option[value=new]');
+                if (news) news.value = NEW;   // a list may itself be called "new"
+                kind.value = s.kind || '';
+                to.value = s.to || (s.kind === 'printer' ? 'Printer 1' : '');
+                kind.addEventListener('change', () => { Object.assign(s, { kind: kind.value, to: kind.value === 'printer' ? 'Printer 1' : '' }); drawSteps(i, 0); });
+                to.addEventListener('change', async () => {
+                    if (to.value !== NEW) { s.to = to.value; return; }
+                    to.value = s.to || '';
+                    const made = await D().edit(s.kind);
+                    if (made) { places = await D().load().catch(() => places); s.to = made; }
+                    drawSteps(steps.indexOf(s), 1);
+                });
+                part('subject')?.addEventListener('input', e => { s.subject = e.target.value; });
+                part('body')?.addEventListener('input', e => { s.body = e.target.value; });
+                part('onFail')?.addEventListener('change', e => { s.onFail = e.target.checked ? 'continue' : 'stop'; });
+                row.addEventListener('click', e => {
+                    const what = e.target.closest('button[data-do]')?.dataset.do;
+                    if (!what) return;
+                    steps.splice(i, 1);
+                    const now = what === 'remove' ? Math.min(i, steps.length - 1) : i + (what === 'up' ? -1 : 1);
+                    if (what !== 'remove') steps.splice(now, 0, s);
+                    drawSteps(now, 0);
+                });
+                return row;
+            }));
+            drawTakes();
+            if (row != null) stepBox.children[row]?.querySelectorAll('select')[control]?.focus();
+        }
+
+        // Which files a step takes, when it isn't all of them.
+        function drawTakes() {
+            const name = o => `${o.fileName || '(no name)'}.${o.format}`;
+            [...stepBox.children].forEach((row, i) => {
+                const mine = outputs.filter(o => takes(steps[i].kind, o.format)), kind = steps[i].kind;
+                row.querySelector('.im-task-takes').textContent = !kinds[kind] || mine.length === outputs.length ? ''
+                    : !mine.length ? kind === 'printer' ? 'Only PDF files can be printed, and there are none.' : 'A web page only goes in a folder, so there’s nothing to send here.'
+                        : `Takes only ${mine.map(name).join(', ')}${kind === 'printer' ? ': only PDF files are printed.' : ': a web page only goes in a folder.'}`;
+            });
         }
 
         function drawFiles() {
-            const method = get('method').value, printing = method === 'printer';
             files.replaceChildren(...outputs.map((o, i) => {
                 const row = document.createElement('div');
                 row.className = 'im-task-file';
-                const allowed = f => printing ? f === 'pdf' : f !== 'html' || method === 'folder';
-                const formats = formatsOf(o).filter(allowed);
+                const formats = formatsOf(o);
                 if (!formats.includes(o.format) && formats.length) { o.format = formats[0]; if (o.auto) o.fileName = usual(o); }
                 const gone = o.source === 'element' && !elementOf(o) || o.source !== 'element' && o.source !== (explore ? 'explore' : 'dashboard');
-                row.innerHTML = `<select aria-label="What to send">${gone ? '<option value="gone">' + esc(sourceName(o)) + ' (not in this view)</option>' : ''}
+                row.innerHTML = `<select aria-label="What the file holds">${gone ? '<option value="gone">' + esc(sourceName(o)) + ' (not in this view)</option>' : ''}
                         <option value="${explore ? 'explore' : 'dashboard'}">${explore ? 'All its rows' : 'Whole dashboard'}</option>${info.elements.map(e => `<option value="e:${esc(e.ref)}">${esc(e.caption)}</option>`).join('')}</select>
                     <select aria-label="Format">${formats.map(f => `<option value="${f}">${formatNames[f]}</option>`).join('')}</select>
-                    ${printing ? '' : `<span class="im-task-name"><input aria-label="File name" autocomplete="off" spellcheck="false" value="${esc(o.fileName)}"><i>.${esc(o.format)}</i></span>`}
+                    <span class="im-task-name"><input aria-label="File name" autocomplete="off" spellcheck="false" value="${esc(o.fileName)}"><i>.${esc(o.format)}</i></span>
                     <button type="button" aria-label="Remove this file" title="Remove"${outputs.length > 1 ? '' : ' disabled'}>×</button>
                     ${explore && ['xml', 'json'].includes(o.format) ? `<label class="im-check"><input type="checkbox"${o.nest ? ' checked' : ''}> <span>Nest the rows by the grid’s grouping</span></label>` : ''}`;
                 const [what, format] = row.querySelectorAll('select');
@@ -168,7 +215,7 @@ window.intuiMetraTasks = (function () {
                 });
                 format.addEventListener('change', () => { o.format = format.value; if (o.auto) o.fileName = usual(o); drawAll(i, 1); });
                 const name = row.querySelector('.im-task-name input');
-                name?.addEventListener('input', () => { o.fileName = name.value; o.auto = !name.value; drawTest(); });
+                name.addEventListener('input', () => { o.fileName = name.value; o.auto = !name.value; drawTest(); drawTakes(); });
                 row.querySelector('.im-check input')?.addEventListener('change', e => { o.nest = e.target.checked; });
                 row.querySelector('button').addEventListener('click', () => {
                     if (testOf === o) testOf = null;
@@ -177,9 +224,6 @@ window.intuiMetraTasks = (function () {
                 });
                 return row;
             }));
-            body.querySelector('.im-task-email').hidden = method !== 'email';
-            body.querySelector('.im-task-names').hidden = printing;
-            body.querySelector('.im-task-names span').hidden = method === 'email';
             body.querySelector('.im-task-page').hidden = !outputs.some(o => o.format === 'html');
         }
 
@@ -193,7 +237,7 @@ window.intuiMetraTasks = (function () {
             const can = outputs.filter(o => hasRows(o) || broken(o));
             [...when.options].forEach(o => { o.disabled = o.value !== 'always' && !can.length; });
             when.value = can.length ? wanted : 'always';
-            when.title = can.length ? '' : 'Send an element with data to choose this: a whole dashboard has no single set of rows';
+            when.title = can.length ? '' : 'Make a file from an element with data to choose this: a whole dashboard has no single set of rows';
             const at = can.includes(testOf) ? testOf : can[0];
             get('test').replaceChildren(...can.map(o => new Option(`${sourceName(o)}${can.filter(x => sourceName(x) === sourceName(o)).length > 1 ? ` (${o.fileName || formatNames[o.format]})` : ''}`, outputs.indexOf(o))));
             if (at) get('test').value = outputs.indexOf(at);
@@ -202,22 +246,17 @@ window.intuiMetraTasks = (function () {
         function drawAll(row, control) {
             drawFiles();
             drawTest();
+            drawTakes();
             if (row != null) files.children[row]?.querySelectorAll('select')[control]?.focus();
         }
 
-        get('method').value = t && (!explore || t.method !== 'printer') && methods[t.method] ? t.method : 'folder';
-        drawTo(t?.to);
+        drawSteps();
         drawAll();
-        get('method').addEventListener('change', () => { drawTo(null); drawAll(); });
         get('when').addEventListener('change', () => { wanted = get('when').value; drawTest(); });
         get('test').addEventListener('change', () => { testOf = outputs[get('test').value]; });
-        get('to').addEventListener('change', async () => {
-            const sel = get('to'), kind = get('method').value;
-            if (sel.value !== NEW) { sel.dataset.last = sel.value; return; }
-            sel.value = sel.dataset.last;
-            const made = await D().edit(kind);
-            if (made) { places = await D().load().catch(() => places); drawTo(made); }
-            sel.focus();
+        body.querySelector('[data-act=add-step]').addEventListener('click', () => {
+            steps.push(newStep(['email', 'ftp', 'folder'].find(k => !steps.some(s => s.kind === k)) || 'folder'));
+            drawSteps(steps.length - 1, 0);
         });
         body.querySelector('[data-act=add-file]').addEventListener('click', () => {
             const o = first();
@@ -229,9 +268,10 @@ window.intuiMetraTasks = (function () {
         });
 
         const read = () => ({
-            id: t?.id ?? null, name: get('name').value, method: get('method').value, to: get('to').value, when: get('when').value,
-            testIndex: get('when').value === 'always' ? null : Number(get('test').value), subject: get('subject').value, body: get('body').value,
-            outputs: outputs.map(({ auto, ...o }) => o)
+            id: t?.id ?? null, name: get('name').value, when: get('when').value,
+            testIndex: get('when').value === 'always' ? null : Number(get('test').value),
+            outputs: outputs.map(({ auto, ...o }) => o),
+            steps: steps.map((s, i) => ({ ...s, onFail: i < steps.length - 1 ? s.onFail : 'stop' }))
         });
         const start = JSON.stringify(read());
         await imDialog({

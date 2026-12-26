@@ -6,22 +6,26 @@ namespace IntuiMetra.Server.Automation;
 /// <summary>One file a task makes. Source: dashboard, element (Ref and Caption say which) or explore.</summary>
 public sealed record TaskOutput(int? Id, string? Source, string? Ref, string? Caption, string? Format, string? FileName, bool Nest = false);
 
-/// <summary>One delivery (M60). Method: folder, email, ftp or printer; To: the name of the site's folder, list
-/// or FTP site, or Printer 1 to 3. When: always, rows or newRows, looked for in the file at TestIndex.</summary>
-public sealed record TaskItem(int? Id, string? Name, string? Method, string? To, string? When, int? TestIndex,
-    string? Subject, string? Body, IReadOnlyList<TaskOutput>? Outputs);
+/// <summary>One thing done with the files once they are made (M62). Kind: email, ftp, folder or printer; To: the
+/// name of the site's list, FTP site or folder, or Printer 1 to 3. OnFail: stop (the later steps don't run) or
+/// continue.</summary>
+public sealed record TaskStep(int? Id, string? Kind, string? To, string? Subject, string? Body, string? OnFail = "stop");
+
+/// <summary>One task (M60, M62): the files to make, then the steps to do with them, in order. When: always,
+/// rows or newRows, looked for in the file at TestIndex.</summary>
+public sealed record TaskItem(int? Id, string? Name, string? When, int? TestIndex, IReadOnlyList<TaskOutput>? Outputs, IReadOnlyList<TaskStep>? Steps);
 
 /// <summary>An element of a dashboard a task can send. HasData: its rows can go as a data file.</summary>
 public sealed record TaskElement(string Ref, string Caption, string Type, bool HasData);
 
 /// <summary>
 /// A Custom View's automation tasks (M60, §5.2), in the <c>Automation</c> node of its settings. Edits change
-/// only what they know, so what a newer IntuiMetra added is kept. A task's or file's id never changes and is
-/// never reused (nextId), so a schedule keeps pointing at the right task.
+/// only what they know, so what a newer IntuiMetra added is kept. A task's, file's or step's id never changes and is
+/// never reused (nextId), so a schedule and the run log keep pointing at the right one.
 /// </summary>
 public static class TaskList
 {
-    public static readonly string[] Methods = ["folder", "email", "ftp", "printer"];
+    public static readonly string[] Kinds = ["email", "ftp", "folder", "printer"];
     public static readonly string[] Whens = ["always", "rows", "newRows"];
     public static readonly string[] Printers = ["Printer 1", "Printer 2", "Printer 3"];
     private static readonly string[] Pages = ["pdf", "png", "html"], Data = ["xlsx", "csv", "xml", "json"];
@@ -46,8 +50,10 @@ public static class TaskList
             var outputs = t.Element("Outputs")?.Elements("Output").Select(x => new TaskOutput(Id(x), (string?)x.Attribute("source"), (string?)x.Attribute("ref"),
                 (string?)x.Attribute("caption"), (string?)x.Attribute("format"), (string?)x.Attribute("fileName"), (string?)x.Attribute("nest") == "1")).ToList() ?? [];
             var test = outputs.FindIndex(x => x.Id is { } id && Number((string?)t.Attribute("test")) == id);
-            return new TaskItem(Id(t), (string?)t.Attribute("name"), (string?)t.Attribute("method"), (string?)t.Attribute("to"), (string?)t.Attribute("when") ?? "always",
-                test < 0 ? null : test, (string?)t.Element("Subject"), (string?)t.Element("Body"), outputs);
+            if (t.Element("Steps") is { } s) Number(s, "Step");
+            var steps = t.Element("Steps")?.Elements("Step").Select(x => new TaskStep(Id(x), (string?)x.Attribute("kind"), (string?)x.Attribute("to"),
+                (string?)x.Element("Subject"), (string?)x.Element("Body"), (string?)x.Attribute("onFail") ?? "stop")).ToList() ?? [];
+            return new TaskItem(Id(t), (string?)t.Attribute("name"), (string?)t.Attribute("when") ?? "always", test < 0 ? null : test, outputs, steps);
         }).ToList();
     }
 
@@ -70,18 +76,17 @@ public static class TaskList
     /// <summary>Whether an output has rows to look for (a whole dashboard has no single set).</summary>
     private static bool HasRows(TaskOutput o, TaskElement? e) => o.Source == "explore" || o.Source == "element" && e is { HasData: true };
 
+    /// <summary>Whether a step takes a file (M62): printing takes the PDFs, a web page goes only to folders, and
+    /// everything else takes every file.</summary>
+    public static bool Takes(string? kind, string? format) => kind switch { "printer" => format == "pdf", "folder" => true, _ => format != "html" };
+
     /// <summary>Why a task can't run as it is, or null: used before saving one, and to show one that has
     /// stopped working (an element deleted, a list this site hasn't set up).</summary>
     public static string? Problem(TaskItem t, bool explore, IReadOnlyList<TaskElement> elements, Func<string, string, bool> known)
     {
         if (string.IsNullOrWhiteSpace(t.Name)) return "Give the task a name.";
         if (t.Name.Trim().Length > 100) return "A task's name can be up to 100 characters.";
-        if (!Methods.Contains(t.Method)) return "Choose where it goes.";
-        if (string.IsNullOrWhiteSpace(t.To)) return t.Method switch { "email" => "Choose an email list.", "ftp" => "Choose an FTP site.", "folder" => "Choose a folder.", _ => "Choose a printer." };
-        if (t.Method == "printer" ? !Printers.Contains(t.To) : !known(t.Method!, t.To))
-            return t.Method switch { "email" => $"This site has no email list called \u201C{t.To}\u201D.", "ftp" => $"This site has no FTP site called \u201C{t.To}\u201D.",
-                "folder" => $"This site has no folder called \u201C{t.To}\u201D.", _ => $"There's no \u201C{t.To}\u201D: choose Printer 1, 2 or 3." };
-        if (t.Outputs is not { Count: > 0 } outputs) return "Add what to send.";
+        if (t.Outputs is not { Count: > 0 } outputs) return "Add a file to make.";
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var o in outputs)
         {
@@ -91,19 +96,39 @@ public static class TaskList
                 e = Find(o, elements);
                 if (e is null) return $"\u201C{o.Caption ?? o.Ref}\u201D is no longer in the dashboard: choose another element, or take it out of the task.";
             }
-            else if (o.Source != (explore ? "explore" : "dashboard")) return "Choose what to send.";
-            if (!Formats(o.Source, e).Contains(o.Format)) return $"{(e is null ? explore ? "An Explore view" : "A whole dashboard" : $"\u201C{e.Caption}\u201D")} can't be sent as {(string.IsNullOrEmpty(o.Format) ? "that" : o.Format.ToUpperInvariant())}.";
-            if (t.Method == "printer") { if (o.Format != "pdf") return "Printing is PDF only."; continue; }
-            if (o.Format == "html" && t.Method != "folder") return "A web page goes in a folder, where it's replaced each time.";
+            else if (o.Source != (explore ? "explore" : "dashboard")) return "Choose what each file is made from.";
+            if (!Formats(o.Source, e).Contains(o.Format)) return $"{(e is null ? explore ? "An Explore view" : "A whole dashboard" : $"\u201C{e.Caption}\u201D")} can't be made as {(string.IsNullOrEmpty(o.Format) ? "that" : o.Format.ToUpperInvariant())}.";
             if (FileName(o.FileName) is { } bad) return bad;
             if (!names.Add(o.FileName!.Trim() + "." + o.Format)) return $"Two files are called \u201C{o.FileName.Trim()}.{o.Format}\u201D: give each its own name.";
         }
-        if (!Whens.Contains(t.When)) return "Choose when to send it.";
+        if (!Whens.Contains(t.When)) return "Choose when to run it.";
         if (t.When != "always" && (t.TestIndex is not { } i || i < 0 || i >= outputs.Count || !HasRows(outputs[i], outputs[i].Source == "element" ? Find(outputs[i], elements) : null)))
             return explore ? "Choose the file to look for rows in." : "Choose the element to look for rows in: a whole dashboard has no single set of rows.";
-        if (t.Method == "email" && string.IsNullOrWhiteSpace(t.Subject)) return "Give the email a subject.";
-        if (t.Subject is { Length: > 200 } || t.Subject?.IndexOfAny(['\r', '\n']) >= 0) return "The subject is one line of up to 200 characters.";
-        return t.Body is { Length: > 10000 } ? "The message can be up to 10,000 characters." : null;
+        if (t.Steps is not { Count: > 0 } steps) return "Add a step: what to do with the files once they're made.";
+        var places = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var s in steps)
+        {
+            if (StepProblem(s, known) is { } wrong) return wrong;
+            if (!places.Add($"{s.Kind}|{s.To!.Trim()}")) return $"Two steps go to \u201C{s.To.Trim()}\u201D: once is enough.";
+            if (!outputs.Any(o => Takes(s.Kind, o.Format)))
+                return s.Kind == "printer" ? "Printing takes PDF files, and this task makes none." : "A web page only goes in a folder, so this task has nothing to send by " + (s.Kind == "email" ? "email." : "FTP.");
+        }
+        return outputs.Any(o => o.Format == "html") && steps.All(s => s.Kind != "folder") ? "A web page goes in a folder, where it's replaced each time: add a folder step." : null;
+    }
+
+    private static string? StepProblem(TaskStep s, Func<string, string, bool> known)
+    {
+        if (string.IsNullOrEmpty(s.Kind)) return "Choose what each step does.";
+        if (!Kinds.Contains(s.Kind)) return $"This version of IntuiMetra doesn't know the step \u201C{s.Kind}\u201D.";
+        if (string.IsNullOrWhiteSpace(s.To)) return s.Kind switch { "email" => "Choose an email list.", "ftp" => "Choose an FTP site.", "folder" => "Choose a folder.", _ => "Choose a printer." };
+        if (s.Kind == "printer" ? !Printers.Contains(s.To) : !known(s.Kind, s.To))
+            return s.Kind switch { "email" => $"This site has no email list called \u201C{s.To}\u201D.", "ftp" => $"This site has no FTP site called \u201C{s.To}\u201D.",
+                "folder" => $"This site has no folder called \u201C{s.To}\u201D.", _ => $"There's no \u201C{s.To}\u201D: choose Printer 1, 2 or 3." };
+        if (s.OnFail is not (null or "stop" or "continue")) return "If a step fails, the task stops or carries on.";
+        if (s.Kind != "email") return null;
+        if (string.IsNullOrWhiteSpace(s.Subject)) return "Give the email a subject.";
+        if (s.Subject.Length > 200 || s.Subject.IndexOfAny(['\r', '\n']) >= 0) return "The subject is one line of up to 200 characters.";
+        return s.Body is { Length: > 10000 } ? "The message can be up to 10,000 characters." : null;
     }
 
     private static string? FileName(string? name)
@@ -143,16 +168,9 @@ public static class TaskList
         Unique(root, name, x);
         if (x is null) root.Add(x = new XElement("Task", new XAttribute("id", Next(root, "Task"))));
         x.SetAttributeValue("name", name);
-        x.SetAttributeValue("method", t.Method);
-        x.SetAttributeValue("to", t.To!.Trim());
         x.SetAttributeValue("when", t.When);
-        Text(x, "Subject", t.Method == "email" ? t.Subject : null);
-        Text(x, "Body", t.Method == "email" ? t.Body : null);
 
-        var box = x.Element("Outputs");
-        if (box is null) x.Add(box = new XElement("Outputs"));
-        Number(box, "Output");
-        var before = box.Elements("Output").ToDictionary(o => Id(o)!.Value);
+        var (box, before) = Box(x, "Outputs", "Output");
         var now = new List<XElement>();
         foreach (var o in t.Outputs!)
         {
@@ -162,14 +180,38 @@ public static class TaskList
             e.SetAttributeValue("ref", element?.Ref);
             e.SetAttributeValue("caption", element?.Caption);
             e.SetAttributeValue("format", o.Format);
-            e.SetAttributeValue("fileName", t.Method == "printer" ? null : o.FileName!.Trim());
+            e.SetAttributeValue("fileName", o.FileName!.Trim());
             e.SetAttributeValue("nest", o.Nest && o.Source == "explore" && o.Format is "xml" or "json" ? "1" : null);
             now.Add(e);
         }
         box.Elements("Output").Remove();
         box.Add(now);
         x.SetAttributeValue("test", t.When == "always" ? null : Id(now[t.TestIndex!.Value]));
+
+        var (list, had) = Box(x, "Steps", "Step");
+        var steps = new List<XElement>();
+        foreach (var s in t.Steps!)
+        {
+            // A step made into another kind is another step: what was kept for the old one goes with it.
+            if (s.Id is not { } sid || !had.Remove(sid, out var e) || (string?)e.Attribute("kind") != s.Kind) e = new XElement("Step", new XAttribute("id", Next(list, "Step")));
+            e.SetAttributeValue("kind", s.Kind);
+            e.SetAttributeValue("to", s.To!.Trim());
+            e.SetAttributeValue("onFail", s.OnFail == "continue" ? "continue" : null);
+            Text(e, "Subject", s.Kind == "email" ? s.Subject : null);
+            Text(e, "Body", s.Kind == "email" ? s.Body : null);
+            steps.Add(e);
+        }
+        list.Elements("Step").Remove();
+        list.Add(steps);
         return Id(x)!.Value;
+    }
+
+    private static (XElement Box, Dictionary<int, XElement> Before) Box(XElement task, string name, string kind)
+    {
+        var box = task.Element(name);
+        if (box is null) task.Add(box = new XElement(name));
+        Number(box, kind);
+        return (box, box.Elements(kind).ToDictionary(o => Id(o)!.Value));
     }
 
     public static void Delete(XElement settings, int id) => Task(Root(settings), id).Remove();   // nextId stays, so its id isn't used again

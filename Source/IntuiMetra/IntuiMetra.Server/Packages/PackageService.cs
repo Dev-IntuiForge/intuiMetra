@@ -371,9 +371,9 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
         try
         {
             var settings = i.Kind == "explore" ? PackageFile.ReadExplore(p.Text(i)).Settings is { } s ? ViewSettings.Parse(s) : null : ViewSettings.Read(System.Xml.Linq.XDocument.Parse(p.Text(i)));
-            var missing = IntuiMetra.Server.Automation.TaskList.Read(settings)
-                .Where(t => t.Method is "email" or "ftp" or "folder" && !string.IsNullOrWhiteSpace(t.To) && !known(t.Method, t.To))
-                .Select(t => $"{t.Method switch { "email" => "email list", "ftp" => "FTP site", _ => "folder" }} \u201C{t.To}\u201D").Distinct().ToList();
+            var missing = IntuiMetra.Server.Automation.TaskList.Read(settings).SelectMany(t => t.Steps ?? [])
+                .Where(s => s.Kind is "email" or "ftp" or "folder" && !string.IsNullOrWhiteSpace(s.To) && !known(s.Kind, s.To))
+                .Select(s => $"{s.Kind switch { "email" => "email list", "ftp" => "FTP site", _ => "folder" }} \u201C{s.To}\u201D").Distinct().ToList();
             return missing.Count == 0 ? "" : $" Its automation tasks need names this site hasn't set up yet: {string.Join(", ", missing)}.";
         }
         catch (Exception ex) when (ex is PackageException or JsonException or InvalidOperationException or System.Xml.XmlException) { return ""; }   // Validate says what's wrong
