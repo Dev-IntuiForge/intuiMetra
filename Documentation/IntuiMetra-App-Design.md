@@ -715,7 +715,7 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 - **The route is the one designed for IntuiPay:** through IFAgent, signed with the site's `AlertsKey`. The log is also the queue: an alert is marked as passed on, so none is lost while the connection is down.
 - **Passing alerts on, as built (M64, 2026-12-27).** `Automation/AlertRelay.cs` sends each alert, and later its all-clear, to IFAgent on the same PC, in order. IFAgent signs them with the *Central User* licence's `AlertsKey` (the *User* licence's if Central has none), so IntuiMetra holds no key.
   - An alert is marked as passed on only once IFAgent has it on disk. While IFAgent is off, busy or has no licence for IntuiMetra, alerts wait in the log, and the reason is logged once.
-  - **Every alert is a *Warning* for now:** by the portal's default policy it opens a ticket after 24 hours, or at the third repeat, and is cleared when the task next works. A manual run counts too.
+  - **Every alert is a *Warning* for now:** by the portal's default policy it opens a ticket after 24 hours, or sooner if it keeps failing (IFAgent passes on a repeat at most every 6 hours), and is cleared when the task next works. A manual run counts too.
   - **Deleting a task closes its alerts,** as it can never work again.
   - `IntuiMetra:AlertRelay` is IFAgent's address; empty turns this off. Each site needs `Database/automation_alerts.sql` before the newer server.
   - **Not passed on yet:** licence alerts and the first job runner's missed runs, which are only in the server's own log.
@@ -823,7 +823,7 @@ An **automation job** is a schedule, an ordered list of Custom Views, the identi
     - Saving a job restarts its schedule, so a run that is due but not yet started (in its 15 minutes) is dropped, neither run nor missed.
     - A job set in the hour skipped when daylight saving starts (02:00–02:59 on the last Sunday of September) is recorded as missed that night instead of running at 03:00.
     - A run left *running* by a runner that stopped mid-run never times out.
-  - **Not built:** alerts to IntuiPortal through IFAgent, printing, email, FTP and Office delivery, steps and maps (M12, M29), *run now* from the Automation page (it's in the tray), starting at sign-in (the installer's job; the spike writes no Run key), IFAgent restarting the runner, and running with nobody signed in (O-M16). Ical.Net (5.2.4, from nuget.org, MIT) is a new third-party dependency, outside the DevExpress offline packages; the installer build must restore it. (The runner uses the admin port since 2026-12-20, §7.2b.)
+  - **Not built when this was written** (email, FTP and alerts have since been, §5.2 M63 and M64): alerts to IntuiPortal through IFAgent, printing, email, FTP and Office delivery, steps and maps (M12, M29), *run now* from the Automation page (it's in the tray), starting at sign-in (the installer's job; the spike writes no Run key), IFAgent restarting the runner, and running with nobody signed in (O-M16). Ical.Net (5.2.4, from nuget.org, MIT) is a new third-party dependency, outside the DevExpress offline packages; the installer build must restore it. (The runner uses the admin port since 2026-12-20, §7.2b.)
 
 ### 5.3 Pre- and post-process steps (M29)
 
@@ -1759,7 +1759,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
   - a page with no seat is covered with the reason, and the viewer's dashboard endpoint answers 403 to a device holding no seat;
   - the automation runner gets no due jobs, a claim is refused (403), and the watch records due runs as *missed* with the licence as the reason.
 - **Unreachable keeps the seats already held (recommended):** if the Licence Server can't be reached, seats already held, and the runner's licence, carry on for a grace period after the last valid check (`IntuiMetra:Licensing:GraceHours`, default 24), with an amber key and an alert in the log. In Enforce mode a page that has no seat yet is refused, as §8.7 #4 says. A refusal (expired, not found, no seat free) refuses straight away. The ESET block at a site (IntuiPay, 2026-12-08) is the case this is for.
-- **Alerts:** a licence that becomes not applied, not valid or unreachable is logged as `Alert:`, and valid again as `Event:`, ready for IFAgent (alert routing isn't built).
+- **Alerts:** a licence that becomes not applied, not valid or unreachable is logged as `Alert:`, and valid again as `Event:`, in the server's own log only: these aren't passed on yet (M64 passes on the event log's alerts, §5.2).
 - **The runner** reads the Central licence from each poll answer, shows "Not licensed: …" in its tray tooltip, and logs each change. It no longer asks About.
 - **Tested (2026-12-20):**
   - With no IntuiMetra licence applied, both products show *Not applied*, and the key is red.
