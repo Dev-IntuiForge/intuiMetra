@@ -42,8 +42,8 @@ Only the last cause comes from version drift. The rest come from **designing in 
 
 | Product | Who uses it | What it does |
 |---|---|---|
-| **IntuiMetra** (the server) | Viewers, from any browser on the company network or VPN | Delivers the web dashboards, **viewer only**: a Custom View selector, the dashboards, and a URL per Custom View (§5.5). It also hosts the shared backend, the designer endpoint and the data agents, and builds the exports automation asks for |
-| **IntuiMetra Central** (WinForms, name confirmed) | Back office: usually one user; also IntuiForge and business partners building customisations | Designs dashboards and Custom Views (by opening the web designer), builds maps and steps, sets up and runs automation (§5.2), manages users, groups and permissions, imports and exports Custom View packages (§5.6), and exports data to Excel interactively |
+| **IntuiMetra** (the server) | Viewers, from any browser on the company network or VPN | Delivers the web dashboards, **viewer only**: a Custom View selector, the dashboards, and a URL per Custom View (§5.5). It also hosts the shared backend, the designer endpoint and the data agents, and schedules and runs automation (M61) |
+| **IntuiMetra Central** (WinForms, name confirmed) | Back office: usually one user; also IntuiForge and business partners building customisations | Designs dashboards and Custom Views (by opening the web designer), builds maps and steps, defines automation (§5.2), manages users, groups and permissions, imports and exports Custom View packages (§5.6), and exports data to Excel interactively |
 
 - **M24 (decided): no separate viewer product.** IntuiMetra itself delivers the web dashboards, so the working name "MetraGo" is dropped. "IntuiMetra Server" in this note means the IntuiMetra server install.
 - **M7 (decided):** IntuiMetra Server runs **on the datastore server**, beside PostgreSQL and the RIQ LicenceServer.
@@ -643,11 +643,25 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
   - An element the dialog can't show properly (a gauge, a map, custom SQL) says so and offers DevExpress's own options, rather than opening half of it.
   - One undo step, as now.
 
-- **Output rather than Automation (recommended):** the tab says *what* the view produces, by hand or automatically. *When*, *where to* and *to whom* are jobs, on Central's Automation page (§5.2); the tab can list the jobs that use the view and link to them.
+- **Output rather than Automation (recommended):** the tab says *what* the view produces, by hand or automatically. *Where to* and *to whom* are the view's tasks, and *when* is the server's schedule (M61, §5.2); the tab can list the jobs that use the view and link to them.
 
 ### 5.2 Automation (M12, decided)
 
-**What a Custom View can send, and where (M60, Jeff 2026-12-26; not built).** Automation happens only in Central.
+**M61 (decided, Jeff 2026-12-26): Central defines automation; IntuiMetra Server schedules it.** This replaces "automation happens only in Central" and "Central runs automation" (2026-12-19).
+
+| Part | Does | Where |
+|---|---|---|
+| **IntuiMetra Central** | Defines each Custom View's task list: what is sent, as what, and where to. Also the named email lists and FTP sites | Any PC |
+| **IntuiMetra Server** | Owns the schedule and runs it. Builds the files and delivers them by email, by FTP and to folders, with nobody signed in | The always-on server, as a Windows service (§7.4) |
+| **The tray app** | Shows the schedule on the DevExpress scheduler, where task lists are given their times. Shows what ran and what failed | The server PC |
+
+- **No separate automation service.** It would need its own database login, install and monitoring, and could produce nothing while the server was down.
+- **Only the server connects to PostgreSQL.** Central, the tray app and browsers use HTTPS to the server, so a PC with Central needs the server's address, not the database's.
+- **Printing and Office need a signed-in Windows user** (§5.4), so the tray app does those, on a PC that stays signed in. Those jobs depend on that PC.
+- **Folders are full network paths** (`\\server\share`): a service has no mapped drives, and its Windows account must be allowed to write there.
+- **Not built yet:** task lists; running jobs in the server (today the tray runner runs them all); the schedule in the tray app (today the Automation page is in Central); email and FTP.
+
+**What a Custom View can send, and where (M60, Jeff 2026-12-26; not built).** Defined in Central, run by the server (M61).
 
 | What is sent | As |
 |---|---|
@@ -659,7 +673,7 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 - **HTML is new, for a group's intranet:** a page with a fixed name that each run replaces. It shows when it was updated and reloads itself. *Note:* anyone who can open the folder sees it, with no sign-in and no seat.
 - **A Custom View has a list of named tasks,** as many as it needs, kept in its definition's `Custom` node (M56, §5.1a), so they travel with it.
 - **Email lists and FTP sites are kept separately, by name, for the site.** A task picks the name, so changing a list changes every task that uses it, and no password is in a dashboard.
-- **Running:** the tray runner and the DevExpress schedule. A job names a Custom View; the runner reads that view's tasks and does them.
+- **Running:** the server's schedule (M61). A job names a Custom View; the server reads that view's tasks and does them, and the tray app does the printing and Office ones.
 - **Dates aren't automation's concern.** A dashboard and an Explore view each have their own starting range (M59, §5.12), and a run uses it. SQL that needs different dates doesn't use the parameters.
 - **Recommended:** a job can tick only some of a view's tasks; *Copy task from another view*; when to send (always, only with rows, only with new rows); a task's link to an element survives renaming it; a run sees the data of the person who last saved the job (M50).
 
@@ -670,7 +684,7 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 
 An **automation job** is a schedule, an ordered list of Custom Views, the identity it runs as and the host it runs on. Every run writes a run log (§6.7).
 
-**Central runs automation (Jeff, 2026-12-19).** Automation is only in IntuiMetra Central, and Central executes the jobs; a scheduled job depends on a Central PC being on.
+**Central runs automation (Jeff, 2026-12-19; replaced by M61, and kept for why printing and Office need a signed-in PC).** Automation is only in IntuiMetra Central, and Central executes the jobs; a scheduled job depends on a Central PC being on.
 - **The split:** Central holds no database credentials, so the server still queries the data and builds the exports (PDF, Excel, files) through the management API. Central delivers them: printing, email, FTP, file shares, Office.
 - **Why it suits Central:** it runs as a signed-in user, so it has what a Windows service lacks:
   - the user's mapped drives, network shares, local printers and VPN routes;
@@ -1529,6 +1543,27 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
   - **The header's location on every row (2026-12-21):** sales, order, transfer, receipt, adjustment, price change and stock count lines, sales tenders, discounts and taxes carry `site_id` (orders also `counterpart_site_id`, transfer lines `in_site_id`), indexed and NOT NULL. Triggers fill them from the header whatever a loader sends, put back a direct edit, and move them when a header (or a sales line) changes location; so loaders and data agents need no change. Their policies test the row's own columns: no header lookup per row. Tested: every row matches its header, the ALB reader's counts unchanged, a new line sent with the wrong location, a direct edit, a header moving store (lines, tenders, taxes and discounts follow).
   - **Not built:** checking a kept dashboard still works for a narrower scope; a scope on the Automation page showing whose scope a job uses; logging the override going off at sign-in.
 
+### 7.4 The server as a Windows service (M61, built 2026-12-26)
+
+**IntuiMetra Server starts with the PC and needs nobody signed in.** It belongs on the always-on server that stores reach over the VPN, beside PostgreSQL. Development still runs it as a program.
+
+- **It waits for PostgreSQL.** The server starts without it and connects when it answers, so it doesn't matter which starts first. Until then pages say *Waiting for the database* and try again every 10 seconds, APIs answer 503, and packages in the drop folder wait.
+- **It doesn't depend on a PostgreSQL service by name:** names differ by version, and PostgreSQL may be on another PC (§7.2a).
+- **Local System by default, as HermesServer.** A site that writes to another PC's folders gives it a named account.
+- **Windows restarts it** after 5, 30 and 60 seconds if it stops unexpectedly.
+
+| Kept on the PC | Where |
+|---|---|
+| Settings an update doesn't replace (ports, database host) | `C:\ProgramData\IF\IntuiMetra\server.json`, optional |
+| The database logins' passwords | `…\IntuiMetra\database.dat` |
+| The keys for sign-in cookies, so people stay signed in after a restart | `…\IntuiMetra\Keys` |
+| The log, a file a day for 30 days | `C:\ProgramData\IF\Logs\IntuiMetra` |
+
+- **The passwords and keys** are encrypted for the PC and open only to Local System, administrators and the service's account. `IntuiMetra.Server.exe --save-database-passwords` checks the three logins and copies their passwords from the pgpass.conf of whoever runs it. The installer will write M47's fixed passwords instead (§7.1a).
+- **Installing:** `Tools\IntuiMetra-Service.ps1`, from an elevated PowerShell. The installer will do the same.
+- **Code:** `Hosting\` in IntuiMetra.Server.
+- **For the installer:** firewall rules for the two ports, Central's client certificate (§7.2b), and adding the service to IFAgent's watchdog.
+
 ## 8. Licensing
 
 ### 8.1 The model (M18, decided)
@@ -1724,13 +1759,13 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M14 | Field captions (M37): merge `metra.custom_field_label` (D80) into `metra.column_caption`? Where a user's language is set, and the language for automated runs. |
 | O-M23 | Captions and translations: the picker saves captions in the dashboard (§4.10), but §4.8 translates only fields without one. Likely answer: a saved caption that equals a default is still translated, a typed one isn't. Also whether §4.8's load-time defaults are still wanted for fields added by hand |
 | O-M21 | Field picker (M54): whether default captions are for the whole site (as built) or each user's own; whether one caption for a field suits every view (*Units short* for negative stock also becomes the default in Stock on hand); whether field descriptions are translated as captions are |
-| O-M22 | Dates (built, M59, §5.12). Still open: a site setting for the first day of the week (Monday now), fiscal periods, and what FQ360's hidden *Custom1* and *Custom2* parameters were for |
-| O-M26 | Automation tasks (M60, §5.2): whether email and FTP must run when the Central PC is off (see O-M24); where an Explore view keeps its task list, as it has no dashboard XML |
-| O-M24 | Data feeds (M55): which feeds run today and for whom; where the marketing opt-in is held in RP8 and RP9. **Leaning (Jeff 2026-12-22: "could be done"):** the server delivers email and FTP itself, so they don't depend on a PC with the runner signed in; §5.2 has Central deliver, so it changes if confirmed. Printing and Office stay with the runner |
+| O-M22 | Dates (built, M59, §5.12). Still open: a site setting for the first day of the week (Monday now), and fiscal periods. FQ360's hidden *Custom1* and *Custom2* were for a site's own ranges; left out for now (Jeff, 2026-12-26) |
+| O-M26 | Automation tasks (M60, §5.2): where an Explore view keeps its task list, as it has no dashboard XML |
+| O-M24 | Data feeds (M55): which feeds run today and for whom; where the marketing opt-in is held in RP8 and RP9. Who delivers is settled: the server sends email and FTP (M61) |
 | O-M25 | Email billing (§5.11): IntuiForge's mail service, the client's own mail, or a choice; price per email or a monthly allowance |
 | O-M15 | Automation settings in a Custom View's Settings (M39): which settings, and how *Auto* shows progress and errors while it runs |
 | O-M17 | Active Directory sign-in (§7.3a): Windows (Negotiate) or LDAP, mapping by `DOMAIN\user` or by AD group; needs a domain to test |
-| O-M16 | The automation runner (M40): can it work on a PC nobody is signed in to? (Task Scheduler's "run whether signed in or not" loses the desktop, printers and Office.) |
+| O-M16 | The automation runner (M40): for printing and Office only, since M61: can it work on a PC nobody is signed in to? (Task Scheduler's "run whether signed in or not" loses the desktop, printers and Office.) |
 
 Closed: O-M20 (data scope, M50) on 2026-12-21; O-M3 (the viewer product name) by M24 and M32; WinForms design by M25 (web only); O-M18 (packaged view names: kept, `ud_` prefix, §5.6) and O-M19 (fixed obfuscated passwords for every login, §7.1) on 2026-12-20.
 

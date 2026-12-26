@@ -1,0 +1,43 @@
+﻿<#
+Installs, updates or removes IntuiMetra Server as a Windows service. Run from an elevated PowerShell;
+the installer will do the same. It starts with the PC, and Windows restarts it if it stops unexpectedly.
+
+  .\IntuiMetra-Service.ps1 -Folder "C:\ProgramData\IF\IntuiMetraServer"            install or update
+  .\IntuiMetra-Service.ps1 -Remove                                                  remove
+
+-Arguments   settings for this copy, e.g. "--IntuiMetra:Port=7155 --IntuiMetra:AdminPort=7156"
+-Credential  the Windows account to run as; without it, Local System. Writing to another PC's folders
+             (\\server\share) usually needs an account that PC knows.
+#>
+param([string]$Folder, [string]$Name = 'IntuiMetra', [string]$Arguments = '', [pscredential]$Credential, [switch]$Remove)
+$ErrorActionPreference = 'Stop'
+if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Run this from PowerShell opened as administrator.' }
+
+$existing = Get-Service $Name -ErrorAction SilentlyContinue
+if ($existing) {
+    if ($existing.Status -ne 'Stopped') { Stop-Service $Name }
+    & sc.exe delete $Name | Out-Null
+    for ($i = 0; $i -lt 20 -and (Get-Service $Name -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }
+}
+if ($Remove) { "$Name removed."; return }
+
+$exe = Join-Path $Folder 'IntuiMetra.Server.exe'
+if (-not (Test-Path $exe)) { throw "No IntuiMetra.Server.exe in $Folder" }
+$list = @($Arguments -split ' ' | Where-Object { $_ })
+& $exe --save-database-passwords @list
+if ($LASTEXITCODE -ne 0) { throw 'The database passwords were not saved, so the service was not installed.' }
+
+$new = @{ Name = $Name; BinaryPathName = ('"{0}" {1}' -f $exe, $Arguments).Trim(); DisplayName = 'IntuiMetra Server'; StartupType = 'Automatic'
+    Description = 'Dashboards, Explore and automation for IntuiMetra.' }
+if ($Name -ne 'IntuiMetra') { $new.DisplayName = "IntuiMetra Server ($Name)" }
+if ($Credential) { $new.Credential = $Credential }
+New-Service @new | Out-Null
+& sc.exe failure $Name reset= 86400 actions= restart/5000/restart/30000/restart/60000 | Out-Null
+if ($Credential) {   # the private files let in Local System and administrators only
+    foreach ($p in 'database.dat', 'Keys') {
+        $path = Join-Path 'C:\ProgramData\IF\IntuiMetra' $p
+        if (Test-Path $path) { & icacls.exe $path /grant "$($Credential.UserName):$(if ($p -eq 'Keys') { '(OI)(CI)' })F" | Out-Null }
+    }
+}
+Start-Service $Name
+"$Name is $((Get-Service $Name).Status). Log: C:\ProgramData\IF\Logs\IntuiMetra"

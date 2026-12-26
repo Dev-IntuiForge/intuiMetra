@@ -50,6 +50,8 @@ public sealed class PackageDropFolder(IConfiguration config, PackageService pack
             text = $"{r.Name} {r.Version} installed {DateTime.Now:yyyy-MM-dd HH:mm:ss}\r\n" + string.Join("\r\n", r.Lines);
             log.LogInformation("Packages: drop folder installed {File}", Path.GetFileName(file));
         }
+        // The database isn't up yet (the PC is starting): the package is fine, so try again next minute.
+        catch (Exception ex) when (Hosting.DatabaseDown.Is(ex)) { log.LogWarning("Packages: {File} waits for the database: {Reason}", Path.GetFileName(file), ex.Message); return; }
         catch (Exception ex)
         {
             outcome = "Failed";

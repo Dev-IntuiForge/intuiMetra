@@ -9,8 +9,8 @@ namespace IntuiMetra.Server;
 /// <item><c>Authoring</c>: the author login that saves report.ud_* views (M47, M48); it reads
 /// core and report and may only create, comment on and drop its own views.</item>
 /// </list>
-/// Passwords are not kept in appsettings: leave them out and Npgsql reads
-/// %APPDATA%\postgresql\pgpass.conf, or supply them through user secrets / environment.
+/// Passwords are not kept in appsettings: as a service they come from <see cref="Hosting.DatabasePasswords"/>;
+/// without that file Npgsql reads %APPDATA%\postgresql\pgpass.conf.
 /// </summary>
 public sealed record ServerSettings(string MetadataConnection, string ReportingConnection, string AuthoringConnection)
 {

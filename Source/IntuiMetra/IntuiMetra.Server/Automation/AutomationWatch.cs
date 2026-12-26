@@ -16,6 +16,7 @@ public sealed class AutomationWatch(AutomationStore store, IntuiMetra.Server.Lic
         do
         {
             try { Check(); }
+            catch (Exception ex) when (Hosting.DatabaseDown.Is(ex)) { log.LogWarning("Automation watch waits for the database: {Reason}", ex.Message); }
             catch (Exception ex) { log.LogWarning(ex, "Automation watch failed"); }
         } while (await timer.WaitForNextTickAsync(stop));
     }

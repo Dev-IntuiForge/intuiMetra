@@ -32,7 +32,8 @@ public sealed class DataChangeListener(ServerSettings settings, CustomViewStore 
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
             catch (Exception ex)
             {
-                log.LogWarning(ex, "Data change listener lost its connection; retrying in 10 s");
+                if (Hosting.DatabaseDown.Is(ex)) log.LogWarning("Data change listener has no connection; retrying in 10 s: {Reason}", ex.Message);
+                else log.LogWarning(ex, "Data change listener lost its connection; retrying in 10 s");
                 await Task.Delay(TimeSpan.FromSeconds(10), stop).ContinueWith(_ => { });
             }
         }
