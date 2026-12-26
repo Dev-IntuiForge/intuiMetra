@@ -44,10 +44,11 @@ window.intuiMetra = (function () {
         document.title = v.name + ' \u2014 IntuiMetra';
         if (push) history.pushState({ code }, '', '/view/' + encodeURIComponent(code));
         if (!control) return;
-        if (loaded === code) control.reloadData();
-        else control.loadDashboard(code);
-        if (loaded !== code && btnDates) btnDates.hidden = true;   // until the new view says it has dates
+        const again = loaded === code;
         loaded = code;
+        if (again) control.reloadData();
+        else control.loadDashboard(code);   // with the dates chosen for it, if any
+        showDates();
         updatePrint();
         play.classList.remove('ready', 'pulse');
         startAuto();
@@ -57,19 +58,30 @@ window.intuiMetra = (function () {
     // Shown when the view's queries follow the dashboard's dates; the server says so, as the browser
     // isn't told what the queries are. Setting all five parameters at once reads the data once.
     const btnDates = $('dates'), dates = window.intuiMetraDates;
-    let follows = {};   // by view, for this visit
+    const follows = {};   // by view, for this visit: { uses, starts }
+    const chosen = {};    // by view: dates chosen before running it
+    // The view the button is for: like ▶, the one selected, which may not be running yet.
+    const datesFor = () => view.value || loaded;
     const periodNow = () => {
         const p = JSON.parse(control?.getDashboardState() || '{}').Parameters;
         return p && dates.NAMES.range in p ? dates.read(n => p[n]) : null;
     };
+    const running = code => code === loaded && control?.getDashboardId?.() === code;
+    const periodFor = code => !follows[code]?.uses ? null : (running(code) && periodNow()) || chosen[code] || follows[code].starts || null;
     async function showDates() {
         if (!btnDates || !dates) return;
-        const code = loaded;
-        if (!code || !control?.dashboard?.()) { btnDates.hidden = true; return; }
-        try { follows[code] ??= (await (await fetch('/api/dates/view/' + encodeURIComponent(code))).json()).uses === true; }
-        catch { btnDates.hidden = true; return; }
-        if (code !== loaded) return;   // another view was opened meanwhile
-        const p = follows[code] ? periodNow() : null;
+        const code = datesFor();
+        if (!code) { btnDates.hidden = true; return; }
+        if (!follows[code]) {
+            btnDates.hidden = true;   // until the server says this view has dates
+            try {
+                const r = await fetch('/api/dates/view/' + encodeURIComponent(code));
+                if (!r.ok) return;
+                follows[code] = await r.json();
+            } catch { return; }
+            if (code !== datesFor()) return;   // another view was selected meanwhile
+        }
+        const p = periodFor(code);
         btnDates.hidden = !p;
         if (!p) return;
         $('datesLabel').textContent = dates.label(p);
@@ -78,9 +90,15 @@ window.intuiMetra = (function () {
         dates.resolve(p).then(d => { btnDates.title = dates.between(d) + '. Click to change the dates.'; }, () => { });
     }
     btnDates?.addEventListener('click', async () => {
-        const code = loaded, p = await dates.choose({ period: periodNow(), original: dates.starts(control.dashboard()), apply: 'Show' });
-        if (!p || code !== loaded) return;
-        control.setDashboardState({ Parameters: dates.state(p) });   // filters and selections stay
+        const code = datesFor(), now = running(code);
+        const p = await dates.choose({ period: periodFor(code), original: follows[code].starts, apply: now ? 'Show' : 'Run', extra: now ? null : 'OK' });
+        if (!p || code !== datesFor()) return;
+        const { extra, ...period } = p;
+        if (running(code)) control.setDashboardState({ Parameters: dates.state(period) });   // filters and selections stay
+        else {
+            chosen[code] = period;   // OK keeps them for when ▶ is pressed
+            if (!extra && loaded !== code) { load(code, true); updatePlay(); }
+        }
         showDates();
     });
 
@@ -151,6 +169,7 @@ window.intuiMetra = (function () {
             play.classList.add('pulse');
         }
         cued = ready ? view.value : null;
+        showDates();
     }
 
     // Shows a view as the one chosen (direct link, Back/Forward), leaving the filters alone.
@@ -263,6 +282,12 @@ window.intuiMetra = (function () {
         onBeforeRender: dashboardControl => {
             control = dashboardControl;
             window.intuiMetraPdf.attach(control);
+            // Dates chosen before running it: set as it loads, so its data is read once.
+            control.on('dashboardInitializing', e => {
+                const p = chosen[e.dashboardId];
+                if (p) e.dashboard.stateString = JSON.stringify({ Parameters: dates.state(p) });
+                delete chosen[e.dashboardId];
+            });
             control.on('dashboardInitialized', () => setTimeout(showDates));
             updatePrint();
             const choice = localStorage.getItem(layoutKey);

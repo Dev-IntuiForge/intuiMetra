@@ -1051,11 +1051,14 @@ WHERE business_date BETWEEN report.period_start(@DateRange, @X, @Y, @CustomStart
 
 **Dashboards**
 - **Five parameters, always there:** `DateRange`, `X`, `Y`, `CustomStartDate`, `CustomEndDate`. The template has them, and an older dashboard gets them when it is opened in the designer, or in the viewer if it uses them.
+- **They can't be broken by accident (Jeff, 2026-12-26).** The designer won't delete the five, rename them or change their type, and a cleared range, X or Y goes back to its default. Saving a design, and opening one changed in *Edit XML*, puts back whatever is missing or wrong. A designer's own parameters aren't affected.
 - **They are hidden from DevExpress's own parameter window; ours replaces it.** X and Y, and the custom dates, appear only when the range needs them, which FQ360 couldn't do. If a designer makes them visible, DevExpress's window works too, with `DateRange` as a drop-down list (Jeff, 2026-12-26).
 - **Linking is automatic.** In custom SQL, write `@DateRange` and the rest; the server links them to the dashboard's parameters. In *Add element*, choose the date field in *Dates*.
 - **A query that needs other dates doesn't use the parameters.** One dashboard can have both kinds.
-- **Viewer:** a dates button, shown only when the view uses the dates. A change redraws each element once and keeps the filters.
-- **Designer:** the dates in use show in the dashboard's title bar, beside Export, when a query follows them. Click them, or *Dates* on the *Dashboard* tab, to set the range the dashboard starts with (DevExpress's Default Value). Scheduled exports use it too.
+- **Viewer:** a dates button beside ▶, shown only when the selected view uses the dates.
+  - **Before running a view (Jeff, 2026-12-26):** it shows the range the view starts with. *Run* opens the view with the range chosen; *OK* keeps it until ▶ is pressed. The data is read once.
+  - **While it runs:** a change redraws each element once and keeps the filters.
+- **Designer:** the dates in use show in the dashboard's title bar, beside Export, when a query follows them. Click them, or *Dates* on the *Dashboard* tab, to set the range the dashboard starts with (DevExpress's Default Value). The ribbon button is off until a query follows the dates. Scheduled exports use it too.
 - **PDFs** show the range above the title when the view uses the dates.
 
 **Explore**

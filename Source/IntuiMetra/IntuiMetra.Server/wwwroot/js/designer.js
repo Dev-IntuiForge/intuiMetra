@@ -114,6 +114,32 @@ window.intuiMetraDesigner = (function () {
         return p && dates.NAMES.range in p ? dates.read(n => p[n]) : dates.starts(control.dashboard());
     }
 
+    // The five date parameters can't be deleted, renamed or given another type: the queries that follow
+    // the dates, and the Dates window, need them. The server puts them right on saving too.
+    function keepDateParameters(control) {
+        const names = Object.values(window.intuiMetraDates?.NAMES || {}), panel = control.findExtension('dashboardParameterEditor')?._viewModel;
+        if (!panel) return;
+        const kept = () => names.includes(panel.selectedParameter()?.name());
+        const remove = panel.removeParameter;
+        panel.removeParameter = () => kept()
+            ? DevExpress.ui.notify('The dates need this parameter, so it can’t be deleted. Untick Visible to hide it.', 'info', 4000)
+            : remove();
+        const yes = () => true;
+        const lock = editor => {
+            document.documentElement.classList.toggle('im-kept-parameter', kept());   // hides its bin
+            if (!editor || !kept()) return;
+            Object.assign(editor.commonParameterSettings.disabledFilterRules, { name: yes, type: yes, allowNull: yes, allowMultiselect: yes });
+            Object.assign(editor.lookUpParameterType.disabledFilterRules, { lookUpSourceType: yes });
+        };
+        panel.parameterEditorViewModel.subscribe(lock);
+        lock(panel.parameterEditorViewModel());
+        // Cleared, a range, X or Y goes back to its default: every query that follows the dates needs one.
+        const { range, x, y } = window.intuiMetraDates.NAMES, usual = { [range]: 'This Month To Date', [x]: 1, [y]: 1 };
+        control.dashboard().parameters().filter(p => p.name() in usual).forEach(p => p.defaultValue.subscribe(v => {
+            if (v == null || v === '') p.defaultValue(usual[p.name()]);
+        }));
+    }
+
     // The dates in the dashboard's title bar, beside Export, as the viewer has them beside ▶.
     function datesInTitle(control) {
         const dates = window.intuiMetraDates, api = control.findExtension('viewerApi');
@@ -134,11 +160,9 @@ window.intuiMetraDesigner = (function () {
     async function startDates(control) {
         const dashboard = control.dashboard(), dates = window.intuiMetraDates;
         if (!dates.starts(dashboard)) { imDialog({ title: 'Dates', body: '<p>This dashboard doesn’t have the date parameters. Close it and open it again to add them.</p>' }); return; }
-        const used = usesDates(dashboard);
         const p = await dates.choose({
             title: 'Dates', period: datesNow(control),
             note: 'The date range this dashboard starts with. People can choose another in the viewer; scheduled reports use this one.'
-                + (used ? '' : ' None of its queries follow the dates yet: choose the date field in Add element, or use @DateRange in custom SQL.')
         });
         if (!p) return;
         const undo = control.findExtension('undoRedo')?._undoEngine?.();
@@ -250,11 +274,16 @@ window.intuiMetraDesigner = (function () {
         show('Home');
 
         // Edit element follows the focused element; Undo and Redo follow the history.
-        const editButton = bar.querySelector('[data-name=edit-element]');
+        const editButton = bar.querySelector('[data-name=edit-element]'), datesButton = bar.querySelector('[data-name=dates]');
         const refresh = () => {
             const item = selected();
             editButton.disabled = !item;
             editButton.title = item ? `Edit “${item.name()}”` : 'Click an element in the dashboard first, then edit it here';
+            if (datesButton) {
+                const d = control.dashboard();
+                datesButton.disabled = !d || !usesDates(d) || !window.intuiMetraDates.complete(d);
+                datesButton.title = datesButton.disabled ? 'None of the queries follow the dates yet. Choose the date field in Add element, or use @DateRange in custom SQL' : 'The date range this dashboard starts with';
+            }
             const engine = undo?._undoEngine?.();
             back.disabled = !engine?.undoEnabled?.();
             again.disabled = !engine?.redoEnabled?.();
@@ -279,7 +308,7 @@ window.intuiMetraDesigner = (function () {
             document.documentElement.classList.add('im-ribbon');
             // After every extension has started: the side panels are registered then.
             let built = false;
-            control.on('dashboardInitialized', () => { if (!built) { built = true; build(control, toolbox); datesInTitle(control); } });
+            control.on('dashboardInitialized', () => { if (!built) { built = true; build(control, toolbox); datesInTitle(control); keepDateParameters(control); } });
         }
     };
 })();

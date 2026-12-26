@@ -53,20 +53,19 @@ public static class DateRanges
     // ---- dashboards ----
 
     /// <summary>
-    /// Adds whichever of the five parameters a dashboard lacks; one it has is left as it is, except that
-    /// DateRange gets the list of names if it has no list. DevExpress's own parameter window then shows a
-    /// drop-down, for a designer who makes the parameters visible.
+    /// Makes sure a dashboard has the five parameters, on opening and on saving, so none can be lost.
+    /// Missing ones are added; one it has keeps its value and whether it is visible, but gets the right
+    /// type back, and a value if it was cleared. DateRange always has our list of names, so DevExpress's
+    /// own parameter window shows a drop-down, for a designer who makes the parameters visible.
     /// </summary>
     public static XDocument Complete(XDocument dashboard)
     {
         var root = dashboard.Root!;
         var list = root.Element("Parameters");
         var has = list?.Elements("Parameter").Select(p => (string?)p.Attribute("Name")).ToHashSet() ?? [];
-        var missing = Parameters.Where(p => !has.Contains(p.Name)).Select(p => new XElement("Parameter",
-            new XAttribute("Name", p.Name),
-            p.Type == typeof(string) ? null : new XAttribute("Type", p.Type.FullName!),
-            new XAttribute("Visible", "false"),
-            p.Name == "DateRange" ? new XAttribute("Value", Default) : p.Type == typeof(int) ? new XAttribute("Value", "1") : new XAttribute("AllowNull", "true"))).ToList();
+        var missing = Parameters.Where(p => !has.Contains(p.Name)).Select(p => New(p.Name, p.Type)).ToList();
+        foreach (var p in list?.Elements("Parameter").ToList() ?? [])
+            if (Parameters.FirstOrDefault(x => x.Name == (string?)p.Attribute("Name")) is { Name: not null } known) Repair(p, known.Type);
         if (missing.Count > 0 && list is null)
         {
             list = new XElement("Parameters");
@@ -75,9 +74,45 @@ public static class DateRanges
         }
         list!.Add(missing);
         var range = list.Elements("Parameter").First(p => (string?)p.Attribute("Name") == "DateRange");
-        if (!range.Elements().Any(e => e.Name.LocalName.EndsWith("LookUpSettings")))
-            range.Add(new XElement("StaticListLookUpSettings", new XElement("Values", All.Select(r => new XElement("Value", r.Name)))));
+        if (Named((string?)range.Attribute("Value")) is { } name) range.SetAttributeValue("Value", name);   // spelled as in the list
+        range.Elements().Where(e => e.Name.LocalName.EndsWith("LookUpSettings")).Remove();
+        range.Add(new XElement("StaticListLookUpSettings", new XElement("Values", All.Select(r => new XElement("Value", r.Name)))));
         return dashboard;
+    }
+
+    private static XElement New(string name, Type type) => new("Parameter",
+        new XAttribute("Name", name),
+        type == typeof(string) ? null : new XAttribute("Type", type.FullName!),
+        new XAttribute("Visible", "false"),
+        name == "DateRange" ? new XAttribute("Value", Default) : type == typeof(int) ? new XAttribute("Value", "1") : new XAttribute("AllowNull", "true"));
+
+    // One value of the type the functions take: anything else and every query that follows the dates fails.
+    private static void Repair(XElement p, Type type)
+    {
+        var was = ((string?)p.Attribute("Type"))?.Split(',')[0] ?? typeof(string).FullName;
+        var value = (string?)p.Attribute("Value");
+        if (was == type.FullName && (bool?)p.Attribute("AllowMultiselect") != true && (type == typeof(DateTime) || !string.IsNullOrWhiteSpace(value))) return;
+        var usable = type == typeof(int) ? int.TryParse(value, out _)
+            : type == typeof(DateTime) ? DateTime.TryParse(value, CultureInfo.InvariantCulture, out _)
+            : Named(value) is not null;
+        var fresh = New((string)p.Attribute("Name")!, type);
+        if (usable) fresh.SetAttributeValue("Value", value);
+        fresh.SetAttributeValue("Visible", (string?)p.Attribute("Visible"));
+        if (p.Attribute("Description") is { } d) fresh.Add(new XAttribute(d));
+        p.ReplaceWith(fresh);
+    }
+
+    // As report.period_bounds reads a name: any case, any spaces (FlexQuery 360 has a double space in some).
+    private static string? Named(string? name) =>
+        string.Join(' ', (name ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) is var plain
+            ? All.FirstOrDefault(r => string.Equals(r.Name, plain, StringComparison.OrdinalIgnoreCase))?.Name : null;
+
+    /// <summary>The range a dashboard starts with: its parameters' default values.</summary>
+    public static Period Starts(XDocument dashboard)
+    {
+        string? V(string name) => (string?)dashboard.Root?.Element("Parameters")?.Elements("Parameter").FirstOrDefault(p => (string?)p.Attribute("Name") == name)?.Attribute("Value");
+        DateTime? Day(string name) => DateTime.TryParse(V(name), CultureInfo.InvariantCulture, out var d) ? d.Date : null;
+        return new(V("DateRange") ?? Default, int.TryParse(V("X"), out var x) ? x : 1, int.TryParse(V("Y"), out var y) ? y : 1, Day("CustomStartDate"), Day("CustomEndDate"));
     }
 
     /// <summary>Whether any of the dashboard's queries follow the dates.</summary>
@@ -197,10 +232,15 @@ public static class DateRanges
             }
             catch (ExploreService.Problem ex) { return Results.Json(new { error = ex.Message }, statusCode: ex.Status); }
         });
-        // Whether to offer the dates at all: the browser isn't told what a dashboard's queries are.
+        // Whether to offer the dates at all (the browser isn't told what a dashboard's queries are), and the
+        // range it starts with, so people can choose the dates before they run it.
         app.MapGet("/api/dates/view/{code}", (string code, HttpContext http, CustomViewStore store, Auth.UserStore users) =>
             store.VisibleTo(Auth.Session.User(http, users)).Any(v => !v.IsExplore && string.Equals(v.Code, code, StringComparison.OrdinalIgnoreCase))
-                ? Results.Ok(new { uses = UsedBy(store.Load(code)) }) : Results.NotFound());
+                ? Results.Ok(store.Load(code) is { } d && UsedBy(d)
+                    ? new { uses = true, starts = (object?)For(Starts(Complete(d))) } : new { uses = false, starts = (object?)null })
+                : Results.NotFound());
+        // As dates.js has a period.
+        static object For(Period p) => new { range = p.Range, x = p.X, y = p.Y, start = p.Start?.ToString("yyyy-MM-dd"), end = p.End?.ToString("yyyy-MM-dd") };
     }
 }
 

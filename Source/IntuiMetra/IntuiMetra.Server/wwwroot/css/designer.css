@@ -76,3 +76,8 @@ html[data-im-tone="dark"] .im-chip-all { background: #1f3d2b; color: #9be0b2; }
 .im-form-row label.im-minutes { flex: 0 0 110px; }
 .im-form [hidden], .im-dlg [hidden] { display: none !important; }
 /* Labelled commands: Save, Save as…, Close designer */
+
+/* The date parameters can't be deleted (M59). */
+.im-kept-parameter .dx-dashboard-parameters-form-wrapper .dx-dashboard-remove-icon { display: none; }
+/* Nor can the range be cleared: pick another from the list. */
+.im-kept-parameter .dx-dashboard-parameter-settings .dx-selectbox .dx-clear-button-area { display: none; }

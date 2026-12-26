@@ -66,13 +66,13 @@ internal sealed class DesignerStorage(CustomViewStore store) : IEditableDashboar
     public void SaveDashboard(string dashboardID, XDocument dashboard)
     {
         DashboardPolicy.EnsureAllowed(dashboard, dashboardID);
-        store.Save(dashboardID, dashboard);
+        store.Save(dashboardID, DateRanges.Complete(dashboard));   // whatever the designer did to the date parameters (M59)
     }
 
     public string AddDashboard(XDocument dashboard, string dashboardName)
     {
         DashboardPolicy.EnsureAllowed(dashboard, dashboardName);
-        return store.Create(dashboardName, null, dashboard);
+        return store.Create(dashboardName, null, DateRanges.Complete(dashboard));
     }
 }
 
