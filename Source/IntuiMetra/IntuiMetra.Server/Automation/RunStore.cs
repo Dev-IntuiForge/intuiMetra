@@ -19,6 +19,9 @@ public sealed record TaskRun(long Id, string ViewCode, string ViewName, int Task
 
 public sealed record LoggedEvent(long Id, DateTime AtLocal, string Level, string Code, string? Subject, string Message, long? RunId, int? StepId, string? UserName, DateTime? ClearedLocal);
 
+/// <summary>An alert, or its all-clear, still to go to IFAgent.</summary>
+public sealed record RelayItem(long Id, DateTime AtUtc, string Code, string? Subject, string Message, long? RunId, string? UserName, DateTime? ClearedLocal, bool Cleared);
+
 /// <summary>Task runs and the event log (M62), in metra.task_run and metra.event_log. All times local.</summary>
 public sealed class RunStore(ServerSettings settings, ILogger<RunStore> log)
 {
@@ -189,6 +192,58 @@ public sealed class RunStore(ServerSettings settings, ILogger<RunStore> log)
     {
         using var c = Open();
         using var cmd = Command(c, "UPDATE metra.event_log SET cleared_local = localtimestamp(0) WHERE level = 'alert' AND cleared_local IS NULL AND code = @c AND subject = @s", ("c", code), ("s", Subject(run)));
+        return cmd.ExecuteNonQuery();
+    }
+
+    // ---- alerts to IntuiPortal ----
+
+    /// <summary>In the order they happened; an alert always comes before its own all-clear, even when the clocks go back.</summary>
+    public List<RelayItem> ToRelay(int limit)
+    {
+        using var c = Open();
+        using var cmd = Command(c, """
+            SELECT id, at_utc, code, subject, message, run_id, user_name, cleared_local, false AS clears, at_local AS happened
+            FROM metra.event_log WHERE level = 'alert' AND relayed_local IS NULL
+            UNION ALL
+            SELECT id, at_utc, code, subject, message, run_id, user_name, cleared_local, true, greatest(cleared_local, at_local)
+            FROM metra.event_log WHERE level = 'alert' AND cleared_local IS NOT NULL AND clear_relayed_local IS NULL
+            ORDER BY happened, id, clears LIMIT @n
+            """, ("n", limit));
+        using var r = cmd.ExecuteReader();
+        var list = new List<RelayItem>();
+        while (r.Read())
+            list.Add(new RelayItem(r.GetInt64(0), r.GetDateTime(1), r.GetString(2), N<string>(r, 3), r.GetString(4), N<long?>(r, 5), N<string>(r, 6), N<DateTime?>(r, 7), r.GetBoolean(8)));
+        return list;
+    }
+
+    public void Relayed(long id, bool cleared)
+    {
+        using var c = Open();
+        using var cmd = Command(c, $"UPDATE metra.event_log SET {(cleared ? "clear_relayed_local" : "relayed_local")} = localtimestamp(0) WHERE id = @id", ("id", id));
+        cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>The tasks with an alert still open.</summary>
+    public List<(string View, int Task)> TasksWithAlerts()
+    {
+        using var c = Open();
+        using var cmd = Command(c, """
+            SELECT DISTINCT r.view_code, r.task_id FROM metra.event_log e JOIN metra.task_run r ON r.id = e.run_id
+            WHERE e.level = 'alert' AND e.cleared_local IS NULL
+            """);
+        using var r = cmd.ExecuteReader();
+        var list = new List<(string, int)>();
+        while (r.Read()) list.Add((r.GetString(0), r.GetInt32(1)));
+        return list;
+    }
+
+    public int ClearDeleted(string view, int task)
+    {
+        using var c = Open();
+        using var cmd = Command(c, """
+            UPDATE metra.event_log e SET cleared_local = localtimestamp(0) FROM metra.task_run r
+            WHERE r.id = e.run_id AND r.view_code = @v AND r.task_id = @t AND e.level = 'alert' AND e.cleared_local IS NULL
+            """, ("v", view), ("t", task));
         return cmd.ExecuteNonQuery();
     }
 

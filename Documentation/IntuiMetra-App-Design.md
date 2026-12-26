@@ -703,7 +703,7 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 - **Print steps** wait for the tray app for an hour (decided, Jeff 2026-12-27), then count as failed.
 - **A step it doesn't know,** from a newer version, is kept and shown as a problem, and the task doesn't run.
 
-**Everything is logged as events (Jeff, 2026-12-27; the log is built, passing alerts to IntuiPortal isn't).** One log for the server: each run, file and step, with times, row counts, destination, result and error. Never the contents of a file or a password. **An alert is an event that needs someone to act,** so alerts come from the log and nothing is reported twice.
+**Everything is logged as events (Jeff, 2026-12-27; built, and alerts go to IntuiPortal, below).** One log for the server: each run, file and step, with times, row counts, destination, result and error. Never the contents of a file or a password. **An alert is an event that needs someone to act,** so alerts come from the log and nothing is reported twice.
 
 | What happened | Logged as |
 |---|---|
@@ -713,7 +713,12 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 | The next run works | Clears the alert |
 
 - **The route is the one designed for IntuiPay:** through IFAgent, signed with the site's `AlertsKey`. The log is also the queue: an alert is marked as passed on, so none is lost while the connection is down.
-- **IFAgent's relay for other products isn't built,** so this includes work outside IntuiMetra. The events come first and don't depend on it.
+- **Passing alerts on, as built (M64, 2026-12-27).** `Automation/AlertRelay.cs` sends each alert, and later its all-clear, to IFAgent on the same PC, in order. IFAgent signs them with the *Central User* licence's `AlertsKey` (the *User* licence's if Central has none), so IntuiMetra holds no key.
+  - An alert is marked as passed on only once IFAgent has it on disk. While IFAgent is off, busy or has no licence for IntuiMetra, alerts wait in the log, and the reason is logged once.
+  - **Every alert is a *Warning* for now:** by the portal's default policy it opens a ticket after 24 hours, or at the third repeat, and is cleared when the task next works. A manual run counts too.
+  - **Deleting a task closes its alerts,** as it can never work again.
+  - `IntuiMetra:AlertRelay` is IFAgent's address; empty turns this off. Each site needs `Database/automation_alerts.sql` before the newer server.
+  - **Not passed on yet:** licence alerts and the first job runner's missed runs, which are only in the server's own log.
 - **Severity is set per task (recommended),** so a failed SAP feed can open a ticket, and a missed weekly summary emails a contact.
 - **Business alerts** such as negative stock still go to the retailer's own people (§5.10).
 

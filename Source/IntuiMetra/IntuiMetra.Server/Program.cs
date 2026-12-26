@@ -102,6 +102,7 @@ builder.Services.AddSingleton<IntuiMetra.Server.Automation.Sending>();
 builder.Services.AddSingleton<IntuiMetra.Server.Automation.RunStore>();
 builder.Services.AddSingleton<IntuiMetra.Server.Automation.TaskRunner>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<IntuiMetra.Server.Automation.TaskRunner>());
+builder.Services.AddHostedService<IntuiMetra.Server.Automation.AlertRelay>();
 // Licences (M44): the Licence Server connection, the two licences' status and the seats.
 builder.Services.AddSingleton(IntuiMetra.Server.Licensing.LicensingOptions.From(builder.Configuration));
 builder.Services.AddSingleton<IntuiMetra.Server.Licensing.LicenceServerClient>();
