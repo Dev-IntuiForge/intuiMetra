@@ -60,19 +60,20 @@ internal sealed class DesignerStorage(CustomViewStore store) : IEditableDashboar
         if (store.Get(dashboardID) is { IsExplore: true } explore)
             throw new InvalidOperationException($"{explore.Name} is an Explore view: open it in Explore");
         // The date parameters are there to use in any dashboard, however old (M59); kept when it's saved.
-        return store.Load(dashboardID) is { } saved ? DateRanges.Complete(saved) : NewDashboard.Create(store.Get(dashboardID)?.Name ?? dashboardID);
+        // Our own settings stay out of it, and SaveDesign puts them back (M56).
+        return store.Load(dashboardID) is { } saved ? DateRanges.Complete(ViewSettings.Without(saved)) : NewDashboard.Create(store.Get(dashboardID)?.Name ?? dashboardID);
     }
 
     public void SaveDashboard(string dashboardID, XDocument dashboard)
     {
         DashboardPolicy.EnsureAllowed(dashboard, dashboardID);
-        store.Save(dashboardID, DateRanges.Complete(dashboard));   // whatever the designer did to the date parameters (M59)
+        store.SaveDesign(dashboardID, DateRanges.Complete(dashboard));   // whatever the designer did to the date parameters (M59)
     }
 
     public string AddDashboard(XDocument dashboard, string dashboardName)
     {
         DashboardPolicy.EnsureAllowed(dashboard, dashboardName);
-        return store.Create(dashboardName, null, DateRanges.Complete(dashboard));
+        return store.Create(dashboardName, null, DateRanges.Complete(ViewSettings.Without(dashboard)));
     }
 }
 
@@ -86,6 +87,7 @@ internal sealed class ViewerStorage(CustomViewStore store, Func<IntuiMetra.Serve
         if (!store.VisibleTo(user()).Any(v => string.Equals(v.Code, dashboardID, StringComparison.OrdinalIgnoreCase)))
             throw new KeyNotFoundException($"'{dashboardID}' isn't available to this user");
         var d = store.Load(dashboardID) ?? throw new KeyNotFoundException($"'{dashboardID}' has no saved design");
+        ViewSettings.Take(d);   // tasks aren't the viewer's business (M60)
         DashboardPolicy.EnsureAllowed(d, dashboardID);
         return DateRanges.UsedBy(d) ? DateRanges.Complete(d) : d;
     }

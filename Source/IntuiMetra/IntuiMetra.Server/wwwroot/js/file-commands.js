@@ -250,7 +250,8 @@ window.intuiMetraFile = (function () {
 
     async function keepAs(form, title) {
         let created;
-        try { created = await send('POST', `${api}/views`, form); }
+        // Save as takes the view's automation tasks with it (M60).
+        try { created = await send('POST', `${api}/views`, { ...form, tasksFrom: view().code || null }); }
         catch (e) { await imDialog({ title, body: esc(e.message) }); return; }
         const container = control.dashboardContainer();
         saver().performSaveDashboard(created.code, container.dashboard.getJSON())
@@ -331,6 +332,14 @@ window.intuiMetraFile = (function () {
         document.title = 'Deleted — IntuiMetra Central';
     }
 
+    // The view's automation tasks (M60) can name any element in the saved design, so unsaved changes are saved first.
+    function tasks() {
+        const open = () => window.intuiMetraTasks.open(view().code);
+        const s = saver();
+        if (editable() && isDirty() && s?.ensureDashboardSaved) s.ensureDashboardSaved(open);
+        else open();
+    }
+
     async function settings() {
         const v = view();
         const form = await viewForm('Custom View settings', v, 'Save settings');
@@ -352,6 +361,6 @@ window.intuiMetraFile = (function () {
                 if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !busy) { e.preventDefault(); save(); }
             });
         },
-        save, saveAs, create: () => leaveTo('/design'), open, remove, settings, close, editable
+        save, saveAs, create: () => leaveTo('/design'), open, remove, settings, tasks, close, editable
     };
 })();

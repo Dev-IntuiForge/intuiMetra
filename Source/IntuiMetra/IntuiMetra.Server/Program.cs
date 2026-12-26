@@ -93,6 +93,9 @@ builder.Services.AddHostedService<IntuiMetra.Server.Refresh.DataChangeListener>(
 // Automation (M40): jobs, runners and runs; the watch records missed runs and offline runners.
 builder.Services.AddSingleton<IntuiMetra.Server.Automation.AutomationStore>();
 builder.Services.AddHostedService<IntuiMetra.Server.Automation.AutomationWatch>();
+// Task lists (M60): the site's named email lists, FTP sites and folders; the tasks are in the views.
+builder.Services.AddDataProtection();
+builder.Services.AddSingleton<IntuiMetra.Server.Automation.DestinationStore>();
 // Licences (M44): the Licence Server connection, the two licences' status and the seats.
 builder.Services.AddSingleton(IntuiMetra.Server.Licensing.LicensingOptions.From(builder.Configuration));
 builder.Services.AddSingleton<IntuiMetra.Server.Licensing.LicenceServerClient>();
@@ -170,6 +173,7 @@ IntuiMetra.Server.Appearance.AppearanceApi.Map(app);
 AboutApi.Map(app);
 DateRanges.Map(app);
 IntuiMetra.Server.Automation.AutomationApi.Map(app);
+IntuiMetra.Server.Automation.TaskApi.Map(app);
 
 app.Run();
 return 0;

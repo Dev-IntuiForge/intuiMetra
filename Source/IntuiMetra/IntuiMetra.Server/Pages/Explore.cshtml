@@ -11,6 +11,7 @@
     <partial name="_DashboardHead" />
     <link rel="stylesheet" href="/css/dialog.css" asp-append-version="true" />
     <link rel="stylesheet" href="/css/dates.css" asp-append-version="true" />
+    <link rel="stylesheet" href="/css/tasks.css" asp-append-version="true" />
     <link rel="stylesheet" href="/css/explore.css" asp-append-version="true" />
     <link rel="stylesheet" href="/css/explore-grid.css" asp-append-version="true" />
     <script src="/lib/exceljs.min.js" asp-append-version="true"></script>
@@ -29,6 +30,7 @@
         <button type="button" class="ex-btn" id="cmdSaveAs" title="Save as a new Explore view">Save as…</button>
         <button type="button" class="ex-btn" id="cmdDelete" title="Delete this Explore view">Delete</button>
         <button type="button" class="ex-btn" id="cmdCvReadOnly" aria-pressed="false" title="Read-only: open, run and copy only, so nobody changes this Explore view by accident" disabled>Read-only</button>
+        <button type="button" class="ex-btn" id="cmdTasks" title="Automation tasks: what is sent from this Explore view, and where to" disabled>Tasks…</button>
         <span class="ex-sep"></span>
         <label class="ex-views-label" for="udViews">My views</label>
         <div id="udViews" class="ex-views"></div>
@@ -71,6 +73,8 @@
 <div class="ex-blocked" id="blocked" hidden></div>
 <script src="/js/dialog.js" asp-append-version="true"></script>
 <script src="/js/dates.js" asp-append-version="true"></script>
+<script src="/js/destinations.js" asp-append-version="true"></script>
+<script src="/js/tasks.js" asp-append-version="true"></script>
 <script src="/js/explore-grid.js" asp-append-version="true"></script>
 <script>window.intuiMetraExploreCode = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Request.Query["code"].ToString()));</script>
 <script src="/js/explore.js" asp-append-version="true"></script>

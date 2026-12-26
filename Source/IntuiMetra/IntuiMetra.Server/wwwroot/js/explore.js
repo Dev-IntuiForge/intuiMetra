@@ -216,7 +216,7 @@
     let udViews = [];
     let quietBox = false;   // set while the box is redrawn, so the editor isn't reloaded
     const udBox = new DevExpress.ui.dxSelectBox($('udViews'), {
-        items: [], displayExpr: v => v ? v.name + (v.readOnly ? ' (read-only)' : '') : '', valueExpr: 'name', placeholder: 'Choose a view…', searchEnabled: true, width: 220,
+        items: [], displayExpr: v => v ? v.name + (v.readOnly ? ' (read-only)' : '') : '', valueExpr: 'name', placeholder: 'Choose a view…', searchEnabled: true, width: 170,
         showClearButton: true,
         onValueChanged: async e => {
             if (quietBox) return;
@@ -367,6 +367,7 @@
             : 'This Explore view comes with IntuiMetra: use Save as… to keep your changes';
         $('cmdCvReadOnly').disabled = !current || !current.isUserDefined;
         $('cmdCvReadOnly').setAttribute('aria-pressed', current?.readOnly ? 'true' : 'false');
+        if ($('cmdTasks')) $('cmdTasks').disabled = !current;   // a new exploration has nowhere to keep them yet
         document.title = (current ? current.name + ' — ' : '') + 'Explore — IntuiMetra Central';
         if (current) history.replaceState(null, '', '/explore?code=' + encodeURIComponent(current.code));
     }
@@ -444,7 +445,7 @@
                 if (!name) return 'Give it a name.';
                 const folder = [body.querySelector('#cvC').value.trim(), body.querySelector('#cvS').value.trim()].filter(Boolean).join('/');
                 try {
-                    code = (await call('POST', '/api/explore/cv', Object.assign({ name, folder, owners: sel.value ? [sel.value] : [] }, content()))).code;
+                    code = (await call('POST', '/api/explore/cv', Object.assign({ name, folder, owners: sel.value ? [sel.value] : [], tasksFrom: current?.code ?? null }, content()))).code;
                     return null;
                 } catch (e) { return e.message; }
             },
@@ -458,6 +459,7 @@
 
     $('cmdSave').addEventListener('click', () => save());
     $('cmdSaveAs').addEventListener('click', () => saveAs());
+    $('cmdTasks')?.addEventListener('click', () => { if (current) window.intuiMetraTasks.open(current.code); });
 
     $('cmdNew').addEventListener('click', async () => {
         if (dirty && !(await confirmDiscard())) return;

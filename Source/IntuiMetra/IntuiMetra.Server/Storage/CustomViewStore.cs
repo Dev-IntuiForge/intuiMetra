@@ -37,8 +37,9 @@ public static class CustomViewKind
     public const string Explore = "explore";
 }
 
-/// <summary>An Explore Custom View's SQL and grid layout (DevExtreme state, as JSON text).</summary>
-public sealed record ExploreContent(string Sql, string? Layout);
+/// <summary>An Explore Custom View's SQL, grid layout (DevExtreme state, as JSON text) and our settings
+/// (<see cref="ViewSettings"/>, as XML text). Saving the SQL and layout leaves the settings as they are.</summary>
+public sealed record ExploreContent(string Sql, string? Layout, string? Settings = null);
 
 /// <summary>Someone or somewhere that can own a Custom View. Key is the unique owner name;
 /// Name describes it; Kind is user, group or location.</summary>
@@ -108,7 +109,8 @@ public sealed class CustomViewStore(ServerSettings settings, IntuiMetra.Server.R
     public CustomViewInfo? Get(string code) =>
         List(false).FirstOrDefault(v => string.Equals(v.Code, code, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>The saved dashboard, or null if none has been saved yet.</summary>
+    /// <summary>The saved dashboard, our settings included (packages and Edit XML carry them), or null if none
+    /// has been saved yet. DevExpress gets it <see cref="ViewSettings.Without"/> them.</summary>
     public XDocument? Load(string code)
     {
         using var c = Open();
@@ -131,6 +133,87 @@ public sealed class CustomViewStore(ServerSettings settings, IntuiMetra.Server.R
         DashboardChanged(code);
     }
 
+    /// <summary>Saves a design from the designer, which never has our settings: the stored ones are kept,
+    /// and their links to its elements brought up to date.</summary>
+    public void SaveDesign(string code, XDocument dashboard)
+    {
+        EnsureEditable(code);
+        using var c = Open();
+        using var tx = c.BeginTransaction();
+        var before = Row(c, tx, code) is { Dashboard: { } xml } ? XDocument.Parse(xml) : null;
+        var settings = ViewSettings.Read(before) is { } s ? new XElement(s) : null;
+        IntuiMetra.Server.Automation.TaskList.Relink(settings, before, dashboard);
+        ViewSettings.Put(dashboard, settings);
+        Write(c, tx, code, "dashboard_xml", dashboard.ToString());
+        tx.Commit();
+        DashboardChanged(code);
+    }
+
+    /// <summary>Our settings in a view's definition, or null.</summary>
+    public XElement? Settings(string code)
+    {
+        using var c = Open();
+        return SettingsOf(Row(c, null, code));
+    }
+
+    /// <summary>Changes a view's settings, leaving its design as it is. The change gets the settings and the
+    /// saved dashboard (null for an Explore view), and may throw to save nothing.</summary>
+    public void EditSettings(string code, Action<XElement, XDocument?> change)
+    {
+        EnsureEditable(code);
+        using var c = Open();
+        using var tx = c.BeginTransaction();
+        var row = Row(c, tx, code);
+        var settings = SettingsOf(row) is { } s ? new XElement(s) : ViewSettings.New();
+        if (row.Explore)
+        {
+            change(settings, null);
+            Write(c, tx, code, "settings_xml", settings.ToString());
+        }
+        else
+        {
+            var dashboard = XDocument.Parse(row.Dashboard ?? throw new InvalidOperationException("Design and save this Custom View first."));
+            change(settings, dashboard);
+            ViewSettings.Put(dashboard, settings);
+            Write(c, tx, code, "dashboard_xml", dashboard.ToString());   // the design is the same, so viewers' cached data stays
+        }
+        tx.Commit();
+    }
+
+    /// <summary>Every view that has settings of ours.</summary>
+    public List<(CustomViewInfo View, XElement Settings)> WithSettings()
+    {
+        var found = new Dictionary<string, XElement>();
+        using (var c = Open())
+        using (var cmd = new NpgsqlCommand("SELECT code, kind = 'explore', dashboard_xml, settings_xml FROM metra.custom_view WHERE settings_xml IS NOT NULL OR strpos(dashboard_xml, '<Custom') > 0", c))
+        using (var r = cmd.ExecuteReader())
+            while (r.Read())
+                if (SettingsOf((r.GetBoolean(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3))) is { } s) found[r.GetString(0)] = s;
+        return found.Count == 0 ? [] : List(false).Where(v => found.ContainsKey(v.Code)).Select(v => (v, found[v.Code])).ToList();
+    }
+
+    private static XElement? SettingsOf((bool Explore, string? Dashboard, string? Settings) row) =>
+        row.Explore ? row.Settings is null ? null : XElement.Parse(row.Settings)
+            : string.IsNullOrEmpty(row.Dashboard) ? null : ViewSettings.Read(XDocument.Parse(row.Dashboard));
+
+    /// <summary>A view's stored definition, locked until the transaction ends when there is one.</summary>
+    private static (bool Explore, string? Dashboard, string? Settings) Row(NpgsqlConnection c, NpgsqlTransaction? tx, string code)
+    {
+        using var cmd = new NpgsqlCommand("SELECT kind = 'explore', dashboard_xml, settings_xml FROM metra.custom_view WHERE code = @c" + (tx is null ? "" : " FOR UPDATE"), c, tx);
+        cmd.Parameters.AddWithValue("c", code);
+        using var r = cmd.ExecuteReader();
+        if (!r.Read()) throw new KeyNotFoundException($"Custom View '{code}' does not exist");
+        return (r.GetBoolean(0), r.IsDBNull(1) || r.GetString(1).Length == 0 ? null : r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2));
+    }
+
+    private static void Write(NpgsqlConnection c, NpgsqlTransaction tx, string code, string column, string text)
+    {
+        using var cmd = new NpgsqlCommand($"UPDATE metra.custom_view SET {column} = @x, modified_local = localtimestamp(0) WHERE code = @c", c, tx);
+        cmd.Parameters.AddWithValue("c", code);
+        cmd.Parameters.AddWithValue("x", text);
+        cmd.ExecuteNonQuery();
+    }
+
     /// <summary>
     /// A view's dashboard was replaced: its viewers' cached data is dropped (a new data version in
     /// the cache key, M36), since the new dashboard may read columns or SQL the cache doesn't have.
@@ -141,10 +224,10 @@ public sealed class CustomViewStore(ServerSettings settings, IntuiMetra.Server.R
     public ExploreContent? LoadExplore(string code)
     {
         using var c = Open();
-        using var cmd = new NpgsqlCommand("SELECT sql_text, layout_json FROM metra.custom_view WHERE code = @c AND kind = 'explore'", c);
+        using var cmd = new NpgsqlCommand("SELECT sql_text, layout_json, settings_xml FROM metra.custom_view WHERE code = @c AND kind = 'explore'", c);
         cmd.Parameters.AddWithValue("c", code);
         using var r = cmd.ExecuteReader();
-        return r.Read() ? new ExploreContent(r.IsDBNull(0) ? "" : r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1)) : null;
+        return r.Read() ? new ExploreContent(r.IsDBNull(0) ? "" : r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2)) : null;
     }
 
     public void SaveExplore(string code, ExploreContent content)
@@ -167,8 +250,9 @@ public sealed class CustomViewStore(ServerSettings settings, IntuiMetra.Server.R
         using var c = Open();
         using var tx = c.BeginTransaction();
         using (var cmd = new NpgsqlCommand(
-            "INSERT INTO metra.custom_view (code, name, folder, kind, sql_text, layout_json) VALUES (@c, @n, @f, 'explore', @s, @l)", c, tx))
+            "INSERT INTO metra.custom_view (code, name, folder, kind, sql_text, layout_json, settings_xml) VALUES (@c, @n, @f, 'explore', @s, @l, @x)", c, tx))
         {
+            cmd.Parameters.AddWithValue("x", (object?)content.Settings ?? DBNull.Value);
             cmd.Parameters.AddWithValue("c", code);
             cmd.Parameters.AddWithValue("n", name);
             cmd.Parameters.AddWithValue("f", (object?)folder ?? DBNull.Value);

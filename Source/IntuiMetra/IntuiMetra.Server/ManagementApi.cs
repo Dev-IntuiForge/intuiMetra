@@ -13,7 +13,8 @@ namespace IntuiMetra.Server;
 public static class ManagementApi
 {
     /// <summary>Owners by their unique owner name (users, groups, locations). None = published.</summary>
-    public sealed record CreateRequest(string Name, string? Folder, string[]? Owners = null);
+    /// <summary>TasksFrom: Save as, whose copy keeps the view's automation tasks.</summary>
+    public sealed record CreateRequest(string Name, string? Folder, string[]? Owners = null, string? TasksFrom = null);
     /// <summary>RefreshMode: off, changes (when its data changes, M36) or interval (every RefreshMinutes).</summary>
     /// <summary>ReadOnly (M49): a designer's setting on a user defined view; null leaves it as it is.</summary>
     public sealed record SettingsRequest(string Name, string? Folder, string[]? Owners, string? RefreshMode = "off", int? RefreshMinutes = null, bool? ReadOnly = null);
@@ -35,7 +36,11 @@ public static class ManagementApi
         {
             if (string.IsNullOrWhiteSpace(req.Name)) return Results.BadRequest("A name is required");
             if (CheckOwners(req.Owners, store, out var owners) is { } bad) return bad;
-            var code = store.Create(req.Name.Trim(), NormaliseFolder(req.Folder), null, owners);
+            // The designer saves the design straight after this, which keeps the settings already there.
+            System.Xml.Linq.XDocument? start = null;
+            if (req.TasksFrom is { } from && store.Get(from) is { IsExplore: false } source && store.Settings(source.Code) is { } settings)
+                ViewSettings.Put(start = NewDashboard.Create(req.Name.Trim()), new XElement(settings));
+            var code = store.Create(req.Name.Trim(), NormaliseFolder(req.Folder), start, owners);
             return Results.Ok(new { code });
         });
 
@@ -131,6 +136,7 @@ public static class ManagementApi
 
         var policy = DashboardPolicy.Check(doc);
         if (policy is not null) return new XmlProblem($"Not allowed: {policy}.", null, null);
+        if (ViewSettings.Problem(ViewSettings.Read(doc)) is { } secret) return new XmlProblem($"Not allowed: {secret}.", null, null);
 
         try
         {

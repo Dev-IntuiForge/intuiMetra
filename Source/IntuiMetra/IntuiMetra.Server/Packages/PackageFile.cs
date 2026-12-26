@@ -31,8 +31,9 @@ public sealed class PackageFile
     public sealed record Manifest(string Format, int FormatVersion, Guid Id, string Name, string Version, Author Author,
         string? Description, DateTime Created, List<Item> Items);
 
-    /// <summary>An Explore Custom View's content file.</summary>
-    public sealed record ExploreBody(string Sql, string? Layout);
+    /// <summary>An Explore Custom View's content file. Settings (its tasks, M60) only when it has some.</summary>
+    public sealed record ExploreBody(string Sql, string? Layout,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Settings = null);
 
     public required Manifest Info { get; init; }
     public required IReadOnlyDictionary<string, string> Files { get; init; }
@@ -59,7 +60,11 @@ public sealed class PackageFile
         w.Write(text);
     }
 
-    public static string ExploreText(string sql, string? layout) => JsonSerializer.Serialize(new ExploreBody(sql, layout), Json);
+    public static string ExploreText(string sql, string? layout, string? settings) => JsonSerializer.Serialize(new ExploreBody(sql, layout, settings), Json);
+    /// <summary>An Explore view's hash. Without settings it's what it was before they existed, so views installed
+    /// earlier still count as unchanged.</summary>
+    public static string ExploreHash(string sql, string? layout, string? settings) =>
+        Hash(sql + "\n\u0000\n" + (layout ?? "") + (settings is null ? "" : "\n\u0000\n" + settings));
     public static ExploreBody ReadExplore(string text) =>
         JsonSerializer.Deserialize<ExploreBody>(text, Json) ?? throw new PackageException("An Explore view's file is empty.");
 

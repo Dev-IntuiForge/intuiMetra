@@ -15,6 +15,7 @@ window.intuiMetraDesigner = (function () {
         fresh: line('M6 3h8l4 4v14H6z M14 3v4h4 M12 11v6 M9 14h6'),
         open: line('M3 7V5h6l2 2h9v3 M3 7v12h15l3-9H6z'),
         remove: line('M5 7h14M10 4h4M7 7l1 13h8l1-13M10.5 10.5v6M13.5 10.5v6'),
+        tasks: line('M4 6h9 M4 12h9 M4 18h6') + '<path d="M15 16l2.5 2.5L22 13" fill="none" stroke="var(--im-ribbon-accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
         settings: line('M4 7h9M17 7h3M4 17h3M11 17h9') + '<circle cx="15" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="9" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/>',
         undo: line('M8 5L4 9l4 4 M4 9h10a5 5 0 0 1 0 10h-3'),
         redo: line('M16 5l4 4-4 4 M20 9H10a5 5 0 0 0 0 10h3'),
@@ -195,7 +196,8 @@ window.intuiMetraDesigner = (function () {
                 { label: 'Element', buttons: [
                     { name: 'add-element', label: 'Add element', tip: 'Add an element: choose a query and the fields to show', icon: 'add', click: () => { closePanel(); window.intuiMetraElement.add(control); } },
                     { name: 'edit-element', label: 'Edit element', icon: 'edit', click: () => window.intuiMetraElement.edit(control, selected()) }] },
-                { label: 'Custom View', buttons: fileButtons() }] },
+                { label: 'Custom View', buttons: fileButtons() },
+                { label: 'Automation', buttons: window.intuiMetraTasks && window.intuiMetraView?.code ? [{ name: 'tasks', label: 'Tasks', tip: 'What IntuiMetra sends from this view by itself, and where to', icon: 'tasks', click: () => { closePanel(); f.tasks(); } }] : [] }] },
             { name: 'Insert', groups: [insert('Elements', 'common'), insert('Maps', 'maps'), insert('Filters', 'filter'), insert('Layout', 'layout')] },
             { name: 'Dashboard', groups: [{ label: 'Dashboard', buttons: [
                 ...(window.intuiMetraDates ? [{ name: 'dates', label: 'Dates', tip: 'The date range this dashboard starts with', icon: 'dates', click: () => { closePanel(); startDates(control); } }] : []),

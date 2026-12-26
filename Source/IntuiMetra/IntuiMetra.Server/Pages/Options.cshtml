@@ -9,6 +9,8 @@
     <meta charset="utf-8" />
     <title>Options — IntuiMetra Central</title>
     <partial name="_DashboardHead" />
+    <link rel="stylesheet" href="/css/dialog.css" asp-append-version="true" />
+    <link rel="stylesheet" href="/css/tasks.css" asp-append-version="true" />
     <link rel="stylesheet" href="/css/options.css" asp-append-version="true" />
 </head>
 <body>
@@ -23,9 +25,10 @@
         <button type="button" data-section="users">Users</button>
         <button type="button" data-section="groups">Groups</button>
         <button type="button" data-section="signin">Sign-in</button>
+        <div class="opt-group">Automation</div>
+        <button type="button" data-section="automation">Where to send</button>
         <div class="opt-group opt-later">Later</div>
         <span class="opt-later-item">Printing</span>
-        <span class="opt-later-item">Automation</span>
     </nav>
 
     <main class="opt-main">
@@ -79,6 +82,11 @@
             <div class="opt-bar"><button type="button" class="opt-button opt-primary" id="addGroup">Add group…</button></div>
             <table class="opt-users opt-pick"><thead><tr><th>Code</th><th>Name</th><th>Members</th><th>Views owned</th><th>Data scope</th></tr></thead><tbody id="groupList"></tbody></table>
             <p class="opt-hint" id="groupsMessage"></p>
+        </section>
+        <section data-section="automation" hidden>
+            <h1>Where to send</h1>
+            <p class="opt-note">The email lists, FTP sites and folders this site's automation tasks use. A Custom View's task holds only the name, so a change here reaches every task that uses it. Tasks are set up in the designer and in Explore. Changes save straight away.</p>
+            <div id="destinations"></div>
         </section>
     </main>
 
@@ -140,6 +148,8 @@
     </footer>
 </div>
 <script>window.intuiMetraPreviewCode = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.PreviewCode));</script>
+<script src="/js/dialog.js" asp-append-version="true"></script>
+<script src="/js/destinations.js" asp-append-version="true"></script>
 <script src="/js/options.js" asp-append-version="true"></script>
 <script src="/js/options-users.js" asp-append-version="true"></script>
 </body>

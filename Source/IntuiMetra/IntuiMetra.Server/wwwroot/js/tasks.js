@@ -1,0 +1,245 @@
+// A Custom View's automation tasks (M60, M61): what is sent, as what, and where to. Opened from the
+// designer and from Explore. The tasks are part of the view's definition; each change here saves at once,
+// apart from the design. The schedule is the server's, and is given elsewhere.
+window.intuiMetraTasks = (function () {
+    const D = () => window.intuiMetraDestinations;
+    const send = (...a) => D().send(...a), esc = s => D().esc(s);
+    const formatNames = { pdf: 'PDF', png: 'Image (PNG)', html: 'Web page (HTML)', xlsx: 'Excel', csv: 'CSV', xml: 'XML', json: 'JSON' };
+    const methods = { folder: 'A folder', email: 'Email', ftp: 'FTP site', printer: 'Printer' };
+    const whens = { always: 'Every time', rows: 'Only when there are rows', newRows: 'Only when there are new rows' };
+    const dataFormats = ['xlsx', 'csv', 'xml', 'json'];
+    const safe = s => String(s || '').replace(/[\\/:*?"<>|{}]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+
+    const sourceName = (o, info) => o.source === 'dashboard' ? 'Whole dashboard' : o.source === 'explore' ? 'All its rows' : o.caption || o.ref || '(nothing chosen)';
+    const summary = (t, info) => {
+        const files = t.outputs.map(o => `${sourceName(o, info)} as ${formatNames[o.format] || o.format || '?'}`).join(', ');
+        const to = t.method === 'printer' ? t.to : t.method === 'email' ? `email to ${t.to}` : t.method === 'ftp' ? `FTP to ${t.to}` : `folder ${t.to}`;
+        return `${files} → ${to}${t.when !== 'always' ? `. ${whens[t.when] || t.when}` : ''}`;
+    };
+
+    // ---- the list ----
+    async function open(code) {
+        const url = `/api/tasks/views/${encodeURIComponent(code)}`;
+        let info;
+        try { info = await send('GET', url); }
+        catch (e) { await imDialog({ title: 'Automation tasks', body: `<p>${esc(e.message)}</p>` }); return; }
+        const v = info.view;
+        if (!v.designed) { await imDialog({ title: 'Automation tasks', body: '<p>Design and save this Custom View first, then add its tasks.</p>' }); return; }
+
+        const body = document.createElement('div');
+        body.className = 'im-tasks';
+        const locked = !v.isEditable;
+        body.innerHTML = `<p class="im-form-note">What IntuiMetra sends from “${esc(v.name)}” by itself, and where to. Each change is saved straight away.</p>
+            ${locked ? `<p class="im-form-note im-tasks-locked">${v.isUserDefined ? 'This view is set read-only, so its tasks can’t be changed. Set it back first, or use Save as to make a copy.' : 'This view comes with IntuiMetra, so its tasks can’t be changed. Use Save as to make your own copy, then add tasks to that.'}</p>` : ''}
+            <p class="im-form-note im-tasks-soon">Nothing is sent yet: the schedule and the sending are the next parts to be built.</p>
+            <div class="im-task-list"></div>
+            <div class="im-task-add"><button type="button" data-act="add">Add task…</button><button type="button" data-act="from">Copy from another view…</button></div>
+            <div class="im-dlg-error im-task-error" role="alert"></div>`;
+        const list = body.querySelector('.im-task-list'), error = body.querySelector('.im-task-error');
+        body.querySelector('.im-task-add').hidden = locked;
+
+        function draw() {
+            const n = info.tasks.length;
+            list.innerHTML = info.tasks.map(({ task: t, problem }, i) => `<div class="im-task${problem ? ' im-task-bad' : ''}" data-id="${t.id}">
+                <div class="im-task-what"><strong>${esc(t.name)}</strong><span>${esc(summary(t, info))}</span>${problem ? `<span class="im-task-problem">${esc(problem)}</span>` : ''}</div>
+                ${locked ? '' : `<div class="im-task-act">
+                    <button type="button" data-act="up" title="Move up" aria-label="Move ${esc(t.name)} up"${i ? '' : ' disabled'}>↑</button>
+                    <button type="button" data-act="down" title="Move down" aria-label="Move ${esc(t.name)} down"${i < n - 1 ? '' : ' disabled'}>↓</button>
+                    <button type="button" data-act="edit">Edit…</button><button type="button" data-act="copy">Copy</button><button type="button" data-act="delete">Delete</button></div>`}
+            </div>`).join('') || '<p class="im-task-none">No tasks yet.</p>';
+        }
+        draw();
+
+        async function change(method, path, data) {
+            error.textContent = '';
+            try { info = await send(method, url + path, data); draw(); }
+            catch (e) { error.textContent = e.message; }
+        }
+        body.addEventListener('click', async e => {
+            const b = e.target.closest('button[data-act]');
+            if (!b) return;
+            const id = Number(b.closest('.im-task')?.dataset.id), at = info.tasks.findIndex(x => x.task.id === id), t = info.tasks[at]?.task;
+            const save = task => send('PUT', url, task).then(r => { info = r; draw(); });
+            switch (b.dataset.act) {
+                case 'add': await edit(info, null, save); break;
+                case 'edit': await edit(info, t, save); break;
+                case 'copy': await change('POST', '/copy', { from: v.code, taskId: id }); break;
+                case 'from': { const pick = await choose(v.code); if (pick) await change('POST', '/copy', pick); break; }
+                case 'up': case 'down': {
+                    const ids = info.tasks.map(x => x.task.id), to = at + (b.dataset.act === 'up' ? -1 : 1);
+                    [ids[at], ids[to]] = [ids[to], ids[at]];
+                    await change('PUT', '/order', { ids });
+                    list.querySelector(`[data-id="${id}"] [data-act="${b.dataset.act}"]:not(:disabled), [data-id="${id}"] [data-act=edit]`)?.focus();
+                    break;
+                }
+                case 'delete':
+                    if (await imDialog({ title: 'Delete task', body: `<p>Delete the task <strong>${esc(t.name)}</strong>? This can’t be undone.</p>`,
+                        buttons: [{ text: 'Cancel', value: null, primary: true }, { text: 'Delete', value: true, danger: true }] })) await change('DELETE', '/' + id);
+            }
+        });
+        await imDialog({ title: 'Automation tasks', body, wide: true, buttons: [{ text: 'Close', value: null }] });
+    }
+
+    // Another view's task to copy.
+    async function choose(code) {
+        const views = (await send('GET', '/api/tasks/views').catch(() => [])).filter(v => v.code !== code);
+        if (!views.length) { await imDialog({ title: 'Copy from another view', body: '<p>No other Custom View has tasks yet.</p>' }); return null; }
+        const body = document.createElement('div');
+        body.className = 'im-form';
+        body.innerHTML = `<label>Task<select name="task" autofocus>${views.map((v, i) => `<optgroup label="${esc(v.name)}">${v.tasks.map(t => `<option value="${i}:${t.id}">${esc(t.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+            <p class="im-form-note">An element is matched by its caption. If this view has none with that caption, the copy says so, and you choose another.</p>`;
+        const ok = await imDialog({ title: 'Copy from another view', body, buttons: [{ text: 'Cancel', value: null }, { text: 'Copy', value: true, primary: true }] });
+        if (!ok) return null;
+        const [i, id] = body.querySelector('select').value.split(':');
+        return { from: views[i].code, taskId: Number(id) };
+    }
+
+    // ---- one task ----
+    async function edit(info, t, save) {
+        const v = info.view, explore = v.isExplore;
+        let places;
+        try { places = await D().load(); }
+        catch (e) { await imDialog({ title: 'Task', body: `<p>${esc(e.message)}</p>` }); return; }
+        const body = document.createElement('div');
+        body.className = 'im-form im-task-form';
+        body.innerHTML = `<label>Task name<input name="name" maxlength="100" autocomplete="off" autofocus value="${esc(t?.name)}" placeholder="Such as Weekly sales to managers"></label>
+            <div class="im-form-row"><label>Send to<select name="method">${Object.entries(methods).filter(([k]) => !explore || k !== 'printer').map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
+            <label class="im-task-to"><span></span><select name="to"></select></label></div>
+            <div class="im-task-email"><label>Subject<input name="subject" maxlength="200" autocomplete="off" value="${esc(t?.subject)}"></label>
+            <label>Message<textarea name="body" rows="3">${esc(t?.body)}</textarea></label></div>
+            <div class="im-form-label">What to send</div><div class="im-task-files"></div>
+            <button type="button" class="im-link" data-act="add-file">Add another file</button>
+            <p class="im-form-note im-task-names">In a file name, <code>{date}</code>, <code>{time}</code> and <code>{view}</code> are filled in when it runs.<span> Without them, each run replaces the last file.</span></p>
+            <p class="im-form-note im-task-page">A web page keeps its name and each run replaces it. Anyone who can open the folder can read it, with no sign-in.</p>
+            <div class="im-form-row im-task-when"><label>When<select name="when">${Object.entries(whens).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
+            <label class="im-task-test">Look for rows in<select name="test"></select></label></div>`;
+        const get = n => body.querySelector(`[name=${n}]`), files = body.querySelector('.im-task-files');
+        const NEW = '\u0000new';
+
+        const elementOf = o => info.elements.find(e => e.ref === o.ref);
+        const formatsOf = o => o.source === 'element' ? elementOf(o)?.formats || [] : info.wholeFormats;
+        const usual = o => { const what = safe(o.source === 'element' ? elementOf(o)?.caption : v.name) || 'Report'; return o.format === 'html' ? what : `${what} {date}`; };
+        // auto: still the name we suggested, so it follows the choices until someone types one.
+        let outputs = t ? t.outputs.map(o => ({ ...o, auto: !o.fileName })) : [];
+        const first = () => { const o = { id: null, source: explore ? 'explore' : 'dashboard', ref: null, caption: null, format: explore ? 'xlsx' : 'pdf', nest: false, auto: true }; o.fileName = usual(o); return o; };
+        if (!outputs.length) outputs.push(first());
+
+        function drawTo(value) {
+            const kind = get('method').value, sel = get('to');
+            body.querySelector('.im-task-to span').textContent = { folder: 'Folder', email: 'Email list', ftp: 'FTP site', printer: 'Printer' }[kind];
+            sel.replaceChildren();
+            if (kind === 'printer') sel.append(...['Printer 1', 'Printer 2', 'Printer 3'].map(p => new Option(p, p)));
+            else {
+                sel.append(new Option(`Choose ${D().kinds[kind].a}…`, ''), ...places[kind].map(x => new Option(x.name, x.name)));
+                if (value && !places[kind].some(x => x.name.toLowerCase() === value.toLowerCase())) sel.append(new Option(`${value} (not set up here)`, value));
+                sel.append(new Option(`New ${D().kinds[kind].one}…`, NEW));
+            }
+            const match = [...sel.options].find(o => o.value.toLowerCase() === (value || '').toLowerCase());
+            sel.value = match ? match.value : sel.options[0].value;
+            sel.dataset.last = sel.value;
+        }
+
+        function drawFiles() {
+            const method = get('method').value, printing = method === 'printer';
+            files.replaceChildren(...outputs.map((o, i) => {
+                const row = document.createElement('div');
+                row.className = 'im-task-file';
+                const allowed = f => printing ? f === 'pdf' : f !== 'html' || method === 'folder';
+                const formats = formatsOf(o).filter(allowed);
+                if (!formats.includes(o.format) && formats.length) { o.format = formats[0]; if (o.auto) o.fileName = usual(o); }
+                const gone = o.source === 'element' && !elementOf(o) || o.source !== 'element' && o.source !== (explore ? 'explore' : 'dashboard');
+                row.innerHTML = `<select aria-label="What to send">${gone ? '<option value="gone">' + esc(sourceName(o)) + ' (not in this view)</option>' : ''}
+                        <option value="${explore ? 'explore' : 'dashboard'}">${explore ? 'All its rows' : 'Whole dashboard'}</option>${info.elements.map(e => `<option value="e:${esc(e.ref)}">${esc(e.caption)}</option>`).join('')}</select>
+                    <select aria-label="Format">${formats.map(f => `<option value="${f}">${formatNames[f]}</option>`).join('')}</select>
+                    ${printing ? '' : `<span class="im-task-name"><input aria-label="File name" autocomplete="off" spellcheck="false" value="${esc(o.fileName)}"><i>.${esc(o.format)}</i></span>`}
+                    <button type="button" aria-label="Remove this file" title="Remove"${outputs.length > 1 ? '' : ' disabled'}>×</button>
+                    ${explore && ['xml', 'json'].includes(o.format) ? `<label class="im-check"><input type="checkbox"${o.nest ? ' checked' : ''}> <span>Nest the rows by the grid’s grouping</span></label>` : ''}`;
+                const [what, format] = row.querySelectorAll('select');
+                what.value = gone ? 'gone' : o.source === 'element' ? 'e:' + o.ref : o.source;
+                format.value = o.format;
+                what.addEventListener('change', () => {
+                    if (what.value === 'gone') return;
+                    const ref = what.value.startsWith('e:') ? what.value.slice(2) : null;
+                    Object.assign(o, { source: ref ? 'element' : what.value, ref, caption: ref ? info.elements.find(e => e.ref === ref).caption : null });
+                    if (o.auto) o.fileName = usual(o);
+                    drawAll(i, 0);
+                });
+                format.addEventListener('change', () => { o.format = format.value; if (o.auto) o.fileName = usual(o); drawAll(i, 1); });
+                const name = row.querySelector('.im-task-name input');
+                name?.addEventListener('input', () => { o.fileName = name.value; o.auto = !name.value; drawTest(); });
+                row.querySelector('.im-check input')?.addEventListener('change', e => { o.nest = e.target.checked; });
+                row.querySelector('button').addEventListener('click', () => {
+                    if (testOf === o) testOf = null;
+                    outputs.splice(i, 1);
+                    drawAll(Math.min(i, outputs.length - 1), 0);
+                });
+                return row;
+            }));
+            body.querySelector('.im-task-email').hidden = method !== 'email';
+            body.querySelector('.im-task-names').hidden = printing;
+            body.querySelector('.im-task-names span').hidden = method === 'email';
+            body.querySelector('.im-task-page').hidden = !outputs.some(o => o.format === 'html');
+        }
+
+        // Rows are looked for in one file's data: a whole dashboard has no single set of rows.
+        const hasRows = o => o.source === 'explore' || o.source === 'element' && !!elementOf(o)?.hasData;
+        let testOf = t?.testIndex != null ? outputs[t.testIndex] : null;
+        function drawTest() {
+            const can = outputs.filter(hasRows), when = get('when');
+            [...when.options].forEach(o => { o.disabled = o.value !== 'always' && !can.length; });
+            if (!can.length) when.value = 'always';
+            when.title = can.length ? '' : 'Send an element with data to choose this: a whole dashboard has no single set of rows';
+            if (!can.includes(testOf)) testOf = can[0] || null;
+            get('test').replaceChildren(...can.map(o => new Option(`${sourceName(o)}${can.filter(x => sourceName(x) === sourceName(o)).length > 1 ? ` (${o.fileName || formatNames[o.format]})` : ''}`, outputs.indexOf(o))));
+            if (testOf) get('test').value = outputs.indexOf(testOf);
+            body.querySelector('.im-task-test').hidden = when.value === 'always' || can.length < 2;
+        }
+        function drawAll(row, control) {
+            drawFiles();
+            drawTest();
+            if (row != null) files.children[row]?.querySelectorAll('select')[control]?.focus();
+        }
+
+        get('method').value = t && (!explore || t.method !== 'printer') && methods[t.method] ? t.method : 'folder';
+        get('when').value = whens[t?.when] ? t.when : 'always';
+        drawTo(t?.to);
+        drawAll();
+        get('method').addEventListener('change', () => { drawTo(null); drawAll(); });
+        get('when').addEventListener('change', drawTest);
+        get('test').addEventListener('change', () => { testOf = outputs[get('test').value]; });
+        get('to').addEventListener('change', async () => {
+            const sel = get('to'), kind = get('method').value;
+            if (sel.value !== NEW) { sel.dataset.last = sel.value; return; }
+            sel.value = sel.dataset.last;
+            const made = await D().edit(kind);
+            if (made) { places = await D().load().catch(() => places); drawTo(made); }
+            sel.focus();
+        });
+        body.querySelector('[data-act=add-file]').addEventListener('click', () => {
+            const o = first();
+            // Another of the same would need another name: start on an element not sent yet.
+            const next = info.elements.find(e => !outputs.some(x => x.ref === e.ref));
+            if (next) { Object.assign(o, { source: 'element', ref: next.ref, caption: next.caption }); o.fileName = usual(o); }
+            outputs.push(o);
+            drawAll(outputs.length - 1, 0);
+        });
+
+        const read = () => ({
+            id: t?.id ?? null, name: get('name').value, method: get('method').value, to: get('to').value, when: get('when').value,
+            testIndex: get('when').value === 'always' ? null : outputs.indexOf(testOf), subject: get('subject').value, body: get('body').value,
+            outputs: outputs.map(({ auto, ...o }) => o)
+        });
+        const start = JSON.stringify(read());
+        await imDialog({
+            title: t ? 'Edit task' : 'Add task', body, wide: true,
+            buttons: [{ text: 'Cancel', value: null }, { text: 'Save task', value: true, primary: true }],
+            validate: async () => { try { await save(read()); return null; } catch (e) { return e.message; } },
+            beforeClose: async () => JSON.stringify(read()) === start || !!(await imDialog({
+                title: 'Not saved', body: '<p>Discard the changes to this task?</p>',
+                buttons: [{ text: 'Keep editing', value: null, primary: true }, { text: 'Discard', value: true, danger: true }]
+            }))
+        });
+    }
+
+    return { open };
+})();

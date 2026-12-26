@@ -1,0 +1,256 @@
+using System.Globalization;
+using System.Xml.Linq;
+
+namespace IntuiMetra.Server.Automation;
+
+/// <summary>One file a task makes. Source: dashboard, element (Ref and Caption say which) or explore.</summary>
+public sealed record TaskOutput(int? Id, string? Source, string? Ref, string? Caption, string? Format, string? FileName, bool Nest = false);
+
+/// <summary>One delivery (M60). Method: folder, email, ftp or printer; To: the name of the site's folder, list
+/// or FTP site, or Printer 1 to 3. When: always, rows or newRows, looked for in the file at TestIndex.</summary>
+public sealed record TaskItem(int? Id, string? Name, string? Method, string? To, string? When, int? TestIndex,
+    string? Subject, string? Body, IReadOnlyList<TaskOutput>? Outputs);
+
+/// <summary>An element of a dashboard a task can send. HasData: its rows can go as a data file.</summary>
+public sealed record TaskElement(string Ref, string Caption, string Type, bool HasData);
+
+/// <summary>
+/// A Custom View's automation tasks (M60, §5.2), in the <c>Automation</c> node of its settings. Edits change
+/// only what they know, so what a newer IntuiMetra added is kept. A task's or file's id never changes and is
+/// never reused (nextId), so a schedule keeps pointing at the right task.
+/// </summary>
+public static class TaskList
+{
+    public static readonly string[] Methods = ["folder", "email", "ftp", "printer"];
+    public static readonly string[] Whens = ["always", "rows", "newRows"];
+    public static readonly string[] Printers = ["Printer 1", "Printer 2", "Printer 3"];
+    private static readonly string[] Pages = ["pdf", "png", "html"], Data = ["xlsx", "csv", "xml", "json"];
+    private static readonly string[] NotSent = ["ComboBox", "ListBox", "TreeView", "RangeFilter", "DateFilter", "Image", "TextBox", "TabContainer", "Group"];
+    private static readonly string[] Tokens = ["{date}", "{time}", "{view}"];
+
+    public static List<TaskElement> Elements(XDocument? dashboard) =>
+        dashboard?.Root?.Element("Items")?.Elements().Where(i => i.Attribute("ComponentName") is not null && !NotSent.Contains(i.Name.LocalName))
+            .Select(i => new TaskElement((string)i.Attribute("ComponentName")!, (string?)i.Attribute("Name") ?? (string)i.Attribute("ComponentName")!,
+                i.Name.LocalName, i.Name.LocalName is not ("BoundImage" or "CustomItem"))).ToList() ?? [];
+
+    // ---- reading ----
+
+    public static List<TaskItem> Read(XElement? settings)
+    {
+        if (settings?.Element("Automation") is not { } saved) return [];
+        var a = new XElement(saved);
+        Number(a, "Task");
+        return a.Elements("Task").Select(t =>
+        {
+            if (t.Element("Outputs") is { } o) Number(o, "Output");
+            var outputs = t.Element("Outputs")?.Elements("Output").Select(x => new TaskOutput(Id(x), (string?)x.Attribute("source"), (string?)x.Attribute("ref"),
+                (string?)x.Attribute("caption"), (string?)x.Attribute("format"), (string?)x.Attribute("fileName"), (string?)x.Attribute("nest") == "1")).ToList() ?? [];
+            var test = outputs.FindIndex(x => x.Id is { } id && Number((string?)t.Attribute("test")) == id);
+            return new TaskItem(Id(t), (string?)t.Attribute("name"), (string?)t.Attribute("method"), (string?)t.Attribute("to"), (string?)t.Attribute("when") ?? "always",
+                test < 0 ? null : test, (string?)t.Element("Subject"), (string?)t.Element("Body"), outputs);
+        }).ToList();
+    }
+
+    /// <summary>The element an output means: by its component name, else by its caption when only one has it
+    /// (editing an element into another kind gives it a new component name).</summary>
+    public static TaskElement? Find(TaskOutput o, IReadOnlyList<TaskElement> elements) =>
+        (string.IsNullOrEmpty(o.Ref) ? null : elements.FirstOrDefault(e => e.Ref == o.Ref)) ?? ByCaption(o.Caption, elements);
+
+    private static TaskElement? ByCaption(string? caption, IReadOnlyList<TaskElement> elements) =>
+        elements.Where(e => string.Equals(e.Caption, caption, StringComparison.OrdinalIgnoreCase)).ToList() is [var one] ? one : null;
+
+    public static string[] Formats(string? source, TaskElement? element) => source switch
+    {
+        "dashboard" => Pages,
+        "element" => element is { HasData: false } ? Pages : [.. Pages, .. Data],
+        "explore" => [.. Data, "html"],
+        _ => [],
+    };
+
+    /// <summary>Whether an output has rows to look for (a whole dashboard has no single set).</summary>
+    private static bool HasRows(TaskOutput o, TaskElement? e) => o.Source == "explore" || o.Source == "element" && e is { HasData: true };
+
+    /// <summary>Why a task can't run as it is, or null: used before saving one, and to show one that has
+    /// stopped working (an element deleted, a list this site hasn't set up).</summary>
+    public static string? Problem(TaskItem t, bool explore, IReadOnlyList<TaskElement> elements, Func<string, string, bool> known)
+    {
+        if (string.IsNullOrWhiteSpace(t.Name)) return "Give the task a name.";
+        if (t.Name.Trim().Length > 100) return "A task's name can be up to 100 characters.";
+        if (!Methods.Contains(t.Method)) return "Choose where it goes.";
+        if (string.IsNullOrWhiteSpace(t.To)) return t.Method switch { "email" => "Choose an email list.", "ftp" => "Choose an FTP site.", "folder" => "Choose a folder.", _ => "Choose a printer." };
+        if (t.Method == "printer" ? !Printers.Contains(t.To) : !known(t.Method!, t.To))
+            return t.Method switch { "email" => $"This site has no email list called \u201C{t.To}\u201D.", "ftp" => $"This site has no FTP site called \u201C{t.To}\u201D.",
+                "folder" => $"This site has no folder called \u201C{t.To}\u201D.", _ => $"There's no \u201C{t.To}\u201D: choose Printer 1, 2 or 3." };
+        if (t.Outputs is not { Count: > 0 } outputs) return "Add what to send.";
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var o in outputs)
+        {
+            TaskElement? e = null;
+            if (o.Source == "element" && !explore)
+            {
+                e = Find(o, elements);
+                if (e is null) return $"\u201C{o.Caption ?? o.Ref}\u201D is no longer in the dashboard: choose another element, or take it out of the task.";
+            }
+            else if (o.Source != (explore ? "explore" : "dashboard")) return "Choose what to send.";
+            if (!Formats(o.Source, e).Contains(o.Format)) return $"{(e is null ? explore ? "An Explore view" : "A whole dashboard" : $"\u201C{e.Caption}\u201D")} can't be sent as {(string.IsNullOrEmpty(o.Format) ? "that" : o.Format.ToUpperInvariant())}.";
+            if (t.Method == "printer") { if (o.Format != "pdf") return "Printing is PDF only."; continue; }
+            if (o.Format == "html" && t.Method != "folder") return "A web page goes in a folder, where it's replaced each time.";
+            if (FileName(o.FileName) is { } bad) return bad;
+            if (!names.Add(o.FileName!.Trim() + "." + o.Format)) return $"Two files are called \u201C{o.FileName.Trim()}.{o.Format}\u201D: give each its own name.";
+        }
+        if (!Whens.Contains(t.When)) return "Choose when to send it.";
+        if (t.When != "always" && (t.TestIndex is not { } i || i < 0 || i >= outputs.Count || !HasRows(outputs[i], outputs[i].Source == "element" ? Find(outputs[i], elements) : null)))
+            return explore ? "Choose the file to look for rows in." : "Choose the element to look for rows in: a whole dashboard has no single set of rows.";
+        if (t.Method == "email" && string.IsNullOrWhiteSpace(t.Subject)) return "Give the email a subject.";
+        if (t.Subject is { Length: > 200 } || t.Subject?.IndexOfAny(['\r', '\n']) >= 0) return "The subject is one line of up to 200 characters.";
+        return t.Body is { Length: > 10000 } ? "The message can be up to 10,000 characters." : null;
+    }
+
+    private static string? FileName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "Give each file a name.";
+        var plain = Tokens.Aggregate(name.Trim(), (s, token) => s.Replace(token, "x"));
+        if (plain.Length > 120) return "A file name can be up to 120 characters.";
+        if (plain.IndexOfAny(['{', '}']) >= 0) return "In a file name, use {date}, {time} or {view}; other text in { } means nothing.";
+        return plain.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ? $"\u201C{name.Trim()}\u201D can't be a file name: leave out \\ / : * ? \" < > |" : null;
+    }
+
+    // ---- editing ----
+
+    private static XElement Root(XElement settings)
+    {
+        var a = settings.Element("Automation");
+        if (a is null) settings.Add(a = new XElement("Automation"));
+        Number(a, "Task");
+        return a;
+    }
+
+    private static XElement Task(XElement root, int id) =>
+        root.Elements("Task").FirstOrDefault(t => Id(t) == id) ?? throw new KeyNotFoundException("That task has been deleted.");
+
+    private static void Unique(XElement root, string name, XElement? but)
+    {
+        if (root.Elements("Task").Any(t => t != but && string.Equals((string?)t.Attribute("name"), name, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException($"There's already a task called \u201C{name}\u201D.");
+    }
+
+    /// <summary>Adds a task, or changes the one with its id. The request has passed <see cref="Problem"/>.</summary>
+    public static int Save(XElement settings, TaskItem t, IReadOnlyList<TaskElement> elements)
+    {
+        var root = Root(settings);
+        var name = t.Name!.Trim();
+        var x = t.Id is { } id ? Task(root, id) : null;
+        Unique(root, name, x);
+        if (x is null) root.Add(x = new XElement("Task", new XAttribute("id", Next(root, "Task"))));
+        x.SetAttributeValue("name", name);
+        x.SetAttributeValue("method", t.Method);
+        x.SetAttributeValue("to", t.To!.Trim());
+        x.SetAttributeValue("when", t.When);
+        Text(x, "Subject", t.Method == "email" ? t.Subject : null);
+        Text(x, "Body", t.Method == "email" ? t.Body : null);
+
+        var box = x.Element("Outputs");
+        if (box is null) x.Add(box = new XElement("Outputs"));
+        Number(box, "Output");
+        var before = box.Elements("Output").ToDictionary(o => Id(o)!.Value);
+        var now = new List<XElement>();
+        foreach (var o in t.Outputs!)
+        {
+            if (o.Id is not { } oid || !before.Remove(oid, out var e)) e = new XElement("Output", new XAttribute("id", Next(box, "Output")));
+            var element = o.Source == "element" ? Find(o, elements) : null;
+            e.SetAttributeValue("source", o.Source);
+            e.SetAttributeValue("ref", element?.Ref);
+            e.SetAttributeValue("caption", element?.Caption);
+            e.SetAttributeValue("format", o.Format);
+            e.SetAttributeValue("fileName", t.Method == "printer" ? null : o.FileName!.Trim());
+            e.SetAttributeValue("nest", o.Nest && o.Source == "explore" && o.Format is "xml" or "json" ? "1" : null);
+            now.Add(e);
+        }
+        box.Elements("Output").Remove();
+        box.Add(now);
+        x.SetAttributeValue("test", t.When == "always" ? null : Id(now[t.TestIndex!.Value]));
+        return Id(x)!.Value;
+    }
+
+    public static void Delete(XElement settings, int id) => Task(Root(settings), id).Remove();   // nextId stays, so its id isn't used again
+
+    public static void Order(XElement settings, IReadOnlyList<int> ids)
+    {
+        var root = Root(settings);
+        var tasks = root.Elements("Task").ToList();
+        if (ids.Count != tasks.Count || !tasks.Select(t => Id(t)!.Value).ToHashSet().SetEquals(ids))
+            throw new InvalidOperationException("The tasks have changed since this list was opened. Open it again.");
+        tasks.ForEach(t => t.Remove());
+        root.Add(ids.Select(id => tasks.First(t => Id(t) == id)));
+    }
+
+    /// <summary>A copy of a task, from this view or another. From another view an element is matched by its
+    /// caption; one that isn't here shows as a problem to put right.</summary>
+    public static int Copy(XElement settings, XElement? from, int id, bool sameView, IReadOnlyList<TaskElement> elements)
+    {
+        var source = new XElement(from?.Element("Automation") ?? throw new KeyNotFoundException("That task has been deleted."));
+        Number(source, "Task");
+        var x = new XElement(Task(source, id));
+        var root = Root(settings);
+        var name = (string?)x.Attribute("name") ?? "Task";
+        var names = root.Elements("Task").Select(t => (string?)t.Attribute("name")).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var free = name;
+        for (var n = 2; names.Contains(free); n++) free = $"{name} ({n})";
+        x.SetAttributeValue("id", Next(root, "Task"));
+        x.SetAttributeValue("name", free);
+        if (!sameView)
+            foreach (var o in x.Element("Outputs")?.Elements("Output").Where(o => (string?)o.Attribute("source") == "element") ?? [])
+                o.SetAttributeValue("ref", ByCaption((string?)o.Attribute("caption"), elements)?.Ref);
+        root.Add(x);
+        return Id(x)!.Value;
+    }
+
+    /// <summary>
+    /// Keeps each task's link to its element when the design is saved. A renamed element keeps its component
+    /// name, so the task takes the new caption. One that's gone loses its component name, because a later
+    /// element may be given the same one and the task would send that instead.
+    /// </summary>
+    public static void Relink(XElement? settings, XDocument? before, XDocument after)
+    {
+        var links = settings?.Element("Automation")?.Descendants("Output").Where(o => (string?)o.Attribute("source") == "element").ToList();
+        if (links is not { Count: > 0 }) return;
+        var had = Elements(before).Select(e => e.Ref).ToHashSet();
+        var has = Elements(after);
+        foreach (var o in links)
+        {
+            var link = (string?)o.Attribute("ref");
+            var e = (link is not null && had.Contains(link) ? has.FirstOrDefault(x => x.Ref == link) : null) ?? ByCaption((string?)o.Attribute("caption"), has);
+            o.SetAttributeValue("ref", e?.Ref);
+            if (e is not null) o.SetAttributeValue("caption", e.Caption);
+        }
+    }
+
+    // ---- ids ----
+
+    private static int? Number(string? s) => int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n > 0 ? n : null;
+    private static int? Id(XElement x) => Number((string?)x.Attribute("id"));
+
+    private static int Next(XElement box, string kind)
+    {
+        var next = Math.Max(Number((string?)box.Attribute("nextId")) ?? 1, box.Elements(kind).Max(Id) + 1 ?? 1);
+        box.SetAttributeValue("nextId", next + 1);
+        return next;
+    }
+
+    /// <summary>Hand-written settings may have an id missing or twice: each gets one of its own.</summary>
+    private static void Number(XElement box, string kind)
+    {
+        var seen = new HashSet<int>();
+        foreach (var x in box.Elements(kind).ToList())
+            if (Id(x) is not { } id || !seen.Add(id)) { x.SetAttributeValue("id", Next(box, kind)); seen.Add(Id(x)!.Value); }
+        if (box.Attribute("nextId") is null) box.SetAttributeValue("nextId", (box.Elements(kind).Max(Id) ?? 0) + 1);
+    }
+
+    private static void Text(XElement x, string name, string? value)
+    {
+        var e = x.Element(name);
+        if (string.IsNullOrWhiteSpace(value)) { e?.Remove(); return; }
+        if (e is null) x.Add(e = new XElement(name));
+        e.Value = value.Replace("\r\n", "\n").Trim();
+    }
+}

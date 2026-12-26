@@ -14,7 +14,7 @@ public static class ExploreApi
     public sealed record ViewRequest(string? Name, string? Sql, string? Description, bool Replace = false, string? MadeBy = "user");
     public sealed record ReadOnlyRequest(bool ReadOnly);
     public sealed record CopyRequest(string? Source, string? Name, string? Description);
-    public sealed record ExploreRequest(string? Name, string? Folder, string? Sql, string? Layout, string[]? Owners = null);
+    public sealed record ExploreRequest(string? Name, string? Folder, string? Sql, string? Layout, string[]? Owners = null, string? TasksFrom = null);
 
     public static void Map(WebApplication app)
     {
@@ -67,7 +67,7 @@ public static class ExploreApi
             var owners = (req.Owners ?? []).Where(o => !string.IsNullOrWhiteSpace(o)).ToList();
             var known = store.Owners().Select(o => o.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (owners.FirstOrDefault(o => !known.Contains(o)) is { } unknown) throw new ExploreService.Problem($"Unknown owner: {unknown}");
-            var code = store.CreateExplore(req.Name.Trim(), Folder(req.Folder), new ExploreContent(req.Sql!.Trim(), req.Layout), owners);
+            var code = store.CreateExplore(req.Name.Trim(), Folder(req.Folder), new ExploreContent(req.Sql!.Trim(), req.Layout, req.TasksFrom is { } from ? store.LoadExplore(from)?.Settings : null), owners);
             return new { code };
         }));
         g.MapPut("/cv/{code}", (string code, ExploreRequest req, CustomViewStore store) => Do(() =>

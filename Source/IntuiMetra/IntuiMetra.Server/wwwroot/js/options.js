@@ -39,7 +39,7 @@
             if (b.dataset.section === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
         });
         document.querySelectorAll('.opt-main section').forEach(s => s.hidden = s.dataset.section !== name);
-        const wide = name === 'users' || name === 'groups';
+        const wide = name === 'users' || name === 'groups' || name === 'automation';
         document.querySelector('.opt').classList.toggle('opt-wide', wide);
         window.dispatchEvent(new CustomEvent('options-section', { detail: name }));
         if (wide) return;

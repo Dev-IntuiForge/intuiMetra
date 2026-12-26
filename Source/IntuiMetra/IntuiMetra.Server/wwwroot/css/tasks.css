@@ -1,0 +1,40 @@
+/* Automation tasks (tasks.js) and the site's lists, FTP sites and folders (destinations.js), M60. */
+.im-dlg:has(.im-tasks), .im-dlg:has(.im-task-form) { width: min(780px, calc(100vw - 32px)); }
+.im-form textarea, .im-form select { display: block; width: 100%; box-sizing: border-box; margin-top: 3px; border: 1px solid var(--im-border); border-radius: 4px; font: inherit; color: var(--im-fg); background: var(--im-input-bg); }
+.im-form select { height: 30px; padding: 0 6px; }
+.im-form textarea { padding: 6px 8px; resize: vertical; }
+.im-form input[readonly] { background: var(--im-hover); }
+.im-form [hidden], .im-tasks [hidden] { display: none !important; }
+.im-form .im-short { flex: 0 0 110px; }
+.im-tasks-soon { border-left: 3px solid var(--im-primary); padding-left: 8px; }
+.im-tasks-locked { color: var(--im-fg) !important; }
+.im-task { display: flex; align-items: center; gap: 12px; padding: 9px 2px; border-top: 1px solid var(--im-border); }
+.im-task:last-child { border-bottom: 1px solid var(--im-border); }
+.im-task-what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.im-task-what span { color: var(--im-muted); font-size: 12px; }
+.im-task-what .im-task-problem { color: var(--im-error); }
+.im-task-act { display: flex; gap: 4px; flex: none; }
+.im-task-act button, .im-task-add button, .im-task-file button { height: 28px; padding: 0 9px; border: 1px solid var(--im-border); border-radius: 4px; background: var(--im-input-bg); color: var(--im-fg); cursor: pointer; font: inherit; }
+.im-task-act button:hover:enabled, .im-task-add button:hover, .im-task-file button:hover:enabled { background: var(--im-hover); }
+.im-task-act button:disabled, .im-task-file button:disabled { opacity: .4; cursor: default; }
+.im-task-add { display: flex; gap: 8px; margin-top: 12px; }
+.im-task-error { padding: 8px 0 0; }
+.im-task-none { padding: 14px 2px; color: var(--im-muted); }
+.im-task-file { display: grid; grid-template-columns: minmax(0, 1.1fr) 140px minmax(0, 1.5fr) 30px; gap: 6px; align-items: center; margin-bottom: 6px; }
+.im-task-file select, .im-task-file input { margin: 0; }
+.im-task-file > button { grid-column: 4; padding: 0; }
+.im-task-file .im-check { grid-column: 1 / -1; margin: 0 0 4px; }
+.im-task-name { display: flex; align-items: center; gap: 4px; }
+.im-task-name i { font-style: normal; color: var(--im-muted); flex: none; }
+.im-link { border: 0; background: none; color: var(--im-primary); cursor: pointer; font: inherit; padding: 2px 0; margin-bottom: 8px; }
+.im-link:hover { text-decoration: underline; }
+.im-dest-part { margin-bottom: 26px; }
+.im-dest-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.im-dest-head h2 { font-size: 15px; margin: 0; }
+.im-dest-act { text-align: right; white-space: nowrap; }
+.im-dest-part table { table-layout: fixed; }
+.im-dest-part th:nth-child(1) { width: 22%; }
+.im-dest-part th:nth-child(3) { width: 26%; }
+.im-dest-part th:nth-child(4) { width: 180px; }
+.im-dest-part td { overflow-wrap: anywhere; }
+.im-dest-act button:disabled { opacity: .4; cursor: default; }

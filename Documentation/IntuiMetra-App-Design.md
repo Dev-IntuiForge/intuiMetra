@@ -435,7 +435,7 @@ A Custom View is a sequence of optional parts:
 | **Output** | Printer and print setup, file outputs (§6.6), or a data agent's output target with its map | Defaults offered, user may change them | Defaults applied without prompting |
 | **Post-process steps** (M29) | e.g. archive files, notify, run another data agent | — | Run by their conditions |
 
-### 5.1a Our settings inside the dashboard XML (M56, Jeff 2026-12-23; not built)
+### 5.1a Our settings inside the dashboard XML (M56, Jeff 2026-12-23; built for automation tasks 2026-12-26, §5.2)
 
 **Jeff:** an extra node in the dashboard XML is ignored when it's rendered, so our own settings (with subnodes), e.g. for automation, can travel with the dashboard definition.
 
@@ -526,6 +526,7 @@ So a setting never holds a user's or a site's own value, only a name for it:
 - **Our store takes the settings out first (Jeff, 2026-12-23: "preprocess by extracting settings before passing the xml to devexpress").** This is the main safeguard; `UserData` is the backstop for any path that misses it.
   - **A settings object for each open view (Jeff, 2026-12-23: "maintain a settings xml for every custom view in memory and add to the dashboard on save. on load, extract the settings back into our own settings xml object").**
   - **Load:** the store splits the saved XML in two: the dashboard, which goes to DevExpress, and our settings object. The designer, viewer, exports and automation all load this way. Bad settings then can't stop a dashboard opening.
+  - *Changed for tasks (2026-12-26): they save at once, not with the design (§5.2).*
   - **In the designer:** the page holds the settings object for the view it has open, and the Output tab edits it. A change marks the view as unsaved, like a design change, but isn't in DevExpress's undo.
   - **Save:** the page sends its settings with the design; the server checks them, adds them to DevExpress's XML and stores both as one definition. If a save arrives with no settings object, the server keeps the stored ones; it never treats *missing* as *empty*.
   - **Save as:** the same, under the new code, unsaved settings changes included.
@@ -659,9 +660,10 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 - **Only the server connects to PostgreSQL.** Central, the tray app and browsers use HTTPS to the server, so a PC with Central needs the server's address, not the database's.
 - **Printing and Office need a signed-in Windows user** (§5.4), so the tray app does those, on a PC that stays signed in. Those jobs depend on that PC.
 - **Folders are full network paths** (`\\server\share`): a service has no mapped drives, and its Windows account must be allowed to write there.
-- **Not built yet:** task lists; running jobs in the server (today the tray runner runs them all); the schedule in the tray app (today the Automation page is in Central); email and FTP.
+- **Built 2026-12-26:** the task lists (below).
+- **Not built yet:** running jobs in the server (today the tray runner runs them all, and not from the task lists); the schedule in the tray app (today the Automation page is in Central); email and FTP.
 
-**What a Custom View can send, and where (M60, Jeff 2026-12-26; not built).** Defined in Central, run by the server (M61).
+**What a Custom View can send, and where (M60, Jeff 2026-12-26).** Defined in Central (built 2026-12-26), run by the server (M61, not built).
 
 | What is sent | As |
 |---|---|
@@ -676,6 +678,22 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 - **Running:** the server's schedule (M61). A job names a Custom View; the server reads that view's tasks and does them, and the tray app does the printing and Office ones.
 - **Dates aren't automation's concern.** A dashboard and an Explore view each have their own starting range (M59, §5.12), and a run uses it. SQL that needs different dates doesn't use the parameters.
 - **Recommended:** a job can tick only some of a view's tasks; *Copy task from another view*; when to send (always, only with rows, only with new rows); a task's link to an element survives renaming it; a run sees the data of the person who last saved the job (M50).
+
+**The task lists, as built (2026-12-26).** Defining only: nothing is sent yet, and the window says so.
+- **Where:** *Tasks* on the designer's Home tab, and *Tasks…* on Explore's bar. Email lists, FTP sites and folders are in Options → *Where to send*, and can also be added from inside a task. Designers and administrators can change both.
+- **Stored in the view's definition:** a dashboard's in `UserData` → `Custom` → `Automation` (§5.1a). **An Explore view has no XML, so it keeps the same `Custom` node in its own column** (`metra.custom_view.settings_xml`); this settles O-M26.
+- **DevExpress never sees them.** The designer's and viewer's storages take the node out on load; saving a design puts the stored one back. Edit XML, packages, *Save as* and *keep both* carry it.
+- **Each task change saves at once, apart from the design** (as Settings does). This replaces §5.1a's plan for the open page to hold the settings until the design is saved: a design save and a task save then can't undo each other. Unsaved design changes are offered for saving first, because a task can name any element.
+- **Folders are named too,** like email lists and FTP sites, so a definition never holds a site's own path (§5.1a's rule).
+- **A task's link to an element:** by component name, with its caption. Renaming the element updates the task when the design is saved. If it's deleted, the task drops the component name and shows as broken: DevExpress may give a later element the same name, and the task would have sent that instead. An element changed into another kind is found again by its caption.
+- **Ids are never reused** (`nextId`), for tasks and for files, so a schedule can't end up pointing at another task.
+- **Settings a server doesn't know are kept** when a task is changed. Any name containing *password* is refused in Edit XML and in packages.
+- **Views that come with IntuiMetra, and read-only ones, are locked (M49):** tasks are part of the definition, so *Save as* first.
+- **A list, site or folder in use** can't be renamed or deleted. A package's preview names those its tasks need that the site hasn't set up.
+- **FTP passwords** are encrypted with the server's own keys and never sent to a page. Changing the server or user name asks for the password again. If the keys change (the development run and the Windows service have different ones), the site says the password must be entered again.
+- **Printing** offers Printer 1 to 3 (§5.1a), PDF only. A web page goes to a folder only. Explore sends data or a web page, not PDF.
+- **Database:** `Database/automation_tasks.sql`, run as postgres.
+- **To decide when sending is built:** the mail server's settings, and how SFTP checks it has reached the right server.
 
 **Automation means running one or more Custom Views automatically instead of interactively**, using what each one stores. For example:
 - A Custom View with a default printer and print setup **prints**.
@@ -1762,7 +1780,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M23 | Captions and translations: the picker saves captions in the dashboard (§4.10), but §4.8 translates only fields without one. Likely answer: a saved caption that equals a default is still translated, a typed one isn't. Also whether §4.8's load-time defaults are still wanted for fields added by hand |
 | O-M21 | Field picker (M54): whether default captions are for the whole site (as built) or each user's own; whether one caption for a field suits every view (*Units short* for negative stock also becomes the default in Stock on hand); whether field descriptions are translated as captions are |
 | O-M22 | Dates (built, M59, §5.12). Still open: a site setting for the first day of the week (Monday now), and fiscal periods. FQ360's hidden *Custom1* and *Custom2* were for a site's own ranges; left out for now (Jeff, 2026-12-26) |
-| O-M26 | Automation tasks (M60, §5.2): where an Explore view keeps its task list, as it has no dashboard XML |
+| O-M26 | Settled 2026-12-26: an Explore view keeps its task list in its own column, as the same XML node a dashboard has (§5.2) |
 | O-M24 | Data feeds (M55): which feeds run today and for whom; where the marketing opt-in is held in RP8 and RP9. Who delivers is settled: the server sends email and FTP (M61) |
 | O-M25 | Email billing (§5.11): IntuiForge's mail service, the client's own mail, or a choice; price per email or a monthly allowance |
 | O-M15 | Automation settings in a Custom View's Settings (M39): which settings, and how *Auto* shows progress and errors while it runs |
@@ -1780,7 +1798,7 @@ Closed: O-M20 (data scope, M50) on 2026-12-21; O-M3 (the viewer product name) by
 5. **Custom View table** and its manager in Central, including pre- and post-process steps.
 6. **Web viewer:** the selector, dashboard URLs, viewer-only, HTTPS, sign-in, floating seats, device tokens.
 7. **RP9 data agent input** (D82) with run logging (§6.7). *First slice built 2026-12-22: masters, receipts, POs and TOs (§6.1b). Next: vouchers, slips and adjustments, with stock movements.*
-8. **Automation (§5.2, M61):** task lists in Central; the schedule, delivery (email, FTP, folders) and run log in the server; the tray app for the schedule, printing and Office; steps. *Spike: the Automation page, the runner, file output and the run log are built (§5.2).*
+8. **Automation (§5.2, M61):** task lists in Central (built 2026-12-26); the schedule, delivery (email, FTP, folders) and run log in the server; the tray app for the schedule, printing and Office; steps. *Spike: the Automation page, the runner, file output and the run log are built (§5.2).*
 9. **Output layers:** map designer, formats (XML, fixed format), delivery (folder, FTP), confirmation, custom steps, dry run. First targets: RP9 ECM, then Shopify and SAP-style files.
 10. **Custom View packages:** export and import in Central, server-side import for canned installs, versions and conflict handling (§5.6).
 11. **AI agent tooling** on top of the validator.

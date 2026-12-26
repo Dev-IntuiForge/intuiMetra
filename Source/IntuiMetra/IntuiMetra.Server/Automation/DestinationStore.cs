@@ -1,0 +1,185 @@
+using System.Net.Mail;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using IntuiMetra.Server.Storage;
+using Microsoft.AspNetCore.DataProtection;
+using Npgsql;
+
+namespace IntuiMetra.Server.Automation;
+
+public sealed record EmailList(string Name, string[] To, string[] Cc, string[] Bcc);
+/// <summary>PasswordLost: saved, but this server can't read it (another PC's or account's keys), so it must be entered again.</summary>
+public sealed record FtpSite(string Name, string Protocol, string Host, int? Port, string? Folder, string? UserName, bool HasPassword, bool PasswordLost);
+public sealed record OutputFolder(string Name, string Path);
+
+/// <summary>A list, site or folder to save. Was: its name before, or null for a new one. Password: null
+/// keeps the saved one, empty removes it.</summary>
+public sealed record DestinationRequest(string? Was, string? Name, string? To, string? Cc, string? Bcc,
+    string? Protocol, string? Host, int? Port, string? Folder, string? UserName, string? Password, string? Path);
+
+/// <summary>
+/// The site's named email lists, FTP sites and folders (M60). A Custom View's tasks hold only the name, so a
+/// definition can go to another site and no password is ever in one.
+/// </summary>
+public sealed class DestinationStore(ServerSettings settings, CustomViewStore views, IDataProtectionProvider protection)
+{
+    private readonly IDataProtector _protector = protection.CreateProtector("IntuiMetra.FtpSite.v1");
+
+    private NpgsqlConnection Open()
+    {
+        var c = new NpgsqlConnection(settings.MetadataConnection);
+        c.Open();
+        return c;
+    }
+
+    private static string Table(string kind) => kind switch
+    {
+        "email" => "metra.email_list", "ftp" => "metra.ftp_site", "folder" => "metra.output_folder",
+        _ => throw new KeyNotFoundException("There are email lists, FTP sites and folders."),
+    };
+
+    private static string What(string kind) => kind switch { "email" => "email list", "ftp" => "FTP site", _ => "folder" };
+
+    private static List<T> Read<T>(NpgsqlConnection c, string sql, Func<NpgsqlDataReader, T> row)
+    {
+        using var cmd = new NpgsqlCommand(sql, c);
+        using var r = cmd.ExecuteReader();
+        var list = new List<T>();
+        while (r.Read()) list.Add(row(r));
+        return list;
+    }
+
+    public List<EmailList> EmailLists()
+    {
+        using var c = Open();
+        return Read(c, "SELECT name, to_addresses, cc_addresses, bcc_addresses FROM metra.email_list ORDER BY lower(name)",
+            r => new EmailList(r.GetString(0), r.GetFieldValue<string[]>(1), r.GetFieldValue<string[]>(2), r.GetFieldValue<string[]>(3)));
+    }
+
+    public List<FtpSite> FtpSites()
+    {
+        using var c = Open();
+        return Read(c, "SELECT name, protocol, host, port, folder, user_name, password_enc FROM metra.ftp_site ORDER BY lower(name)", r =>
+        {
+            var password = r.IsDBNull(6) ? null : r.GetString(6);
+            return new FtpSite(r.GetString(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetInt32(3), r.IsDBNull(4) ? null : r.GetString(4),
+                r.IsDBNull(5) ? null : r.GetString(5), password is not null, password is not null && !Readable(password));
+        });
+    }
+
+    public List<OutputFolder> Folders()
+    {
+        using var c = Open();
+        return Read(c, "SELECT name, path FROM metra.output_folder ORDER BY lower(name)", r => new OutputFolder(r.GetString(0), r.GetString(1)));
+    }
+
+    /// <summary>Whether the site has a list, FTP site or folder of that name (case ignored).</summary>
+    public Func<string, string, bool> Known()
+    {
+        using var c = Open();
+        var all = Read(c, "SELECT 'email', lower(name) FROM metra.email_list UNION ALL SELECT 'ftp', lower(name) FROM metra.ftp_site UNION ALL SELECT 'folder', lower(name) FROM metra.output_folder",
+            r => (r.GetString(0), r.GetString(1))).ToHashSet();
+        return (kind, name) => all.Contains((kind, name.Trim().ToLowerInvariant()));
+    }
+
+    private bool Readable(string text)
+    {
+        try { _protector.Unprotect(text); return true; }
+        catch (CryptographicException) { return false; }
+    }
+
+    // ---- where they're used ----
+
+    /// <summary>Every view with tasks, and its tasks.</summary>
+    public List<(CustomViewInfo View, List<TaskItem> Tasks)> InUse() =>
+        views.WithSettings().Select(v => (v.View, TaskList.Read(v.Settings))).Where(v => v.Item2.Count > 0).ToList();
+
+    public static List<string> UsedBy(IEnumerable<(CustomViewInfo View, List<TaskItem> Tasks)> use, string kind, string name) =>
+        use.Where(v => v.Tasks.Any(t => t.Method == kind && string.Equals(t.To, name, StringComparison.OrdinalIgnoreCase))).Select(v => v.View.Name).ToList();
+
+    // ---- saving ----
+
+    public void Save(string kind, DestinationRequest r, string? user)
+    {
+        var table = Table(kind);
+        var name = r.Name?.Trim();
+        if (string.IsNullOrEmpty(name)) throw new InvalidOperationException($"Give the {What(kind)} a name.");
+        if (name.Length > 60) throw new InvalidOperationException("A name can be up to 60 characters.");
+        if (r.Was is { } was && !string.Equals(was, name, StringComparison.OrdinalIgnoreCase)) Unused(kind, was, "renamed");
+
+        // Null values here mean the database's NULL.
+        var values = new Dictionary<string, object?> { ["name"] = name, ["modified_by"] = user };
+        switch (kind)
+        {
+            case "email":
+                var to = Addresses(r.To); var cc = Addresses(r.Cc); var bcc = Addresses(r.Bcc);
+                if (to.Length + cc.Length + bcc.Length == 0) throw new InvalidOperationException("Add at least one email address.");
+                values["to_addresses"] = to; values["cc_addresses"] = cc; values["bcc_addresses"] = bcc;
+                break;
+            case "folder":
+                values["path"] = FullPath(r.Path);
+                break;
+            default:
+                var host = r.Host?.Trim();
+                if (r.Protocol is not ("sftp" or "ftps" or "ftp")) throw new InvalidOperationException("Choose SFTP, FTPS or FTP.");
+                if (string.IsNullOrEmpty(host) || Uri.CheckHostName(host) == UriHostNameType.Unknown)
+                    throw new InvalidOperationException("Give the server's name or address only, such as ftp.example.com: the folder and port have their own boxes.");
+                if (r.Port is < 1 or > 65535) throw new InvalidOperationException("A port is 1 to 65535. Leave it blank for the usual one.");
+                var userName = string.IsNullOrWhiteSpace(r.UserName) ? null : r.UserName.Trim();
+                values["protocol"] = r.Protocol; values["host"] = host; values["port"] = r.Port;
+                values["folder"] = string.IsNullOrWhiteSpace(r.Folder) ? null : r.Folder.Trim(); values["user_name"] = userName;
+                if (r.Password is { } p) values["password_enc"] = p.Length == 0 ? null : _protector.Protect(p);
+                else if (r.Was is not null && FtpSites().Find(f => Same(f.Name, r.Was)) is { HasPassword: true } old
+                         && (!Same(old.Host, host) || old.Protocol != r.Protocol || old.Port != r.Port || old.UserName != userName))
+                    // A saved password only ever goes to the server it was saved for.
+                    throw new InvalidOperationException("Enter the password again: the server or user name has changed.");
+                break;
+        }
+
+        using var c = Open();
+        var set = values.Keys.ToList();
+        using var cmd = new NpgsqlCommand(r.Was is null
+            ? $"INSERT INTO {table} ({string.Join(", ", set)}) VALUES ({string.Join(", ", set.Select(k => "@" + k))})"
+            : $"UPDATE {table} SET {string.Join(", ", set.Select(k => $"{k} = @{k}"))}, modified_local = localtimestamp(0) WHERE lower(name) = lower(@was)", c);
+        foreach (var (k, v) in values) cmd.Parameters.AddWithValue(k, v ?? DBNull.Value);
+        if (r.Was is not null) cmd.Parameters.AddWithValue("was", r.Was);
+        try { if (cmd.ExecuteNonQuery() == 0) throw new KeyNotFoundException($"That {What(kind)} has been deleted."); }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+        { throw new InvalidOperationException($"There's already {(kind == "email" || kind == "ftp" ? "an" : "a")} {What(kind)} called \u201C{name}\u201D."); }
+    }
+
+    public void Delete(string kind, string name)
+    {
+        var table = Table(kind);
+        Unused(kind, name, "deleted");
+        using var c = Open();
+        using var cmd = new NpgsqlCommand($"DELETE FROM {table} WHERE lower(name) = lower(@n)", c);
+        cmd.Parameters.AddWithValue("n", name);
+        if (cmd.ExecuteNonQuery() == 0) throw new KeyNotFoundException($"That {What(kind)} has already been deleted.");
+    }
+
+    /// <summary>Tasks refer to it by name, so while any does it keeps its name.</summary>
+    private void Unused(string kind, string name, string change)
+    {
+        var by = UsedBy(InUse(), kind, name);
+        if (by.Count > 0) throw new InvalidOperationException($"\u201C{name}\u201D can't be {change}: it's used by the tasks of {string.Join(", ", by)}.");
+    }
+
+    private static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+    private static string[] Addresses(string? text) =>
+        Regex.Split(text ?? "", @"[;,\r\n]+").Select(a => a.Trim()).Where(a => a.Length > 0).Select(a =>
+            MailAddress.TryCreate(a, out var m) && m.Address == a && m.Host.Contains('.') ? a
+                : throw new InvalidOperationException($"\u201C{a}\u201D isn't an email address. Separate addresses with a semicolon or a new line."))
+        .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
+    private static string FullPath(string? path)
+    {
+        var p = path?.Trim().TrimEnd('\\');
+        var share = p is not null && Regex.IsMatch(p, @"^\\\\[^\\/:*?""<>|]+\\[^\\/:*?""<>|]+(\\[^\\/:*?""<>|]+)*$");
+        var local = p is not null && Regex.IsMatch(p, @"^[A-Za-z]:\\[^\\/:*?""<>|]+(\\[^\\/:*?""<>|]+)*$");
+        if (!share && !local || p!.Split('\\').Any(x => x is ".." or "."))
+            throw new InvalidOperationException(@"Give the full path: \\server\share\folder, or a folder on the server PC's own disk such as D:\Reports.");
+        return p;
+    }
+}
