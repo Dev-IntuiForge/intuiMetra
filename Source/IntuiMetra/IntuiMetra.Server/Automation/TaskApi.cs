@@ -24,6 +24,9 @@ public static class TaskApi
             catch (LockedViewException ex) { return Say(ex.Message, 403); }
             catch (KeyNotFoundException ex) { return Say(ex.Message, 404); }
             catch (InvalidOperationException ex) { return Say(ex.Message, 400); }
+            // A server nobody has approved yet: the page shows who it says it is and asks.
+            catch (IdentityProblem ex) { return Results.Json(new { error = ex.Message, identity = ex.Identity }, statusCode: 409); }
+            catch (SendProblem ex) { return Say(ex.Message, 400); }
         });
 
         // ---- the site's lists ----
@@ -33,7 +36,7 @@ public static class TaskApi
             return new
             {
                 email = store.EmailLists().Select(x => new { x.Name, x.To, x.Cc, x.Bcc, usedBy = DestinationStore.UsedBy(use, "email", x.Name) }),
-                ftp = store.FtpSites().Select(x => new { x.Name, x.Protocol, x.Host, x.Port, x.Folder, x.UserName, x.HasPassword, x.PasswordLost, usedBy = DestinationStore.UsedBy(use, "ftp", x.Name) }),
+                ftp = store.FtpSites().Select(x => new { x.Name, x.Protocol, x.Host, x.Port, x.Folder, x.UserName, x.HasPassword, x.PasswordLost, x.TrustedKey, x.RenameAfter, usedBy = DestinationStore.UsedBy(use, "ftp", x.Name) }),
                 folder = store.Folders().Select(x => new { x.Name, x.Path, usedBy = DestinationStore.UsedBy(use, "folder", x.Name) }),
             };
         });
@@ -51,13 +54,42 @@ public static class TaskApi
             return Results.NoContent();
         });
 
+        // Signs in with what the form holds, before it's saved.
+        api.MapPost("/destinations/ftp/check", async (DestinationRequest req, Sending sending, HttpContext http) => { await sending.CheckFtp(req, http.RequestAborted); return Results.NoContent(); });
+
+        // ---- the mail server: any designer sees whether there is one, an administrator sets it ----
+        api.MapGet("/mail", (HttpContext http, UserStore users, MailServerStore mail) =>
+        {
+            var m = mail.Get();
+            var admin = Session.MayManageUsers(http, users);
+            return new { set = m is not null, m?.FromAddress, m?.SecretLost, mayChange = admin,
+                server = m is null || !admin ? null : new { m.Host, m.Port, m.Security, m.SignIn, m.UserName, m.Tenant, m.ClientId, hasSecret = m.Secret is not null, m.FromAddress, m.FromName, m.TrustedKey } };
+        });
+        var mailAdmin = api.MapGroup("/mail");
+        mailAdmin.AddEndpointFilter(async (ctx, next) => Session.MayManageUsers(ctx.HttpContext, ctx.HttpContext.RequestServices.GetRequiredService<UserStore>())
+            ? await next(ctx) : Results.Json(new { error = "Only an administrator can change the mail server." }, statusCode: 403));
+        mailAdmin.MapPut("", (MailServerRequest req, HttpContext http, UserStore users, MailServerStore mail, ILogger<MailServerStore> log) =>
+        {
+            var me = Session.User(http, users)?.Login;
+            mail.Save(mail.Read(req), me);
+            log.LogInformation("Automation: {User} saved the mail server {Host}", me, req.Host);
+            return Results.NoContent();
+        });
+        mailAdmin.MapDelete("", (HttpContext http, UserStore users, MailServerStore mail, ILogger<MailServerStore> log) =>
+        {
+            mail.Delete();
+            log.LogInformation("Automation: {User} removed the mail server", Session.User(http, users)?.Login);
+            return Results.NoContent();
+        });
+        mailAdmin.MapPost("/test", async (MailServerRequest req, Sending sending, HttpContext http) => { await sending.TestMail(req, http.RequestAborted); return Results.NoContent(); });
+
         // ---- a view's tasks ----
         // Every view's tasks, for Copy from another view.
         api.MapGet("/views", (DestinationStore store) => store.InUse().Select(v => new { v.View.Code, v.View.Name, tasks = v.Tasks.Select(t => new { t.Id, t.Name }) }));
 
-        api.MapGet("/views/{code}", (string code, CustomViewStore views, DestinationStore store, RunStore runs) => Describe(Find(views, code), views, store, runs));
+        api.MapGet("/views/{code}", (string code, CustomViewStore views, DestinationStore store, RunStore runs, Sending sending) => Describe(Find(views, code), views, store, runs, sending));
 
-        api.MapPut("/views/{code}", (string code, TaskItem task, CustomViewStore views, DestinationStore store, RunStore runs) =>
+        api.MapPut("/views/{code}", (string code, TaskItem task, CustomViewStore views, DestinationStore store, RunStore runs, Sending sending) =>
         {
             var view = Find(views, code);
             var known = store.Known();
@@ -67,28 +99,28 @@ public static class TaskApi
                 if (TaskList.Problem(task, view.IsExplore, elements, known) is { } bad) throw new InvalidOperationException(bad);
                 TaskList.Save(settings, task, elements);
             });
-            return Describe(view, views, store, runs);
+            return Describe(view, views, store, runs, sending);
         });
-        api.MapDelete("/views/{code}/{id:int}", (string code, int id, CustomViewStore views, DestinationStore store, RunStore runs) =>
+        api.MapDelete("/views/{code}/{id:int}", (string code, int id, CustomViewStore views, DestinationStore store, RunStore runs, Sending sending) =>
         {
             var view = Find(views, code);
             views.EditSettings(view.Code, (settings, _) => TaskList.Delete(settings, id));
-            return Describe(view, views, store, runs);
+            return Describe(view, views, store, runs, sending);
         });
-        api.MapPut("/views/{code}/order", (string code, OrderRequest req, CustomViewStore views, DestinationStore store, RunStore runs) =>
+        api.MapPut("/views/{code}/order", (string code, OrderRequest req, CustomViewStore views, DestinationStore store, RunStore runs, Sending sending) =>
         {
             var view = Find(views, code);
             views.EditSettings(view.Code, (settings, _) => TaskList.Order(settings, req.Ids));
-            return Describe(view, views, store, runs);
+            return Describe(view, views, store, runs, sending);
         });
-        api.MapPost("/views/{code}/copy", (string code, CopyRequest req, CustomViewStore views, DestinationStore store, RunStore runs) =>
+        api.MapPost("/views/{code}/copy", (string code, CopyRequest req, CustomViewStore views, DestinationStore store, RunStore runs, Sending sending) =>
         {
             var view = Find(views, code);
             var from = Find(views, req.From);
             var same = from.Code == view.Code;
             var source = views.Settings(from.Code);
             views.EditSettings(view.Code, (settings, dashboard) => TaskList.Copy(settings, source, req.TaskId, same, TaskList.Elements(dashboard)));
-            return Describe(view, views, store, runs);
+            return Describe(view, views, store, runs, sending);
         });
         MapRuns(api);
     }
@@ -123,7 +155,7 @@ public static class TaskApi
     private static CustomViewInfo Find(CustomViewStore views, string code) =>
         views.Get(code) ?? throw new KeyNotFoundException($"Custom View '{code}' does not exist");
 
-    private static object Describe(CustomViewInfo view, CustomViewStore views, DestinationStore store, RunStore runs)
+    private static object Describe(CustomViewInfo view, CustomViewStore views, DestinationStore store, RunStore runs, Sending sending)
     {
         var dashboard = view.IsExplore ? null : views.Load(view.Code);
         var elements = TaskList.Elements(dashboard);
@@ -140,7 +172,7 @@ public static class TaskApi
                 // Elements by the name they have now.
                 task = t with { Outputs = t.Outputs!.Select(o => o.Source == "element" && TaskList.Find(o, elements) is { } e ? o with { Ref = e.Ref, Caption = e.Caption } : o).ToList() },
                 problem = TaskList.Problem(t, view.IsExplore, elements, known),
-                notYet = TaskList.Problem(t, view.IsExplore, elements, known) is null ? TaskList.NotYet(t) : null,
+                notYet = TaskList.Problem(t, view.IsExplore, elements, known) is null ? TaskList.NotYet(t) ?? sending.NotReady(t) : null,
                 last = latest.TryGetValue(t.Id!.Value, out var run) ? Show(run) : null,
             }),
         };

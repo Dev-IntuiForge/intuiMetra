@@ -273,6 +273,29 @@ window.intuiMetra = (function () {
         }
     });
 
+    // The open-source libraries IntuiMetra uses, with their licences, in a window of their own over About.
+    const openSource = $('openSource');
+    $('openSourceButton').addEventListener('click', async () => {
+        const list = $('openSourceList');
+        openSource.showModal();
+        if (list.childElementCount) return;
+        try {
+            const index = await (await fetch('/licences/open-source.json')).json();
+            for (const x of index) {
+                const item = document.createElement('details'), head = document.createElement('summary'), name = document.createElement('strong'), text = document.createElement('pre');
+                name.textContent = x.name;
+                head.append(name, ` ${x.version ?? ''} `, Object.assign(document.createElement('small'), { textContent: `${x.licence}. ${x.use}` }));
+                item.append(head, text);
+                item.addEventListener('toggle', async () => {
+                    if (!item.open || text.textContent) return;
+                    text.textContent = 'Loading…';
+                    try { const r = await fetch('/licences/' + x.file); if (!r.ok) throw 0; text.textContent = await r.text(); } catch { text.textContent = ''; item.open = false; }
+                });
+                list.append(item);
+            }
+        } catch { list.textContent = 'Could not read the list from the server.'; }
+    });
+
     restoreFilters();
     select(window.intuiMetraCurrent);
     loaded = window.intuiMetraCurrent;   // a direct link opens running

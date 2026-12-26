@@ -15,7 +15,7 @@ namespace IntuiMetra.Server.Automation;
 /// be made no step runs. Trying again uses the same files and does only the steps that haven't worked. A run holds
 /// the data its user may see (M50).
 /// </summary>
-public sealed class TaskRunner(RunStore store, CustomViewStore views, DestinationStore places, ExploreService explore, ScopeService scope, UserStore users,
+public sealed class TaskRunner(RunStore store, CustomViewStore views, DestinationStore places, Sending sending, ExploreService explore, ScopeService scope, UserStore users,
     ServerSettings settings, LicenceService licences, IConfiguration config, ILogger<TaskRunner> log) : BackgroundService
 {
     private readonly SemaphoreSlim _ask = new(0);
@@ -51,7 +51,7 @@ public sealed class TaskRunner(RunStore store, CustomViewStore views, Destinatio
     private static bool Ready(TaskRun run) => run.KeptIn is not null && run.Files.Count == run.Definition.Outputs!.Count && run.Files.All(f => File.Exists(Path.Combine(run.KeptIn, f.Name)));
 
     private string? Cant(CustomViewInfo view, TaskItem task) =>
-        TaskList.Problem(task, view.IsExplore, view.IsExplore ? [] : TaskList.Elements(views.Load(view.Code)), places.Known()) ?? TaskList.NotYet(task);
+        TaskList.Problem(task, view.IsExplore, view.IsExplore ? [] : TaskList.Elements(views.Load(view.Code)), places.Known()) ?? TaskList.NotYet(task) ?? sending.NotReady(task);
 
     public void SaveArchive(string? folder, int keepDays)
     {
@@ -253,22 +253,42 @@ public sealed class TaskRunner(RunStore store, CustomViewStore views, Destinatio
             var state = run.Steps[i];
             if (state.Status == "done") continue;
             var step = run.Definition.Steps!.First(s => s.Id == state.Id);
-            void Set(string status, string? message) { run.Steps[i] = state with { Status = status, Message = message, At = DateTime.Now }; store.Progress(run); }
+            void Set(string status, string? message) { run.Steps[i] = run.Steps[i] with { Status = status, Message = message, At = DateTime.Now }; store.Progress(run); }
+            void Sent(string file) { run.Steps[i] = run.Steps[i] with { Sent = [.. run.Steps[i].Sent ?? [], file] }; store.Progress(run); }
+            void Fail(string message)
+            {
+                if (run.Steps[i].Sent is { Count: > 0 } sent) message = $"{message.TrimEnd('.')}. Already there, and not sent again: {string.Join(", ", sent)}.";
+                Set("failed", message);
+                store.Event("warning", "STEP_FAILED", $"{what}: {Named(state)} failed: {message}", run, state.Id);
+            }
             Set("running", null);
             for (var attempt = 0; ; attempt++)
             {
                 try
                 {
-                    var done = CopyToFolder(run, step);
+                    var had = run.Steps[i].Sent ?? [];
+                    var done = step.Kind switch
+                    {
+                        "email" => await sending.Email(run, step, stop),
+                        "ftp" => await sending.Ftp(run, step, had, Sent, stop),
+                        "folder" => CopyToFolder(run, step, had, Sent),
+                        _ => throw new InvalidOperationException("This version of IntuiMetra can't do that step."),
+                    };
                     Set("done", done);
                     if (attempt > 0) store.Event("warning", "STEP_RETRIED", $"{what}: {Named(state)} worked at attempt {attempt + 1}.", run, state.Id);
                     break;
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or SendProblem)
                 {
-                    if (ex is not InvalidOperationException && attempt < Waits.Length) { await Task.Delay(Waits[attempt], stop); continue; }
-                    Set("failed", ex.Message);
-                    store.Event("warning", "STEP_FAILED", $"{what}: {Named(state)} failed: {ex.Message}", run, state.Id);
+                    if (ex is IOException or UnauthorizedAccessException or SendProblem { Retry: true } && attempt < Waits.Length) { await Task.Delay(Waits[attempt], stop); continue; }
+                    Fail(ex.Message);
+                    break;
+                }
+                // Anything else a mail or FTP server can cause: this step failed, not the whole runner.
+                catch (Exception ex) when (ex is not (Npgsql.NpgsqlException or OperationCanceledException))
+                {
+                    log.LogWarning(ex, "Automation: step {Step} of run {Run} failed", state.Id, run.Id);
+                    Fail(ex.Message);
                     break;
                 }
             }
@@ -281,7 +301,7 @@ public sealed class TaskRunner(RunStore store, CustomViewStore views, Destinatio
 
     /// <summary>Every file is written beside its place under another name first, then renamed, so nothing watching
     /// the folder picks up half a file. One of the same name is replaced.</summary>
-    private string CopyToFolder(TaskRun run, TaskStep step)
+    private string CopyToFolder(TaskRun run, TaskStep step, List<string> had, Action<string> sent)
     {
         var folder = places.Folders().FirstOrDefault(f => string.Equals(f.Name, step.To, StringComparison.OrdinalIgnoreCase))?.Path ?? throw new InvalidOperationException("This site has no folder of that name.");
         if (!Directory.Exists(folder)) throw new IOException($"The folder {folder} doesn't exist, or {Environment.UserName}, the account IntuiMetra's server runs as, can't open it.");
@@ -289,7 +309,7 @@ public sealed class TaskRunner(RunStore store, CustomViewStore views, Destinatio
         var parts = new List<(string Part, string Name)>();
         try
         {
-            foreach (var f in files)
+            foreach (var f in files.Where(f => !had.Contains(f.Name)))
             {
                 var part = Path.Combine(folder, $"~{Guid.NewGuid():N}.im-part");
                 parts.Add((part, f.Name));
@@ -297,8 +317,11 @@ public sealed class TaskRunner(RunStore store, CustomViewStore views, Destinatio
                 catch (UnauthorizedAccessException) { throw new IOException($"{Environment.UserName}, the account IntuiMetra's server runs as, can't write to {folder}."); }
             }
             foreach (var (part, name) in parts)
+            {
                 try { File.Move(part, Path.Combine(folder, name), true); }
                 catch (UnauthorizedAccessException) { throw new IOException($"{name} in {folder} can't be replaced: it's open in another program, or read-only."); }
+                sent(name);
+            }
         }
         finally { foreach (var (part, _) in parts) try { File.Delete(part); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log.LogWarning("Automation: couldn't remove {File}: {Error}", part, ex.Message); } }
         return $"{files.Count} file{(files.Count == 1 ? "" : "s")} copied to {folder}";

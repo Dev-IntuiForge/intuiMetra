@@ -137,3 +137,13 @@ dialog.about::backdrop { background: var(--im-backdrop); }
 .sb-licence { font-weight: 600; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb-licence[data-level="bad"] { color: var(--im-error); }
 .sb-licence[data-level="warn"] { color: var(--im-warn); }
+
+/* Open-source licences, over About */
+dialog.open-source { width: min(640px, calc(100vw - 32px)); }
+.open-source p { margin: 0 20px 8px; color: var(--im-muted); }
+#openSourceList { margin: 0 20px; max-height: 56vh; overflow: auto; border: 1px solid var(--im-line); border-radius: 6px; }
+#openSourceList details + details { border-top: 1px solid var(--im-line); }
+#openSourceList summary { padding: 7px 10px; cursor: pointer; }
+#openSourceList summary small { color: var(--im-muted); }
+#openSourceList pre { margin: 0; padding: 4px 12px 12px; font: 12px/1.45 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.open-source footer { justify-content: flex-end; }

@@ -14,7 +14,7 @@ window.intuiMetraDestinations = (function () {
         const text = await r.text();
         let data = null;
         try { data = text ? JSON.parse(text) : null; } catch { /* a page, not JSON */ }
-        if (!r.ok) throw new Error(data?.error || `The server answered ${r.status}.`);
+        if (!r.ok) throw Object.assign(new Error(data?.error || `The server answered ${r.status}.`), { identity: data?.identity });
         return data;
     }
     const load = () => send('GET', api);
@@ -33,11 +33,43 @@ window.intuiMetraDestinations = (function () {
             <div class="im-form-row"><label>User name<input name="userName" value="${esc(x?.userName)}" autocomplete="off" spellcheck="false"></label>
             <label>Password<input name="password" type="password" autocomplete="new-password" placeholder="${x?.passwordLost ? 'enter it again' : x?.hasPassword ? 'saved' : ''}"></label></div>
             ${x?.hasPassword ? '<label class="im-check"><input type="checkbox" name="noPassword"> <span>Remove the saved password</span></label>' : ''}
+            <label class="im-check"><input type="checkbox" name="renameAfter"${x?.renameAfter === false ? '' : ' checked'}> <span>Upload under a temporary name first, then rename, so nothing picks up half a file</span></label>
+            <div class="im-dest-check"><button type="button" class="opt-button" data-check>Check connection</button> <span role="status"></span></div>
             <p class="im-form-note">${x?.passwordLost ? 'The saved password can’t be read on this server, so enter it again. ' : ''}The password is encrypted, and is never shown or put in a Custom View.</p>`,
         folder: x => `
             <label>Full path<input name="path" value="${esc(x?.path)}" placeholder="\\\\server\\share\\Reports" autocomplete="off" spellcheck="false"></label>
             <p class="im-form-note">As the IntuiMetra Server PC sees it: a network share, or a folder on that PC’s own disk. A mapped drive such as S: won’t work, because the server runs without anyone signed in.</p>`
     };
+
+    // A server that has to be recognised before anything is sent to it. Resolves with its key when approved.
+    async function approve(identity, host) {
+        const key = identity.kind === 'key';
+        const yes = await imDialog({
+            title: identity.changed ? 'This server has changed' : 'Is this the right server?', wide: true,
+            body: `<div class="im-form"><p>${identity.changed ? `<strong>${esc(host)}</strong> no longer shows the ${identity.kind} you approved before. Its owner may have replaced it, or this may be another server in its place.`
+                : key ? `<strong>${esc(host)}</strong> hasn’t been used before. SFTP servers have no certificate, so IntuiMetra can’t tell by itself that it’s the right one.`
+                : `<strong>${esc(host)}</strong>: ${esc(identity.detail)}`}</p>
+                <p>Its fingerprint is</p><p><code class="im-print">${esc(identity.fingerprint)}</code></p>
+                <p>Check it with whoever runs the server. Once approved, IntuiMetra sends nothing, not even the password, to a server that shows a different one.</p></div>`,
+            buttons: [{ text: 'Cancel', value: null, primary: true }, { text: 'Approve', value: true }]
+        });
+        return yes ? identity.fingerprint : null;
+    }
+
+    // Tries something, asking about a server that isn't known yet and then trying again with its key.
+    async function attempt(status, busy, done, host, approved, go) {
+        const say = (text, bad) => { status.className = bad ? 'opt-error' : 'opt-hint'; status.textContent = text; };
+        say(busy);
+        try { await go(); say(done); }
+        catch (e) {
+            if (!e.identity) { say(e.message, true); return; }
+            const key = await approve(e.identity, host);
+            if (!key) { say('Not approved, so nothing was sent.', true); return; }
+            approved(key);
+            say(busy);
+            try { await go(); say(done + ' Save to keep the approval.'); } catch (again) { say(again.message, true); }
+        }
+    }
 
     // Adds or changes one. Resolves with its name, or null when cancelled.
     async function edit(kind, x) {
@@ -46,21 +78,32 @@ window.intuiMetraDestinations = (function () {
         const used = x?.usedBy?.length ? `<p class="im-form-note">Used by the tasks of ${esc(x.usedBy.join(', '))}, so its name stays; other changes apply to them all.</p>` : '';
         body.innerHTML = `<label>Name<input name="name" maxlength="60" value="${esc(x?.name)}" autocomplete="off"${used ? ' readonly' : ' autofocus'}></label>${used}${forms[kind](x)}`;
         const get = n => body.querySelector(`[name=${n}]`);
-        if (kind === 'ftp') get('protocol').value = x?.protocol || 'sftp';
+        const v = n => get(n)?.value ?? null;
+        let trusted = null;   // a key approved in this form
+        const request = () => ({
+            was: x?.name ?? null, name: v('name').trim(), to: v('to'), cc: v('cc'), bcc: v('bcc'), protocol: v('protocol'), host: v('host'), port: get('port')?.value ? Number(get('port').value) : null,
+            folder: v('folder'), userName: v('userName'), password: v('password') || (get('noPassword')?.checked ? '' : null), path: v('path'), trustedKey: trusted, renameAfter: get('renameAfter')?.checked ?? null
+        });
+        if (kind === 'ftp') {
+            get('protocol').value = x?.protocol || 'sftp';
+            const check = body.querySelector('[data-check]'), status = body.querySelector('.im-dest-check [role=status]');
+            for (const n of ['protocol', 'host', 'port']) get(n).addEventListener('input', () => { trusted = null; status.textContent = ''; });
+            check.addEventListener('click', async () => {
+                check.disabled = true;
+                await attempt(status, 'Connecting…', 'Signed in' + (v('folder') ? ' and found the folder.' : '.') + ' Nothing was written.', v('host'), key => { trusted = key; }, () => send('POST', `${api}/ftp/check`, request()));
+                check.disabled = false;
+            });
+        }
         let name = null;
         const ok = await imDialog({
             title: x ? kinds[kind].title : `New ${kinds[kind].one}`, body, wide: true,
             buttons: [{ text: 'Cancel', value: null }, { text: 'Save', value: true, primary: true }],
             validate: async () => {
-                const v = n => get(n)?.value ?? null;
                 const typed = get('port');
                 if (typed && !typed.validity.valid) return 'A port is 1 to 65535. Leave it blank for the usual one.';
                 name = v('name').trim();
                 try {
-                    await send('PUT', `${api}/${kind}`, {
-                        was: x?.name ?? null, name, to: v('to'), cc: v('cc'), bcc: v('bcc'), protocol: v('protocol'), host: v('host'), port: typed?.value ? Number(typed.value) : null,
-                        folder: v('folder'), userName: v('userName'), password: v('password') || (get('noPassword')?.checked ? '' : null), path: v('path')
-                    });
+                    await send('PUT', `${api}/${kind}`, request());
                     return null;
                 } catch (e) { return e.message; }
             }
@@ -78,9 +121,87 @@ window.intuiMetraDestinations = (function () {
 
     const about = {
         email: x => { const n = x.to.length + x.cc.length + x.bcc.length; return n <= 2 ? [...x.to, ...x.cc, ...x.bcc].join(', ') : `${n} addresses`; },
-        ftp: x => `${x.protocol.toUpperCase()} ${x.host}${x.port ? ':' + x.port : ''}${x.folder ? ', ' + x.folder : ''}${x.passwordLost ? ' (enter the password again)' : ''}`,
+        ftp: x => `${x.protocol.toUpperCase()} ${x.host}${x.port ? ':' + x.port : ''}${x.folder ? ', ' + x.folder : ''}${x.passwordLost ? ' (enter the password again)' : x.protocol === 'sftp' && x.trustedKey === null ? ' (not approved yet: edit it and press Check connection)' : ''}`,
         folder: x => x.path
     };
+
+    // ---- the mail server: one for the site, set by an administrator (M63) ----
+    const mailApi = '/api/tasks/mail', usualPort = { tls: 465, starttls: 587, none: 25 };
+
+    async function editMail(m) {
+        const body = document.createElement('div');
+        body.className = 'im-form im-dest';
+        body.innerHTML = `
+            <label>Sign in<select name="signIn" autofocus><option value="password">With a user name and password</option><option value="microsoft">Microsoft 365, as an app</option><option value="none">Not needed (a mail relay on this network)</option></select></label>
+            <div class="im-form-row"><label>Mail server<input name="host" value="${esc(m?.host)}" placeholder="smtp.example.com" autocomplete="off" spellcheck="false"></label>
+            <label class="im-short">Port<input name="port" type="number" min="1" max="65535" value="${esc(m?.port)}"></label></div>
+            <label>Connection<select name="security"><option value="starttls">Encrypted (STARTTLS)</option><option value="tls">Encrypted from the start (TLS)</option><option value="none">Not encrypted</option></select></label>
+            <div data-for="microsoft"><div class="im-form-row"><label>Directory (tenant) ID<input name="tenant" value="${esc(m?.tenant)}" autocomplete="off" spellcheck="false"></label>
+            <label>Application (client) ID<input name="clientId" value="${esc(m?.clientId)}" autocomplete="off" spellcheck="false"></label></div></div>
+            <div class="im-form-row" data-for="password microsoft"><label><span data-user></span><input name="userName" value="${esc(m?.userName)}" autocomplete="off" spellcheck="false"></label>
+            <label><span data-secret></span><input name="secret" type="password" autocomplete="new-password" placeholder="${m?.hasSecret ? 'saved' : ''}"></label></div>
+            <details data-for="microsoft"><summary>Setting this up in Microsoft 365</summary><ol>
+                <li>In Microsoft Entra, register an app for IntuiMetra and add a client secret. Note when the secret ends: emails stop until a new one is entered here.</li>
+                <li>Give the app the <em>Office 365 Exchange Online</em> application permission <code>SMTP.SendAsApp</code>, and grant admin consent.</li>
+                <li>In Exchange Online PowerShell, add the app with <code>New-ServicePrincipal</code>, then give it the one mailbox it sends as with <code>Add-MailboxPermission</code>.</li>
+                <li>Turn on <em>Authenticated SMTP</em> for that mailbox.</li></ol></details>
+            <div class="im-form-row"><label>Emails come from<input name="fromAddress" value="${esc(m?.fromAddress)}" placeholder="reports@example.com" autocomplete="off" spellcheck="false"></label>
+            <label>Sender’s name<input name="fromName" maxlength="100" value="${esc(m ? m.fromName : 'IntuiMetra')}" autocomplete="off"></label></div>
+            <div class="im-form-row im-dest-test"><label>Send a test to<input name="testTo" placeholder="you@example.com" autocomplete="off" spellcheck="false"></label><button type="button" class="opt-button" data-test>Send test</button></div>
+            <p class="opt-hint" role="status"></p>
+            <p class="im-form-note">The password or secret is encrypted, and is never shown.</p>`;
+        const get = n => body.querySelector(`[name=${n}]`), status = body.querySelector('[role=status]');
+        get('signIn').value = m?.signIn || 'password'; get('security').value = m?.security || 'starttls';
+        let trusted = null;
+        const drawn = () => {
+            const how = get('signIn').value;
+            body.querySelectorAll('[data-for]').forEach(e => { e.hidden = !e.dataset.for.split(' ').includes(how); });
+            body.querySelector('[data-user]').textContent = how === 'microsoft' ? 'Mailbox it sends as' : 'User name';
+            body.querySelector('[data-secret]').textContent = how === 'microsoft' ? 'Client secret' : 'Password';
+            get('port').placeholder = usualPort[get('security').value];
+        };
+        get('signIn').addEventListener('change', () => {
+            if (get('signIn').value === 'microsoft' && !get('host').value) { get('host').value = 'smtp.office365.com'; get('security').value = 'starttls'; }
+            drawn();
+        });
+        for (const n of ['host', 'port', 'security']) get(n).addEventListener('input', () => { trusted = null; drawn(); });
+        drawn();
+        const request = () => {
+            const r = { port: get('port').value ? Number(get('port').value) : null, trustedKey: trusted, secret: get('secret').value || null };
+            for (const n of ['host', 'security', 'signIn', 'userName', 'tenant', 'clientId', 'fromAddress', 'fromName', 'testTo']) r[n] = get(n).value;
+            return r;
+        };
+        const test = body.querySelector('[data-test]');
+        test.addEventListener('click', async () => {
+            test.disabled = true;
+            await attempt(status, 'Sending…', `Sent to ${get('testTo').value}: check that it arrives.`, get('host').value, key => { trusted = key; }, () => send('POST', mailApi + '/test', request()));
+            test.disabled = false;
+        });
+        return imDialog({
+            title: 'Mail server', body, wide: true, buttons: [{ text: 'Cancel', value: null }, { text: 'Save', value: true, primary: true }],
+            validate: async () => {
+                if (!get('port').validity.valid) return 'A port is 1 to 65535. Leave it blank for the usual one.';
+                try { await send('PUT', mailApi, request()); return null; } catch (e) { return e.message; }
+            }
+        });
+    }
+
+    function mailPart(m, box) {
+        const part = document.createElement('div'), s = m.server;
+        part.className = 'im-dest-part';
+        part.innerHTML = `<div class="im-dest-head"><h2>Mail server</h2>${m.mayChange ? `<span>${m.set ? '<button type="button" class="opt-button" data-remove>Remove</button> ' : ''}<button type="button" class="opt-button" data-set>${m.set ? 'Change…' : 'Set up…'}</button></span>` : ''}</div>
+            <p class="opt-note">${m.set ? `Emails are sent from <strong>${esc(m.fromAddress)}</strong>${s ? ` through ${esc(s.host)}${s.signIn === 'microsoft' ? ', signed in to Microsoft 365' : ''}` : ''}.` : `There isn’t one yet, so email steps can’t run.${m.mayChange ? '' : ' An administrator sets it up here.'}`}
+            ${m.secretLost ? ' <span class="opt-error">Its password can’t be read on this server: enter it again.</span>' : ''}</p>`;
+        part.querySelector('[data-set]')?.addEventListener('click', async () => { if (await editMail(s)) show(box); });
+        part.querySelector('[data-remove]')?.addEventListener('click', async () => {
+            if (await imDialog({
+                title: 'Remove the mail server', body: '<p>Remove the mail server and its password? Tasks that send email can’t run until one is set up again.</p>',
+                buttons: [{ text: 'Cancel', value: null, primary: true }, { text: 'Remove', value: true, danger: true }],
+                validate: async () => { try { await send('DELETE', mailApi); return null; } catch (e) { return e.message; } }
+            })) show(box);
+        });
+        return part;
+    }
 
     // Options → Automation: the three lists, one under another.
     async function show(box) {
@@ -105,6 +226,7 @@ window.intuiMetraDestinations = (function () {
             });
             return part;
         }));
+        try { box.prepend(mailPart(await send('GET', mailApi), box)); } catch { /* a server that doesn't send email */ }
         // Where the files a task has made are kept (M62).
         let a;
         try { a = await send('GET', '/api/tasks/archive'); } catch { return; }   // a server that doesn't run tasks

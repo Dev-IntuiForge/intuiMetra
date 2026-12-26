@@ -9,13 +9,15 @@ namespace IntuiMetra.Server.Automation;
 
 public sealed record EmailList(string Name, string[] To, string[] Cc, string[] Bcc);
 /// <summary>PasswordLost: saved, but this server can't read it (another PC's or account's keys), so it must be entered again.</summary>
-public sealed record FtpSite(string Name, string Protocol, string Host, int? Port, string? Folder, string? UserName, bool HasPassword, bool PasswordLost);
+public sealed record FtpSite(string Name, string Protocol, string Host, int? Port, string? Folder, string? UserName, bool HasPassword, bool PasswordLost,
+    string? TrustedKey, bool RenameAfter);
 public sealed record OutputFolder(string Name, string Path);
 
 /// <summary>A list, site or folder to save. Was: its name before, or null for a new one. Password: null
-/// keeps the saved one, empty removes it.</summary>
+/// keeps the saved one, empty removes it. TrustedKey: the server's key or certificate as just approved; null keeps
+/// what was approved while the server is the same (M63).</summary>
 public sealed record DestinationRequest(string? Was, string? Name, string? To, string? Cc, string? Bcc,
-    string? Protocol, string? Host, int? Port, string? Folder, string? UserName, string? Password, string? Path);
+    string? Protocol, string? Host, int? Port, string? Folder, string? UserName, string? Password, string? Path, string? TrustedKey = null, bool? RenameAfter = null);
 
 /// <summary>
 /// The site's named email lists, FTP sites and folders (M60). A Custom View's tasks hold only the name, so a
@@ -59,12 +61,57 @@ public sealed class DestinationStore(ServerSettings settings, CustomViewStore vi
     public List<FtpSite> FtpSites()
     {
         using var c = Open();
-        return Read(c, "SELECT name, protocol, host, port, folder, user_name, password_enc FROM metra.ftp_site ORDER BY lower(name)", r =>
+        return Read(c, "SELECT name, protocol, host, port, folder, user_name, password_enc, trusted_key, rename_after FROM metra.ftp_site ORDER BY lower(name)", r =>
         {
             var password = r.IsDBNull(6) ? null : r.GetString(6);
             return new FtpSite(r.GetString(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetInt32(3), r.IsDBNull(4) ? null : r.GetString(4),
-                r.IsDBNull(5) ? null : r.GetString(5), password is not null, password is not null && !Readable(password));
+                r.IsDBNull(5) ? null : r.GetString(5), password is not null, password is not null && !Readable(password), r.IsDBNull(7) ? null : r.GetString(7), r.GetBoolean(8));
         });
+    }
+
+    /// <summary>An FTP site with its password, for the server to use (M63). Lost: the password can't be read here.</summary>
+    public (FtpTarget Site, bool Lost)? Target(string name)
+    {
+        if (FtpSites().Find(f => Same(f.Name, name)) is not { } f) return null;
+        return (new FtpTarget(f.Protocol, f.Host, f.Port, f.Folder, f.UserName, f.HasPassword && !f.PasswordLost ? Password(f.Name) : null, f.TrustedKey, f.RenameAfter), f.PasswordLost);
+    }
+
+    /// <summary>The site a form describes, to check it before it's saved. The saved password goes only to the
+    /// server it was saved for.</summary>
+    public FtpTarget Target(DestinationRequest r)
+    {
+        var old = r.Was is null ? null : FtpSites().Find(f => Same(f.Name, r.Was));
+        var (host, user) = Server(r, old);
+        var password = r.Password ?? (old is { HasPassword: true, PasswordLost: false } ? Password(old.Name) : null);
+        return new FtpTarget(r.Protocol!, host, r.Port, Tidy(r.Folder), user, string.IsNullOrEmpty(password) ? null : password, Trusted(r, old, host), r.RenameAfter ?? true);
+    }
+
+    private string? Password(string name)
+    {
+        using var c = Open();
+        using var cmd = new NpgsqlCommand("SELECT password_enc FROM metra.ftp_site WHERE lower(name) = lower(@n)", c);
+        cmd.Parameters.AddWithValue("n", name);
+        return cmd.ExecuteScalar() is string s ? _protector.Unprotect(s) : null;
+    }
+
+    private static string? Tidy(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+    private static bool SameServer(FtpSite old, DestinationRequest r, string host) => Same(old.Host, host) && old.Protocol == r.Protocol && old.Port == r.Port;
+    private static string? Trusted(DestinationRequest r, FtpSite? old, string host) => Tidy(r.TrustedKey) ?? (old is not null && SameServer(old, r, host) ? old.TrustedKey : null);
+
+    /// <summary>Checks the server part of a form.</summary>
+    private static (string Host, string? User) Server(DestinationRequest r, FtpSite? old)
+    {
+        var host = r.Host?.Trim();
+        if (r.Protocol is not ("sftp" or "ftps" or "ftp")) throw new InvalidOperationException("Choose SFTP, FTPS or FTP.");
+        if (string.IsNullOrEmpty(host) || Uri.CheckHostName(host) == UriHostNameType.Unknown)
+            throw new InvalidOperationException("Give the server's name or address only, such as ftp.example.com: the folder and port have their own boxes.");
+        if (r.Port is < 1 or > 65535) throw new InvalidOperationException("A port is 1 to 65535. Leave it blank for the usual one.");
+        var user = Tidy(r.UserName);
+        if (r.Protocol == "sftp" && user is null) throw new InvalidOperationException("SFTP needs a user name.");
+        // A saved password only ever goes to the server it was saved for.
+        if (r.Password is null && old is { HasPassword: true } && (!SameServer(old, r, host) || old.UserName != user))
+            throw new InvalidOperationException("Enter the password again: the server or user name has changed.");
+        return (host, user);
     }
 
     public List<OutputFolder> Folders()
@@ -120,19 +167,11 @@ public sealed class DestinationStore(ServerSettings settings, CustomViewStore vi
                 values["path"] = FullPath(r.Path);
                 break;
             default:
-                var host = r.Host?.Trim();
-                if (r.Protocol is not ("sftp" or "ftps" or "ftp")) throw new InvalidOperationException("Choose SFTP, FTPS or FTP.");
-                if (string.IsNullOrEmpty(host) || Uri.CheckHostName(host) == UriHostNameType.Unknown)
-                    throw new InvalidOperationException("Give the server's name or address only, such as ftp.example.com: the folder and port have their own boxes.");
-                if (r.Port is < 1 or > 65535) throw new InvalidOperationException("A port is 1 to 65535. Leave it blank for the usual one.");
-                var userName = string.IsNullOrWhiteSpace(r.UserName) ? null : r.UserName.Trim();
-                values["protocol"] = r.Protocol; values["host"] = host; values["port"] = r.Port;
-                values["folder"] = string.IsNullOrWhiteSpace(r.Folder) ? null : r.Folder.Trim(); values["user_name"] = userName;
+                var old = r.Was is null ? null : FtpSites().Find(f => Same(f.Name, r.Was));
+                var (host, userName) = Server(r, old);
+                values["protocol"] = r.Protocol; values["host"] = host; values["port"] = r.Port; values["folder"] = Tidy(r.Folder); values["user_name"] = userName;
+                values["trusted_key"] = Trusted(r, old, host); values["rename_after"] = r.RenameAfter ?? old?.RenameAfter ?? true;
                 if (r.Password is { } p) values["password_enc"] = p.Length == 0 ? null : _protector.Protect(p);
-                else if (r.Was is not null && FtpSites().Find(f => Same(f.Name, r.Was)) is { HasPassword: true } old
-                         && (!Same(old.Host, host) || old.Protocol != r.Protocol || old.Port != r.Port || old.UserName != userName))
-                    // A saved password only ever goes to the server it was saved for.
-                    throw new InvalidOperationException("Enter the password again: the server or user name has changed.");
                 break;
         }
 
@@ -167,7 +206,7 @@ public sealed class DestinationStore(ServerSettings settings, CustomViewStore vi
 
     private static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
-    private static string[] Addresses(string? text) =>
+    internal static string[] Addresses(string? text) =>
         Regex.Split(text ?? "", @"[;,\r\n]+").Select(a => a.Trim()).Where(a => a.Length > 0).Select(a =>
             MailAddress.TryCreate(a, out var m) && m.Address == a && m.Host.Contains('.') ? a
                 : throw new InvalidOperationException($"\u201C{a}\u201D isn't an email address. Separate addresses with a semicolon or a new line."))

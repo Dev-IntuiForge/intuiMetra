@@ -59,3 +59,12 @@
 .im-run-head button { margin-left: auto; height: 28px; padding: 0 9px; border: 1px solid var(--im-border); border-radius: 4px; background: var(--im-input-bg); color: var(--im-fg); cursor: pointer; font: inherit; }
 .im-run-failed strong { color: var(--im-error); }
 .im-dest-archive .opt-field { max-width: 560px; margin-bottom: 6px; }
+
+/* Checking a server, and the mail server (M63) */
+.im-dest-check { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.im-dest-check button { flex: none; }
+.im-dest-test { align-items: flex-end; }
+.im-dest-test button { flex: none; margin-bottom: 10px; }
+.im-dest details { margin-bottom: 10px; }
+.im-dest details ol { margin: 6px 0 0; padding-left: 20px; }
+.im-print { overflow-wrap: anywhere; user-select: all; }

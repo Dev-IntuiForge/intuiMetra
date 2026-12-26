@@ -120,8 +120,7 @@ public static class TaskList
     /// <summary>Why a task that is set up properly can't run yet, or null: what this version hasn't been given.</summary>
     public static string? NotYet(TaskItem t)
     {
-        if (t.Steps!.Select(s => s.Kind).FirstOrDefault(k => k != "folder") is { } kind)
-            return $"{kind switch { "email" => "Sending by email", "ftp" => "Sending by FTP", _ => "Printing" }} isn't built yet, so this task can't run.";
+        if (t.Steps!.Any(s => s.Kind == "printer")) return "Printing isn't built yet, so this task can't run.";
         return t.When == "newRows" ? "\u201COnly when there are new rows\u201D isn't built yet, so this task can't run." : null;
     }
 

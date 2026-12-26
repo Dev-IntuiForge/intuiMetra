@@ -1,0 +1,106 @@
+[
+  {
+    "name": "Ace",
+    "version": "1.45.2",
+    "licence": "BSD 3-Clause",
+    "use": "The SQL editor",
+    "file": "ace.txt"
+  },
+  {
+    "name": "BouncyCastle.Cryptography",
+    "version": "2.7.0",
+    "licence": "MIT",
+    "use": "Encryption for SFTP and email",
+    "file": "bouncycastle.txt"
+  },
+  {
+    "name": "ExcelJS",
+    "version": "4.4.0",
+    "licence": "MIT",
+    "use": "Excel files from Explore",
+    "file": "exceljs.txt"
+  },
+  {
+    "name": "FileSaver.js",
+    "version": "2.0.5",
+    "licence": "MIT",
+    "use": "Saves files from the browser",
+    "file": "filesaver.txt"
+  },
+  {
+    "name": "FluentFTP",
+    "version": "55.1.0",
+    "licence": "MIT",
+    "use": "Sends files by FTP and FTPS",
+    "file": "fluentftp.txt"
+  },
+  {
+    "name": "Ical.Net",
+    "version": "5.2.4",
+    "licence": "MIT",
+    "use": "Schedules",
+    "file": "ical.txt"
+  },
+  {
+    "name": "jQuery",
+    "version": "3.8.0",
+    "licence": "MIT",
+    "use": "Used by the dashboards",
+    "file": "jquery.txt"
+  },
+  {
+    "name": "Knockout",
+    "version": "3.5.3",
+    "licence": "MIT",
+    "use": "Used by the dashboards",
+    "file": "knockout.txt"
+  },
+  {
+    "name": "MailKit",
+    "version": "5.2.0",
+    "licence": "MIT",
+    "use": "Sends email",
+    "file": "mailkit.txt"
+  },
+  {
+    "name": "MimeKit",
+    "version": "5.2.0",
+    "licence": "MIT",
+    "use": "Builds email messages",
+    "file": "mimekit.txt"
+  },
+  {
+    "name": ".NET and ASP.NET Core",
+    "licence": "MIT",
+    "use": "What IntuiMetra is built on",
+    "file": "dotnet.txt"
+  },
+  {
+    "name": "NodaTime",
+    "version": "3.2.2",
+    "licence": "Apache 2.0",
+    "use": "Dates and time zones",
+    "file": "nodatime.txt"
+  },
+  {
+    "name": "Npgsql",
+    "version": "8.0.3",
+    "licence": "PostgreSQL licence",
+    "use": "Connects to PostgreSQL",
+    "file": "npgsql.txt"
+  },
+  {
+    "name": "SSH.NET",
+    "version": "2026.0.1",
+    "licence": "MIT",
+    "use": "Sends files by SFTP",
+    "file": "sshnet.txt"
+  },
+  {
+    "name": "WebView2 SDK",
+    "version": "1.0.2903.40",
+    "licence": "BSD 3-Clause",
+    "use": "Shows IntuiMetra Central’s windows",
+    "file": "webview2.txt"
+  }
+]

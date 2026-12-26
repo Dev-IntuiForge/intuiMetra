@@ -724,7 +724,7 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 - **Only with rows** counts an element's rows without its totals, so a grid holding nothing but a totals line isn't sent.
 - **A query that fails stops the task.** DevExpress would otherwise put the error in the file.
 - **Nothing is left out silently.** An Explore file holds up to 1,000,000 rows, and past that the task fails. It also fails if the saved view has something in its search box, a filter on the pivot, or a filter the server can't follow (such as a month ticked in a date column's list). Put those in the SQL. A filter that is switched off on the grid isn't applied.
-- **Folder step:** three attempts, 2 and 8 seconds apart. A file of the same name is replaced.
+- **Folder step:** three attempts, 2 and 8 seconds apart. A file of the same name is replaced. If one file arrives and a later one doesn't, *Try again* copies only the ones still missing (the same for FTP).
 - **If the server stops during a run,** or loses the database, the run is marked failed when it recovers, not repeated by itself.
 - ***Try again*,** on a task's latest failed run, uses the same files and does only the steps that haven't worked. If the files were never made, they are made again with the data of whoever pressed it. If they are gone and a step was already done, it is refused: *Run now* does the whole task.
 - **If a step fails, the run has failed,** even when a later step carried on. Its files go to *Failed*.
@@ -737,6 +737,21 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
   - **What was sent is remembered only once the steps have worked,** so a failed send isn't lost.
   - **What we have:** `core`'s documents, customers and items carry `id` and `loaded_local`. The `report` row views have `row_id` and `document_id` but not the written date, so it has to be added to them. Lines take their document's.
   - **Totals and summaries have neither,** so the task must be given the columns that identify a row (such as store and item) and can offer new rows only.
+
+**Email and FTP steps, as built (M63, 2026-12-27).**
+- **Where:** Options → *Where to send*. The site has one **mail server**, which only an administrator can change; a designer sees whether there is one and the address emails come from. Email lists and FTP sites stay with designers.
+- **Mail sign-in:** a user name and password, **Microsoft 365 as an app**, or none (a relay on the client's network). A password is never sent over an open connection, and *STARTTLS* means required, never "if available".
+- **Why Microsoft 365 is separate:** Microsoft turns off password sign-in for SMTP by default for existing tenants at the end of December 2026, and is to announce the final date in the second half of 2027. SMTP with OAuth stays. IntuiMetra signs in as an app the client registers in their own Entra, limited to one mailbox; the form lists the steps. SMTP was chosen over Microsoft Graph because Graph needs an upload session and `Mail.ReadWrite` for files over 3 MB. **Not yet tried against a real tenant.** The app's client secret ends on a date the client chooses, and emails stop until a new one is entered.
+- **Knowing it's the right server:** SFTP has no certificates, so its key is approved once (*Check connection* shows its fingerprint) and a different one is refused, before any password is sent. FTPS and mail use the certificate if Windows trusts it; otherwise it is approved the same way. A new server, port or type needs approving again.
+- ***Check connection*** signs in and finds the folder, and writes nothing, as something may be watching it. ***Send test*** sends one email.
+- **One email a step,** to everyone on the list. If the mail server refuses one address nobody gets it, and the message names the address, so *Try again* never sends to some people twice.
+- **An email that may have gone isn't sent again by itself:** if the connection is lost once the message is on its way, the step fails and says so. Every try has the same Message-ID.
+- **Subject and message** take `{date}`, `{time}` and `{view}`, as file names do: the date is when the files were made.
+- **FTP uploads** go up as `name.im-part` and are then renamed; a tick on the site turns that off for servers that don't allow renaming. A server that won't rename over a file has the old one removed first, but only once renaming is known to work.
+- **Retried** (3 attempts): no connection, no answer, a busy server. **Not retried:** a wrong password, a refused address, a changed server. A server that says nothing for a minute is given up on (`IntuiMetra:SendTimeoutSeconds`).
+- **Not included:** SFTP sign-in with a key file instead of a password; FTPS servers that insist on resuming the same TLS session haven't been tried.
+- **Libraries:** MailKit, SSH.NET and FluentFTP (MIT). About → *Open source…* lists every open-source library with its licence; `Tools/open-source.mjs` makes the list, and stops if a library that ships isn't in it. Oracle's driver (RP9 agent) isn't open source: its own `LICENSE.txt` goes with it in the installer.
+- **Database:** `Database/automation_sending.sql`, run as postgres.
 
 **The task lists, as built (2026-12-26; steps 2026-12-27).**
 - **Where:** *Tasks* on the designer's Home tab, and *Tasks…* on Explore's bar. Email lists, FTP sites and folders are in Options → *Where to send*, and can also be added from inside a task. Designers and administrators can change both.
@@ -752,7 +767,6 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 - **FTP passwords** are encrypted with the server's own keys and never sent to a page. Changing the server or user name asks for the password again. If the keys change (the development run and the Windows service have different ones), the site says the password must be entered again.
 - **Printing** offers Printer 1 to 3 (§5.1a), PDF only. A web page goes to a folder only. Explore sends data or a web page, not PDF.
 - **Database:** `Database/automation_tasks.sql`, run as postgres.
-- **To decide when sending is built:** the mail server's settings, and how SFTP checks it has reached the right server.
 
 **Automation means running one or more Custom Views automatically instead of interactively**, using what each one stores. For example:
 - A Custom View with a default printer and print setup **prints**.
@@ -1864,7 +1878,7 @@ Closed: O-M20 (data scope, M50) on 2026-12-21; O-M3 (the viewer product name) by
 5. **Custom View table** and its manager in Central, including pre- and post-process steps.
 6. **Web viewer:** the selector, dashboard URLs, viewer-only, HTTPS, sign-in, floating seats, device tokens.
 7. **RP9 data agent input** (D82) with run logging (§6.7). *First slice built 2026-12-22: masters, receipts, POs and TOs (§6.1b). Next: vouchers, slips and adjustments, with stock movements.*
-8. **Automation (§5.2, M61):** task lists in Central (built 2026-12-26), files then steps, the event log, running to folders and the archive (M62, built 2026-12-27); then in order: email and FTP; alerts to IntuiPortal; the tray app for the schedule, printing and Office; steps. *Spike: the Automation page, the runner, file output and the run log are built (§5.2).*
+8. **Automation (§5.2, M61):** task lists in Central (built 2026-12-26), files then steps, the event log, running to folders and the archive (M62, built 2026-12-27), email and FTP (M63, built 2026-12-27); then in order: alerts to IntuiPortal; the tray app for the schedule, printing and Office; steps. *Spike: the Automation page, the runner, file output and the run log are built (§5.2).*
 9. **Output layers:** map designer, formats (XML, fixed format), delivery (folder, FTP), confirmation, custom steps, dry run. First targets: RP9 ECM, then Shopify and SAP-style files.
 10. **Custom View packages:** export and import in Central, server-side import for canned installs, versions and conflict handling (§5.6).
 11. **AI agent tooling** on top of the validator.

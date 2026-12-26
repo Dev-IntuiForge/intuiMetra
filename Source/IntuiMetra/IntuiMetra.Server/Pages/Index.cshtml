@@ -91,7 +91,15 @@
         <h3>Licences</h3>
         <div id="aboutLicences" class="about-licences"></div>
         <p class="about-licence-note" id="aboutLicenceNote" hidden></p>
-        <footer><span class="about-copy">© IntuiForge</span><span class="about-actions" id="aboutActions"></span><button value="close" autofocus>Close</button></footer>
+        <footer><span class="about-copy">© IntuiForge</span><button type="button" id="openSourceButton">Open source…</button><span class="about-actions" id="aboutActions"></span><button value="close" autofocus>Close</button></footer>
+    </form>
+</dialog>
+<dialog class="about open-source" id="openSource" aria-labelledby="openSourceTitle">
+    <form method="dialog">
+        <h3 id="openSourceTitle">Open source in IntuiMetra</h3>
+        <p>IntuiMetra uses these open-source libraries, with thanks to the people who make them. Choose one to read its licence.</p>
+        <div id="openSourceList"></div>
+        <footer><button value="close" autofocus>Close</button></footer>
     </form>
 </dialog>
 <dialog class="about signin" id="signin" aria-labelledby="signinTitle">
