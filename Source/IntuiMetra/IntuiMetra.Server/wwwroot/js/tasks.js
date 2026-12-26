@@ -82,7 +82,9 @@ window.intuiMetraTasks = (function () {
 
     // Another view's task to copy.
     async function choose(code) {
-        const views = (await send('GET', '/api/tasks/views').catch(() => [])).filter(v => v.code !== code);
+        let views;
+        try { views = (await send('GET', '/api/tasks/views')).filter(v => v.code !== code); }
+        catch (e) { await imDialog({ title: 'Copy from another view', body: `<p>${esc(e.message)}</p>` }); return null; }
         if (!views.length) { await imDialog({ title: 'Copy from another view', body: '<p>No other Custom View has tasks yet.</p>' }); return null; }
         const body = document.createElement('div');
         body.className = 'im-form';
@@ -183,15 +185,18 @@ window.intuiMetraTasks = (function () {
 
         // Rows are looked for in one file's data: a whole dashboard has no single set of rows.
         const hasRows = o => o.source === 'explore' || o.source === 'element' && !!elementOf(o)?.hasData;
-        let testOf = t?.testIndex != null ? outputs[t.testIndex] : null;
+        // What was asked for is kept apart from what the files allow just now: a task whose element has gone
+        // must not turn into "every time" by being opened, or while another element is being chosen.
+        let testOf = t?.testIndex != null ? outputs[t.testIndex] : null, wanted = whens[t?.when] ? t.when : 'always';
         function drawTest() {
-            const can = outputs.filter(hasRows), when = get('when');
+            const when = get('when'), broken = o => o === testOf && o.source === 'element' && !elementOf(o);
+            const can = outputs.filter(o => hasRows(o) || broken(o));
             [...when.options].forEach(o => { o.disabled = o.value !== 'always' && !can.length; });
-            if (!can.length) when.value = 'always';
+            when.value = can.length ? wanted : 'always';
             when.title = can.length ? '' : 'Send an element with data to choose this: a whole dashboard has no single set of rows';
-            if (!can.includes(testOf)) testOf = can[0] || null;
+            const at = can.includes(testOf) ? testOf : can[0];
             get('test').replaceChildren(...can.map(o => new Option(`${sourceName(o)}${can.filter(x => sourceName(x) === sourceName(o)).length > 1 ? ` (${o.fileName || formatNames[o.format]})` : ''}`, outputs.indexOf(o))));
-            if (testOf) get('test').value = outputs.indexOf(testOf);
+            if (at) get('test').value = outputs.indexOf(at);
             body.querySelector('.im-task-test').hidden = when.value === 'always' || can.length < 2;
         }
         function drawAll(row, control) {
@@ -201,11 +206,10 @@ window.intuiMetraTasks = (function () {
         }
 
         get('method').value = t && (!explore || t.method !== 'printer') && methods[t.method] ? t.method : 'folder';
-        get('when').value = whens[t?.when] ? t.when : 'always';
         drawTo(t?.to);
         drawAll();
         get('method').addEventListener('change', () => { drawTo(null); drawAll(); });
-        get('when').addEventListener('change', drawTest);
+        get('when').addEventListener('change', () => { wanted = get('when').value; drawTest(); });
         get('test').addEventListener('change', () => { testOf = outputs[get('test').value]; });
         get('to').addEventListener('change', async () => {
             const sel = get('to'), kind = get('method').value;
@@ -226,7 +230,7 @@ window.intuiMetraTasks = (function () {
 
         const read = () => ({
             id: t?.id ?? null, name: get('name').value, method: get('method').value, to: get('to').value, when: get('when').value,
-            testIndex: get('when').value === 'always' ? null : outputs.indexOf(testOf), subject: get('subject').value, body: get('body').value,
+            testIndex: get('when').value === 'always' ? null : Number(get('test').value), subject: get('subject').value, body: get('body').value,
             outputs: outputs.map(({ auto, ...o }) => o)
         });
         const start = JSON.stringify(read());
