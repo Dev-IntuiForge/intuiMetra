@@ -5,13 +5,23 @@ the installer will do the same. It starts with the PC, and Windows restarts it i
   .\IntuiMetra-Service.ps1 -Folder "C:\ProgramData\IF\IntuiMetraServer"            install or update
   .\IntuiMetra-Service.ps1 -Remove                                                  remove
 
--Arguments   settings for this copy, e.g. "--IntuiMetra:Port=7155 --IntuiMetra:AdminPort=7156"
+-Arguments   settings for this copy, e.g. '--IntuiMetra:Port=7155','--IntuiMetra:AdminPort=7156'
 -Credential  the Windows account to run as; without it, Local System. Writing to another PC's folders
-             (\\server\share) usually needs an account that PC knows.
+             (\\server\share) usually needs an account that PC knows. Give the account "Log on as a
+             service" first (Local Security Policy, User Rights Assignment): this script doesn't.
+
+An update checks the new copy before it touches the service that's there.
 #>
-param([string]$Folder, [string]$Name = 'IntuiMetra', [string]$Arguments = '', [pscredential]$Credential, [switch]$Remove)
+param([string]$Folder, [string]$Name = 'IntuiMetra', [string[]]$Arguments = @(), [pscredential]$Credential, [switch]$Remove)
 $ErrorActionPreference = 'Stop'
 if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Run this from PowerShell opened as administrator.' }
+
+if (-not $Remove) {
+    $exe = Join-Path $Folder 'IntuiMetra.Server.exe'
+    if (-not (Test-Path $exe)) { throw "No IntuiMetra.Server.exe in $Folder" }
+    & $exe @Arguments --save-database-passwords   # last, or it takes the next setting as its value
+    if ($LASTEXITCODE -ne 0) { throw 'The database passwords were not saved. Nothing was changed.' }
+}
 
 $existing = Get-Service $Name -ErrorAction SilentlyContinue
 if ($existing) {
@@ -21,13 +31,8 @@ if ($existing) {
 }
 if ($Remove) { "$Name removed."; return }
 
-$exe = Join-Path $Folder 'IntuiMetra.Server.exe'
-if (-not (Test-Path $exe)) { throw "No IntuiMetra.Server.exe in $Folder" }
-$list = @($Arguments -split ' ' | Where-Object { $_ })
-& $exe --save-database-passwords @list
-if ($LASTEXITCODE -ne 0) { throw 'The database passwords were not saved, so the service was not installed.' }
-
-$new = @{ Name = $Name; BinaryPathName = ('"{0}" {1}' -f $exe, $Arguments).Trim(); DisplayName = 'IntuiMetra Server'; StartupType = 'Automatic'
+$command = (@($exe) + $Arguments | ForEach-Object { '"' + $_ + '"' }) -join ' '
+$new = @{ Name = $Name; BinaryPathName = $command; DisplayName = 'IntuiMetra Server'; StartupType = 'Automatic'
     Description = 'Dashboards, Explore and automation for IntuiMetra.' }
 if ($Name -ne 'IntuiMetra') { $new.DisplayName = "IntuiMetra Server ($Name)" }
 if ($Credential) { $new.Credential = $Credential }

@@ -1545,6 +1545,8 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
 
 ### 7.4 The server as a Windows service (M61, built 2026-12-26)
 
+*Tested as an installed copy started as a service is (from System32, with an empty profile and no console). Not yet run as a real Windows service, so Local System's rights and starting and stopping through Windows are still to be checked.*
+
 **IntuiMetra Server starts with the PC and needs nobody signed in.** It belongs on the always-on server that stores reach over the VPN, beside PostgreSQL. Development still runs it as a program.
 
 - **It waits for PostgreSQL.** The server starts without it and connects when it answers, so it doesn't matter which starts first. Until then pages say *Waiting for the database* and try again every 10 seconds, APIs answer 503, and packages in the drop folder wait.
@@ -1560,7 +1562,7 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
 | The log, a file a day for 30 days | `C:\ProgramData\IF\Logs\IntuiMetra` |
 
 - **The passwords and keys** are encrypted for the PC and open only to Local System, administrators and the service's account. `IntuiMetra.Server.exe --save-database-passwords` checks the three logins and copies their passwords from the pgpass.conf of whoever runs it. The installer will write M47's fixed passwords instead (§7.1a).
-- **Installing:** `Tools\IntuiMetra-Service.ps1`, from an elevated PowerShell. The installer will do the same.
+- **Installing:** `Tools\IntuiMetra-Service.ps1`, from an elevated PowerShell. It checks the new copy before it touches the service that's there. A named account needs *Log on as a service* first, which the script doesn't grant. The installer will do all of this.
 - **Code:** `Hosting\` in IntuiMetra.Server.
 - **For the installer:** firewall rules for the two ports, Central's client certificate (§7.2b), and adding the service to IFAgent's watchdog.
 
@@ -1778,7 +1780,7 @@ Closed: O-M20 (data scope, M50) on 2026-12-21; O-M3 (the viewer product name) by
 5. **Custom View table** and its manager in Central, including pre- and post-process steps.
 6. **Web viewer:** the selector, dashboard URLs, viewer-only, HTTPS, sign-in, floating seats, device tokens.
 7. **RP9 data agent input** (D82) with run logging (§6.7). *First slice built 2026-12-22: masters, receipts, POs and TOs (§6.1b). Next: vouchers, slips and adjustments, with stock movements.*
-8. **Automation in Central (§5.2):** scheduler and `--auto` start, steps, delivery (printing, email, FTP, file shares), run log; the server builds the exports. *Spike: the Automation page, the runner, file output and the run log are built (§5.2).*
+8. **Automation (§5.2, M61):** task lists in Central; the schedule, delivery (email, FTP, folders) and run log in the server; the tray app for the schedule, printing and Office; steps. *Spike: the Automation page, the runner, file output and the run log are built (§5.2).*
 9. **Output layers:** map designer, formats (XML, fixed format), delivery (folder, FTP), confirmation, custom steps, dry run. First targets: RP9 ECM, then Shopify and SAP-style files.
 10. **Custom View packages:** export and import in Central, server-side import for canned installs, versions and conflict handling (§5.6).
 11. **AI agent tooling** on top of the validator.

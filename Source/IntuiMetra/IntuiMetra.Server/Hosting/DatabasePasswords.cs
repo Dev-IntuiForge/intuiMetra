@@ -8,7 +8,8 @@ namespace IntuiMetra.Server.Hosting;
 /// The passwords of the server's database logins, for running as a Windows service: a service has no
 /// pgpass.conf, which is in a user's profile. Kept in their own file, encrypted for this PC and closed to
 /// other users. Until M47's fixed passwords are built, <c>IntuiMetra.Server.exe --save-database-passwords</c>
-/// copies them there from the pgpass.conf of whoever runs it. Without the file, or in a connection that
+/// copies them there from the pgpass.conf of whoever runs it (after any other settings: .NET would take
+/// the one after it as its value). Without the file, or in a connection that
 /// has its own password, nothing changes.
 /// </summary>
 public static class DatabasePasswords

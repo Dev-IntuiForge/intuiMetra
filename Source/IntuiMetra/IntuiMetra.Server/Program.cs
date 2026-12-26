@@ -32,7 +32,13 @@ if (!isService && !installed && !Directory.Exists("wwwroot"))
     if (project is not null) options = new WebApplicationOptions { Args = args, ContentRootPath = project.FullName };
 }
 #endif
+// A service has no console: its log is a file, including why it couldn't start.
+var fileLog = isService ? new FileLog(LocalFiles.LogFolder) : null;
+AppDomain.CurrentDomain.UnhandledException += (_, e) => fileLog?.Write(LogLevel.Critical, "Program", "IntuiMetra Server stopped", e.ExceptionObject as Exception);
+
 var builder = WebApplication.CreateBuilder(options);
+if (builder.Configuration["IntuiMetra:LogFolder"] is { } logFolder) fileLog = new FileLog(Environment.ExpandEnvironmentVariables(logFolder));
+if (fileLog is not null) builder.Logging.AddProvider(fileLog);
 builder.Services.AddWindowsService(o => o.ServiceName = "IntuiMetra");
 
 // This PC's settings (ports, database host, folders), which an update doesn't replace as it does
@@ -48,14 +54,6 @@ if (!builder.Environment.IsDevelopment())
 
 if (args.Contains(DatabasePasswords.SaveCommand)) return DatabasePasswords.Save(ServerSettings.From(builder.Configuration), builder.Configuration);
 
-// A service has no console: its log is a file, including why it couldn't start.
-FileLog? fileLog = null;
-if ((builder.Configuration["IntuiMetra:LogFolder"] ?? (isService ? LocalFiles.LogFolder : null)) is { } logFolder)
-{
-    fileLog = new FileLog(Environment.ExpandEnvironmentVariables(logFolder));
-    builder.Logging.AddProvider(fileLog);
-    AppDomain.CurrentDomain.UnhandledException += (_, e) => fileLog.Write(LogLevel.Critical, "Program", "IntuiMetra Server stopped", e.ExceptionObject as Exception);
-}
 
 // HTTPS only, on the IntuiForge certificate (§7.1). No HTTP listener, no IIS.
 var port     = builder.Configuration.GetValue("IntuiMetra:Port", 7055);
