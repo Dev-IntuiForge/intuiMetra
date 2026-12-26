@@ -665,16 +665,19 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 - **Printing and Office need a signed-in Windows user** (§5.4), so the tray app does those, on a PC that stays signed in. Those jobs depend on that PC.
 - **Folders are full network paths** (`\\server\share`): a service has no mapped drives, and its Windows account must be allowed to write there.
 - **Built 2026-12-26:** the task lists (below).
-- **Not built yet:** running jobs in the server (today the tray runner runs them all, and not from the task lists); the schedule in the tray app (today the Automation page is in Central); email and FTP.
+- **Not built yet:** running tasks on a schedule (the server runs them on *Run now*, built 2026-12-27; the older jobs still run through the tray runner, and not from the task lists); the schedule in the tray app (today the Automation page is in Central); email and FTP.
 
-**What a Custom View can send, and where (M60, Jeff 2026-12-26).** Defined in Central (built 2026-12-26), run by the server (M61, not built).
+**What a Custom View can send, and where (M60, Jeff 2026-12-26).** Defined in Central (built 2026-12-26), run by the server (M61; to folders, on *Run now*, built 2026-12-27).
 
 | What is sent | As |
 |---|---|
 | The whole dashboard | PDF, image |
-| One element | PDF, image, or its data as Excel, CSV, XML or JSON |
-| An Explore view | Its data, every row. The saved layout may include a filter; XML and JSON may nest by the grid's grouping |
+| One element | PDF, image, or its data as Excel or CSV, formatted as the element shows it |
+| An Explore view | Its data, every row, as Excel, CSV, XML, JSON or a web page. The saved layout's columns, order, sorting and filter apply |
 
+- **XML and JSON come from Explore only (Jeff, 2026-12-27).** They get their shape in one of two ways:
+  - **From the SQL (Jeff's suggestion, checked on PostgreSQL 18.6):** SQL that returns one `json`, `jsonb` or `xml` column is the document, and the file is exactly that. This suits a layout someone else has set, such as a SAP feed (§5.11). Use `json_build_object` rather than `jsonb_build_object` when the order of the names matters: `jsonb` reorders them. One row makes the whole file; several go in a JSON array, or inside one `<Data>` element. XML that isn't one complete document stops the task.
+  - **From the grid's grouping,** for someone who doesn't write SQL: with *Nest the rows* ticked, each grouped column is a node, named after the column, holding the next. Without it, each row is a record.
 - **Where to:** a printer (PDF), a folder, email or FTP, as steps after the files are made (M62, below).
 - **HTML is new, for a group's intranet:** a page with a fixed name that each run replaces. It shows when it was updated and reloads itself. *Note:* anyone who can open the folder sees it, with no sign-in and no seat.
 - **A Custom View has a list of named tasks,** as many as it needs, kept in its definition's `Custom` node (M56, §5.1a), so they travel with it.
@@ -689,7 +692,7 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 3. **Steps, in the task's order:** email, FTP, copy to a folder, print. *Later:* a send-once confirmation, and custom steps (§6.4).
 4. **Finish:** the files move to the archive if every step worked, or to *Failed* if one didn't.
 
-*Built 2026-12-27: defining the files and steps, on the task form. The rest of this section isn't built.*
+*Built 2026-12-27: defining the files and steps, on the task form; running to folders, the archive and the event log ("Running tasks, as built", below). Not built: only with new rows, email, FTP, printing, send once.*
 - **These are M29's post-process steps,** not a second kind. A step runs when those before it succeeded, or failed with *carry on* ticked (`onFail="continue"`). A step that runs only on failure isn't needed: failures raise an alert (below).
 - **Which files a step takes** is a fixed rule: printing takes the PDFs, a web page goes only to folders, and everything else takes every file. The form says so when a step doesn't take them all.
 - **Retries** use the same files and start at the step that failed, so nothing is sent twice. So each step's result is logged by its id, which is never reused.
@@ -700,7 +703,7 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 - **Print steps** wait for the tray app. *To decide:* how long to wait when that PC is off, before the step counts as failed.
 - **A step it doesn't know,** from a newer version, is kept and shown as a problem, and the task doesn't run.
 
-**Everything is logged as events (Jeff, 2026-12-27; not built).** One log for the server: each run, file and step, with times, row counts, destination, result and error. Never the contents of a file or a password. **An alert is an event that needs someone to act,** so alerts come from the log and nothing is reported twice.
+**Everything is logged as events (Jeff, 2026-12-27; the log is built, passing alerts to IntuiPortal isn't).** One log for the server: each run, file and step, with times, row counts, destination, result and error. Never the contents of a file or a password. **An alert is an event that needs someone to act,** so alerts come from the log and nothing is reported twice.
 
 | What happened | Logged as |
 |---|---|
@@ -714,7 +717,22 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 - **Severity is set per task (recommended),** so a failed SAP feed can open a ticket, and a missed weekly summary emails a contact.
 - **Business alerts** such as negative stock still go to the retailer's own people (§5.10).
 
-**The task lists, as built (2026-12-26; steps 2026-12-27).** Defining only: nothing runs yet, and the window says so.
+**Running tasks, as built (2026-12-27).** *Run now* and *Results…* on each task in Central.
+- **One worker in the server** (`Automation/TaskRunner.cs`), one run at a time. A task already waiting or running can't be started again. It needs a valid IntuiMetra Central licence.
+- **A run sees the data of whoever pressed *Run now*** (M50), and stops if that user has since been removed or made inactive. An administrator's *All data* override doesn't carry over.
+- **A task that can't be done whole isn't started:** one with an email, FTP or print step, or *Only when there are new rows*, says so and makes no file.
+- **A query that fails stops the task.** DevExpress would otherwise put the error in the file.
+- **Nothing is left out silently.** An Explore file holds up to 1,000,000 rows, and past that the task fails. It also fails if the saved view has something in its search box, a filter on the pivot, or a filter the server can't follow (such as a month ticked in a date column's list). Put those in the SQL.
+- **Folder step:** three attempts, 2 and 8 seconds apart. A file of the same name is replaced.
+- **If the server stops during a run,** the run is marked failed when it starts again, not repeated by itself.
+- ***Try again*,** on a task's latest failed run, uses the same files and does only the steps that haven't worked.
+- **If a step fails, the run has failed,** even when a later step carried on. Its files go to *Failed*.
+- **Archive:** Options → *Where to send*. Left blank, it is `C:\ProgramData\IF\IntuiMetra\Automation\Archive`, open to the PC's administrators only. Clean-up takes only the files a run recorded, never anything else in the folder. If the files can't be archived, the run still counts as done, with a warning.
+- **Files take the server account's rights:** a shared folder has to let that account write to it (§7.4).
+- **Database:** `Database/automation_runs.sql`, run as postgres: `metra.task_run` and `metra.event_log`. Both are kept for a year. The log has no page of its own yet; a run's results are under *Results…*.
+- **To decide for new rows:** what makes a row new. §5.10's rule needs a stable key (store and item, or the document), so the task has to name the columns. Comparing whole rows would send again whenever a quantity changed.
+
+**The task lists, as built (2026-12-26; steps 2026-12-27).**
 - **Where:** *Tasks* on the designer's Home tab, and *Tasks…* on Explore's bar. Email lists, FTP sites and folders are in Options → *Where to send*, and can also be added from inside a task. Designers and administrators can change both.
 - **Stored in the view's definition:** a dashboard's in `UserData` → `Custom` → `Automation` (§5.1a). **An Explore view has no XML, so it keeps the same `Custom` node in its own column** (`metra.custom_view.settings_xml`); this settles O-M26.
 - **DevExpress never sees them.** The designer's and viewer's storages take the node out on load; saving a design puts the stored one back. Edit XML, packages, *Save as* and *keep both* carry it.
@@ -1840,7 +1858,7 @@ Closed: O-M20 (data scope, M50) on 2026-12-21; O-M3 (the viewer product name) by
 5. **Custom View table** and its manager in Central, including pre- and post-process steps.
 6. **Web viewer:** the selector, dashboard URLs, viewer-only, HTTPS, sign-in, floating seats, device tokens.
 7. **RP9 data agent input** (D82) with run logging (§6.7). *First slice built 2026-12-22: masters, receipts, POs and TOs (§6.1b). Next: vouchers, slips and adjustments, with stock movements.*
-8. **Automation (§5.2, M61):** task lists in Central (built 2026-12-26), files then steps (M62, built 2026-12-27); the schedule, then in order: the event log, running to folders and the archive; email and FTP; alerts to IntuiPortal; the tray app for the schedule, printing and Office; steps. *Spike: the Automation page, the runner, file output and the run log are built (§5.2).*
+8. **Automation (§5.2, M61):** task lists in Central (built 2026-12-26), files then steps, the event log, running to folders and the archive (M62, built 2026-12-27); then in order: email and FTP; the schedule; alerts to IntuiPortal; the tray app for the schedule, printing and Office; steps. *Spike: the Automation page, the runner, file output and the run log are built (§5.2).*
 9. **Output layers:** map designer, formats (XML, fixed format), delivery (folder, FTP), confirmation, custom steps, dry run. First targets: RP9 ECM, then Shopify and SAP-style files.
 10. **Custom View packages:** export and import in Central, server-side import for canned installs, versions and conflict handling (§5.6).
 11. **AI agent tooling** on top of the validator.

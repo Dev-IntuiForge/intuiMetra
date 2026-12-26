@@ -1,0 +1,383 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Xml;
+using DevExpress.Export.Xl;
+using IntuiMetra.Server.Dashboards;
+using IntuiMetra.Server.Explore;
+
+namespace IntuiMetra.Server.Automation;
+
+/// <summary>
+/// An Explore view's rows as files (M60): the columns, order, sorting, grouping and filter of its saved grid.
+/// In XML and JSON the grouping makes the nodes (Jeff, 2026-12-27): each grouped column is a node, named after
+/// the column, holding the next; a view that isn't grouped gives a plain list. SQL that returns one JSON or XML
+/// column is the other way, for a layout someone else has set: the document is the file, exactly as the SQL
+/// built it (json_build_object, json_agg, xmlelement, xmlagg). Anything saved in the layout that
+/// can't be followed here stops the task: a file must never hold rows the view leaves out.
+/// </summary>
+public sealed class ExploreFiles
+{
+    public sealed record Field(string Name, string Caption, string Type, int At);
+
+    public required IReadOnlyList<Field> Groups { get; init; }
+    public required IReadOnlyList<Field> Fields { get; init; }   // without the grouped ones
+    public required IReadOnlyList<object?[]> Rows { get; init; }
+    /// <summary>json, jsonb or xml when that is all the SQL returns.</summary>
+    private string? Document { get; init; }
+    /// <summary>How many rows there are to send. A document that came back empty (an aggregate of nothing) is none.</summary>
+    public int Count => Document is null ? Rows.Count : Rows.Count(r => r[0] is not null);
+    private IEnumerable<Field> All => Groups.Concat(Fields);
+
+    /// <summary>The dates the view opens with, saved in its layout (M59).</summary>
+    public static Period Dates(string? layout)
+    {
+        if (!string.IsNullOrEmpty(layout) && JsonDocument.Parse(layout).RootElement.TryGetProperty("period", out var p) && p.ValueKind == JsonValueKind.Object)
+            return p.Deserialize<Period>(new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? new(DateRanges.Default);
+        return new(DateRanges.Default);
+    }
+
+    public static ExploreFiles Shape(ExploreService.Result data, string? layout)
+    {
+        // Field names as explore-grid.js makes them: a repeated column gets a suffix.
+        var seen = new Dictionary<string, int>();
+        var fields = data.Columns.Select((c, i) =>
+        {
+            var n = seen[c.Name] = seen.GetValueOrDefault(c.Name) + 1;
+            return new Field(n == 1 ? c.Name : $"{c.Name}_{n}", n == 1 ? c.Name : $"{c.Name}_{n}", c.DataType, i);
+        }).ToList();
+        var document = data.Columns is [{ Type: "json" or "jsonb" or "xml" } only] ? only.Type : null;
+        // The rows go as the grid has them, even when the view opens on its pivot; a filter set on the pivot itself has no place there.
+        if (!string.IsNullOrEmpty(layout) && JsonDocument.Parse(layout).RootElement is var all && Text(all, "mode") == "pivot" && all.TryGetProperty("pivot", out var pivot) && pivot.ValueKind == JsonValueKind.Object
+            && pivot.TryGetProperty("fields", out var pf) && pf.ValueKind == JsonValueKind.Array && pf.EnumerateArray().Any(x => Has(x, "filterValues")))
+            throw CantFilter("the pivot's own filters");
+        var grid = string.IsNullOrEmpty(layout) ? default : JsonDocument.Parse(layout).RootElement.TryGetProperty("grid", out var g) && g.ValueKind == JsonValueKind.Object ? g : default;
+        if (grid.ValueKind != JsonValueKind.Object) return new() { Groups = [], Fields = fields, Rows = data.Rows, Document = document };
+
+        if (Text(grid, "searchText") is { Length: > 0 }) throw new InvalidOperationException("The view was saved with something in its search box, which a task can't follow. Clear it or use a filter, and save the view again.");
+        var states = grid.TryGetProperty("columns", out var cs) && cs.ValueKind == JsonValueKind.Array
+            ? cs.EnumerateArray().Where(c => Text(c, "dataField") is not null).GroupBy(c => Text(c, "dataField")!).ToDictionary(x => x.Key, x => x.First()) : [];
+        int? Number(Field f, string name) => states.TryGetValue(f.Name, out var s) && s.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : null;
+        bool Hidden(Field f) => states.TryGetValue(f.Name, out var s) && s.TryGetProperty("visible", out var v) && v.ValueKind == JsonValueKind.False;
+        bool Down(Field f) => states.TryGetValue(f.Name, out var s) && Text(s, "sortOrder") == "desc";
+
+        IEnumerable<object?[]> rows = data.Rows;
+        if (grid.TryGetProperty("filterValue", out var filter) && filter.ValueKind == JsonValueKind.Array && filter.GetArrayLength() > 0)
+            rows = rows.Where(Filter(filter, fields.ToDictionary(f => f.Name)));
+        else if (states.Values.Any(c => Has(c, "filterValues") || Has(c, "filterValue"))) throw CantFilter("a column's own filter");   // the grid keeps its main filter in step with these
+
+        var groups = fields.Where(f => Number(f, "groupIndex") is >= 0).OrderBy(f => Number(f, "groupIndex")).ToList();
+        var by = groups.Concat(fields.Except(groups).Where(f => states.TryGetValue(f.Name, out var s) && Text(s, "sortOrder") is not null).OrderBy(f => Number(f, "sortIndex") ?? int.MaxValue)).ToList();
+        if (by.Count > 0)
+        {
+            IOrderedEnumerable<object?[]>? sorted = null;
+            foreach (var f in by)
+                sorted = (sorted, Down(f)) switch
+                {
+                    (null, false) => rows.OrderBy(r => r[f.At], Values), (null, true) => rows.OrderByDescending(r => r[f.At], Values),
+                    (_, false) => sorted!.ThenBy(r => r[f.At], Values), _ => sorted!.ThenByDescending(r => r[f.At], Values),
+                };
+            rows = sorted!;
+        }
+        var shown = fields.Except(groups).Where(f => !Hidden(f)).OrderBy(f => Number(f, "visibleIndex") ?? int.MaxValue).ThenBy(f => f.At).ToList();
+        if (shown.Count + groups.Count == 0) throw new InvalidOperationException("The view was saved with every column hidden, so there's nothing to send.");
+        return new() { Groups = groups, Fields = shown, Rows = rows.ToList(), Document = document };
+    }
+
+    private static bool Has(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind switch { JsonValueKind.Array => v.GetArrayLength() > 0, JsonValueKind.Null or JsonValueKind.Undefined => false, _ => true };
+    private static string? Text(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    // ---- the saved filter (DevExtreme's filter expression) ----
+
+    private static readonly Comparer<object?> Values = Comparer<object?>.Create(Compare);
+
+    private static int Compare(object? a, object? b) => (a, b) switch
+    {
+        (null, null) => 0, (null, _) => -1, (_, null) => 1,
+        (string x, string y) => string.Compare(x, y, StringComparison.CurrentCultureIgnoreCase),
+        (bool x, bool y) => x.CompareTo(y),
+        _ when IsNumber(a) && IsNumber(b) => ToNumber(a!).CompareTo(ToNumber(b!)),
+        _ => string.Compare(Plain(a), Plain(b), StringComparison.OrdinalIgnoreCase),
+    };
+
+    private static bool IsNumber(object? v) => v is short or int or long or decimal or float or double;
+    private static decimal ToNumber(object v)
+    {
+        try { return Convert.ToDecimal(v, CultureInfo.InvariantCulture); }
+        catch (OverflowException) { return Convert.ToDouble(v) < 0 ? decimal.MinValue : decimal.MaxValue; }
+    }
+
+    private static Exception CantFilter(string what) =>
+        new InvalidOperationException($"The view's saved filter uses {what}, which a task can't follow yet. Change the filter, or put it in the SQL, and save the view again.");
+
+    private static Func<object?[], bool> Filter(JsonElement e, Dictionary<string, Field> fields)
+    {
+        if (e.ValueKind != JsonValueKind.Array || e.GetArrayLength() == 0) throw CantFilter("something unexpected");
+        var parts = e.EnumerateArray().ToList();
+        if (parts[0].ValueKind == JsonValueKind.String && parts[0].GetString() is { } first)
+        {
+            if (first == "!") { var not = Filter(parts[1], fields); return r => !not(r); }
+            if (parts.Count < 2 || !fields.TryGetValue(first, out var f)) throw CantFilter($"the column \u201C{first}\u201D, which the SQL no longer returns");
+            return parts.Count == 2 ? Test(f, "=", parts[1]) : Test(f, parts[1].GetString() ?? "", parts[2]);
+        }
+        // [a, "and", b, "and", c]; a missing word means and.
+        var tests = parts.Where(p => p.ValueKind == JsonValueKind.Array).Select(p => Filter(p, fields)).ToList();
+        var words = parts.Where(p => p.ValueKind == JsonValueKind.String).Select(p => p.GetString()!.ToLowerInvariant()).Distinct().ToList();
+        if (words.Count > 1 || words is [not ("and" or "or")]) throw CantFilter("\u201Cand\u201D and \u201Cor\u201D together without brackets");
+        return words is ["or"] ? r => tests.Any(t => t(r)) : r => tests.All(t => t(r));
+    }
+
+    private static Func<object?[], bool> Test(Field f, string op, JsonElement value)
+    {
+        var at = f.At;
+        Func<object?[], bool> Text(Func<string, string, bool> test)
+        {
+            if (value.ValueKind != JsonValueKind.String || f.Type is "date" or "datetime") throw CantFilter($"\u201C{op}\u201D on {f.Caption}");
+            var v = value.GetString()!;
+            return r => r[at] is { } x && test(Plain(x), v);
+        }
+        List<object?> Many() => value.ValueKind == JsonValueKind.Array ? value.EnumerateArray().Select(x => Value(f, x)).ToList() : throw CantFilter($"\u201C{op}\u201D on {f.Caption}");
+        switch (op.ToLowerInvariant())
+        {
+            case "contains": return Text((x, v) => x.Contains(v, StringComparison.CurrentCultureIgnoreCase));
+            case "notcontains": var has = Text((x, v) => x.Contains(v, StringComparison.CurrentCultureIgnoreCase)); return r => !has(r);
+            case "startswith": return Text((x, v) => x.StartsWith(v, StringComparison.CurrentCultureIgnoreCase));
+            case "endswith": return Text((x, v) => x.EndsWith(v, StringComparison.CurrentCultureIgnoreCase));
+            case "isblank": return r => r[at] is null or "";
+            case "isnotblank": return r => r[at] is not (null or "");
+            case "anyof": var any = Many(); return r => any.Any(v => Compare(r[at], v) == 0);
+            case "noneof": var none = Many(); return r => none.All(v => Compare(r[at], v) != 0);
+            case "between":
+                if (Many() is not [var from, var to]) throw CantFilter($"\u201Cbetween\u201D on {f.Caption}");
+                return r => r[at] is { } x && (from is null || Compare(x, from) >= 0) && (to is null || Compare(x, to) <= 0);
+        }
+        var one = Value(f, value);
+        return op switch
+        {
+            "=" => one is null ? r => r[at] is null or "" : r => Compare(r[at], one) == 0,
+            "<>" => one is null ? r => r[at] is not (null or "") : r => Compare(r[at], one) != 0,
+            "<" => r => r[at] is not null && Compare(r[at], one) < 0, "<=" => r => r[at] is not null && Compare(r[at], one) <= 0,
+            ">" => r => r[at] is not null && Compare(r[at], one) > 0, ">=" => r => r[at] is not null && Compare(r[at], one) >= 0,
+            _ => throw CantFilter($"\u201C{op}\u201D"),
+        };
+    }
+
+    /// <summary>A filter's value in the column's own kind. The browser saves dates in UTC; the rows hold local ones as text.</summary>
+    private static object? Value(Field f, JsonElement v)
+    {
+        if (v.ValueKind == JsonValueKind.Null) return null;
+        if (f.Type is "date" or "datetime")
+        {
+            if (v.ValueKind != JsonValueKind.String || !DateTimeOffset.TryParseExact(v.GetString(), ["yyyy-MM-dd'T'HH:mm:ss.fffK", "yyyy-MM-dd'T'HH:mm:ssK", "yyyy-MM-dd"], CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var d))
+                throw CantFilter($"a date picked from {f.Caption}'s list");
+            return d.LocalDateTime.ToString(f.Type == "date" ? "yyyy-MM-dd" : "yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
+        }
+        return v.ValueKind switch
+        {
+            JsonValueKind.Number when f.Type == "number" => v.GetDecimal(),
+            JsonValueKind.True => true, JsonValueKind.False => false,
+            JsonValueKind.String when f.Type == "string" => v.GetString(),
+            _ => throw CantFilter($"a value that isn't {f.Caption}'s kind"),
+        };
+    }
+
+    // ---- writing ----
+
+    /// <summary>A value as text, the same on any PC: dates as yyyy-MM-dd, a point in numbers.</summary>
+    private static string Plain(object? v) => v switch { null => "", bool b => b ? "true" : "false", IFormattable x => x.ToString(null, CultureInfo.InvariantCulture), _ => v.ToString() ?? "" };
+
+    /// <summary>Nest: in XML and JSON, the grid's grouping makes the nodes.</summary>
+    public void Write(string format, string title, bool nest, Stream to)
+    {
+        if (Document is not null && format is ("xml" or "json"))
+        {
+            if (Document.StartsWith("json") != (format == "json")) throw new InvalidOperationException($"The SQL builds {(format == "json" ? "XML" : "JSON")}, so it can't be saved as {format.ToUpperInvariant()}. Change the file's format.");
+            Built(format, to);
+            return;
+        }
+        if (Groups.Count > 0 && !nest && format is ("xml" or "json")) { new ExploreFiles { Groups = [], Fields = All.ToList(), Rows = Rows }.Write(format, title, false, to); return; }
+        switch (format)
+        {
+            case "csv": Csv(to); break;
+            case "xlsx": Excel(title, to); break;
+            case "xml": Xml(to); break;
+            case "json": Json(to); break;
+            case "html":
+                using (var w = new StreamWriter(to, new UTF8Encoding(false), leaveOpen: true))
+                    WebPage.Table(w, title, All.Select(f => f.Caption).ToList(), Rows.Select(r => All.Select(f => Plain(r[f.At])).ToList()), All.Select(f => f.Type == "number").ToList());
+                break;
+            default: throw new InvalidOperationException($"An Explore view can't be made as {format.ToUpperInvariant()}.");
+        }
+    }
+
+    /// <summary>The document the SQL built. One row is the file as it is; several go in a JSON array, or in one
+    /// Data element, because a file holds one document.</summary>
+    private void Built(string format, Stream to)
+    {
+        var parts = Rows.Where(r => r[0] is not null).Select(r => (string)r[0]!).ToList();
+        using var w = new StreamWriter(to, new UTF8Encoding(false), leaveOpen: true);
+        if (format == "json") { w.Write(parts is [var one] ? one : $"[{string.Join(",\n", parts)}]"); return; }
+        static string Body(string x) => System.Text.RegularExpressions.Regex.Replace(x, @"^\s*<\?xml[^>]*\?>\s*", "");
+        var xml = parts is [var single] ? Body(single) : $"<Data>{string.Join("\n", parts.Select(Body))}</Data>";
+        // PostgreSQL's xml may be several elements side by side, which isn't a file anyone can read.
+        try { using var r = XmlReader.Create(new StringReader(xml), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit }); while (r.Read()) { } }
+        catch (XmlException ex) { throw new InvalidOperationException($"The SQL's XML isn't one complete document, so nothing could read it: put it all inside one xmlelement(). ({ex.Message})"); }
+        w.Write("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" + xml);
+    }
+
+    private void Csv(Stream to)
+    {
+        using var w = new StreamWriter(to, new UTF8Encoding(true), leaveOpen: true) { NewLine = "\r\n" };   // with a mark, so Excel reads it as UTF-8
+        static string Cell(string s) => s.AsSpan().IndexOfAny(",\"\r\n") >= 0 ? $"\"{s.Replace("\"", "\"\"")}\"" : s;
+        w.WriteLine(string.Join(',', All.Select(f => Cell(f.Caption))));
+        foreach (var r in Rows) w.WriteLine(string.Join(',', All.Select(f => Cell(Plain(r[f.At])))));
+    }
+
+    private void Excel(string title, Stream to)
+    {
+        if (Rows.Count > 1_048_575) throw new InvalidOperationException($"{Rows.Count:N0} rows is more than an Excel sheet holds.");
+        using var doc = XlExport.CreateExporter(XlDocumentFormat.Xlsx).CreateDocument(to);
+        doc.Options.Culture = CultureInfo.InvariantCulture;
+        using var sheet = doc.CreateSheet();
+        sheet.Name = SheetName(title);
+        sheet.SplitPosition = new XlCellPosition(0, 1);   // the headings stay in view
+        var bold = new XlCellFormatting { Font = new XlFont { Bold = true } };
+        var date = new XlCellFormatting { NumberFormat = "yyyy-mm-dd" };
+        var time = new XlCellFormatting { NumberFormat = "yyyy-mm-dd hh:mm:ss" };
+        foreach (var f in All) { using var col = sheet.CreateColumn(); col.WidthInCharacters = f.Type == "string" ? 24 : f.Type == "datetime" ? 20 : 14; }
+        using (var head = sheet.CreateRow()) foreach (var f in All) { using var cell = head.CreateCell(); cell.Value = f.Caption; cell.ApplyFormatting(bold); }
+        foreach (var r in Rows)
+        {
+            using var row = sheet.CreateRow();
+            foreach (var f in All)
+            {
+                using var cell = row.CreateCell();
+                switch (r[f.At])
+                {
+                    case null: break;
+                    case bool b: cell.Value = b; break;
+                    case string s when f.Type is "date" or "datetime" && DateTime.TryParse(s, CultureInfo.InvariantCulture, out var d) && d.Year >= 1900:
+                        cell.Value = d; cell.ApplyFormatting(f.Type == "date" ? date : time); break;
+                    case var v when IsNumber(v): cell.Value = Convert.ToDouble(v, CultureInfo.InvariantCulture); break;
+                    case var v: cell.Value = Plain(v) is { Length: > 32767 } l ? l[..32767] : Plain(v); break;
+                }
+            }
+        }
+    }
+
+    private static string SheetName(string s)
+    {
+        s = string.Concat(s.Select(c => "\\/?*[]:'".Contains(c) ? ' ' : c)).Trim();
+        return s.Length == 0 ? "Data" : s.Length > 31 ? s[..31] : s;
+    }
+
+    private void Xml(Stream to)
+    {
+        var names = Names();
+        using var w = XmlWriter.Create(to, new XmlWriterSettings { Indent = true, Encoding = new UTF8Encoding(false), CloseOutput = false });
+        w.WriteStartElement("Data");
+        Level(Rows, 0, (g, key, inside) =>
+        {
+            w.WriteStartElement(names[g]);
+            w.WriteAttributeString("value", Clean(Plain(key)));
+            inside();
+            w.WriteEndElement();
+        }, rows =>
+        {
+            foreach (var r in rows)
+            {
+                w.WriteStartElement("Row");
+                foreach (var f in Fields) if (r[f.At] is { } v) w.WriteElementString(names[f], Clean(Plain(v)));   // no element: no value
+                w.WriteEndElement();
+            }
+        });
+        w.WriteEndElement();
+    }
+
+    private void Json(Stream to)
+    {
+        using var w = new Utf8JsonWriter(to, new JsonWriterOptions { Indented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        void Put(object? v)
+        {
+            switch (v)
+            {
+                case null: w.WriteNullValue(); break;
+                case bool b: w.WriteBooleanValue(b); break;
+                case decimal d: w.WriteNumberValue(d); break;
+                case short or int or long: w.WriteNumberValue(Convert.ToInt64(v)); break;
+                case double or float when double.IsFinite(Convert.ToDouble(v)): w.WriteNumberValue(Convert.ToDouble(v)); break;
+                default: w.WriteStringValue(Plain(v)); break;
+            }
+        }
+        void Node(IReadOnlyList<object?[]> rows, int depth)
+        {
+            // Grouped: { "Brand": [ { "value": "…", "Store": [ … ] } ] }; the last level holds "Rows".
+            if (depth < Groups.Count)
+            {
+                w.WritePropertyName(Groups[depth].Caption);
+                w.WriteStartArray();
+                foreach (var (key, inside) in Split(rows, Groups[depth]))
+                {
+                    w.WriteStartObject();
+                    w.WritePropertyName("value"); Put(key);
+                    Node(inside, depth + 1);
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray();
+                return;
+            }
+            w.WritePropertyName("Rows");
+            List(rows);
+        }
+        void List(IReadOnlyList<object?[]> rows)
+        {
+            w.WriteStartArray();
+            foreach (var r in rows)
+            {
+                w.WriteStartObject();
+                foreach (var f in Fields) { w.WritePropertyName(f.Caption); Put(r[f.At]); }
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+        }
+        if (Groups.Count == 0) { List(Rows); return; }
+        w.WriteStartObject();
+        Node(Rows, 0);
+        w.WriteEndObject();
+    }
+
+    private void Level(IReadOnlyList<object?[]> rows, int depth, Action<Field, object?, Action> group, Action<IReadOnlyList<object?[]>> leaf)
+    {
+        if (depth == Groups.Count) { leaf(rows); return; }
+        foreach (var (key, inside) in Split(rows, Groups[depth])) group(Groups[depth], key, () => Level(inside, depth + 1, group, leaf));
+    }
+
+    /// <summary>The rows are sorted by their groups, so each group is one run of rows.</summary>
+    private static IEnumerable<(object? Key, IReadOnlyList<object?[]> Rows)> Split(IReadOnlyList<object?[]> rows, Field by)
+    {
+        for (var i = 0; i < rows.Count;)
+        {
+            var from = i;
+            while (i < rows.Count && Compare(rows[from][by.At], rows[i][by.At]) == 0) i++;
+            yield return (rows[from][by.At], rows.Skip(from).Take(i - from).ToList());
+        }
+    }
+
+    /// <summary>Column names as XML element names: letters, digits, _ - and . only, each once.</summary>
+    private Dictionary<Field, string> Names()
+    {
+        var used = new HashSet<string>(StringComparer.Ordinal) { "Row", "Data" };
+        return All.ToDictionary(f => f, f =>
+        {
+            var n = string.Concat(f.Caption.Select(c => char.IsLetterOrDigit(c) || c is '_' or '-' or '.' ? c : '_'));
+            if (n.Length == 0 || !(char.IsLetter(n[0]) || n[0] == '_') || n.StartsWith("xml", StringComparison.OrdinalIgnoreCase)) n = "_" + n;
+            var free = n;
+            for (var i = 2; !used.Add(free); i++) free = $"{n}_{i}";
+            return free;
+        });
+    }
+
+    private static string Clean(string s) => s.All(XmlConvert.IsXmlChar) ? s : string.Concat(s.Where((c, i) =>
+        XmlConvert.IsXmlChar(c) || char.IsHighSurrogate(c) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]) || char.IsLowSurrogate(c) && i > 0 && char.IsHighSurrogate(s[i - 1])));
+}

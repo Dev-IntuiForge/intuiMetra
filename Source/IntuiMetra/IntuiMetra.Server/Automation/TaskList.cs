@@ -28,7 +28,7 @@ public static class TaskList
     public static readonly string[] Kinds = ["email", "ftp", "folder", "printer"];
     public static readonly string[] Whens = ["always", "rows", "newRows"];
     public static readonly string[] Printers = ["Printer 1", "Printer 2", "Printer 3"];
-    private static readonly string[] Pages = ["pdf", "png", "html"], Data = ["xlsx", "csv", "xml", "json"];
+    private static readonly string[] Pages = ["pdf", "png", "html"];
     private static readonly string[] NotSent = ["ComboBox", "ListBox", "TreeView", "RangeFilter", "DateFilter", "Image", "TextBox", "TabContainer", "Group"];
     private static readonly string[] Tokens = ["{date}", "{time}", "{view}"];
 
@@ -68,8 +68,9 @@ public static class TaskList
     public static string[] Formats(string? source, TaskElement? element) => source switch
     {
         "dashboard" => Pages,
-        "element" => element is { HasData: false } ? Pages : [.. Pages, .. Data],
-        "explore" => [.. Data, "html"],
+        "element" => element is { HasData: false } ? Pages : [.. Pages, "xlsx", "csv"],
+        // XML and JSON come from Explore only (Jeff, 2026-12-27): its SQL or its grouping gives them their shape.
+        "explore" => ["xlsx", "csv", "xml", "json", "html"],
         _ => [],
     };
 
@@ -114,6 +115,14 @@ public static class TaskList
                 return s.Kind == "printer" ? "Printing takes PDF files, and this task makes none." : "A web page only goes in a folder, so this task has nothing to send by " + (s.Kind == "email" ? "email." : "FTP.");
         }
         return outputs.Any(o => o.Format == "html") && steps.All(s => s.Kind != "folder") ? "A web page goes in a folder, where it's replaced each time: add a folder step." : null;
+    }
+
+    /// <summary>Why a task that is set up properly can't run yet, or null: what this version hasn't been given.</summary>
+    public static string? NotYet(TaskItem t)
+    {
+        if (t.Steps!.Select(s => s.Kind).FirstOrDefault(k => k != "folder") is { } kind)
+            return $"{kind switch { "email" => "Sending by email", "ftp" => "Sending by FTP", _ => "Printing" }} isn't built yet, so this task can't run.";
+        return t.When == "newRows" ? "\u201COnly when there are new rows\u201D isn't built yet, so this task can't run." : null;
     }
 
     private static string? StepProblem(TaskStep s, Func<string, string, bool> known)

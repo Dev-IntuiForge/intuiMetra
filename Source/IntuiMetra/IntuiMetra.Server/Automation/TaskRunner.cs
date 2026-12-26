@@ -1,0 +1,356 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using IntuiMetra.Server.Auth;
+using IntuiMetra.Server.Explore;
+using IntuiMetra.Server.Hosting;
+using IntuiMetra.Server.Licensing;
+using IntuiMetra.Server.Scope;
+using IntuiMetra.Server.Storage;
+
+namespace IntuiMetra.Server.Automation;
+
+/// <summary>
+/// Runs tasks on the server, one at a time (M62, §5.2): look for rows, make every file in a folder of the run's
+/// own, then do the steps in order, then keep the files in the archive, or in its Failed folder. If a file can't
+/// be made no step runs. Trying again uses the same files and does only the steps that haven't worked. A run holds
+/// the data its user may see (M50).
+/// </summary>
+public sealed class TaskRunner(RunStore store, CustomViewStore views, DestinationStore places, ExploreService explore, ScopeService scope, UserStore users,
+    ServerSettings settings, LicenceService licences, IConfiguration config, ILogger<TaskRunner> log) : BackgroundService
+{
+    private readonly SemaphoreSlim _ask = new(0);
+    private static readonly TimeSpan[] Waits = [TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(8)];
+    private string Home => config["IntuiMetra:AutomationFolder"] ?? LocalFiles.Folder + @"\Automation";
+    public string UsualArchive => Path.Combine(Home, "Archive");
+
+    // ---- asking ----
+
+    public long Ask(CustomViewInfo view, int taskId, AppUser user)
+    {
+        if (!licences.Allowed(Product.Central)) throw new InvalidOperationException("Tasks run with a valid IntuiMetra Central licence.");
+        var task = TaskList.Read(views.Settings(view.Code)).FirstOrDefault(t => t.Id == taskId) ?? throw new KeyNotFoundException("That task has been deleted.");
+        if (Cant(view, task) is { } bad) throw new InvalidOperationException(bad);
+        var id = store.Queue(view.Code, view.Name, task, "manual", user.Id, user.DisplayName) ?? throw new InvalidOperationException("This task is already running.");
+        _ask.Release();
+        return id;
+    }
+
+    public void Retry(long id, string? user)
+    {
+        if (!licences.Allowed(Product.Central)) throw new InvalidOperationException("Tasks run with a valid IntuiMetra Central licence.");
+        if (!store.Retry(id)) throw new InvalidOperationException("Only a task's latest run can be tried again, and only if it failed.");
+        log.LogInformation("Automation: {User} is trying run {Run} again", user, id);
+        _ask.Release();
+    }
+
+    private string? Cant(CustomViewInfo view, TaskItem task) =>
+        TaskList.Problem(task, view.IsExplore, view.IsExplore ? [] : TaskList.Elements(views.Load(view.Code)), places.Known()) ?? TaskList.NotYet(task);
+
+    public void SaveArchive(string? folder, int keepDays)
+    {
+        folder = folder?.Trim() is { Length: > 0 } f ? f : null;
+        if (keepDays is < 1 or > 3650) throw new InvalidOperationException("Keep files for 1 to 3650 days.");
+        if (folder is not null)
+        {
+            if (!Path.IsPathFullyQualified(folder)) throw new InvalidOperationException(@"Give the archive folder's full path, such as D:\IntuiMetra archive or \\server\share\archive.");
+            if (places.Folders().FirstOrDefault(x => Same(x.Path, folder)) is { } used) throw new InvalidOperationException($"That's the folder \u201C{used.Name}\u201D, which tasks copy to. Give the archive one of its own.");
+            Writable(folder);
+        }
+        store.SaveArchive(folder, keepDays);
+    }
+
+    private static bool Same(string a, string b) => string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)), StringComparison.OrdinalIgnoreCase);
+
+    private static void Writable(string folder)
+    {
+        if (!Directory.Exists(folder)) throw new InvalidOperationException($"The folder {folder} doesn't exist, or {Environment.UserName}, the account IntuiMetra's server runs as, can't open it.");
+        var probe = Path.Combine(folder, $"~{Guid.NewGuid():N}.im-part");
+        try { File.WriteAllText(probe, ""); File.Delete(probe); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { throw new InvalidOperationException($"{Environment.UserName}, the account IntuiMetra's server runs as, can't write to {folder}."); }
+    }
+
+    // ---- the worker ----
+
+    protected override async Task ExecuteAsync(CancellationToken stop)
+    {
+        await Task.Yield();
+        var started = false;
+        var cleaned = DateTime.MinValue;
+        while (!stop.IsCancellationRequested)
+        {
+            try
+            {
+                if (!started)
+                {
+                    foreach (var run in store.Interrupted())
+                    {
+                        for (var i = 0; i < run.Steps.Count; i++)
+                            if (run.Steps[i].Status == "running") run.Steps[i] = run.Steps[i] with { Status = "failed", Message = "The server stopped during this step, so it may have been done." };
+                        store.Progress(run);
+                        store.Event("alert", "TASK_FAILED", $"{run.ViewName}, {run.TaskName}: the server stopped during this run.", run);
+                    }
+                    started = true;
+                }
+                while (!stop.IsCancellationRequested && store.Next() is { } run) await Run(run, stop);
+                if (DateTime.Now - cleaned > TimeSpan.FromHours(6)) { Clean(); cleaned = DateTime.Now; }
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
+            catch (Exception ex) { log.LogError(ex, "Automation: the task runner couldn't work; it tries again in a minute"); }
+            try { await _ask.WaitAsync(TimeSpan.FromMinutes(1), stop); }
+            catch (OperationCanceledException) { return; }
+        }
+    }
+
+    private async Task Run(TaskRun run, CancellationToken stop)
+    {
+        var what = $"{run.ViewName}, {run.TaskName}";
+        var status = "failed";
+        string message;
+        try
+        {
+            if (!licences.Allowed(Product.Central)) throw new InvalidOperationException("The IntuiMetra Central licence isn't valid.");
+            var view = views.Get(run.ViewCode) ?? throw new InvalidOperationException("The Custom View has been deleted.");
+            if (Cant(view, run.Definition) is { } bad) throw new InvalidOperationException(bad);
+
+            var ready = run.KeptIn is not null && run.Files.Count > 0 && run.Files.All(f => File.Exists(Path.Combine(run.KeptIn, f.Name)));
+            if (!ready)
+            {
+                run.Steps.Clear();
+                run.Steps.AddRange(run.Definition.Steps!.Select(s => new StepState(s.Id!.Value, s.Kind!, s.To!)));
+                if (!Make(run, view))
+                {
+                    store.Finish(run, "nothing", "There were no rows, so nothing was sent.");
+                    store.Event("info", "TASK_NOTHING", $"{what}: no rows, so nothing was sent.", run);
+                    Recovered(run, what);
+                    return;
+                }
+            }
+            await Steps(run, what, stop);
+            var failed = run.Steps.Where(s => s.Status == "failed").ToList();
+            if (failed.Count > 0) throw new InvalidOperationException(string.Join(" ", failed.Select(s => $"{Named(s)}: {s.Message}")));
+            status = "success";
+            message = $"{run.Files.Count} file{(run.Files.Count == 1 ? "" : "s")} made; every step done.";
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }   // recorded when the server starts again
+        catch (Exception ex)
+        {
+            message = Plain(ex);
+            if (ex is not (InvalidOperationException or ExploreService.Problem)) log.LogWarning(ex, "Automation: run {Run} of {Task} failed", run.Id, what);
+        }
+        Keep(run, status == "success", what);
+        store.Finish(run, status, message);
+        if (status == "success")
+        {
+            store.Event("info", "TASK_DONE", $"{what}: {message} {string.Join(", ", run.Files.Select(f => f.Rows is { } n ? $"{f.Name} ({n:N0} rows)" : f.Name))}", run);
+            Recovered(run, what);
+        }
+        else store.Event("alert", "TASK_FAILED", $"{what}: {message}", run);
+    }
+
+    private void Recovered(TaskRun run, string what)
+    {
+        if (store.Clear(run, "TASK_FAILED") > 0) store.Event("info", "TASK_RECOVERED", $"{what} works again.", run);
+    }
+
+    private static string Named(StepState s) => s.Kind switch { "folder" => $"Copy to {s.To}", "email" => $"Email {s.To}", "ftp" => $"FTP to {s.To}", _ => $"{s.Kind} {s.To}" };
+
+    private static string Plain(Exception ex) => ex switch
+    {
+        ExploreService.Problem { Detail: { Length: > 0 } d } => $"{ex.Message} {d}",
+        Npgsql.NpgsqlException and not Npgsql.PostgresException => "The database couldn't be reached.",
+        _ => ex.Message,
+    };
+
+    // ---- the files ----
+
+    /// <summary>Makes every file; false when the task sends only when there are rows, and there are none.</summary>
+    private bool Make(TaskRun run, CustomViewInfo view)
+    {
+        var task = run.Definition;
+        if (run.RunAsUserId is not { } id || users.Get(id) is not { Active: true }) throw new InvalidOperationException("The user it runs as has been removed or made inactive.");
+        LocalFiles.PrivateFolder(Home);
+        var work = Path.Combine(Home, "Work", run.Id.ToString(CultureInfo.InvariantCulture));
+        if (Directory.Exists(work)) Directory.Delete(work, true);
+        Directory.CreateDirectory(work);
+        run.KeptIn = work;
+        run.Files.Clear();
+        store.Progress(run);
+
+        var now = DateTime.Now;
+        var names = task.Outputs!.Select(o => FileName(o, view.Name, now)).ToList();
+        if (names.GroupBy(n => n, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice)
+            throw new InvalidOperationException($"Two files would be called \u201C{twice.Key}\u201D: give each its own name.");
+
+        using var _ = scope.WorkFor(id);
+        if (view.IsExplore)
+        {
+            var saved = views.LoadExplore(view.Code) ?? throw new InvalidOperationException("The view has no SQL.");
+            var data = explore.Run(saved.Sql, period: ExploreFiles.Dates(saved.Layout), forFile: true);
+            if (data.Truncated) throw new InvalidOperationException($"The query returns more than {ExploreService.FileRows:N0} rows. Narrow it down: a file is never cut short.");
+            var shaped = ExploreFiles.Shape(data, saved.Layout);
+            if (task.When == "rows" && shaped.Count == 0) return Nothing(run);
+            for (var i = 0; i < names.Count; i++)
+            {
+                using (var file = File.Create(Path.Combine(work, names[i]))) shaped.Write(task.Outputs![i].Format!, view.Name, task.Outputs[i].Nest, file);
+                Made(run, names[i], task.Outputs[i], shaped.Count);
+            }
+            return true;
+        }
+        var design = views.Load(view.Code) ?? throw new InvalidOperationException("The view has no saved design.");
+        ViewSettings.Take(design);
+        var elements = TaskList.Elements(design);
+        using var make = new DashboardFiles(design, view.Name, settings, scope);
+        TaskElement? Element(TaskOutput o) => o.Source == "element" ? TaskList.Find(o, elements) ?? throw new InvalidOperationException($"\u201C{o.Caption}\u201D is no longer in the dashboard.") : null;
+        if (task.When == "rows" && make.Rows(Element(task.Outputs![task.TestIndex!.Value])!) == 0) return Nothing(run);
+        for (var i = 0; i < names.Count; i++)
+        {
+            var element = Element(task.Outputs![i]);
+            File.WriteAllBytes(Path.Combine(work, names[i]), make.Make(task.Outputs[i].Format!, element));
+            Made(run, names[i], task.Outputs[i], element is { Type: "Grid" } ? make.Rows(element) : null);
+        }
+        return true;
+    }
+
+    private bool Nothing(TaskRun run)
+    {
+        Directory.Delete(run.KeptIn!, true);
+        run.KeptIn = null;
+        run.Steps.Clear();
+        return false;
+    }
+
+    private static void Made(TaskRun run, string name, TaskOutput o, int? rows) =>
+        run.Files.Add(new RunFile(name, o.Format!, new FileInfo(Path.Combine(run.KeptIn!, name)).Length, rows));
+
+    private static string FileName(TaskOutput o, string view, DateTime now)
+    {
+        var name = o.FileName!.Trim().Replace("{date}", now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).Replace("{time}", now.ToString("HHmm", CultureInfo.InvariantCulture)).Replace("{view}", Safe(view));
+        // Windows keeps a few names for itself (CON, NUL, COM1…), whatever comes after a dot.
+        if (Regex.IsMatch(name, @"^(con|prn|aux|nul|com\d|lpt\d)(\.|$)", RegexOptions.IgnoreCase)) name = "_" + name;
+        return $"{name}.{o.Format}";
+    }
+
+    private static string Safe(string s) => string.Concat(s.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? ' ' : c)).Trim();
+
+    // ---- the steps ----
+
+    private async Task Steps(TaskRun run, string what, CancellationToken stop)
+    {
+        for (var i = 0; i < run.Steps.Count; i++)
+        {
+            var state = run.Steps[i];
+            if (state.Status == "done") continue;
+            var step = run.Definition.Steps!.First(s => s.Id == state.Id);
+            void Set(string status, string? message) { run.Steps[i] = state with { Status = status, Message = message, At = DateTime.Now }; store.Progress(run); }
+            Set("running", null);
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    var done = CopyToFolder(run, step);
+                    Set("done", done);
+                    if (attempt > 0) store.Event("warning", "STEP_RETRIED", $"{what}: {Named(state)} worked at attempt {attempt + 1}.", run, state.Id);
+                    break;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+                {
+                    if (ex is not InvalidOperationException && attempt < Waits.Length) { await Task.Delay(Waits[attempt], stop); continue; }
+                    Set("failed", ex.Message);
+                    store.Event("warning", "STEP_FAILED", $"{what}: {Named(state)} failed: {ex.Message}", run, state.Id);
+                    break;
+                }
+            }
+            if (run.Steps[i].Status != "failed" || step.OnFail == "continue") continue;
+            for (var j = i + 1; j < run.Steps.Count; j++) if (run.Steps[j].Status != "done") run.Steps[j] = run.Steps[j] with { Status = "skipped", Message = "An earlier step failed." };
+            store.Progress(run);
+            return;
+        }
+    }
+
+    /// <summary>Every file is written beside its place under another name first, then renamed, so nothing watching
+    /// the folder picks up half a file. One of the same name is replaced.</summary>
+    private string CopyToFolder(TaskRun run, TaskStep step)
+    {
+        var folder = places.Folders().FirstOrDefault(f => string.Equals(f.Name, step.To, StringComparison.OrdinalIgnoreCase))?.Path ?? throw new InvalidOperationException("This site has no folder of that name.");
+        if (!Directory.Exists(folder)) throw new IOException($"The folder {folder} doesn't exist, or {Environment.UserName}, the account IntuiMetra's server runs as, can't open it.");
+        var files = run.Files.Where(f => TaskList.Takes("folder", f.Format)).ToList();
+        var parts = new List<(string Part, string Name)>();
+        try
+        {
+            foreach (var f in files)
+            {
+                var part = Path.Combine(folder, $"~{Guid.NewGuid():N}.im-part");
+                parts.Add((part, f.Name));
+                try { File.Copy(Path.Combine(run.KeptIn!, f.Name), part); }
+                catch (UnauthorizedAccessException) { throw new IOException($"{Environment.UserName}, the account IntuiMetra's server runs as, can't write to {folder}."); }
+            }
+            foreach (var (part, name) in parts)
+                try { File.Move(part, Path.Combine(folder, name), true); }
+                catch (UnauthorizedAccessException) { throw new IOException($"{name} in {folder} can't be replaced: it's open in another program, or read-only."); }
+        }
+        finally { foreach (var (part, _) in parts) try { File.Delete(part); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log.LogWarning("Automation: couldn't remove {File}: {Error}", part, ex.Message); } }
+        return $"{files.Count} file{(files.Count == 1 ? "" : "s")} copied to {folder}";
+    }
+
+    // ---- keeping the files ----
+
+    /// <summary>To the archive, or its Failed folder. If that can't be done they stay where they are: what the
+    /// task did still stands, so it isn't a failure and nobody sends it twice.</summary>
+    private void Keep(TaskRun run, bool worked, string what)
+    {
+        if (run.KeptIn is not { } from) return;
+        try
+        {
+            if (run.Files.Count == 0 || !worked && run.Files.Count < run.Definition.Outputs!.Count)
+            {
+                if (Path.GetFullPath(from).StartsWith(Path.GetFullPath(Path.Combine(Home, "Work")) + @"\", StringComparison.OrdinalIgnoreCase) && Directory.Exists(from)) Directory.Delete(from, true);   // half made
+                run.KeptIn = null;
+                run.Files.Clear();
+                return;
+            }
+            var (set, _) = store.Archive();
+            if (set is null) LocalFiles.PrivateFolder(Home);
+            else if (!Directory.Exists(set)) throw new IOException($"The archive folder {set} can't be opened.");
+            var root = set ?? UsualArchive;
+            if (!worked) root = Path.Combine(root, "Failed");
+            var name = Safe(run.TaskName);
+            var to = Path.Combine(root, $"{run.QueuedLocal:yyyy-MM-dd HHmm} {(name.Length > 60 ? name[..60].Trim() : name)} ({run.Id})");
+            if (Same(from, to)) return;
+            Directory.CreateDirectory(to);
+            foreach (var f in run.Files) File.Copy(Path.Combine(from, f.Name), Path.Combine(to, f.Name), true);   // copied, so they take the archive's permissions
+            run.KeptIn = to;
+            store.Progress(run);
+            Remove(from, run.Files);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            store.Event("warning", "ARCHIVE_FAILED", $"{what}: its files couldn't be put in the archive, and are in {run.KeptIn}. {ex.Message}", run);
+        }
+    }
+
+    /// <summary>Takes away the files a run made, and its folder if nothing else is in it.</summary>
+    private static void Remove(string folder, IEnumerable<RunFile> files)
+    {
+        if (!Directory.Exists(folder)) return;
+        foreach (var f in files) File.Delete(Path.Combine(folder, f.Name));
+        if (!Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
+    }
+
+    private void Clean()
+    {
+        var (_, days) = store.Archive();
+        foreach (var run in store.Expired(days))
+        {
+            try
+            {
+                // An archive that can't be reached now isn't an archive that has gone.
+                if (Path.GetPathRoot(run.KeptIn) is { } drive && !Directory.Exists(drive)) continue;
+                Remove(run.KeptIn!, run.Files);
+                store.NoFiles(run.Id);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log.LogWarning("Automation: couldn't clear {Folder}: {Error}", run.KeptIn, ex.Message); }
+        }
+        store.Trim();
+    }
+}

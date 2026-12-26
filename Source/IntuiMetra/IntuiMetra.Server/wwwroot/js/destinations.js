@@ -105,6 +105,24 @@ window.intuiMetraDestinations = (function () {
             });
             return part;
         }));
+        // Where the files a task has made are kept (M62).
+        let a;
+        try { a = await send('GET', '/api/tasks/archive'); } catch { return; }   // a server that doesn't run tasks
+        const part = document.createElement('div');
+        part.className = 'im-dest-part im-dest-archive';
+        part.innerHTML = `<div class="im-dest-head"><h2>Archive</h2></div>
+            <p class="opt-note">Once a task has run, the files it made are kept here, each run in a folder of its own; those of a run that failed go in a folder called Failed. Anyone who can open the folder can read them.</p>
+            <label class="opt-field">Folder<input name="folder" maxlength="260" autocomplete="off" spellcheck="false" value="${esc(a.folder)}" placeholder="${esc(a.usual)}"></label>
+            <p class="opt-hint">Left blank, they stay on the server in ${esc(a.usual)}, which only its administrators can open.</p>
+            <label class="opt-field">Keep files for (days)<input name="days" type="number" min="1" max="3650" value="${a.keepDays}"></label>
+            <button type="button" class="opt-button opt-primary">Save archive</button> <span class="opt-hint" role="status"></span>`;
+        const said = part.querySelector('[role=status]');
+        part.querySelector('button').addEventListener('click', async () => {
+            said.className = 'opt-hint'; said.textContent = '';
+            try { await send('PUT', '/api/tasks/archive', { folder: part.querySelector('[name=folder]').value, keepDays: Math.trunc(Number(part.querySelector('[name=days]').value)) || 0 }); said.textContent = 'Saved.'; }
+            catch (e) { said.className = 'opt-error'; said.textContent = e.message; }
+        });
+        box.append(part);
     }
 
     return { load, edit, show, kinds, send, esc };

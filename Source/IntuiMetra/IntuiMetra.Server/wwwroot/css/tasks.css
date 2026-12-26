@@ -49,3 +49,13 @@
 .im-task-more { grid-column: 2 / -1; }
 .im-task-more:empty, .im-task-takes:empty { display: none; }
 .im-task-more .im-check, .im-task-more .im-form-note { margin-bottom: 0; }
+.im-task-act { flex-wrap: wrap; justify-content: flex-end; }
+.im-run { padding: 10px 0; border-top: 1px solid var(--im-border); }
+.im-run:first-child { border-top: 0; }
+.im-run p, .im-run ol { margin: 4px 0 0; overflow-wrap: anywhere; }
+.im-run ol { padding-left: 20px; }
+.im-run-head { display: flex; align-items: center; gap: 10px; }
+.im-run-head span { color: var(--im-muted); }
+.im-run-head button { margin-left: auto; height: 28px; padding: 0 9px; border: 1px solid var(--im-border); border-radius: 4px; background: var(--im-input-bg); color: var(--im-fg); cursor: pointer; font: inherit; }
+.im-run-failed strong { color: var(--im-error); }
+.im-dest-archive .opt-field { max-width: 560px; margin-bottom: 6px; }

@@ -15,6 +15,8 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
 {
     public const string Prefix = "ud_";
     public const int DefaultRows = 10_000, MaxRows = 100_000;
+    /// <summary>For a file (M62). Past this a task fails: a file is never cut short.</summary>
+    public const int FileRows = 1_000_000;
     public const int TimeoutSeconds = 120;
     private const string WrapStart = "SELECT * FROM (\n";
 
@@ -37,10 +39,10 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
     /// a subquery so only a query can run and the row count is capped. The time limit is a cancel
     /// from Npgsql, which the SQL itself can't turn off.
     /// </summary>
-    public Result Run(string? sql, int? maxRows = null, Period? period = null)
+    public Result Run(string? sql, int? maxRows = null, Period? period = null, bool forFile = false)
     {
         if (SqlText.CheckSingle(sql, out var body) is { } bad) throw new Problem(bad);
-        var limit = Math.Clamp(maxRows ?? DefaultRows, 0, MaxRows);   // 0: check the query and its columns only
+        var limit = forFile ? FileRows : Math.Clamp(maxRows ?? DefaultRows, 0, MaxRows);   // 0: check the query and its columns only
         // Dates (M59). Without a period the SQL can only be checked.
         var bound = DateRanges.Bind(body);
         if (bound.UsesDates && period is null && limit > 0) throw new Problem("This SQL uses the date range (@DateRange), so choose one with Dates first.");

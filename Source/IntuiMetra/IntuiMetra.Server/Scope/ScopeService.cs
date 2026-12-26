@@ -12,6 +12,7 @@ namespace IntuiMetra.Server.Scope;
 /// <item>Signed in: the user's own scope plus their groups' (<c>metra.user_scope_sites</c>); none anywhere = every site.</item>
 /// <item>An administrator in IntuiMetra Central who switched the override on: every site (compliance first, off at sign-in, logged).</item>
 /// <item>The public PC session (no user, a browser on the main port): every site, in published views (§7.3a; sites that mind require sign-in). Nobody signed in on the admin port: no data.</item>
+/// <item>A task the server runs (M62): the scope of whoever asked for it (<see cref="WorkFor"/>).</item>
 /// <item>No request (drop folder, packages' checks): no token, so no rows.</item>
 /// </list>
 /// </summary>
@@ -20,6 +21,9 @@ public sealed class ScopeService(ServerSettings settings, IHttpContextAccessor h
     /// <summary>Set by code that works for someone other than the request's user (an automation job).</summary>
     public const string ItemKey = "intuimetra.scope";
 
+    // Work with no request at all (a task the server runs): its token goes with the work, across threads.
+    private static readonly AsyncLocal<string?> Working = new();
+
     private readonly ConcurrentDictionary<string, (string Token, DateTime Until)> _tokens = new();
     private readonly ConcurrentDictionary<string, bool> _override = new(StringComparer.Ordinal);
     private static readonly TimeSpan Keep = TimeSpan.FromMinutes(1);
@@ -27,6 +31,7 @@ public sealed class ScopeService(ServerSettings settings, IHttpContextAccessor h
     /// <summary>The token for the current request (empty: no data).</summary>
     public string Current()
     {
+        if (Working.Value is { } working) return working;
         if (http.HttpContext is not { } ctx) return "";
         if (ctx.Items.TryGetValue(ItemKey, out var set) && set is string given) return given;
         var user = Session.User(ctx, users);
@@ -40,6 +45,14 @@ public sealed class ScopeService(ServerSettings settings, IHttpContextAccessor h
     /// <summary>The token for a user's own scope (no override).</summary>
     public string TokenFor(string userId) =>
         Cached("user:" + userId, () => TokenForSitesUncached(Sites(userId)));
+
+    /// <summary>Until disposed, everything this work reads is what the user may see (M62).</summary>
+    public IDisposable WorkFor(string userId)
+    {
+        Working.Value = TokenFor(userId);
+        return new Done();
+    }
+    private sealed class Done : IDisposable { public void Dispose() => Working.Value = null; }
 
     /// <summary>The token for every site.</summary>
     public string AllSites() => TokenForSites(null, "all");
@@ -103,7 +116,7 @@ public sealed class ScopeService(ServerSettings settings, IHttpContextAccessor h
     /// <summary>The connection's application name: a signed-in session's id, so signing out can
     /// terminate its connections (SessionStore); each session has its own small pool.</summary>
     public string AppName() =>
-        http.HttpContext is { } ctx && !ctx.Items.ContainsKey(ItemKey) && Session.SessionId(ctx) is { } sid && Session.User(ctx, users) is not null
+        Working.Value is null && http.HttpContext is { } ctx && !ctx.Items.ContainsKey(ItemKey) && Session.SessionId(ctx) is { } sid && Session.User(ctx, users) is not null
             ? SessionStore.AppName(sid) : "IntuiMetra";
 
     // ---- the administrator's override (Central only) ----

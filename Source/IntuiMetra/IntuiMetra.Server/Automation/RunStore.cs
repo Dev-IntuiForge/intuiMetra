@@ -1,0 +1,229 @@
+using System.Text.Json;
+using Npgsql;
+using NpgsqlTypes;
+
+namespace IntuiMetra.Server.Automation;
+
+/// <summary>A step's result in a run. Status: waiting, running, done, failed or skipped.</summary>
+public sealed record StepState(int Id, string Kind, string To, string Status = "waiting", string? Message = null, DateTime? At = null);
+
+/// <summary>A file a run made. Rows: null when it has no single set of rows.</summary>
+public sealed record RunFile(string Name, string Format, long Bytes, int? Rows);
+
+public sealed record TaskRun(long Id, string ViewCode, string ViewName, int TaskId, string TaskName, string Trigger, string? RunAsUserId, string? UserName,
+    string Status, DateTime QueuedLocal, DateTime? StartedLocal, DateTime? FinishedLocal, string? Message, TaskItem Definition, List<StepState> Steps, List<RunFile> Files, string? KeptIn)
+{
+    public string? KeptIn { get; set; } = KeptIn;
+}
+
+public sealed record LoggedEvent(long Id, DateTime AtLocal, string Level, string Code, string? Subject, string Message, long? RunId, int? StepId, string? UserName, DateTime? ClearedLocal);
+
+/// <summary>Task runs and the event log (M62), in metra.task_run and metra.event_log. All times local.</summary>
+public sealed class RunStore(ServerSettings settings, ILogger<RunStore> log)
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private const string Columns = "id, view_code, view_name, task_id, task_name, trigger, run_as_user_id, user_name, status, queued_local, started_local, finished_local, message, definition, steps, files, kept_in";
+
+    private NpgsqlConnection Open()
+    {
+        var c = new NpgsqlConnection(settings.MetadataConnection);
+        c.Open();
+        return c;
+    }
+
+    private NpgsqlCommand Command(NpgsqlConnection c, string sql, params (string Name, object? Value)[] values)
+    {
+        var cmd = new NpgsqlCommand(sql, c);
+        foreach (var (name, value) in values) cmd.Parameters.AddWithValue(name, value ?? DBNull.Value);
+        return cmd;
+    }
+
+    private static NpgsqlCommand WithJson(NpgsqlCommand cmd, string name, object value)
+    {
+        cmd.Parameters.Add(new NpgsqlParameter(name, NpgsqlDbType.Jsonb) { Value = JsonSerializer.Serialize(value, Json) });
+        return cmd;
+    }
+
+    private static T? N<T>(NpgsqlDataReader r, int i) => r.IsDBNull(i) ? default : r.GetFieldValue<T>(i);
+
+    private static List<TaskRun> Read(NpgsqlCommand cmd)
+    {
+        using var r = cmd.ExecuteReader();
+        var list = new List<TaskRun>();
+        while (r.Read())
+            list.Add(new TaskRun(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.GetString(4), r.GetString(5), N<string>(r, 6), N<string>(r, 7), r.GetString(8),
+                r.GetDateTime(9), N<DateTime?>(r, 10), N<DateTime?>(r, 11), N<string>(r, 12), JsonSerializer.Deserialize<TaskItem>(r.GetString(13), Json)!,
+                JsonSerializer.Deserialize<List<StepState>>(r.GetString(14), Json)!, JsonSerializer.Deserialize<List<RunFile>>(r.GetString(15), Json)!, N<string>(r, 16)));
+        return list;
+    }
+
+    // ---- runs ----
+
+    /// <summary>Asks for a run; null when the task is already waiting or running.</summary>
+    public long? Queue(string viewCode, string viewName, TaskItem task, string trigger, string? runAs, string? user)
+    {
+        using var c = Open();
+        using var cmd = WithJson(Command(c, """
+            INSERT INTO metra.task_run (view_code, view_name, task_id, task_name, trigger, run_as_user_id, user_name, definition)
+            VALUES (@v, @vn, @t, @tn, @tr, @ra, @u, @d) ON CONFLICT DO NOTHING RETURNING id
+            """, ("v", viewCode), ("vn", viewName), ("t", task.Id), ("tn", task.Name), ("tr", trigger), ("ra", runAs), ("u", user)), "d", task);
+        return cmd.ExecuteScalar() as long?;
+    }
+
+    /// <summary>The next run waiting, now marked as running.</summary>
+    public TaskRun? Next()
+    {
+        using var c = Open();
+        using var cmd = Command(c, $"""
+            UPDATE metra.task_run SET status = 'running', started_local = localtimestamp(0), finished_local = NULL, message = NULL
+            WHERE id = (SELECT id FROM metra.task_run WHERE status = 'queued' ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING {Columns}
+            """);
+        return Read(cmd).FirstOrDefault();
+    }
+
+    public void Progress(TaskRun run)
+    {
+        using var c = Open();
+        using var cmd = WithJson(WithJson(Command(c, "UPDATE metra.task_run SET steps = @s, files = @f, kept_in = @k WHERE id = @id", ("id", run.Id), ("k", run.KeptIn)), "s", run.Steps), "f", run.Files);
+        cmd.ExecuteNonQuery();
+    }
+
+    public void Finish(TaskRun run, string status, string message)
+    {
+        Progress(run);
+        using var c = Open();
+        using var cmd = Command(c, "UPDATE metra.task_run SET status = @s, message = @m, finished_local = localtimestamp(0) WHERE id = @id", ("id", run.Id), ("s", status), ("m", message));
+        cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>Runs the server was doing when it stopped. They aren't started again by themselves: a step may
+    /// have finished without saying so.</summary>
+    public List<TaskRun> Interrupted()
+    {
+        using var c = Open();
+        using var cmd = Command(c, $"""
+            UPDATE metra.task_run SET status = 'failed', finished_local = localtimestamp(0), message = 'The server stopped during this run.'
+            WHERE status = 'running' RETURNING {Columns}
+            """);
+        return Read(cmd);
+    }
+
+    public TaskRun? Get(long id)
+    {
+        using var c = Open();
+        using var cmd = Command(c, $"SELECT {Columns} FROM metra.task_run WHERE id = @id", ("id", id));
+        return Read(cmd).FirstOrDefault();
+    }
+
+    public List<TaskRun> Runs(string viewCode, int? taskId, int limit)
+    {
+        using var c = Open();
+        using var cmd = Command(c, $"SELECT {Columns} FROM metra.task_run WHERE view_code = @v AND (@t::int IS NULL OR task_id = @t) ORDER BY id DESC LIMIT @n", ("v", viewCode), ("t", taskId), ("n", limit));
+        return Read(cmd);
+    }
+
+    /// <summary>Each task's latest run.</summary>
+    public Dictionary<int, TaskRun> Latest(string viewCode)
+    {
+        using var c = Open();
+        using var cmd = Command(c, $"SELECT DISTINCT ON (task_id) {Columns} FROM metra.task_run WHERE view_code = @v ORDER BY task_id, id DESC", ("v", viewCode));
+        return Read(cmd).ToDictionary(r => r.TaskId);
+    }
+
+    /// <summary>Puts a task's latest run back in the queue, if it failed. Its finished steps aren't done again.</summary>
+    public bool Retry(long id)
+    {
+        using var c = Open();
+        using var cmd = Command(c, """
+            UPDATE metra.task_run r SET status = 'queued', queued_local = localtimestamp(0) WHERE id = @id AND status = 'failed'
+            AND NOT EXISTS (SELECT 1 FROM metra.task_run n WHERE n.view_code = r.view_code AND n.task_id = r.task_id AND n.id > r.id)
+            """, ("id", id));
+        return cmd.ExecuteNonQuery() == 1;
+    }
+
+    /// <summary>Finished runs whose files have been kept longer than the site asks.</summary>
+    public List<TaskRun> Expired(int days)
+    {
+        using var c = Open();
+        using var cmd = Command(c, $"SELECT {Columns} FROM metra.task_run WHERE kept_in IS NOT NULL AND status NOT IN ('queued', 'running') AND finished_local < localtimestamp - make_interval(days => @d) ORDER BY id LIMIT 500", ("d", days));
+        return Read(cmd);
+    }
+
+    public void NoFiles(long id)
+    {
+        using var c = Open();
+        using var cmd = Command(c, "UPDATE metra.task_run SET kept_in = NULL WHERE id = @id", ("id", id));
+        cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>Runs and events over a year old, except alerts still open.</summary>
+    public void Trim()
+    {
+        using var c = Open();
+        using var cmd = Command(c, """
+            DELETE FROM metra.event_log WHERE at_local < localtimestamp - interval '1 year' AND (level <> 'alert' OR cleared_local IS NOT NULL);
+            DELETE FROM metra.task_run WHERE finished_local < localtimestamp - interval '1 year' AND kept_in IS NULL;
+            """);
+        cmd.ExecuteNonQuery();
+    }
+
+    // ---- events ----
+
+    public static string Subject(TaskRun run) => $"{run.ViewCode}/{run.TaskId}";
+
+    public void Event(string level, string code, string message, TaskRun? run = null, int? stepId = null, string? user = null)
+    {
+        log.Log(level == "info" ? LogLevel.Information : LogLevel.Warning, "{Kind}: {Code} {Message}", level == "alert" ? "Alert" : "Event", code, message);
+        using var c = Open();
+        using var cmd = Command(c, "INSERT INTO metra.event_log (level, code, subject, message, run_id, step_id, user_name) VALUES (@l, @c, @s, @m, @r, @st, @u)",
+            ("l", level), ("c", code), ("s", run is null ? null : Subject(run)), ("m", message), ("r", run?.Id), ("st", stepId), ("u", user ?? run?.UserName));
+        cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>What failed has now worked: its open alerts are cleared. Returns how many there were.</summary>
+    public int Clear(TaskRun run, string code)
+    {
+        using var c = Open();
+        using var cmd = Command(c, "UPDATE metra.event_log SET cleared_local = localtimestamp(0) WHERE level = 'alert' AND cleared_local IS NULL AND code = @c AND subject = @s", ("c", code), ("s", Subject(run)));
+        return cmd.ExecuteNonQuery();
+    }
+
+    public List<LoggedEvent> Events(long? runId, bool problemsOnly, int limit)
+    {
+        using var c = Open();
+        using var cmd = Command(c, """
+            SELECT id, at_local, level, code, subject, message, run_id, step_id, user_name, cleared_local FROM metra.event_log
+            WHERE (@r::bigint IS NULL OR run_id = @r) AND (NOT @p OR level <> 'info') ORDER BY id DESC LIMIT @n
+            """, ("r", runId), ("p", problemsOnly), ("n", limit));
+        using var r = cmd.ExecuteReader();
+        var list = new List<LoggedEvent>();
+        while (r.Read())
+            list.Add(new LoggedEvent(r.GetInt64(0), r.GetDateTime(1), r.GetString(2), r.GetString(3), N<string>(r, 4), r.GetString(5), N<long?>(r, 6), N<int?>(r, 7), N<string>(r, 8), N<DateTime?>(r, 9)));
+        return list;
+    }
+
+    // ---- the archive's settings ----
+
+    public (string? Folder, int KeepDays) Archive()
+    {
+        using var c = Open();
+        using var cmd = Command(c, "SELECT key, value FROM metra.app_setting WHERE key IN ('automation.archiveFolder', 'automation.keepDays')");
+        using var r = cmd.ExecuteReader();
+        string? folder = null;
+        var days = 90;
+        while (r.Read())
+            if (r.GetString(0) == "automation.archiveFolder") folder = r.GetString(1) is { Length: > 0 } f ? f : null;
+            else if (int.TryParse(r.GetString(1), out var d)) days = d;
+        return (folder, days);
+    }
+
+    public void SaveArchive(string? folder, int keepDays)
+    {
+        using var c = Open();
+        using var cmd = Command(c, """
+            INSERT INTO metra.app_setting (key, value, modified_local) VALUES ('automation.archiveFolder', @f, now()), ('automation.keepDays', @d, now())
+            ON CONFLICT (key) DO UPDATE SET value = excluded.value, modified_local = now()
+            """, ("f", folder ?? ""), ("d", keepDays.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        cmd.ExecuteNonQuery();
+    }
+}

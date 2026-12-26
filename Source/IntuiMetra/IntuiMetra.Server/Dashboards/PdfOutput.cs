@@ -32,9 +32,15 @@ internal static class PdfOutput
             if (e.PdfOptions is { } pdf) pdf.DocumentOptions.Title = name;   // what a browser calls the PDF's tab
             // Set by pdf-output.js: only the browser knows which rows were showing.
             var rowsLeftOut = new HttpContextAccessor().HttpContext?.Request.Query["rowsLeftOut"].ToString() == "true";
-            AddFooter(e.Report, name, DateTime.Now, rowsLeftOut);
-            if (period is { } p && e.DashboardId is { } code && dates(code, p) is { } text) AddDates(e.Report, text);
+            Finish(e.Report, name, period is { } p && e.DashboardId is { } code ? dates(code, p) : null, rowsLeftOut);
         };
+    }
+
+    /// <summary>The footer, and the dates it covers.</summary>
+    public static void Finish(XtraReport report, string name, string? dates, bool rowsLeftOut = false)
+    {
+        AddFooter(report, name, DateTime.Now, rowsLeftOut);
+        if (dates is not null) AddDates(report, dates);
     }
 
     /// <summary>A whole dashboard with nobody there to choose: DevExpress picks the orientation and fits it to the page.</summary>
@@ -52,14 +58,16 @@ internal static class PdfOutput
     {
         var shown = dashboard.Root?.Element("Items")?.Elements().Where(i => !FilterElements.Contains(i.Name.LocalName)).ToList();
         if (shown is not [var table] || table.Name.LocalName is not ("Grid" or "Pivot") || table.Attribute("ComponentName")?.Value is not { } item) return null;
-        var narrow = table.Name.LocalName == "Grid" && table.Element("GridColumns")?.Elements().Count() <= 5;
-        return (item, new()
-        {
-            PaperKind = DXPaperKind.A4,
-            PageLayout = narrow ? DashboardExportPageLayout.Portrait : DashboardExportPageLayout.Landscape,
-            ShowTitle = DevExpress.Utils.DefaultBoolean.True,
-        });
+        return (item, Element(table));
     }
+
+    /// <summary>One element with nobody there to choose.</summary>
+    public static DashboardPdfExportOptions Element(XElement item) => new()
+    {
+        PaperKind = DXPaperKind.A4,
+        PageLayout = item.Name.LocalName == "Grid" && item.Element("GridColumns")?.Elements().Count() <= 5 ? DashboardExportPageLayout.Portrait : DashboardExportPageLayout.Landscape,
+        ShowTitle = DevExpress.Utils.DefaultBoolean.True,
+    };
 
     /// <summary>The dates it covers (M59), above the title: on paper nothing else says so.</summary>
     private static void AddDates(XtraReport report, string text)

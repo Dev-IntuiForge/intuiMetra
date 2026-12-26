@@ -96,6 +96,10 @@ builder.Services.AddHostedService<IntuiMetra.Server.Automation.AutomationWatch>(
 // Task lists (M60): the site's named email lists, FTP sites and folders; the tasks are in the views.
 builder.Services.AddDataProtection();
 builder.Services.AddSingleton<IntuiMetra.Server.Automation.DestinationStore>();
+// Running them (M62): one at a time, on this server, logged in metra.task_run and metra.event_log.
+builder.Services.AddSingleton<IntuiMetra.Server.Automation.RunStore>();
+builder.Services.AddSingleton<IntuiMetra.Server.Automation.TaskRunner>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<IntuiMetra.Server.Automation.TaskRunner>());
 // Licences (M44): the Licence Server connection, the two licences' status and the seats.
 builder.Services.AddSingleton(IntuiMetra.Server.Licensing.LicensingOptions.From(builder.Configuration));
 builder.Services.AddSingleton<IntuiMetra.Server.Licensing.LicenceServerClient>();

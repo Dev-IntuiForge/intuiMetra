@@ -9,7 +9,6 @@ window.intuiMetraTasks = (function () {
     // As the server's rule: printing takes the PDFs, a web page goes only to folders.
     const takes = (kind, format) => kind === 'printer' ? format === 'pdf' : kind === 'folder' || format !== 'html';
     const whens = { always: 'Every time', rows: 'Only when there are rows', newRows: 'Only when there are new rows' };
-    const dataFormats = ['xlsx', 'csv', 'xml', 'json'];
     const safe = s => String(s || '').replace(/[\\/:*?"<>|{}]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
 
     const sourceName = (o, info) => o.source === 'dashboard' ? 'Whole dashboard' : o.source === 'explore' ? 'All its rows' : o.caption || o.ref || '(nothing chosen)';
@@ -18,6 +17,43 @@ window.intuiMetraTasks = (function () {
         const steps = t.steps.map(s => s.kind === 'printer' ? `print on ${s.to}` : s.kind === 'email' ? `email ${s.to}` : s.kind === 'ftp' ? `FTP to ${s.to}` : s.kind === 'folder' ? `copy to ${s.to}` : s.kind || '?').join(', then ');
         return `${files} → ${steps || 'no steps yet'}${t.when !== 'always' ? `. ${whens[t.when] || t.when}` : ''}`;
     };
+
+    // ---- runs ----
+    const states = { queued: 'Waiting to run', running: 'Running…', success: 'Done', failed: 'Failed', nothing: 'Nothing to send' };
+    const stepStates = { waiting: 'not done', running: 'running', done: 'done', failed: 'failed', skipped: 'not done' };
+    const busy = r => r && (r.status === 'queued' || r.status === 'running');
+    const when = s => s ? new Date(s).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '';
+    const size = n => n < 1024 ? `${n} bytes` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`;
+    const lastRun = r => !r ? '' : busy(r) ? states[r.status] : `${states[r.status] || r.status} ${when(r.finishedLocal)}${r.status === 'failed' ? ': ' + r.message : ''}`;
+
+    async function results(code, task) {
+        const body = document.createElement('div');
+        body.className = 'im-tasks';
+        body.innerHTML = '<div class="im-run-list"></div><div class="im-dlg-error im-task-error" role="alert"></div>';
+        const list = body.querySelector('.im-run-list'), error = body.querySelector('.im-task-error');
+        async function draw() {
+            const runs = await send('GET', `/api/tasks/views/${encodeURIComponent(code)}/runs?task=${task.id}`);
+            const row = (r, i) => `<div class="im-run im-run-${esc(r.status)}">
+                <div class="im-run-head"><strong>${esc(states[r.status] || r.status)}</strong><span>${esc(when(r.startedLocal || r.queuedLocal))}${r.userName ? ', by ' + esc(r.userName) : ''}</span>
+                    ${i === 0 && r.status === 'failed' ? `<button type="button" data-retry="${r.id}" title="${r.files.length ? 'Uses the same files, and does only the steps that haven’t worked' : 'Makes the files again'}">Try again</button>` : ''}</div>
+                ${r.message ? `<p>${esc(r.message)}</p>` : ''}
+                ${r.files.length ? `<p>${r.files.map(f => `${esc(f.name)} (${f.rows != null ? f.rows.toLocaleString() + (f.rows === 1 ? ' row, ' : ' rows, ') : ''}${size(f.bytes)})`).join('<br>')}</p>` : ''}
+                ${r.steps.length ? `<ol>${r.steps.map(s => `<li>${esc(kinds[s.kind] || s.kind)}: ${esc(s.to)}, ${esc(stepStates[s.status] || s.status)}${s.status === 'done' && s.message ? '. ' + esc(s.message) : ''}</li>`).join('')}</ol>` : ''}
+                ${r.keptIn && !busy(r) ? `<p class="im-form-note">Files kept in ${esc(r.keptIn)}</p>` : ''}</div>`;
+            list.innerHTML = runs.map(row).join('') || '<p class="im-task-none">It hasn’t run yet.</p>';
+            if (busy(runs[0])) setTimeout(() => { if (body.isConnected) draw().catch(e => { error.textContent = e.message; }); }, 1000);
+        }
+        try { await draw(); } catch (e) { error.textContent = e.message; }
+        body.addEventListener('click', async e => {
+            const b = e.target.closest('button[data-retry]');
+            if (!b) return;
+            b.disabled = true;
+            error.textContent = '';
+            try { await send('POST', `/api/tasks/runs/${b.dataset.retry}/retry`); await draw(); }
+            catch (x) { error.textContent = x.message; b.disabled = false; }
+        });
+        await imDialog({ title: `Results: ${task.name}`, body, wide: true, buttons: [{ text: 'Close', value: null }] });
+    }
 
     // ---- the list ----
     async function open(code) {
@@ -33,7 +69,7 @@ window.intuiMetraTasks = (function () {
         const locked = !v.isEditable;
         body.innerHTML = `<p class="im-form-note">The files IntuiMetra makes from “${esc(v.name)}” by itself, and what it does with them. Each change is saved straight away.</p>
             ${locked ? `<p class="im-form-note im-tasks-locked">${v.isUserDefined ? 'This view is set read-only, so its tasks can’t be changed. Set it back first, or use Save as to make a copy.' : 'This view comes with IntuiMetra, so its tasks can’t be changed. Use Save as to make your own copy, then add tasks to that.'}</p>` : ''}
-            <p class="im-form-note im-tasks-soon">Tasks don’t run yet: running them on a schedule is the next part to be built.</p>
+            <p class="im-form-note im-tasks-soon">${info.runs ? 'Tasks run when you choose Run now. Running them on a schedule is still to be built.' : 'Tasks don’t run yet: running them on a schedule is the next part to be built.'}</p>
             <div class="im-task-list"></div>
             <div class="im-task-add"><button type="button" data-act="add">Add task…</button><button type="button" data-act="from">Copy from another view…</button></div>
             <div class="im-dlg-error im-task-error" role="alert"></div>`;
@@ -42,15 +78,30 @@ window.intuiMetraTasks = (function () {
 
         function draw() {
             const n = info.tasks.length;
-            list.innerHTML = info.tasks.map(({ task: t, problem }, i) => `<div class="im-task${problem ? ' im-task-bad' : ''}" data-id="${t.id}">
-                <div class="im-task-what"><strong>${esc(t.name)}</strong><span>${esc(summary(t, info))}</span>${problem ? `<span class="im-task-problem">${esc(problem)}</span>` : ''}</div>
-                ${locked ? '' : `<div class="im-task-act">
+            list.innerHTML = info.tasks.map(({ task: t, problem, notYet, last }, i) => `<div class="im-task${problem ? ' im-task-bad' : ''}" data-id="${t.id}">
+                <div class="im-task-what"><strong>${esc(t.name)}</strong><span>${esc(summary(t, info))}</span>${problem ? `<span class="im-task-problem">${esc(problem)}</span>` : ''}${notYet ? `<span>${esc(notYet)}</span>` : ''}${last ? `<span class="im-task-last${last.status === 'failed' ? ' im-task-problem' : ''}">${esc(lastRun(last))}</span>` : ''}</div>
+                <div class="im-task-act">${info.runs ? `<button type="button" data-act="run"${problem || notYet || busy(last) ? ' disabled' : ''}>Run now</button><button type="button" data-act="results"${last ? '' : ' disabled'}>Results…</button>` : ''}
+                ${locked ? '</div>' : `
                     <button type="button" data-act="up" title="Move up" aria-label="Move ${esc(t.name)} up"${i ? '' : ' disabled'}>↑</button>
                     <button type="button" data-act="down" title="Move down" aria-label="Move ${esc(t.name)} down"${i < n - 1 ? '' : ' disabled'}>↓</button>
                     <button type="button" data-act="edit">Edit…</button><button type="button" data-act="copy">Copy</button><button type="button" data-act="delete">Delete</button></div>`}
             </div>`).join('') || '<p class="im-task-none">No tasks yet.</p>';
         }
         draw();
+        // While one runs, its line follows it.
+        let watching = false;
+        function watch() {
+            if (watching || !info.tasks.some(x => busy(x.last))) return;
+            watching = true;
+            setTimeout(async () => {
+                watching = false;
+                if (!body.isConnected) return;
+                const at = document.activeElement?.closest?.('.im-task button[data-act]'), id = at?.closest('.im-task').dataset.id, act = at?.dataset.act;
+                try { info = await send('GET', url); draw(); if (id) list.querySelector(`[data-id="${id}"] [data-act=${act}]`)?.focus(); } catch (e) { error.textContent = e.message; }
+                watch();
+            }, 1000);
+        }
+        watch();
 
         async function change(method, path, data) {
             error.textContent = '';
@@ -63,6 +114,13 @@ window.intuiMetraTasks = (function () {
             const id = Number(b.closest('.im-task')?.dataset.id), at = info.tasks.findIndex(x => x.task.id === id), t = info.tasks[at]?.task;
             const save = task => send('PUT', url, task).then(r => { info = r; draw(); });
             switch (b.dataset.act) {
+                case 'run':
+                    b.disabled = true;
+                    error.textContent = '';
+                    try { await send('POST', `${url}/${id}/run`); info = await send('GET', url); draw(); watch(); }
+                    catch (x) { error.textContent = x.message; b.disabled = false; }
+                    break;
+                case 'results': await results(v.code, t); info = await send('GET', url).catch(() => info); draw(); watch(); break;
                 case 'add': await edit(info, null, save); break;
                 case 'edit': await edit(info, t, save); break;
                 case 'copy': await change('POST', '/copy', { from: v.code, taskId: id }); break;
@@ -110,6 +168,7 @@ window.intuiMetraTasks = (function () {
             <div class="im-form-label">Files to make</div><div class="im-task-files"></div>
             <button type="button" class="im-link" data-act="add-file">Add another file</button>
             <p class="im-form-note">In a file name, <code>{date}</code>, <code>{time}</code> and <code>{view}</code> are filled in when it runs.</p>
+            <p class="im-form-note im-task-shape">In XML and JSON each row is a record. For a set layout, write the SQL so it returns one JSON or XML column (json_build_object, json_agg, xmlelement, xmlagg): the file is then exactly what the SQL builds.</p>
             <p class="im-form-note im-task-page">A web page keeps its name and each run replaces it. It only goes in a folder, and anyone who can open the folder can read it, with no sign-in.</p>
             <div class="im-form-row im-task-when"><label>When<select name="when">${Object.entries(whens).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
             <label class="im-task-test">Look for rows in<select name="test"></select></label></div>
@@ -225,6 +284,7 @@ window.intuiMetraTasks = (function () {
                 return row;
             }));
             body.querySelector('.im-task-page').hidden = !outputs.some(o => o.format === 'html');
+            body.querySelector('.im-task-shape').hidden = !outputs.some(o => ['xml', 'json'].includes(o.format));
         }
 
         // Rows are looked for in one file's data: a whole dashboard has no single set of rows.

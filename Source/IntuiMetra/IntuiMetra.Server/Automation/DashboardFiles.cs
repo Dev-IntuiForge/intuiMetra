@@ -1,0 +1,141 @@
+using System.Drawing;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using DevExpress.DashboardCommon;
+using IntuiMetra.Server.Dashboards;
+using IntuiMetra.Server.Scope;
+
+namespace IntuiMetra.Server.Automation;
+
+/// <summary>
+/// A dashboard, or one element of it, as a file with nobody looking (M62). DevExpress's own exporter, given the
+/// saved design: the same connection rule, SQL rule and PDF footer as the viewer. It reports a query that fails,
+/// which the viewer's exporter doesn't (it would put the error in the file), so the task stops instead.
+/// </summary>
+public sealed class DashboardFiles : IDisposable
+{
+    private static readonly Size Screen = new(1280, 800);
+    private readonly XDocument _design;
+    private readonly string _name;
+    private readonly Dashboard _dashboard = new();
+    private readonly DashboardExporter _exporter = new();
+    private readonly List<string> _problems = [];
+
+    public DashboardFiles(XDocument design, string name, ServerSettings settings, ScopeService scope)
+    {
+        _design = DateRanges.UsedBy(design) ? DateRanges.Complete(new XDocument(design)) : new XDocument(design);
+        _name = name;
+        _dashboard.LoadFromXDocument(_design);
+        var provider = new IntuiMetraConnectionProvider(settings, scope);
+        var dates = DateRanges.Printed(_design, DateRanges.Starts(_design), settings.ReportingConnection);
+        _exporter.ConfigureDataConnection += (_, e) =>
+        {
+            if (!string.Equals(e.ConnectionName, ServerSettings.DashboardConnectionName, StringComparison.OrdinalIgnoreCase))
+                throw new DashboardPolicyException($"Connection '{e.ConnectionName}' is not allowed; dashboards use '{ServerSettings.DashboardConnectionName}' only");
+            e.ConnectionParameters = provider.GetDataConnectionParameters(ServerSettings.DashboardConnectionName);
+        };
+        _exporter.ValidateCustomSqlQuery += (_, e) => DashboardSql.Validate(e);
+        _exporter.ConnectionError += (_, e) => { _problems.Add($"Couldn't connect for {e.DataSourceName}: {e.Exception?.Message}"); e.Handled = true; e.Cancel = true; };
+        _exporter.DataLoadingError += (_, e) =>
+        {
+            foreach (var er in e.Errors) _problems.Add($"{er.DataSourceName}: {er.Error}");
+            e.Handled = true;
+        };
+        _exporter.DashboardItemDataLoadingError += (_, e) =>
+        {
+            foreach (var er in e.Errors) _problems.Add($"{_dashboard.Items.FirstOrDefault(i => i.ComponentName == er.DashboardItemName)?.Name ?? er.DashboardItemName}: {er.Error}");
+        };
+        _exporter.CustomExport += (_, e) =>
+        {
+            if (e.ExportAction == DashboardExportAction.ExportToPdf && e.Report is DevExpress.XtraReports.UI.XtraReport report) PdfOutput.Finish(report, _name, dates);
+        };
+    }
+
+    /// <summary>Makes one file. Element: null for the whole dashboard.</summary>
+    public byte[] Make(string format, TaskElement? element)
+    {
+        if (format == "html") return Html(element);
+        if (format == "pdf" && element is null && PdfOutput.OnlyTable(_design) is { } table)   // as the viewer prints it
+            return Export(to => _exporter.ExportDashboardItemToPdf(_dashboard, table.Item, to, Screen, new DashboardState(), table.Options));
+        return Export(to =>
+        {
+            switch (format, element)
+            {
+                case ("pdf", null): _exporter.ExportToPdf(_dashboard, to, Screen, new DashboardState(), PdfOutput.WholeDashboard()); break;
+                case ("pdf", { } e): _exporter.ExportDashboardItemToPdf(_dashboard, e.Ref, to, Screen, new DashboardState(), PdfOutput.Element(Item(e))); break;
+                case ("png", null): _exporter.ExportToImage(_dashboard, to, Screen, new DashboardState(), Image()); break;
+                case ("png", { } e): _exporter.ExportDashboardItemToImage(_dashboard, e.Ref, to, Screen, new DashboardState(), Image()); break;
+                case ("xlsx" or "csv", { } e): _exporter.ExportDashboardItemToExcel(_dashboard, e.Ref, to, new DashboardState(), Data(format)); break;
+                default: throw new InvalidOperationException($"{element?.Caption ?? "A whole dashboard"} can't be made as {format.ToUpperInvariant()}.");
+            }
+        });
+    }
+
+    /// <summary>How many rows an element's data has, without its heading.</summary>
+    public int Rows(TaskElement element) => Math.Max(0, Table(element).Count - 1);
+
+    private List<List<string>> Table(TaskElement element) => Csv(new UTF8Encoding(false).GetString(Make("csv", element)).TrimStart('\uFEFF'));
+
+    private XElement Item(TaskElement e) => _design.Root!.Element("Items")!.Elements().First(i => (string?)i.Attribute("ComponentName") == e.Ref);
+
+    private static DashboardImageExportOptions Image() => new() { Format = DashboardExportImageFormat.Png, ShowTitle = DevExpress.Utils.DefaultBoolean.True };
+    private static DashboardExcelExportOptions Data(string format) => new()
+    { Format = format == "csv" ? ExcelFormat.Csv : ExcelFormat.Xlsx, CsvValueSeparator = ",", ExportFilters = false, ExportParameters = false };
+
+    /// <summary>A grid as a table, so every row can be read; anything else as a picture.</summary>
+    private byte[] Html(TaskElement? element)
+    {
+        using var ms = new MemoryStream();
+        using (var w = new StreamWriter(ms, new UTF8Encoding(false), leaveOpen: true))
+        {
+            var title = element?.Caption ?? _name;
+            if (element is { Type: "Grid" })
+            {
+                var rows = Table(element);
+                WebPage.Table(w, title, rows.FirstOrDefault() ?? [], rows.Skip(1), (rows.FirstOrDefault() ?? []).Select((_, i) => rows.Skip(1).Any() && rows.Skip(1).All(r => i < r.Count && Regex.IsMatch(r[i], @"^[^\p{L}]*\d[^\p{L}]*$|^$"))).ToList());
+            }
+            else WebPage.Picture(w, title, Make("png", element));
+        }
+        return ms.ToArray();
+    }
+
+    private byte[] Export(Action<Stream> write)
+    {
+        _problems.Clear();
+        using var ms = new MemoryStream();
+        try { write(ms); }
+        catch (Exception ex) when (_problems.Count > 0) { throw new InvalidOperationException(Problems(), ex); }
+        if (_problems.Count > 0) throw new InvalidOperationException(Problems());
+        if (ms.Length == 0) throw new InvalidOperationException("DevExpress made an empty file.");
+        return ms.ToArray();
+    }
+
+    private string Problems()
+    {
+        var all = string.Join(" ", _problems.Distinct().Select(p => Regex.Replace(p.Replace("The following errors occur during data binding:", ""), @"\s+", " ").Trim()));
+        return all.Length > 800 ? all[..800] + "…" : all;
+    }
+
+    private static List<List<string>> Csv(string s)
+    {
+        var rows = new List<List<string>>();
+        var row = new List<string>();
+        var cell = new StringBuilder();
+        var quoted = false;
+        for (var i = 0; i < s.Length; i++)
+        {
+            var c = s[i];
+            if (quoted) { if (c != '"') cell.Append(c); else if (i + 1 < s.Length && s[i + 1] == '"') { cell.Append('"'); i++; } else quoted = false; }
+            else if (c == '"') quoted = true;
+            else if (c == ',') { row.Add(cell.ToString()); cell.Clear(); }
+            else if (c == '\n') { row.Add(cell.ToString()); cell.Clear(); if (row.Any(x => x.Length > 0)) rows.Add(row); row = []; }
+            else if (c != '\r') cell.Append(c);
+        }
+        row.Add(cell.ToString());
+        if (row.Any(x => x.Length > 0)) rows.Add(row);
+        return rows;
+    }
+
+    public void Dispose() => _dashboard.Dispose();
+}
