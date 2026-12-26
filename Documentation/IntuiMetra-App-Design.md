@@ -721,11 +721,12 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 - **One worker in the server** (`Automation/TaskRunner.cs`), one run at a time. A task already waiting or running can't be started again. It needs a valid IntuiMetra Central licence.
 - **A run sees the data of whoever pressed *Run now*** (M50), and stops if that user has since been removed or made inactive. An administrator's *All data* override doesn't carry over.
 - **A task that can't be done whole isn't started:** one with an email, FTP or print step, or *Only when there are new rows*, says so and makes no file.
+- **Only with rows** counts an element's rows without its totals, so a grid holding nothing but a totals line isn't sent.
 - **A query that fails stops the task.** DevExpress would otherwise put the error in the file.
-- **Nothing is left out silently.** An Explore file holds up to 1,000,000 rows, and past that the task fails. It also fails if the saved view has something in its search box, a filter on the pivot, or a filter the server can't follow (such as a month ticked in a date column's list). Put those in the SQL.
+- **Nothing is left out silently.** An Explore file holds up to 1,000,000 rows, and past that the task fails. It also fails if the saved view has something in its search box, a filter on the pivot, or a filter the server can't follow (such as a month ticked in a date column's list). Put those in the SQL. A filter that is switched off on the grid isn't applied.
 - **Folder step:** three attempts, 2 and 8 seconds apart. A file of the same name is replaced.
-- **If the server stops during a run,** the run is marked failed when it starts again, not repeated by itself.
-- ***Try again*,** on a task's latest failed run, uses the same files and does only the steps that haven't worked.
+- **If the server stops during a run,** or loses the database, the run is marked failed when it recovers, not repeated by itself.
+- ***Try again*,** on a task's latest failed run, uses the same files and does only the steps that haven't worked. If the files were never made, they are made again with the data of whoever pressed it. If they are gone and a step was already done, it is refused: *Run now* does the whole task.
 - **If a step fails, the run has failed,** even when a later step carried on. Its files go to *Failed*.
 - **Archive:** Options → *Where to send*. Left blank, it is `C:\ProgramData\IF\IntuiMetra\Automation\Archive`, open to the PC's administrators only. Clean-up takes only the files a run recorded, never anything else in the folder. If the files can't be archived, the run still counts as done, with a warning.
 - **Files take the server account's rights:** a shared folder has to let that account write to it (§7.4).
@@ -1858,7 +1859,7 @@ Closed: O-M20 (data scope, M50) on 2026-12-21; O-M3 (the viewer product name) by
 5. **Custom View table** and its manager in Central, including pre- and post-process steps.
 6. **Web viewer:** the selector, dashboard URLs, viewer-only, HTTPS, sign-in, floating seats, device tokens.
 7. **RP9 data agent input** (D82) with run logging (§6.7). *First slice built 2026-12-22: masters, receipts, POs and TOs (§6.1b). Next: vouchers, slips and adjustments, with stock movements.*
-8. **Automation (§5.2, M61):** task lists in Central (built 2026-12-26), files then steps, the event log, running to folders and the archive (M62, built 2026-12-27); then in order: email and FTP; the schedule; alerts to IntuiPortal; the tray app for the schedule, printing and Office; steps. *Spike: the Automation page, the runner, file output and the run log are built (§5.2).*
+8. **Automation (§5.2, M61):** task lists in Central (built 2026-12-26), files then steps, the event log, running to folders and the archive (M62, built 2026-12-27); then in order: email and FTP; alerts to IntuiPortal; the tray app for the schedule, printing and Office; steps. *Spike: the Automation page, the runner, file output and the run log are built (§5.2).*
 9. **Output layers:** map designer, formats (XML, fixed format), delivery (folder, FTP), confirmation, custom steps, dry run. First targets: RP9 ECM, then Shopify and SAP-style files.
 10. **Custom View packages:** export and import in Central, server-side import for canned installs, versions and conflict handling (§5.6).
 11. **AI agent tooling** on top of the validator.

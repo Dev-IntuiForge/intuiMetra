@@ -104,7 +104,7 @@ public static class TaskApi
         api.MapGet("/views/{code}/runs", (string code, int? task, int? limit, RunStore runs) => runs.Runs(code, task, Math.Clamp(limit ?? 20, 1, 200)).Select(Show));
         api.MapPost("/runs/{id:long}/retry", (long id, HttpContext http, UserStore users, TaskRunner runner) =>
         {
-            runner.Retry(id, Session.User(http, users)?.Login);
+            runner.Retry(id, Session.User(http, users) ?? throw new InvalidOperationException("Sign in first."));
             return Results.NoContent();
         });
         api.MapGet("/events", (long? run, bool? problems, int? limit, RunStore runs) => runs.Events(run, problems == true, Math.Clamp(limit ?? 100, 1, 1000)));

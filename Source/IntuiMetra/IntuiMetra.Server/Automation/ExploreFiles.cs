@@ -63,7 +63,10 @@ public sealed class ExploreFiles
         bool Down(Field f) => states.TryGetValue(f.Name, out var s) && Text(s, "sortOrder") == "desc";
 
         IEnumerable<object?[]> rows = data.Rows;
-        if (grid.TryGetProperty("filterValue", out var filter) && filter.ValueKind == JsonValueKind.Array && filter.GetArrayLength() > 0)
+        // The filter panel's tick box: unticked, the filter is kept but not used.
+        var off = grid.TryGetProperty("filterPanel", out var panel) && panel.ValueKind == JsonValueKind.Object && panel.TryGetProperty("filterEnabled", out var on) && on.ValueKind == JsonValueKind.False;
+        if (off) { }
+        else if (grid.TryGetProperty("filterValue", out var filter) && filter.ValueKind == JsonValueKind.Array && filter.GetArrayLength() > 0)
             rows = rows.Where(Filter(filter, fields.ToDictionary(f => f.Name)));
         else if (states.Values.Any(c => Has(c, "filterValues") || Has(c, "filterValue"))) throw CantFilter("a column's own filter");   // the grid keeps its main filter in step with these
 
@@ -171,7 +174,8 @@ public sealed class ExploreFiles
         {
             if (v.ValueKind != JsonValueKind.String || !DateTimeOffset.TryParseExact(v.GetString(), ["yyyy-MM-dd'T'HH:mm:ss.fffK", "yyyy-MM-dd'T'HH:mm:ssK", "yyyy-MM-dd"], CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var d))
                 throw CantFilter($"a date picked from {f.Caption}'s list");
-            return d.LocalDateTime.ToString(f.Type == "date" ? "yyyy-MM-dd" : "yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
+            // A date was midnight where the browser was, which may not be this server's midnight: the nearest one.
+            return f.Type == "date" ? d.LocalDateTime.AddHours(12).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : d.LocalDateTime.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
         }
         return v.ValueKind switch
         {

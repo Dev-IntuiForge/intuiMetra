@@ -35,13 +35,20 @@ public sealed class TaskRunner(RunStore store, CustomViewStore views, Destinatio
         return id;
     }
 
-    public void Retry(long id, string? user)
+    /// <summary>With the files still there, the rest of its steps. Without them they are made again, holding what
+    /// the person asking may see, not whoever asked first; and only if no step has been done, or it would be done twice.</summary>
+    public void Retry(long id, AppUser user)
     {
         if (!licences.Allowed(Product.Central)) throw new InvalidOperationException("Tasks run with a valid IntuiMetra Central licence.");
-        if (!store.Retry(id)) throw new InvalidOperationException("Only a task's latest run can be tried again, and only if it failed.");
-        log.LogInformation("Automation: {User} is trying run {Run} again", user, id);
+        var run = store.Get(id) ?? throw new KeyNotFoundException("That run is no longer in the log.");
+        var ready = Ready(run);
+        if (!ready && run.Steps.Any(s => s.Status == "done")) throw new InvalidOperationException("This run's files are no longer kept, and some of its steps were done. Use Run now to do the whole task again.");
+        if (!store.Retry(id, ready ? null : user.Id, user.DisplayName)) throw new InvalidOperationException("Only a task's latest run can be tried again, and only if it failed.");
+        log.LogInformation("Automation: {User} is trying run {Run} again", user.Login, id);
         _ask.Release();
     }
+
+    private static bool Ready(TaskRun run) => run.KeptIn is not null && run.Files.Count == run.Definition.Outputs!.Count && run.Files.All(f => File.Exists(Path.Combine(run.KeptIn, f.Name)));
 
     private string? Cant(CustomViewInfo view, TaskItem task) =>
         TaskList.Problem(task, view.IsExplore, view.IsExplore ? [] : TaskList.Elements(views.Load(view.Code)), places.Known()) ?? TaskList.NotYet(task);
@@ -86,9 +93,9 @@ public sealed class TaskRunner(RunStore store, CustomViewStore views, Destinatio
                     foreach (var run in store.Interrupted())
                     {
                         for (var i = 0; i < run.Steps.Count; i++)
-                            if (run.Steps[i].Status == "running") run.Steps[i] = run.Steps[i] with { Status = "failed", Message = "The server stopped during this step, so it may have been done." };
+                            if (run.Steps[i].Status == "running") run.Steps[i] = run.Steps[i] with { Status = "failed", Message = "The server stopped, or lost the database, during this step, so it may have been done." };
                         store.Progress(run);
-                        store.Event("alert", "TASK_FAILED", $"{run.ViewName}, {run.TaskName}: the server stopped during this run.", run);
+                        store.Event("alert", "TASK_FAILED", $"{run.ViewName}, {run.TaskName}: the server stopped, or lost the database, during this run.", run);
                     }
                     started = true;
                 }
@@ -96,7 +103,11 @@ public sealed class TaskRunner(RunStore store, CustomViewStore views, Destinatio
                 if (DateTime.Now - cleaned > TimeSpan.FromHours(6)) { Clean(); cleaned = DateTime.Now; }
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
-            catch (Exception ex) { log.LogError(ex, "Automation: the task runner couldn't work; it tries again in a minute"); }
+            catch (Exception ex)
+            {
+                started = false;   // the run it was doing, if any, is marked failed next time round
+                log.LogError(ex, "Automation: the task runner couldn't work; it tries again in a minute");
+            }
             try { await _ask.WaitAsync(TimeSpan.FromMinutes(1), stop); }
             catch (OperationCanceledException) { return; }
         }
@@ -113,9 +124,9 @@ public sealed class TaskRunner(RunStore store, CustomViewStore views, Destinatio
             var view = views.Get(run.ViewCode) ?? throw new InvalidOperationException("The Custom View has been deleted.");
             if (Cant(view, run.Definition) is { } bad) throw new InvalidOperationException(bad);
 
-            var ready = run.KeptIn is not null && run.Files.Count > 0 && run.Files.All(f => File.Exists(Path.Combine(run.KeptIn, f.Name)));
-            if (!ready)
+            if (!Ready(run))
             {
+                if (run.Steps.Any(s => s.Status == "done")) throw new InvalidOperationException("Its files are no longer kept, and some of its steps were done. Use Run now to do the whole task again.");
                 run.Steps.Clear();
                 run.Steps.AddRange(run.Definition.Steps!.Select(s => new StepState(s.Id!.Value, s.Kind!, s.To!)));
                 if (!Make(run, view))

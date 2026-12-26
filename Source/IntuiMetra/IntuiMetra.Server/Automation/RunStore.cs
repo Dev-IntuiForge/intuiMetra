@@ -102,7 +102,7 @@ public sealed class RunStore(ServerSettings settings, ILogger<RunStore> log)
     {
         using var c = Open();
         using var cmd = Command(c, $"""
-            UPDATE metra.task_run SET status = 'failed', finished_local = localtimestamp(0), message = 'The server stopped during this run.'
+            UPDATE metra.task_run SET status = 'failed', finished_local = localtimestamp(0), message = 'The server stopped, or lost the database, during this run.'
             WHERE status = 'running' RETURNING {Columns}
             """);
         return Read(cmd);
@@ -130,14 +130,17 @@ public sealed class RunStore(ServerSettings settings, ILogger<RunStore> log)
         return Read(cmd).ToDictionary(r => r.TaskId);
     }
 
-    /// <summary>Puts a task's latest run back in the queue, if it failed. Its finished steps aren't done again.</summary>
-    public bool Retry(long id)
+    /// <summary>Puts a task's latest run back in the queue, if it failed. Its finished steps aren't done again.
+    /// RunAs: whose data to make the files from again, or null when they are still there.</summary>
+    public bool Retry(long id, string? runAs, string? user)
     {
         using var c = Open();
         using var cmd = Command(c, """
-            UPDATE metra.task_run r SET status = 'queued', queued_local = localtimestamp(0) WHERE id = @id AND status = 'failed'
+            UPDATE metra.task_run r SET status = 'queued', queued_local = localtimestamp(0), run_as_user_id = coalesce(@a, run_as_user_id), user_name = coalesce(@u, user_name) WHERE id = @id AND status = 'failed'
             AND NOT EXISTS (SELECT 1 FROM metra.task_run n WHERE n.view_code = r.view_code AND n.task_id = r.task_id AND n.id > r.id)
             """, ("id", id));
+        cmd.Parameters.Add(new NpgsqlParameter("a", NpgsqlDbType.Text) { Value = (object?)runAs ?? DBNull.Value });
+        cmd.Parameters.Add(new NpgsqlParameter("u", NpgsqlDbType.Text) { Value = (object?)(runAs is null ? null : user) ?? DBNull.Value });
         return cmd.ExecuteNonQuery() == 1;
     }
 

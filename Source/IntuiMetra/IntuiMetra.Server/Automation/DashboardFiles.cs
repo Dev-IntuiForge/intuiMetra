@@ -19,6 +19,7 @@ public sealed class DashboardFiles : IDisposable
     private readonly XDocument _design;
     private readonly string _name;
     private readonly Dashboard _dashboard = new();
+    private Dashboard? _counting;
     private readonly DashboardExporter _exporter = new();
     private readonly List<string> _problems = [];
 
@@ -72,10 +73,23 @@ public sealed class DashboardFiles : IDisposable
         });
     }
 
-    /// <summary>How many rows an element's data has, without its heading.</summary>
-    public int Rows(TaskElement element) => Math.Max(0, Table(element).Count - 1);
+    /// <summary>How many rows an element's data has, without its heading. Counted without a grid's totals, which
+    /// are there even when nothing else is.</summary>
+    public int Rows(TaskElement element)
+    {
+        if (_counting is null)
+        {
+            var plain = new XDocument(_design);
+            plain.Descendants("Totals").Remove();
+            _counting = new Dashboard();
+            _counting.LoadFromXDocument(plain);
+        }
+        return Math.Max(0, Csv(Text(Export(to => _exporter.ExportDashboardItemToExcel(_counting, element.Ref, to, new DashboardState(), Data("csv"))))).Count - 1);
+    }
 
-    private List<List<string>> Table(TaskElement element) => Csv(new UTF8Encoding(false).GetString(Make("csv", element)).TrimStart('\uFEFF'));
+    private static string Text(byte[] csv) => Encoding.UTF8.GetString(csv).TrimStart('\uFEFF');
+
+    private List<List<string>> Table(TaskElement element) => Csv(Text(Make("csv", element)));
 
     private XElement Item(TaskElement e) => _design.Root!.Element("Items")!.Elements().First(i => (string?)i.Attribute("ComponentName") == e.Ref);
 
@@ -137,5 +151,5 @@ public sealed class DashboardFiles : IDisposable
         return rows;
     }
 
-    public void Dispose() => _dashboard.Dispose();
+    public void Dispose() { _dashboard.Dispose(); _counting?.Dispose(); }
 }
