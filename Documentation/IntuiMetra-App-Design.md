@@ -700,7 +700,7 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 - **Send once (later):** the export records exactly which transactions went into the file, and the confirm step flags those, not whatever the query would return by then. The flags are IntuiMetra's own (§6.7); Retail Pro isn't written to.
 - **"New rows"** counts from the last run in which no *stop* step failed. **Recommended.**
 - **Archive:** one folder for the site, set in Options, never in a definition. Each run gets its own subfolder, so fixed file names don't overwrite each other. Files are deleted after a set time (recommended: 90 days), as they can hold customer details. A web page on an intranet stays where it is.
-- **Print steps** wait for the tray app. *To decide:* how long to wait when that PC is off, before the step counts as failed.
+- **Print steps** wait for the tray app for an hour (decided, Jeff 2026-12-27), then count as failed.
 - **A step it doesn't know,** from a newer version, is kept and shown as a problem, and the task doesn't run.
 
 **Everything is logged as events (Jeff, 2026-12-27; the log is built, passing alerts to IntuiPortal isn't).** One log for the server: each run, file and step, with times, row counts, destination, result and error. Never the contents of a file or a password. **An alert is an event that needs someone to act,** so alerts come from the log and nothing is reported twice.
@@ -731,7 +731,12 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 - **Archive:** Options → *Where to send*. Left blank, it is `C:\ProgramData\IF\IntuiMetra\Automation\Archive`, open to the PC's administrators only. Clean-up takes only the files a run recorded, never anything else in the folder. If the files can't be archived, the run still counts as done, with a warning.
 - **Files take the server account's rights:** a shared folder has to let that account write to it (§7.4).
 - **Database:** `Database/automation_runs.sql`, run as postgres: `metra.task_run` and `metra.event_log`. Both are kept for a year. The log has no page of its own yet; a run's results are under *Results…*.
-- **To decide for new rows:** what makes a row new. §5.10's rule needs a stable key (store and item, or the document), so the task has to name the columns. Comparing whole rows would send again whenever a quantity changed.
+- **New rows (Jeff, 2026-12-27; not built): a unique ID together with a last-modified date.** The ID says which row it is, and the date says whether it has changed since it was sent.
+  - **Recommended: remember the ID and date of each row sent, for each task,** rather than looking for dates after the last run. A store that was offline sends yesterday's sales today, with yesterday's dates, and a date cut-off would miss them.
+  - **Recommended: two choices on the task,** *new rows* (an ID not sent before; alerts, §5.10) and *new or changed rows* (also an ID whose date has changed; data feeds, §5.11).
+  - **What was sent is remembered only once the steps have worked,** so a failed send isn't lost.
+  - **What we have:** `core`'s documents, customers and items carry `id` and `source_modified_local`. The `report` row views have `row_id` and `document_id` but no modified date, so it has to be added to them. Lines take their document's.
+  - **Totals and summaries have neither,** so the task must be given the columns that identify a row (such as store and item) and can offer new rows only.
 
 **The task lists, as built (2026-12-26; steps 2026-12-27).**
 - **Where:** *Tasks* on the designer's Home tab, and *Tasks…* on Explore's bar. Email lists, FTP sites and folders are in Options → *Where to send*, and can also be added from inside a task. Designers and administrators can change both.
