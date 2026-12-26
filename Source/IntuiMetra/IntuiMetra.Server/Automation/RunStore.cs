@@ -5,8 +5,8 @@ using NpgsqlTypes;
 namespace IntuiMetra.Server.Automation;
 
 /// <summary>A step's result in a run. Status: waiting, running, done, failed or skipped. Sent: the files that have
-/// already arrived, so trying again doesn't send them twice.</summary>
-public sealed record StepState(int Id, string Kind, string To, string Status = "waiting", string? Message = null, DateTime? At = null, List<string>? Sent = null);
+/// already arrived at SentTo, so trying again doesn't send them there twice.</summary>
+public sealed record StepState(int Id, string Kind, string To, string Status = "waiting", string? Message = null, DateTime? At = null, List<string>? Sent = null, string? SentTo = null);
 
 /// <summary>A file a run made. Rows: null when it has no single set of rows.</summary>
 public sealed record RunFile(string Name, string Format, long Bytes, int? Rows);

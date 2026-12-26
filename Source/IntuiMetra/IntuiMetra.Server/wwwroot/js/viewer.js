@@ -275,7 +275,7 @@ window.intuiMetra = (function () {
 
     // The open-source libraries IntuiMetra uses, with their licences, in a window of their own over About.
     const openSource = $('openSource');
-    $('openSourceButton').addEventListener('click', async () => {
+    $('openSourceButton')?.addEventListener('click', async () => {
         const list = $('openSourceList');
         openSource.showModal();
         if (list.childElementCount) return;

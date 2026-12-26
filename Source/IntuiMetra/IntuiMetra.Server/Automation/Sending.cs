@@ -28,6 +28,14 @@ public sealed class Sending(DestinationStore places, MailServerStore mail, Serve
         return null;
     }
 
+    /// <summary>Where a step's files go now, to tell when that has changed.</summary>
+    public string? Place(TaskStep step) => step.Kind switch
+    {
+        "ftp" => places.Target(step.To!) is { Site: var s } ? $"{s.Protocol}://{s.UserName}@{s.Host}:{s.PortUsed}/{s.Folder}" : null,
+        "folder" => places.Folders().FirstOrDefault(f => string.Equals(f.Name, step.To, StringComparison.OrdinalIgnoreCase))?.Path,
+        _ => null,
+    };
+
     public async Task<string> Email(TaskRun run, TaskStep step, CancellationToken stop)
     {
         var server = mail.Get() ?? throw new SendProblem("This site has no mail server.");

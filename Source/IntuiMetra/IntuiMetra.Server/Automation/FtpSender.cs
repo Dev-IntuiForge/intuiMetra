@@ -37,6 +37,10 @@ public static class FtpSender
     private static SendProblem NoRename(string name, string said) =>
         new($"The server took {name} but wouldn't rename it. If it doesn't allow renaming, untick \u201CUpload under a temporary name first\u201D in the FTP site. It said: {said}");
 
+    /// <summary>The old file has been removed and the new one can't take its name: it stays, so the server has one of them.</summary>
+    private static SendProblem HalfDone(string from, string to, string said) =>
+        new($"The server has the file as {from[(from.LastIndexOf('/') + 1)..]}, but wouldn't rename it to {to[(to.LastIndexOf('/') + 1)..]}. It said: {said}", true);
+
     // ---- SFTP ----
 
     private static async Task Sftp(FtpTarget to, IReadOnlyList<string> files, Action<string> sent, Quiet quiet)
@@ -87,16 +91,20 @@ public static class FtpSender
         // The POSIX rename replaces a file in one go; a server without it has to have the old one taken away first.
         try { client.RenameFile(from, to, true); return; }
         catch (Exception ex) when (ex is NotSupportedException or SshException and not (SshConnectionException or SshOperationTimeoutException)) { }
+        var gone = false;
         try
         {
             // Another name first: if the server won't rename at all, the old file is still there.
+            if (client.Exists(from + "2")) client.DeleteFile(from + "2");   // left by a lost connection
             client.RenameFile(from, from + "2");
             from += "2";
             if (client.Exists(to)) client.DeleteFile(to);
+            gone = true;
             client.RenameFile(from, to);
         }
         catch (SshException ex) when (ex is not (SshConnectionException or SshOperationTimeoutException))
         {
+            if (gone) throw HalfDone(from, to, ex.Message);
             try { client.DeleteFile(from); } catch (SshException) { }
             throw NoRename(to[(to.LastIndexOf('/') + 1)..], ex.Message);
         }
@@ -151,18 +159,29 @@ public static class FtpSender
 
     private static async Task Rename(AsyncFtpClient client, string from, string to, Quiet quiet)
     {
-        try { await client.Rename(from, to, quiet.Token); return; }   // most servers replace a file of that name
+        var renamed = false;
+        try
+        {
+            await client.Rename(from, to, quiet.Token);   // most servers replace a file of that name
+            renamed = true;
+            if (await client.FileExists(from + "2", quiet.Token)) await client.DeleteFile(from + "2", quiet.Token);   // left by an earlier try
+        }
         catch (FtpCommandException) { }
+        if (renamed) return;
+        var gone = false;
         try
         {
             quiet.Alive();
+            if (await client.FileExists(from + "2", quiet.Token)) await client.DeleteFile(from + "2", quiet.Token);
             await client.Rename(from, from + "2", quiet.Token);   // as for SFTP
             from += "2";
             if (await client.FileExists(to, quiet.Token)) await client.DeleteFile(to, quiet.Token);
+            gone = true;
             await client.Rename(from, to, quiet.Token);
         }
         catch (FtpCommandException ex)
         {
+            if (gone) throw HalfDone(from, to, ex.Message);
             try { await client.DeleteFile(from, quiet.Token); } catch (FtpCommandException) { }
             throw NoRename(to, ex.Message);
         }

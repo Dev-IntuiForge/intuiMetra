@@ -167,7 +167,7 @@ window.intuiMetraTasks = (function () {
         body.innerHTML = `<label>Task name<input name="name" maxlength="100" autocomplete="off" autofocus value="${esc(t?.name)}" placeholder="Such as Weekly sales to managers"></label>
             <div class="im-form-label">Files to make</div><div class="im-task-files"></div>
             <button type="button" class="im-link" data-act="add-file">Add another file</button>
-            <p class="im-form-note">In a file name, <code>{date}</code>, <code>{time}</code> and <code>{view}</code> are filled in when it runs.</p>
+            <p class="im-form-note">In a file name, and in an email’s subject and message, <code>{date}</code>, <code>{time}</code> and <code>{view}</code> are filled in when it runs.</p>
             <p class="im-form-note im-task-shape">In XML and JSON each row is a record. For a set layout, write the SQL so it returns one JSON or XML column (json_build_object, json_agg, xmlelement, xmlagg): the file is then exactly what the SQL builds.</p>
             <p class="im-form-note im-task-page">A web page keeps its name and each run replaces it. It only goes in a folder, and anyone who can open the folder can read it, with no sign-in.</p>
             <div class="im-form-row im-task-when"><label>When<select name="when">${Object.entries(whens).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>

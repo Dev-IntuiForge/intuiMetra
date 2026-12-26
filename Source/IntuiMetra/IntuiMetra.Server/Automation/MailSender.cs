@@ -51,11 +51,13 @@ public static class MailSender
         {
             var busy = (int)ex.StatusCode is >= 400 and < 500;
             var said = Said(ex.Message);
+            // A server that says how big a message may be refuses it before it's sent.
+            if ((int)ex.StatusCode == 552) throw new SendProblem($"The mail server refused the message, as too big. {said}");
             throw new SendProblem(ex.ErrorCode switch
             {
                 SmtpErrorCode.RecipientNotAccepted => $"The mail server refused {ex.Mailbox?.Address}, so nothing was sent to anyone. {said}",
                 SmtpErrorCode.SenderNotAccepted => $"The mail server doesn't allow sending from {server.FromAddress}. {said}",
-                SmtpErrorCode.MessageNotAccepted => $"The mail server refused the message{((int)ex.StatusCode == 552 ? ", as too big" : "")}. {said}",
+                SmtpErrorCode.MessageNotAccepted => $"The mail server refused the message. {said}",
                 _ => $"The mail server refused it. {said}",
             }, busy);
         }

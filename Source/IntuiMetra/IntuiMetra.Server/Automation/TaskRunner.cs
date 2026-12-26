@@ -42,11 +42,14 @@ public sealed class TaskRunner(RunStore store, CustomViewStore views, Destinatio
         if (!licences.Allowed(Product.Central)) throw new InvalidOperationException("Tasks run with a valid IntuiMetra Central licence.");
         var run = store.Get(id) ?? throw new KeyNotFoundException("That run is no longer in the log.");
         var ready = Ready(run);
-        if (!ready && run.Steps.Any(s => s.Status == "done")) throw new InvalidOperationException("This run's files are no longer kept, and some of its steps were done. Use Run now to do the whole task again.");
+        if (!ready && Begun(run)) throw new InvalidOperationException("This run's files are no longer kept, and some of its steps were done. Use Run now to do the whole task again.");
         if (!store.Retry(id, ready ? null : user.Id, user.DisplayName)) throw new InvalidOperationException("Only a task's latest run can be tried again, and only if it failed.");
         log.LogInformation("Automation: {User} is trying run {Run} again", user.Login, id);
         _ask.Release();
     }
+
+    /// <summary>Something has already gone out, so making the files again could send it twice.</summary>
+    private static bool Begun(TaskRun run) => run.Steps.Any(s => s.Status == "done" || s.Sent is { Count: > 0 });
 
     private static bool Ready(TaskRun run) => run.KeptIn is not null && run.Files.Count == run.Definition.Outputs!.Count && run.Files.All(f => File.Exists(Path.Combine(run.KeptIn, f.Name)));
 
@@ -126,7 +129,7 @@ public sealed class TaskRunner(RunStore store, CustomViewStore views, Destinatio
 
             if (!Ready(run))
             {
-                if (run.Steps.Any(s => s.Status == "done")) throw new InvalidOperationException("Its files are no longer kept, and some of its steps were done. Use Run now to do the whole task again.");
+                if (Begun(run)) throw new InvalidOperationException("Its files are no longer kept, and some of its steps were done. Use Run now to do the whole task again.");
                 run.Steps.Clear();
                 run.Steps.AddRange(run.Definition.Steps!.Select(s => new StepState(s.Id!.Value, s.Kind!, s.To!)));
                 if (!Make(run, view))
@@ -266,6 +269,8 @@ public sealed class TaskRunner(RunStore store, CustomViewStore views, Destinatio
             {
                 try
                 {
+                    // What arrived somewhere else, before the site or folder was changed, hasn't arrived here.
+                    if (sending.Place(step) is var place && run.Steps[i].SentTo != place) run.Steps[i] = run.Steps[i] with { Sent = null, SentTo = place };
                     var had = run.Steps[i].Sent ?? [];
                     var done = step.Kind switch
                     {
