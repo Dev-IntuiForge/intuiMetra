@@ -105,15 +105,38 @@ window.intuiMetraDesigner = (function () {
         finally { undo?.end(); }
     }
 
+    const usesDates = dashboard => /[@?]DateRange\b/i.test(JSON.stringify(dashboard.getJSON().DataSources || {}));
+
+    // The dates in use: usually what the dashboard starts with, but DevExpress's own parameter window
+    // (when the parameters are visible) shows others without changing the design.
+    function datesNow(control) {
+        const dates = window.intuiMetraDates, p = JSON.parse(control.getDashboardState() || '{}').Parameters;
+        return p && dates.NAMES.range in p ? dates.read(n => p[n]) : dates.starts(control.dashboard());
+    }
+
+    // The dates in the dashboard's title bar, beside Export, as the viewer has them beside ▶.
+    function datesInTitle(control) {
+        const dates = window.intuiMetraDates, api = control.findExtension('viewerApi');
+        if (!dates || !api) return;
+        const range = d => d && usesDates(d) && dates.complete(d) ? datesNow(control) : null;
+        api.on('dashboardTitleToolbarUpdated', e => {
+            const p = range(control.dashboard());
+            if (p) e.options.actionItems.unshift({ name: 'im-dates', type: 'button', text: dates.label(p), hint: 'Change the dates', click: () => startDates(control) });
+        });
+        const watch = ko.computed(() => JSON.stringify(range(control.dashboard()))).extend({ rateLimit: { timeout: 100, method: 'notifyWhenChangesStop' } });
+        watch.subscribe(() => api.updateDashboardTitleToolbar());
+        control.on('dashboardStateChanged', () => api.updateDashboardTitleToolbar());
+        api.updateDashboardTitleToolbar();
+        window.addEventListener('pagehide', () => watch.dispose());
+    }
+
     // The range the dashboard starts with (M59), wherever it's opened, printed or sent by automation.
     async function startDates(control) {
         const dashboard = control.dashboard(), dates = window.intuiMetraDates;
-        const now = dates.starts(dashboard);
-        if (!now) { imDialog({ title: 'Dates', body: '<p>This dashboard doesn’t have the date parameters. Close it and open it again to add them.</p>' }); return; }
-        const queries = Object.values(dashboard.getJSON().DataSources || {}).flatMap(s => Object.values(s.Queries || {}));
-        const used = queries.some(q => /[@?]DateRange\b/i.test(JSON.stringify(q)));
+        if (!dates.starts(dashboard)) { imDialog({ title: 'Dates', body: '<p>This dashboard doesn’t have the date parameters. Close it and open it again to add them.</p>' }); return; }
+        const used = usesDates(dashboard);
         const p = await dates.choose({
-            title: 'Dates', period: now,
+            title: 'Dates', period: datesNow(control),
             note: 'The date range this dashboard starts with. People can choose another in the viewer; scheduled reports use this one.'
                 + (used ? '' : ' None of its queries follow the dates yet: choose the date field in Add element, or use @DateRange in custom SQL.')
         });
@@ -122,6 +145,8 @@ window.intuiMetraDesigner = (function () {
         undo?.start();
         try { dates.setStart(dashboard, p); }
         finally { undo?.end(); }
+        // Choosing the range it already starts with changes nothing in the design, but may differ from what's showing.
+        if (JSON.stringify(datesNow(control)) !== JSON.stringify(p)) control.setDashboardState({ Parameters: dates.state(p) });
     }
 
     function build(control, toolbox) {
@@ -254,7 +279,7 @@ window.intuiMetraDesigner = (function () {
             document.documentElement.classList.add('im-ribbon');
             // After every extension has started: the side panels are registered then.
             let built = false;
-            control.on('dashboardInitialized', () => { if (!built) { built = true; build(control, toolbox); } });
+            control.on('dashboardInitialized', () => { if (!built) { built = true; build(control, toolbox); datesInTitle(control); } });
         }
     };
 })();

@@ -52,7 +52,11 @@ public static class DateRanges
 
     // ---- dashboards ----
 
-    /// <summary>Adds whichever of the five parameters a dashboard lacks; one it has is left as it is.</summary>
+    /// <summary>
+    /// Adds whichever of the five parameters a dashboard lacks; one it has is left as it is, except that
+    /// DateRange gets the list of names if it has no list. DevExpress's own parameter window then shows a
+    /// drop-down, for a designer who makes the parameters visible.
+    /// </summary>
     public static XDocument Complete(XDocument dashboard)
     {
         var root = dashboard.Root!;
@@ -63,14 +67,16 @@ public static class DateRanges
             p.Type == typeof(string) ? null : new XAttribute("Type", p.Type.FullName!),
             new XAttribute("Visible", "false"),
             p.Name == "DateRange" ? new XAttribute("Value", Default) : p.Type == typeof(int) ? new XAttribute("Value", "1") : new XAttribute("AllowNull", "true"))).ToList();
-        if (missing.Count == 0) return dashboard;
-        if (list is null)
+        if (missing.Count > 0 && list is null)
         {
             list = new XElement("Parameters");
             // DevExpress's own order: after the data sources.
             if (root.Element("DataSources") is { } sources) sources.AddAfterSelf(list); else root.Add(list);
         }
-        list.Add(missing);
+        list!.Add(missing);
+        var range = list.Elements("Parameter").First(p => (string?)p.Attribute("Name") == "DateRange");
+        if (!range.Elements().Any(e => e.Name.LocalName.EndsWith("LookUpSettings")))
+            range.Add(new XElement("StaticListLookUpSettings", new XElement("Values", All.Select(r => new XElement("Value", r.Name)))));
         return dashboard;
     }
 
