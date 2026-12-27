@@ -22,7 +22,13 @@
         if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status + ' ' + r.statusText);
         return r.status === 204 ? null : r.json();
     }
-    const say = (text, type) => { DevExpress.ui.hideToasts(); DevExpress.ui.notify({ message: text, type: type || 'info', displayTime: type === 'error' ? 8000 : 2500, position: 'bottom center' }); };
+    // Moving one run saves twice, so "Added" mustn't hide a warning still on screen.
+    let warned = 0;
+    const say = (text, type) => {
+        if (!type && Date.now() < warned) return;
+        warned = type ? Date.now() + 8000 : 0;
+        DevExpress.ui.hideToasts(); DevExpress.ui.notify({ message: text, type: type || 'info', displayTime: type ? 8000 : 2500, position: 'bottom center' });
+    };
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
     const fmt = t => {
         if (!t) return '';
@@ -40,16 +46,23 @@
         viewCode: a.viewCode, taskIds: a.taskIds || [], startLocal: a.startLocal,
         rrule: a.rrule || null, recurrenceException: a.recurrenceException || null, enabled: a.enabled !== false,
     });
+    let owners = new Map();
     const store = new DevExpress.data.CustomStore({
         key: 'id',
         load: async () => {
             const all = await call('GET', '/schedules');
             drawOff(all);
+            owners = new Map(all.map(s => [s.id, s.runsAs]));
             // DevExtreme keeps "disabled" for itself: a run that can't be opened.
             return all.map(s => Object.assign({ disabled: false }, s));
         },
         insert: a => call('POST', '/schedules', toRequest(a)).then(s => { say('Added to the schedule'); return s; }),
-        update: (id, a) => call('PUT', '/schedules/' + id, toRequest(a)).then(s => { say('Saved'); return s; }),
+        update: (id, a, was = owners.get(id)) => call('PUT', '/schedules/' + id, toRequest(a)).then(s => {
+            // A drag or a skip saves it too, and doesn't show the form's note about whose data it uses.
+            if (was && was !== s.runsAs) say(`Saved. It now runs with ${s.runsAs}’s data, not ${was}’s.`, 'warning');
+            else say('Saved');
+            return s;
+        }),
         remove: id => call('DELETE', '/schedules/' + id).then(() => say('Taken off the schedule')),
         errorHandler: e => say(e.message, 'error'),
     });
@@ -87,6 +100,10 @@
         return b;
     }
 
+    let dragged = false;
+    const two = n => String(n).padStart(2, '0');
+    const stamp = d => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}:00`;
+
     let scrolled = false;
     const scheduler = new DevExpress.ui.dxScheduler(document.getElementById('scheduler'), {
         dataSource: { store, reshapeOnPush: true },
@@ -103,6 +120,19 @@
         showAllDayPanel: false,
         height: '100%',
         editing: { allowAdding: true, allowUpdating: true, allowDeleting: true, allowDragging: true, allowResizing: false, form: { items: formItems } },
+        appointmentDragging: { onDragStart: () => { dragged = false; }, onDragEnd: () => { dragged = true; } },
+        // Dragging every run of a repeating one: DevExtreme makes the dropped run the first, which would drop all
+        // those before it. The first run keeps its date, and only the time of day changes.
+        onAppointmentUpdating: e => {
+            const was = dragged;
+            dragged = false;
+            if (!was || !e.oldData.rrule || !e.newData.rrule) return;
+            const first = new Date(e.oldData.startLocal), to = new Date(e.newData.startLocal);
+            if (first.getTime() === to.getTime()) return;
+            first.setHours(to.getHours(), to.getMinutes(), 0, 0);
+            e.newData.startLocal = stamp(first);
+            e.newData.endLocal = stamp(new Date(first.getTime() + 30 * 60000));
+        },
         appointmentTooltipTemplate: model => {
             const a = model.appointmentData, box = el('div', 'au-tip');
             const at = new Date((model.targetedAppointmentData || a).startLocal);
@@ -131,6 +161,7 @@
     // As it opens: what this server has now, and a new one is on.
     function opening(e) {
         form = e.form;
+        dragged = false;
         form.getEditor('viewCode')?.option('dataSource', views);
         fill(form.option('formData.viewCode'));
         if (form.option('formData.enabled') === undefined) form.updateData('enabled', true);

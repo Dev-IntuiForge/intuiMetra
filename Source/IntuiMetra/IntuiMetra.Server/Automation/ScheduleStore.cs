@@ -56,6 +56,8 @@ public sealed class ScheduleStore(ServerSettings settings, CustomViewStore views
         var start = Schedule.Minute(asked);
         var rule = string.IsNullOrWhiteSpace(q.Rrule) ? null : q.Rrule.Trim();
         var except = string.IsNullOrWhiteSpace(q.RecurrenceException) ? null : q.RecurrenceException.Trim();
+        // Runs skipped, or moved, one by one stay so when the time of day changes.
+        if (old is not null && except == old.RecurrenceException && rule is not null) except = Schedule.Retime(except, rule, old.StartLocal, start);
         var on = q.Enabled ?? true;
         var chosen = (q.TaskIds ?? []).Distinct().Order().ToArray();
         var now = DateTime.Now;

@@ -19,7 +19,9 @@ public sealed class AlertRelay(RunStore store, CustomViewStore views, IConfigura
     protected override async Task ExecuteAsync(CancellationToken stop)
     {
         var root = config["IntuiMetra:AlertRelay"] ?? "http://127.0.0.1:9410";
-        if (string.IsNullOrWhiteSpace(root)) { log.LogInformation("Alerts stay in the event log: IntuiMetra:AlertRelay is empty"); return; }
+        // Off, it still closes the alerts of deleted tasks: the schedule window and the tray app show the open ones.
+        var pass = !string.IsNullOrWhiteSpace(root);
+        if (!pass) log.LogInformation("Alerts stay in the event log: IntuiMetra:AlertRelay is empty");
         var url = root.TrimEnd('/') + "/v1/intuimetra/messages";
         await Task.Yield();
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(config.GetValue("IntuiMetra:AlertRelaySeconds", 30)));
@@ -28,7 +30,7 @@ public sealed class AlertRelay(RunStore store, CustomViewStore views, IConfigura
             try
             {
                 Retire();
-                foreach (var a in store.ToRelay(EachPass))
+                if (pass) foreach (var a in store.ToRelay(EachPass))
                     if (!await Pass(url, a, stop)) break;
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }

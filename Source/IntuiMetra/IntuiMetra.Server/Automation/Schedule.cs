@@ -48,6 +48,15 @@ public static class Schedule
         }
     }
 
+    /// <summary>The removed occurrences, moved to a schedule's new time of day: otherwise they'd match nothing, and
+    /// the runs skipped or moved would come back.</summary>
+    public static string? Retime(string? exceptions, string rrule, DateTime was, DateTime now)
+    {
+        if (exceptions is null || was.TimeOfDay == now.TimeOfDay || Frequency(rrule) == "HOURLY") return exceptions;
+        return string.Join(',', ParseExceptions(exceptions).Order().Select(t =>
+            DateTime.SpecifyKind(t.TimeOfDay == was.TimeOfDay ? t.Date + now.TimeOfDay : t, DateTimeKind.Local).ToUniversalTime().ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture)));
+    }
+
     /// <summary>The next occurrence after <paramref name="after"/>, looking up to a year ahead.</summary>
     public static DateTime? Next(DateTime start, string? rrule, string? exceptions, DateTime after) =>
         Occurrences(start, rrule, exceptions, after.AddSeconds(1), after.AddYears(1)).Select(t => (DateTime?)t).FirstOrDefault();
