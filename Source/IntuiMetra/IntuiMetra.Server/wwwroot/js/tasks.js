@@ -8,10 +8,11 @@ window.intuiMetraTasks = (function () {
     const kinds = { email: 'Email', ftp: 'Send to FTP', folder: 'Copy to a folder', printer: 'Print' };
     // As the server's rule: printing takes the PDFs, a web page goes only to folders.
     const takes = (kind, format) => kind === 'printer' ? format === 'pdf' : kind === 'folder' || format !== 'html';
-    const whens = { always: 'Every time', rows: 'Only when there are rows', newRows: 'Only when there are new rows' };
+    const whens = { always: 'Every time', rows: 'Only when there are rows', newRows: 'Only when there are new rows', changedRows: 'Only when there are new or changed rows' };
+    const onlyNew = w => w === 'newRows' || w === 'changedRows';
     const safe = s => String(s || '').replace(/[\\/:*?"<>|{}]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
 
-    const sourceName = (o, info) => o.source === 'dashboard' ? 'Whole dashboard' : o.source === 'explore' ? 'All its rows' : o.caption || o.ref || '(nothing chosen)';
+    const sourceName = (o, info) => o.source === 'dashboard' ? 'Whole dashboard' : o.source === 'explore' ? 'Its rows' : o.caption || o.ref || '(nothing chosen)';
     const summary = (t, info) => {
         const files = t.outputs.map(o => `${sourceName(o, info)} as ${formatNames[o.format] || o.format || '?'}`).join(', ');
         const steps = t.steps.map(s => s.kind === 'printer' ? `print on ${s.to}` : s.kind === 'email' ? `email ${s.to}` : s.kind === 'ftp' ? `FTP to ${s.to}` : s.kind === 'folder' ? `copy to ${s.to}` : s.kind || '?').join(', then ');
@@ -29,8 +30,9 @@ window.intuiMetraTasks = (function () {
     async function results(code, task) {
         const body = document.createElement('div');
         body.className = 'im-tasks';
-        body.innerHTML = '<div class="im-run-list"></div><div class="im-dlg-error im-task-error" role="alert"></div>';
+        body.innerHTML = '<p class="im-form-note im-task-sent" hidden></p><div class="im-run-list"></div><div class="im-dlg-error im-task-error" role="alert"></div>';
         const list = body.querySelector('.im-run-list'), error = body.querySelector('.im-task-error');
+        const sentUrl = `/api/tasks/views/${encodeURIComponent(code)}/${task.id}/sent`;
         async function draw() {
             const runs = await send('GET', `/api/tasks/views/${encodeURIComponent(code)}/runs?task=${task.id}`);
             const latest = runs.find(r => r.status !== 'missed');
@@ -42,10 +44,21 @@ window.intuiMetraTasks = (function () {
                 ${r.steps.length ? `<ol>${r.steps.map(s => `<li>${esc(kinds[s.kind] || s.kind)}: ${esc(s.to)}, ${esc(stepStates[s.status] || s.status)}${['done', 'parked'].includes(s.status) && s.message ? '. ' + esc(s.message) : ''}</li>`).join('')}</ol>` : ''}
                 ${r.keptIn && !busy(r) ? `<p class="im-form-note">Files kept in ${esc(r.keptIn)}</p>` : ''}</div>`;
             list.innerHTML = runs.map(row).join('') || '<p class="im-task-none">It hasn’t run yet.</p>';
+            if (onlyNew(task.when)) {
+                const { count } = await send('GET', sentUrl), at = body.querySelector('.im-task-sent');
+                at.hidden = false;
+                at.innerHTML = `${count === 1 ? 'One row is' : `${count.toLocaleString()} rows are`} remembered as sent. ${count && !busy(runs[0]) ? '<button type="button" class="im-link" data-forget>Send everything again next time</button>' : ''}`;
+            }
             if (busy(runs[0])) setTimeout(() => { if (body.isConnected) draw().catch(e => { error.textContent = e.message; }); }, 1000);
         }
         try { await draw(); } catch (e) { error.textContent = e.message; }
         body.addEventListener('click', async e => {
+            if (e.target.closest('[data-forget]')) {
+                if (!await imDialog({ title: 'Send everything again', body: '<p>IntuiMetra forgets what this task has sent, so its next run sends every row in the view.</p>', buttons: [{ text: 'Cancel', value: null, primary: true }, { text: 'Forget them', value: true, danger: true }] })) return;
+                error.textContent = '';
+                try { await send('DELETE', sentUrl); await draw(); } catch (x) { error.textContent = x.message; }
+                return;
+            }
             const b = e.target.closest('button[data-retry]');
             if (!b) return;
             b.disabled = true;
@@ -168,11 +181,12 @@ window.intuiMetraTasks = (function () {
         body.innerHTML = `<label>Task name<input name="name" maxlength="100" autocomplete="off" autofocus value="${esc(t?.name)}" placeholder="Such as Weekly sales to managers"></label>
             <div class="im-form-label">Files to make</div><div class="im-task-files"></div>
             <button type="button" class="im-link" data-act="add-file">Add another file</button>
-            <p class="im-form-note">In a file name, and in an email’s subject and message, <code>{date}</code>, <code>{time}</code> and <code>{view}</code> are filled in when it runs.</p>
+            <p class="im-form-note">In a file name, and in an email’s subject and message, <code>{date}</code>, <code>{time}</code> and <code>{view}</code> are filled in when it runs.<span class="im-task-counts" hidden> In the email, <code>{new}</code> is the number of rows found and <code>{before}</code> the number there that were sent before.</span></p>
             <p class="im-form-note im-task-shape">In XML and JSON each row is a record. For a set layout, write the SQL so it returns one JSON or XML column (json_build_object, json_agg, xmlelement, xmlagg): the file is then exactly what the SQL builds.</p>
             <p class="im-form-note im-task-page">A web page keeps its name and each run replaces it. It only goes in a folder, and anyone who can open the folder can read it, with no sign-in.</p>
             <div class="im-form-row im-task-when"><label>When<select name="when">${Object.entries(whens).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
             <label class="im-task-test">Look for rows in<select name="test"></select></label></div>
+            <div class="im-task-new" hidden></div>
             <div class="im-form-label">Then, once every file is made</div><div class="im-task-steps"></div>
             <button type="button" class="im-link" data-act="add-step">Add another step</button>`;
         const get = n => body.querySelector(`[name=${n}]`), files = body.querySelector('.im-task-files'), stepBox = body.querySelector('.im-task-steps');
@@ -259,7 +273,7 @@ window.intuiMetraTasks = (function () {
                 if (!formats.includes(o.format) && formats.length) { o.format = formats[0]; if (o.auto) o.fileName = usual(o); }
                 const gone = o.source === 'element' && !elementOf(o) || o.source !== 'element' && o.source !== (explore ? 'explore' : 'dashboard');
                 row.innerHTML = `<select aria-label="What the file holds">${gone ? '<option value="gone">' + esc(sourceName(o)) + ' (not in this view)</option>' : ''}
-                        <option value="${explore ? 'explore' : 'dashboard'}">${explore ? 'All its rows' : 'Whole dashboard'}</option>${info.elements.map(e => `<option value="e:${esc(e.ref)}">${esc(e.caption)}</option>`).join('')}</select>
+                        <option value="${explore ? 'explore' : 'dashboard'}">${explore ? 'Its rows' : 'Whole dashboard'}</option>${info.elements.map(e => `<option value="e:${esc(e.ref)}">${esc(e.caption)}</option>`).join('')}</select>
                     <select aria-label="Format">${formats.map(f => `<option value="${f}">${formatNames[f]}</option>`).join('')}</select>
                     <span class="im-task-name"><input aria-label="File name" autocomplete="off" spellcheck="false" value="${esc(o.fileName)}"><i>.${esc(o.format)}</i></span>
                     <button type="button" aria-label="Remove this file" title="Remove"${outputs.length > 1 ? '' : ' disabled'}>×</button>
@@ -296,14 +310,59 @@ window.intuiMetraTasks = (function () {
         let testOf = t?.testIndex != null ? outputs[t.testIndex] : null, wanted = whens[t?.when] ? t.when : 'always';
         function drawTest() {
             const when = get('when'), broken = o => o === testOf && o.source === 'element' && !elementOf(o);
-            const can = outputs.filter(o => hasRows(o) || broken(o));
-            [...when.options].forEach(o => { o.disabled = o.value !== 'always' && !can.length; });
+            const hasNew = o => o.source === 'explore' || !!elementOf(o)?.hasKeys;
+            const able = w => outputs.filter(o => (onlyNew(w) ? hasNew(o) && (w !== 'changedRows' || explore) : hasRows(o)) || broken(o));
+            [...when.options].forEach(o => { o.hidden = o.value === 'changedRows' && !explore && wanted !== 'changedRows'; o.disabled = o.value !== 'always' && !able(o.value).length; });
+            // Rows of some kind can still be looked for, when new ones can't.
+            const can = able(wanted);
             when.value = can.length ? wanted : 'always';
             when.title = can.length ? '' : 'Make a file from an element with data to choose this: a whole dashboard has no single set of rows';
             const at = can.includes(testOf) ? testOf : can[0];
             get('test').replaceChildren(...can.map(o => new Option(`${sourceName(o)}${can.filter(x => sourceName(x) === sourceName(o)).length > 1 ? ` (${o.fileName || formatNames[o.format]})` : ''}`, outputs.indexOf(o))));
             if (at) get('test').value = outputs.indexOf(at);
-            body.querySelector('.im-task-test').hidden = when.value === 'always' || can.length < 2;
+            body.querySelector('.im-task-test').hidden = when.value === 'always' || explore || can.length < 2;
+            drawNew();
+        }
+
+        // Only new rows (M67): what tells one row from another, and what the file holds.
+        let keys = t?.keys?.length ? [...t.keys] : null, allRows = !!t?.allRows, columns = null, asked = false;
+        function drawNew() {
+            const box = body.querySelector('.im-task-new'), w = get('when').value, on = onlyNew(w);
+            box.hidden = !on;
+            body.querySelector('.im-task-counts').hidden = !on;
+            if (!on) return;
+            const first = '<p class="im-form-note">The first run finds every row new. A row counts as sent once the steps have worked. Only rows inside the view’s own dates are looked at.</p>';
+            if (!explore) {
+                box.innerHTML = `<p class="im-form-note">A row of the grid is new when its columns, leaving out the totals, haven’t been sent together before, or have gone and come back. The files hold everything, as the dashboard shows it, not only the new rows.</p>${first}`;
+                return;
+            }
+            if (!columns) {
+                box.innerHTML = '<p class="im-form-note">Reading the view’s columns…</p>';
+                if (asked) return;
+                asked = true;
+                send('GET', `/api/tasks/views/${encodeURIComponent(v.code)}/columns`).then(list => {
+                    columns = list;
+                    const usual = ['row_id', 'id'].find(n => list.some(c => c.name === n));
+                    // Untouched so far, so choosing the usual column isn't an unsaved change.
+                    if (!keys && usual) keys = [usual];
+                    drawNew();
+                }).catch(e => { asked = false; box.innerHTML = `<p class="im-dlg-error">${esc(e.message)}</p>`; });
+                return;
+            }
+            const gone = (keys || []).filter(k => !columns.some(c => c.name === k)), own = keys?.length === 1 && ['row_id', 'id'].includes(keys[0]);
+            box.innerHTML = `<div class="im-form-label">What tells one row from another</div>
+                <div class="im-task-keys">${[...gone.map(name => ({ name, gone: true })), ...columns].map(c => `<label class="im-check"><input type="checkbox" data-key="${esc(c.name)}"${keys?.includes(c.name) ? ' checked' : ''}> <span>${esc(c.name)}${c.gone ? ' (no longer in the view)' : ''}</span></label>`).join('')}</div>
+                <p class="im-form-note">${own ? 'Each row has an id of its own, so it’s sent once.' : keys?.length ? 'A row that goes and later comes back counts as new again.' : 'Tick row_id if the view has it. Otherwise tick the columns that together name one row, such as the store and the item.'} Changing these sends every row again.</p>
+                ${w === 'changedRows' && !columns.some(c => c.name === 'loaded_local') ? '<p class="im-task-problem">To find changed rows, add loaded_local to the view’s SQL: the time IntuiMetra last wrote the row.</p>' : ''}
+                <label class="im-check"><input type="checkbox" name="allRows"${allRows ? ' checked' : ''}> <span>Put every row in the file, not only the ${w === 'changedRows' ? 'new and changed' : 'new'} ones</span></label>${first}`;
+            box.querySelectorAll('[data-key]').forEach(x => x.addEventListener('change', () => {
+                keys = [...box.querySelectorAll('[data-key]:checked')].map(k => k.dataset.key);
+                const at = x.dataset.key, scroll = box.querySelector('.im-task-keys').scrollTop;
+                drawNew();
+                box.querySelector('.im-task-keys').scrollTop = scroll;
+                box.querySelector(`[data-key="${CSS.escape(at)}"]`)?.focus({ preventScroll: true });
+            }));
+            box.querySelector('[name=allRows]').addEventListener('change', e => { allRows = e.target.checked; });
         }
         function drawAll(row, control) {
             drawFiles();
@@ -332,6 +391,7 @@ window.intuiMetraTasks = (function () {
         const read = () => ({
             id: t?.id ?? null, name: get('name').value, when: get('when').value,
             testIndex: get('when').value === 'always' ? null : Number(get('test').value),
+            keys: explore && onlyNew(get('when').value) ? keys || [] : null, allRows: explore && onlyNew(get('when').value) && allRows,
             outputs: outputs.map(({ auto, ...o }) => o),
             steps: steps.map((s, i) => ({ ...s, onFail: i < steps.length - 1 ? s.onFail : 'stop' }))
         });

@@ -693,13 +693,13 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 3. **Steps, in the task's order:** email, FTP, copy to a folder, print. *Later:* a send-once confirmation, and custom steps (§6.4).
 4. **Finish:** the files move to the archive if every step worked, or to *Failed* if one didn't.
 
-*Built 2026-12-27: defining the files and steps, on the task form; running to folders, the archive and the event log ("Running tasks, as built", below). Built since: email and FTP (M63), printing (M66). Not built: only with new rows, send once.*
+*Built 2026-12-27: defining the files and steps, on the task form; running to folders, the archive and the event log ("Running tasks, as built", below). Built since: email and FTP (M63), printing (M66), only with new rows (M67). Not built: send once.*
 - **These are M29's post-process steps,** not a second kind. A step runs when those before it succeeded, or failed with *carry on* ticked (`onFail="continue"`). A step that runs only on failure isn't needed: failures raise an alert (below).
 - **Which files a step takes** is a fixed rule: printing takes the PDFs, a web page goes only to folders, and everything else takes every file. The form says so when a step doesn't take them all.
 - **Retries** use the same files and start at the step that failed, so nothing is sent twice. So each step's result is logged by its id, which is never reused.
 - **A copy to a folder writes a temporary name, then renames.** Only a move on the same drive is instant (to a share it's a copy), so this is what keeps a program watching the folder from picking up half a file (Jeff). FTP does the same where the receiving server allows renaming.
 - **Send once (later):** the export records exactly which transactions went into the file, and the confirm step flags those, not whatever the query would return by then. The flags are IntuiMetra's own (§6.7); Retail Pro isn't written to.
-- **"New rows"** counts from the last run in which no *stop* step failed. **Recommended.**
+- **"New rows"** are those the task hasn't sent in a run where no *stop* step failed (M67, below).
 - **Archive:** one folder for the site, set in Options, never in a definition. Each run gets its own subfolder, so fixed file names don't overwrite each other. Files are deleted after a set time (recommended: 90 days), as they can hold customer details. A web page on an intranet stays where it is.
 - **Print steps** wait for the tray app for an hour (decided, Jeff 2026-12-27), then count as failed.
 - **A step it doesn't know,** from a newer version, is kept and shown as a problem, and the task doesn't run.
@@ -726,7 +726,7 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 **Running tasks, as built (2026-12-27).** *Run now* and *Results…* on each task in Central.
 - **One worker in the server** (`Automation/TaskRunner.cs`), one run at a time. A task already waiting or running can't be started again. It needs a valid IntuiMetra Central licence.
 - **A run sees the data of whoever pressed *Run now*** (M50), and stops if that user has since been removed or made inactive. An administrator's *All data* override doesn't carry over.
-- **A task that can't be done whole isn't started:** one with *Only when there are new rows*, no mail server for its email step, or a Printer 2 its user hasn't chosen, says so and makes no file.
+- **A task that can't be done whole isn't started:** one with no mail server for its email step, or a Printer 2 its user hasn't chosen, says so and makes no file.
 - **Only with rows** counts an element's rows without its totals, so a grid holding nothing but a totals line isn't sent.
 - **A query that fails stops the task.** DevExpress would otherwise put the error in the file.
 - **Nothing is left out silently.** An Explore file holds up to 1,000,000 rows, and past that the task fails. It also fails if the saved view has something in its search box, a filter on the pivot, or a filter the server can't follow (such as a month ticked in a date column's list). Put those in the SQL. A filter that is switched off on the grid isn't applied.
@@ -737,12 +737,7 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 - **Archive:** Options → *Where to send*. Left blank, it is `C:\ProgramData\IF\IntuiMetra\Automation\Archive`, open to the PC's administrators only. Clean-up takes only the files a run recorded, never anything else in the folder. If the files can't be archived, the run still counts as done, with a warning.
 - **Files take the server account's rights:** a shared folder has to let that account write to it (§7.4).
 - **Database:** `Database/automation_runs.sql`, run as postgres: `metra.task_run` and `metra.event_log`. Both are kept for a year. The log has no page of its own yet; a run's results are under *Results…*.
-- **New rows (Jeff, 2026-12-27; not built): a unique ID together with the date IntuiMetra last wrote the row** (`loaded_local`), not the source's modified date. The loader compares `row_hash` and writes a row only when something in it changed, so re-reading the same data doesn't move the date. Every source has it, whereas a source's own modified date can be missing. The ID says which row it is, and the date says whether it has changed since it was sent.
-  - **Recommended: remember the ID and date of each row sent, for each task,** rather than looking for dates after the last run. The written date is when a load started, to the second, so rows from a load still running during an export would fall before the next cut-off and be missed.
-  - **Recommended: two choices on the task,** *new rows* (an ID not sent before; alerts, §5.10) and *new or changed rows* (also an ID whose date has changed; data feeds, §5.11).
-  - **What was sent is remembered only once the steps have worked,** so a failed send isn't lost.
-  - **What we have:** `core`'s documents, customers and items carry `id` and `loaded_local`. The `report` row views have `row_id` and `document_id` but not the written date, so it has to be added to them. Lines take their document's.
-  - **Totals and summaries have neither,** so the task must be given the columns that identify a row (such as store and item) and can offer new rows only.
+- **New rows (Jeff, 2026-12-27; built as M67, below): a unique ID together with the date IntuiMetra last wrote the row** (`loaded_local`), not the source's modified date. The loader compares `row_hash` and writes a row only when something in it changed, so re-reading the same data doesn't move the date. Every source has it, whereas a source's own modified date can be missing. The ID says which row it is, and the date says whether it has changed since it was sent.
 
 **Email and FTP steps, as built (M63, 2026-12-27).**
 - **Where:** Options → *Where to send*. The site has one **mail server**, which only an administrator can change; a designer sees whether there is one and the address emails come from. Email lists and FTP sites stay with designers.
@@ -826,6 +821,21 @@ An **automation job** is a schedule, an ordered list of Custom Views, the identi
 - **Testing without paper:** `IntuiMetra.Automation.exe --print-to=FOLDER` prints to PDF files there.
 - **Database:** `Database/automation_printing.sql`, run as postgres after `automation_schedule.sql` and before the newer server.
 - **Not built:** *My printers* in the web viewer (nothing runs as a viewer's user), and a printed header or copies.
+
+**Only new rows, as built (M67, 2026-12-27).** A task can run *only when there are new rows*, or, for an Explore view, *new or changed rows*. With none it makes no file, sends nothing, and its result says how many are there that were sent before.
+- **Each task remembers the rows it has sent** (`metra.task_row_sent`): what tells the row from others, and its `loaded_local`. It doesn't go by "since the last run", because the written date is when a load started, so rows from a load still running would be missed. What is kept is a hash, so no customer details.
+- **Explore views:** the user ticks the columns that tell one row from another. `row_id`, or else `id`, is ticked for them. A row with nothing in those columns, or two rows alike in them, stops the task with a message. *New or changed* needs `loaded_local` in the view's SQL.
+- **Dashboards:** one grid on it is the test, by its columns without the totals; new rows only. A whole dashboard, chart or pivot can't be tested.
+- **What goes (for Jeff to confirm):** an Explore file holds only the new rows, unless *Put every row in the file* is ticked. A dashboard's files hold everything it shows.
+- **The first run sends everything (for Jeff to confirm),** as nothing has been sent yet. *Results…* shows how many rows are remembered, and can forget them so everything goes again.
+- **Remembered only once the steps have worked:** no *stop* step failed and at least one step was done. Until then they are held against the run (`metra.task_row_run`), so waiting for the printer, a restart or *Try again* loses nothing. A failed run's rows are new again next time.
+- **Gone and back:** a row that leaves the view and returns is new again, such as an item below its minimum a second time. Not when the only column is `row_id` or `id`, as those are sent once. A run by a user who sees fewer stores forgets nothing it couldn't see.
+- **Only rows inside the view's own dates are looked at,** so the range should be longer than the gap between runs.
+- **In an email's subject and message,** `{new}` is the number of rows found and `{before}` the number still there that were sent before.
+- **Changing the columns starts afresh.** Deleting the task or view forgets its rows.
+- **The document row views:** `row_id` is now made from the document's id and the line's number or sequence. The loader deletes and writes again a changed document's lines, so their own `id` changes, and every line of an edited receipt would have been new. A line inserted in the middle still renumbers those after it. `loaded_local`, the document's, is the last column.
+- **Not possible:** SQL that returns one finished JSON or XML document, as it has no rows to compare.
+- **Database:** `Database/core_transfers_asn.sql` (only for `core` tables made before D84–D86), `Database/document_rows.sql` again, then `Database/automation_new_rows.sql`, as postgres, after `automation_printing.sql` and before the newer server. It replaces the views in place, so a site's own `report.ud_*` views that use them stay; only a site with an old column order has them dropped and made again, and there such a view must be dropped first.
 
 ### 5.3 Pre- and post-process steps (M29)
 
@@ -1093,8 +1103,8 @@ Safeguards:
   - Targets come from Central's sales targets (M52 keeps plain sales targets in core Central, because Business Pulse needs them everywhere), compared by store, by day, week or month to date, and against the pace to date as well as the full-period target, so that a month running behind shows up in week two rather than at month end.
   - The same evaluation feeds both emails, so the good and bad news can't contradict each other. Measures other than sales (margin, units, average sale) use the same bounds when they have targets.
 - **Regular summaries too (Jeff, 2026-12-22):** a weekly dead stock or staff summary is sent on schedule whatever it holds, while passing a limit is sent at once. The kinds are in §4.11; the rule below is for alerts.
-- **Repeats (decided, Jeff 2026-12-22): an email is sent only when there are new rows.** An exception that is merely still there doesn't send another. **Recommended details:**
-  - The new rows come first, then a count of those *still open*.
+- **Repeats (decided, Jeff 2026-12-22): an email is sent only when there are new rows.** An exception that is merely still there doesn't send another. **Built as M67 (§5.2),** kept per task and not per recipient. **Details:**
+  - The new rows, then a count of those *still open* (`{before}`).
   - Each row has a stable key (store and item, or the document), and the keys from the last run are kept per job and recipient. A row that was cleared and comes back counts as new.
   - The keys are kept only once the email has gone, so a failed send is tried again rather than lost.
   - The run log records *ran, nothing new* with the number still open.
@@ -1886,7 +1896,7 @@ Closed: O-M20 (data scope, M50) on 2026-12-21; O-M3 (the viewer product name) by
 5. **Custom View table** and its manager in Central, including pre- and post-process steps.
 6. **Web viewer:** the selector, dashboard URLs, viewer-only, HTTPS, sign-in, floating seats, device tokens.
 7. **RP9 data agent input** (D82) with run logging (§6.7). *First slice built 2026-12-22: masters, receipts, POs and TOs (§6.1b). Next: vouchers, slips and adjustments, with stock movements.*
-8. **Automation (§5.2, M61):** task lists in Central (built 2026-12-26), files then steps, the event log, running to folders and the archive (M62, built 2026-12-27), email and FTP (M63, built 2026-12-27); alerts to IntuiPortal (M64) and the schedule with its tray app (M65), both built 2026-12-27; printing in the tray app (M66, built 2026-12-27); then in order: only new rows; steps. Office waits for O-M27.
+8. **Automation (§5.2, M61):** task lists in Central (built 2026-12-26), files then steps, the event log, running to folders and the archive (M62, built 2026-12-27), email and FTP (M63, built 2026-12-27); alerts to IntuiPortal (M64) and the schedule with its tray app (M65), both built 2026-12-27; printing in the tray app (M66) and only new rows (M67), both built 2026-12-27; then steps. Office waits for O-M27.
 9. **Output layers:** map designer, formats (XML, fixed format), delivery (folder, FTP), confirmation, custom steps, dry run. First targets: RP9 ECM, then Shopify and SAP-style files.
 10. **Custom View packages:** export and import in Central, server-side import for canned installs, versions and conflict handling (§5.6).
 11. **AI agent tooling** on top of the validator.

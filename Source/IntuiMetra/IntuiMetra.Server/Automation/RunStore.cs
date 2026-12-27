@@ -16,6 +16,9 @@ public sealed record TaskRun(long Id, string ViewCode, string ViewName, int Task
     DateTime? WaitUntilLocal, string? ClaimToken)
 {
     public string? KeptIn { get; set; } = KeptIn;
+    /// <summary>A task that sends only new rows (M67): how many, of how many there.</summary>
+    public int? NewRows { get; set; }
+    public int? SeenRows { get; set; }
 }
 
 public sealed record LoggedEvent(long Id, DateTime AtLocal, string Level, string Code, string? Subject, string Message, long? RunId, int? StepId, string? UserName, DateTime? ClearedLocal);
@@ -27,7 +30,7 @@ public sealed record RelayItem(long Id, DateTime AtUtc, string Code, string? Sub
 public sealed class RunStore(ServerSettings settings, ILogger<RunStore> log)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private const string Columns = "id, view_code, view_name, task_id, task_name, trigger, run_as_user_id, user_name, status, queued_local, started_local, finished_local, message, definition, steps, files, kept_in, occurrence_local, wait_until_local, claim_token";
+    private const string Columns = "id, view_code, view_name, task_id, task_name, trigger, run_as_user_id, user_name, status, queued_local, started_local, finished_local, message, definition, steps, files, kept_in, occurrence_local, wait_until_local, claim_token, new_rows, seen_rows";
 
     private NpgsqlConnection Open()
     {
@@ -58,7 +61,7 @@ public sealed class RunStore(ServerSettings settings, ILogger<RunStore> log)
         while (r.Read())
             list.Add(new TaskRun(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.GetString(4), r.GetString(5), N<string>(r, 6), N<string>(r, 7), r.GetString(8),
                 r.GetDateTime(9), N<DateTime?>(r, 10), N<DateTime?>(r, 11), N<string>(r, 12), JsonSerializer.Deserialize<TaskItem>(r.GetString(13), Json)!,
-                JsonSerializer.Deserialize<List<StepState>>(r.GetString(14), Json)!, JsonSerializer.Deserialize<List<RunFile>>(r.GetString(15), Json)!, N<string>(r, 16), N<DateTime?>(r, 17), N<DateTime?>(r, 18), N<string>(r, 19)));
+                JsonSerializer.Deserialize<List<StepState>>(r.GetString(14), Json)!, JsonSerializer.Deserialize<List<RunFile>>(r.GetString(15), Json)!, N<string>(r, 16), N<DateTime?>(r, 17), N<DateTime?>(r, 18), N<string>(r, 19)) { NewRows = N<int?>(r, 20), SeenRows = N<int?>(r, 21) });
         return list;
     }
 
@@ -116,12 +119,17 @@ public sealed class RunStore(ServerSettings settings, ILogger<RunStore> log)
         cmd.ExecuteNonQuery();
     }
 
-    public void Finish(TaskRun run, string status, string message)
+    /// <summary>Sent: its new rows have gone out, so they aren't sent again (M67). In one go with the result.</summary>
+    public void Finish(TaskRun run, string status, string message, bool sent = false)
     {
         Progress(run);
         using var c = Open();
+        using var t = c.BeginTransaction();
+        if (sent) SentRows.Remember(c, t, run.Id);
         using var cmd = Command(c, "UPDATE metra.task_run SET status = @s, message = @m, finished_local = localtimestamp(0), wait_until_local = NULL, claim_token = NULL, claimed_local = NULL WHERE id = @id", ("id", run.Id), ("s", status), ("m", message));
+        cmd.Transaction = t;
         cmd.ExecuteNonQuery();
+        t.Commit();
     }
 
     // ---- parked: a step only the tray app can do (M66) ----

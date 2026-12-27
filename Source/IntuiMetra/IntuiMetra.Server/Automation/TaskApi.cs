@@ -1,5 +1,6 @@
 using System.Xml.Linq;
 using IntuiMetra.Server.Auth;
+using IntuiMetra.Server.Explore;
 using IntuiMetra.Server.Storage;
 
 namespace IntuiMetra.Server.Automation;
@@ -101,11 +102,27 @@ public static class TaskApi
             });
             return Describe(view, http);
         });
-        api.MapDelete("/views/{code}/{id:int}", (string code, int id, CustomViewStore views, HttpContext http) =>
+        api.MapDelete("/views/{code}/{id:int}", (string code, int id, CustomViewStore views, HttpContext http, SentRows memory) =>
         {
             var view = Find(views, code);
             views.EditSettings(view.Code, (settings, _) => TaskList.Delete(settings, id));
+            memory.Forget(view.Code, id, deleted: true);
             return Describe(view, http);
+        });
+        // An Explore view's columns, to choose what identifies a row (M67). Only checks the SQL: reads no rows.
+        api.MapGet("/views/{code}/columns", (string code, CustomViewStore views, ExploreService explore) =>
+        {
+            var sql = views.LoadExplore(Find(views, code).Code)?.Sql ?? throw new InvalidOperationException("The view has no SQL.");
+            try { return ExploreFiles.Shape(explore.Run(sql, maxRows: 0), null).Columns.Select(f => new { f.Name, f.Type }); }
+            catch (ExploreService.Problem ex) { throw new InvalidOperationException($"The view's SQL doesn't work: {ex.Message}"); }
+        });
+        // What a task remembers having sent, and forgetting it, to send everything again.
+        api.MapGet("/views/{code}/{id:int}/sent", (string code, int id, SentRows memory) => new { count = memory.Count(code, id) });
+        api.MapDelete("/views/{code}/{id:int}/sent", (string code, int id, CustomViewStore views, HttpContext http, UserStore users, SentRows memory, ILogger<SentRows> log) =>
+        {
+            memory.Forget(Find(views, code).Code, id);
+            log.LogInformation("Automation: {User} made task {Task} of {View} forget what it has sent", Session.User(http, users)?.Login, id, code);
+            return Results.NoContent();
         });
         api.MapPut("/views/{code}/order", (string code, OrderRequest req, CustomViewStore views, HttpContext http) =>
         {
@@ -205,7 +222,7 @@ public static class TaskApi
         {
             view = new { view.Code, view.Name, view.IsExplore, view.IsEditable, view.IsUserDefined, designed = view.IsExplore || dashboard is not null },
             runs = true,   // Run now and Results can be offered
-            elements = elements.Select(e => new { e.Ref, e.Caption, e.HasData, formats = TaskList.Formats("element", e) }),
+            elements = elements.Select(e => new { e.Ref, e.Caption, e.HasData, e.HasKeys, formats = TaskList.Formats("element", e) }),
             wholeFormats = TaskList.Formats(view.IsExplore ? "explore" : "dashboard", null),
             tasks = tasks.Select(t => new
             {

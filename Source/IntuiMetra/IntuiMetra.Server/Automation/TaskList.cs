@@ -12,11 +12,17 @@ public sealed record TaskOutput(int? Id, string? Source, string? Ref, string? Ca
 public sealed record TaskStep(int? Id, string? Kind, string? To, string? Subject, string? Body, string? OnFail = "stop");
 
 /// <summary>One task (M60, M62): the files to make, then the steps to do with them, in order. When: always,
-/// rows or newRows, looked for in the file at TestIndex.</summary>
-public sealed record TaskItem(int? Id, string? Name, string? When, int? TestIndex, IReadOnlyList<TaskOutput>? Outputs, IReadOnlyList<TaskStep>? Steps);
+/// rows, newRows or changedRows, looked for in the file at TestIndex. For new rows (M67), Keys: the columns that
+/// identify an Explore view's row; AllRows: its files hold every row, not only the new ones.</summary>
+public sealed record TaskItem(int? Id, string? Name, string? When, int? TestIndex, IReadOnlyList<TaskOutput>? Outputs, IReadOnlyList<TaskStep>? Steps,
+    IReadOnlyList<string>? Keys = null, bool AllRows = false)
+{
+    [System.Text.Json.Serialization.JsonIgnore] public bool OnlyNew => When is "newRows" or "changedRows";
+}
 
-/// <summary>An element of a dashboard a task can send. HasData: its rows can go as a data file.</summary>
-public sealed record TaskElement(string Ref, string Caption, string Type, bool HasData);
+/// <summary>An element of a dashboard a task can send. HasData: its rows can go as a data file. HasKeys: its rows
+/// can be told apart, so new ones can be looked for.</summary>
+public sealed record TaskElement(string Ref, string Caption, string Type, bool HasData, bool HasKeys = false);
 
 /// <summary>
 /// A Custom View's automation tasks (M60, §5.2), in the <c>Automation</c> node of its settings. Edits change
@@ -26,7 +32,7 @@ public sealed record TaskElement(string Ref, string Caption, string Type, bool H
 public static class TaskList
 {
     public static readonly string[] Kinds = ["email", "ftp", "folder", "printer"];
-    public static readonly string[] Whens = ["always", "rows", "newRows"];
+    public static readonly string[] Whens = ["always", "rows", "newRows", "changedRows"];
     public static readonly string[] Printers = ["Printer 1", "Printer 2", "Printer 3"];
     private static readonly string[] Pages = ["pdf", "png", "html"];
     private static readonly string[] NotSent = ["ComboBox", "ListBox", "TreeView", "RangeFilter", "DateFilter", "Image", "TextBox", "TabContainer", "Group"];
@@ -35,7 +41,18 @@ public static class TaskList
     public static List<TaskElement> Elements(XDocument? dashboard) =>
         dashboard?.Root?.Element("Items")?.Elements().Where(i => i.Attribute("ComponentName") is not null && !NotSent.Contains(i.Name.LocalName))
             .Select(i => new TaskElement((string)i.Attribute("ComponentName")!, (string?)i.Attribute("Name") ?? (string)i.Attribute("ComponentName")!,
-                i.Name.LocalName, i.Name.LocalName is not ("BoundImage" or "CustomItem"))).ToList() ?? [];
+                i.Name.LocalName, i.Name.LocalName is not ("BoundImage" or "CustomItem"), KeyColumns(i).Count > 0)).ToList() ?? [];
+
+    /// <summary>What identifies a grid's row: its columns that aren't totals, because a grid has one row for each
+    /// combination of them. At: the column's place. Name: the field, so a new heading doesn't matter.</summary>
+    public static List<(int At, string Name)> KeyColumns(XElement item)
+    {
+        if (item.Name.LocalName != "Grid") return [];
+        var data = item.Element("DataItems")?.Elements().Where(d => d.Attribute("DefaultId") is not null).GroupBy(d => (string)d.Attribute("DefaultId")!).ToDictionary(g => g.Key, g => g.First()) ?? [];
+        return (item.Element("GridColumns")?.Elements() ?? []).Select((c, at) => (Column: c, At: at)).Where(x => x.Column.Name.LocalName == "GridDimensionColumn")
+            .Select(x => (x.At, (string?)x.Column.Element("Dimension")?.Attribute("DefaultId") is { } id && data.TryGetValue(id, out var d)
+                ? $"{(string?)d.Attribute("DataMember")}|{(string?)d.Attribute("DateTimeGroupInterval") ?? (string?)d.Attribute("TextGroupInterval")}" : $"#{x.At}")).ToList();
+    }
 
     // ---- reading ----
 
@@ -53,7 +70,8 @@ public static class TaskList
             if (t.Element("Steps") is { } s) Number(s, "Step");
             var steps = t.Element("Steps")?.Elements("Step").Select(x => new TaskStep(Id(x), (string?)x.Attribute("kind"), (string?)x.Attribute("to"),
                 (string?)x.Element("Subject"), (string?)x.Element("Body"), (string?)x.Attribute("onFail") ?? "stop")).ToList() ?? [];
-            return new TaskItem(Id(t), (string?)t.Attribute("name"), (string?)t.Attribute("when") ?? "always", test < 0 ? null : test, outputs, steps);
+            return new TaskItem(Id(t), (string?)t.Attribute("name"), (string?)t.Attribute("when") ?? "always", test < 0 ? null : test, outputs, steps,
+                t.Element("Keys")?.Elements("Key").Select(k => (string?)k.Attribute("column") ?? "").ToList(), (string?)t.Attribute("send") == "all");
         }).ToList();
     }
 
@@ -105,6 +123,9 @@ public static class TaskList
         if (!Whens.Contains(t.When)) return "Choose when to run it.";
         if (t.When != "always" && (t.TestIndex is not { } i || i < 0 || i >= outputs.Count || !HasRows(outputs[i], outputs[i].Source == "element" ? Find(outputs[i], elements) : null)))
             return explore ? "Choose the file to look for rows in." : "Choose the element to look for rows in: a whole dashboard has no single set of rows.";
+        if (t.When == "changedRows" && !explore) return "Only an Explore view can look for changed rows: a dashboard's elements show totals, which don't say when they changed.";
+        if (t.OnlyNew && explore && (t.Keys is not { Count: > 0 } || t.Keys.Any(string.IsNullOrWhiteSpace))) return "Tick the columns that identify a row, so IntuiMetra can tell which rows are new.";
+        if (t.OnlyNew && !explore && Find(outputs[t.TestIndex!.Value], elements) is { HasKeys: false } plain) return $"New rows can only be looked for in a grid with at least one column that isn't a total, and \u201C{plain.Caption}\u201D isn't one.";
         if (t.Steps is not { Count: > 0 } steps) return "Add a step: what to do with the files once they're made.";
         var places = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var s in steps)
@@ -115,12 +136,6 @@ public static class TaskList
                 return s.Kind == "printer" ? "Printing takes PDF files, and this task makes none." : "A web page only goes in a folder, so this task has nothing to send by " + (s.Kind == "email" ? "email." : "FTP.");
         }
         return outputs.Any(o => o.Format == "html") && steps.All(s => s.Kind != "folder") ? "A web page goes in a folder, where it's replaced each time: add a folder step." : null;
-    }
-
-    /// <summary>Why a task that is set up properly can't run yet, or null: what this version hasn't been given.</summary>
-    public static string? NotYet(TaskItem t)
-    {
-        return t.When == "newRows" ? "\u201COnly when there are new rows\u201D isn't built yet, so this task can't run." : null;
     }
 
     private static string? StepProblem(TaskStep s, Func<string, string, bool> known)
@@ -194,6 +209,11 @@ public static class TaskList
         box.Elements("Output").Remove();
         box.Add(now);
         x.SetAttributeValue("test", t.When == "always" ? null : Id(now[t.TestIndex!.Value]));
+
+        var byColumns = t.OnlyNew && elements.Count == 0 && t.Keys is { Count: > 0 };
+        x.SetAttributeValue("send", byColumns && t.AllRows ? "all" : null);
+        x.Element("Keys")?.Remove();
+        if (byColumns) x.Add(new XElement("Keys", t.Keys!.Distinct().Select(k => new XElement("Key", new XAttribute("column", k)))));
 
         var (list, had) = Box(x, "Steps", "Step");
         var steps = new List<XElement>();

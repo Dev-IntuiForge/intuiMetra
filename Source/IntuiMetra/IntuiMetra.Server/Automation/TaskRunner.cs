@@ -16,7 +16,7 @@ namespace IntuiMetra.Server.Automation;
 /// the data its user may see (M50). A step only a signed-in Windows user can do, such as printing, parks the run until
 /// the tray app has done it (M66), and other runs go on meanwhile.
 /// </summary>
-public sealed class TaskRunner(RunStore store, CustomViewStore views, DestinationStore places, Sending sending, PrinterStore printers, ExploreService explore, ScopeService scope, UserStore users,
+public sealed class TaskRunner(RunStore store, SentRows memory, CustomViewStore views, DestinationStore places, Sending sending, PrinterStore printers, ExploreService explore, ScopeService scope, UserStore users,
     ServerSettings settings, LicenceService licences, IConfiguration config, ILogger<TaskRunner> log) : BackgroundService
 {
     private readonly SemaphoreSlim _ask = new(0);
@@ -64,7 +64,7 @@ public sealed class TaskRunner(RunStore store, CustomViewStore views, Destinatio
         TaskList.Problem(task, view.IsExplore, view.IsExplore ? [] : TaskList.Elements(views.Load(view.Code)), places.Known()) ?? NotReady(task, user);
 
     /// <summary>Why a task that is set up properly can't run here, for this user, yet.</summary>
-    public string? NotReady(TaskItem task, AppUser? user) => TaskList.NotYet(task) ?? sending.NotReady(task) ?? (user is null ? null : printers.NotReady(task, new(user.Id, user.DisplayName)));
+    public string? NotReady(TaskItem task, AppUser? user) => sending.NotReady(task) ?? (user is null ? null : printers.NotReady(task, new(user.Id, user.DisplayName)));
 
     public void SaveArchive(string? folder, int keepDays)
     {
@@ -133,6 +133,7 @@ public sealed class TaskRunner(RunStore store, CustomViewStore views, Destinatio
     {
         var what = $"{run.ViewName}, {run.TaskName}";
         var status = "failed";
+        var sent = false;
         string message;
         try
         {
@@ -144,17 +145,20 @@ public sealed class TaskRunner(RunStore store, CustomViewStore views, Destinatio
                 run.Steps.AddRange(run.Definition.Steps!.Select(s => new StepState(s.Id!.Value, s.Kind!, s.To!)));
                 if (!Make(run, view))
                 {
-                    store.Finish(run, "nothing", "There were no rows, so nothing was sent.");
-                    store.Event("info", "TASK_NOTHING", $"{what}: no rows, so nothing was sent.", run);
+                    var none = run.SeenRows is > 0 and var there ? $"No {(run.Definition.When == "changedRows" ? "new or changed" : "new")} rows: the {there:N0} there {(there == 1 ? "has" : "have")} been sent before." : "There were no rows, so nothing was sent.";
+                    store.Finish(run, "nothing", none);
+                    store.Event("info", "TASK_NOTHING", $"{what}: {none}", run);
                     Recovered(run, what);
                     return;
                 }
             }
             if (!await Steps(run, what, stop)) return;   // parked: it comes back when the tray app has answered, or hasn't
             var failed = run.Steps.Where(s => s.Status == "failed").ToList();
+            // Something went out, and nothing that was to stop the task failed (M67).
+            sent = run.Definition.OnlyNew && run.Steps.Any(s => s.Status == "done") && failed.All(s => run.Definition.Steps!.First(d => d.Id == s.Id).OnFail == "continue");
             if (failed.Count > 0) throw new InvalidOperationException(string.Join(" ", failed.Select(s => $"{Named(s)}: {s.Message}")));
             status = "success";
-            message = $"{run.Files.Count} file{(run.Files.Count == 1 ? "" : "s")} made; every step done.";
+            message = $"{run.Files.Count} file{(run.Files.Count == 1 ? "" : "s")} made; every step done.{(run.NewRows is { } n ? $" {n:N0} of {run.SeenRows:N0} rows {(n == 1 ? "was" : "were")} {(run.Definition.When == "changedRows" ? "new or changed" : "new")}." : "")}";
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }   // recorded when the server starts again
         catch (Exception ex)
@@ -163,7 +167,7 @@ public sealed class TaskRunner(RunStore store, CustomViewStore views, Destinatio
             if (ex is not (InvalidOperationException or ExploreService.Problem)) log.LogWarning(ex, "Automation: run {Run} of {Task} failed", run.Id, what);
         }
         Keep(run, status == "success", what);
-        store.Finish(run, status, message);
+        store.Finish(run, status, message, sent);
         if (status == "success")
         {
             store.Event("info", "TASK_DONE", $"{what}: {message} {string.Join(", ", run.Files.Select(f => f.Rows is { } n ? $"{f.Name} ({n:N0} rows)" : f.Name))}", run);
@@ -221,6 +225,14 @@ public sealed class TaskRunner(RunStore store, CustomViewStore views, Destinatio
             if (data.Truncated) throw new InvalidOperationException($"The query returns more than {ExploreService.FileRows:N0} rows. Narrow it down: a file is never cut short.");
             var shaped = ExploreFiles.Shape(data, saved.Layout);
             if (task.When == "rows" && shaped.Count == 0) return Nothing(run);
+            if (task.OnlyNew)
+            {
+                var changed = task.When == "changedRows";
+                // A real row's own id never comes back as another row; a store and an item in trouble again is news again.
+                var isNew = memory.Look(run, shaped.Keys(task.Keys!, changed), changed, forget: task.Keys is not ["row_id" or "id"]);
+                if (run.NewRows == 0) return Nothing(run);
+                if (!task.AllRows) shaped = shaped.Only(shaped.Rows.Where((_, i) => isNew[i]).ToList());
+            }
             for (var i = 0; i < names.Count; i++)
             {
                 using (var file = File.Create(Path.Combine(work, names[i]))) shaped.Write(task.Outputs![i].Format!, view.Name, task.Outputs[i].Nest, file);
@@ -234,6 +246,12 @@ public sealed class TaskRunner(RunStore store, CustomViewStore views, Destinatio
         using var make = new DashboardFiles(design, view.Name, settings, scope);
         TaskElement? Element(TaskOutput o) => o.Source == "element" ? TaskList.Find(o, elements) ?? throw new InvalidOperationException($"\u201C{o.Caption}\u201D is no longer in the dashboard.") : null;
         if (task.When == "rows" && make.Rows(Element(task.Outputs![task.TestIndex!.Value])!) == 0) return Nothing(run);
+        // Before the files are made: a row that arrives in between is sent twice, not missed.
+        if (task.OnlyNew)
+        {
+            memory.Look(run, make.Keys(Element(task.Outputs![task.TestIndex!.Value])!), changed: false, forget: true);
+            if (run.NewRows == 0) return Nothing(run);
+        }
         for (var i = 0; i < names.Count; i++)
         {
             var element = Element(task.Outputs![i]);

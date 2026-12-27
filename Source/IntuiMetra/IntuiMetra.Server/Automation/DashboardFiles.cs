@@ -73,18 +73,41 @@ public sealed class DashboardFiles : IDisposable
         });
     }
 
-    /// <summary>How many rows an element's data has, without its heading. Counted without a grid's totals, which
-    /// are there even when nothing else is.</summary>
-    public int Rows(TaskElement element)
+    /// <summary>How many rows an element's data has, without its heading.</summary>
+    public int Rows(TaskElement element) => Math.Max(0, Plain(element).Count - 1);
+
+    /// <summary>What identifies each of a grid's rows (M67): the columns that aren't totals.</summary>
+    public List<SeenRow> Keys(TaskElement element)
+    {
+        var item = Item(element);
+        var keys = TaskList.KeyColumns(item);
+        var rows = Plain(element);
+        if (rows.Count == 0) return [];
+        // Headings come out in the order of the grid's columns. If they ever don't match, better to stop than to take the wrong column.
+        if (rows[0].Count != item.Element("GridColumns")!.Elements().Count()) throw new InvalidOperationException($"New rows can't be looked for in \u201C{element.Caption}\u201D: it has a kind of column whose data is laid out differently.");
+        var names = keys.Select(k => k.Name).ToList();
+        var seen = new HashSet<Guid>();
+        return rows.Skip(1).Select(r =>
+        {
+            var values = keys.Select(k => k.At < r.Count ? r[k.At] : "").ToList();
+            var key = SentRows.Key(names, values);
+            if (!seen.Add(key)) throw new InvalidOperationException($"Two rows of \u201C{element.Caption}\u201D look the same ({string.Join(", ", values)}), so new ones can't be told apart. Add a column to the grid that tells them apart.");
+            return new SeenRow(key, null);
+        }).ToList();
+    }
+
+    /// <summary>An element's data without a grid's totals, which are there even when nothing else is, or its merged cells.</summary>
+    private List<List<string>> Plain(TaskElement element)
     {
         if (_counting is null)
         {
             var plain = new XDocument(_design);
             plain.Descendants("Totals").Remove();
+            plain.Descendants("GridOptions").Attributes("AllowCellMerge").Remove();
             _counting = new Dashboard();
             _counting.LoadFromXDocument(plain);
         }
-        return Math.Max(0, Csv(Text(Export(to => _exporter.ExportDashboardItemToExcel(_counting, element.Ref, to, new DashboardState(), Data("csv"))))).Count - 1);
+        return Csv(Text(Export(to => _exporter.ExportDashboardItemToExcel(_counting, element.Ref, to, new DashboardState(), Data("csv")))));
     }
 
     private static string Text(byte[] csv) => Encoding.UTF8.GetString(csv).TrimStart('\uFEFF');

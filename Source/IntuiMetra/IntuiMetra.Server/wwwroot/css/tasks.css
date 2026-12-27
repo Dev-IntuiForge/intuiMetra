@@ -68,3 +68,8 @@
 .im-dest details { margin-bottom: 10px; }
 .im-dest details ol { margin: 6px 0 0; padding-left: 20px; }
 .im-print { overflow-wrap: anywhere; user-select: all; }
+
+/* Only new rows: what tells one row from another. */
+.im-task-keys { max-height: 168px; overflow: auto; border: 1px solid var(--im-border); border-radius: 4px; padding: 6px 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 2px 12px; }
+.im-task-keys .im-check { margin: 0; overflow-wrap: anywhere; }
+.im-task-new > .im-check { margin: 8px 0; }

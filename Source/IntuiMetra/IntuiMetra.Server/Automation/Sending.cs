@@ -43,7 +43,8 @@ public sealed class Sending(DestinationStore places, MailServerStore mail, Serve
         var list = places.EmailLists().FirstOrDefault(l => string.Equals(l.Name, step.To, StringComparison.OrdinalIgnoreCase)) ?? throw new SendProblem("This site has no email list of that name.");
         var files = Files(run, "email");
         var made = File.GetLastWriteTime(files[0]);   // the day the files are for, however late the email goes
-        string Fill(string? s) => (s ?? "").Replace("{date}", made.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).Replace("{time}", made.ToString("HHmm", CultureInfo.InvariantCulture)).Replace("{view}", run.ViewName);
+        string Fill(string? s) => (s ?? "").Replace("{date}", made.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).Replace("{time}", made.ToString("HHmm", CultureInfo.InvariantCulture)).Replace("{view}", run.ViewName)
+            .Replace("{new}", run.NewRows?.ToString("N0", CultureInfo.InvariantCulture) ?? "").Replace("{before}", (run.SeenRows - run.NewRows)?.ToString("N0", CultureInfo.InvariantCulture) ?? "");
         // The same for every try, so a mail system that has it already can tell it's the same email.
         var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{Environment.MachineName}|{new Npgsql.NpgsqlConnectionStringBuilder(settings.MetadataConnection).Database}|{run.Id}|{step.Id}")))[..32];
         await MailSender.Send(server, list, Fill(step.Subject).ReplaceLineEndings(" "), Fill(step.Body), files, $"intuimetra.{id}", SignInUrl, Wait, stop);

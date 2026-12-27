@@ -24,11 +24,37 @@ public sealed class ExploreFiles
     public required IReadOnlyList<Field> Groups { get; init; }
     public required IReadOnlyList<Field> Fields { get; init; }   // without the grouped ones
     public required IReadOnlyList<object?[]> Rows { get; init; }
+    /// <summary>Every column the SQL returns, hidden ones too.</summary>
+    public required IReadOnlyList<Field> Columns { get; init; }
     /// <summary>json, jsonb or xml when that is all the SQL returns.</summary>
     private string? Document { get; init; }
     /// <summary>How many rows there are to send. A document that came back empty (an aggregate of nothing) is none.</summary>
     public int Count => Document is null ? Rows.Count : Rows.Count(r => r[0] is not null);
     private IEnumerable<Field> All => Groups.Concat(Fields);
+
+    /// <summary>When IntuiMetra last wrote a row (M67), the column that says whether it has changed.</summary>
+    public const string Written = "loaded_local";
+
+    /// <summary>What identifies each row, by the columns chosen for it. Stops the task when they can't.</summary>
+    public List<SeenRow> Keys(IReadOnlyList<string> keys, bool changed)
+    {
+        if (Document is not null) throw new InvalidOperationException("The SQL returns one finished JSON or XML document, so there are no rows to look through for new ones.");
+        Field Column(string name) => Columns.FirstOrDefault(f => f.Name == name) ?? throw new InvalidOperationException($"The view no longer returns the column \u201C{name}\u201D, which this task uses to tell its rows apart. Edit the task.");
+        var by = keys.Select(Column).ToList();
+        var written = !changed ? null : Columns.FirstOrDefault(f => f.Name == Written && f.Type == "datetime")
+            ?? throw new InvalidOperationException($"To find changed rows the view has to return {Written}, the time IntuiMetra last wrote the row. Add it to the SQL.");
+        var seen = new HashSet<Guid>();
+        return Rows.Select(r =>
+        {
+            if (by.All(f => r[f.At] is null)) throw new InvalidOperationException($"A row has nothing in {string.Join(" or ", keys)}, so it can't be told apart. Choose other columns in the task.");
+            var key = SentRows.Key(keys, by.Select(f => r[f.At]));
+            if (!seen.Add(key)) throw new InvalidOperationException($"Two rows have the same {string.Join(" and ", keys)} ({string.Join(", ", by.Select(f => Plain(r[f.At])))}), so new ones can't be told apart. Tick more columns in the task.");
+            return new SeenRow(key, written is not null && r[written.At] is string s ? DateTime.Parse(s, CultureInfo.InvariantCulture) : null);
+        }).ToList();
+    }
+
+    /// <summary>The same view with only some of its rows.</summary>
+    public ExploreFiles Only(IReadOnlyList<object?[]> rows) => new() { Groups = Groups, Fields = Fields, Rows = rows, Columns = Columns, Document = Document };
 
     /// <summary>The dates the view opens with, saved in its layout (M59).</summary>
     public static Period Dates(string? layout)
@@ -53,7 +79,7 @@ public sealed class ExploreFiles
             && pivot.TryGetProperty("fields", out var pf) && pf.ValueKind == JsonValueKind.Array && pf.EnumerateArray().Any(x => Has(x, "filterValues")))
             throw CantFilter("the pivot's own filters");
         var grid = string.IsNullOrEmpty(layout) ? default : JsonDocument.Parse(layout).RootElement.TryGetProperty("grid", out var g) && g.ValueKind == JsonValueKind.Object ? g : default;
-        if (grid.ValueKind != JsonValueKind.Object) return new() { Groups = [], Fields = fields, Rows = data.Rows, Document = document };
+        if (grid.ValueKind != JsonValueKind.Object) return new() { Groups = [], Fields = fields, Rows = data.Rows, Document = document, Columns = fields };
 
         if (Text(grid, "searchText") is { Length: > 0 }) throw new InvalidOperationException("The view was saved with something in its search box, which a task can't follow. Clear it or use a filter, and save the view again.");
         var states = grid.TryGetProperty("columns", out var cs) && cs.ValueKind == JsonValueKind.Array
@@ -85,7 +111,7 @@ public sealed class ExploreFiles
         }
         var shown = fields.Except(groups).Where(f => !Hidden(f)).OrderBy(f => Number(f, "visibleIndex") ?? int.MaxValue).ThenBy(f => f.At).ToList();
         if (shown.Count + groups.Count == 0) throw new InvalidOperationException("The view was saved with every column hidden, so there's nothing to send.");
-        return new() { Groups = groups, Fields = shown, Rows = rows.ToList(), Document = document };
+        return new() { Groups = groups, Fields = shown, Rows = rows.ToList(), Document = document, Columns = fields };
     }
 
     private static bool Has(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind switch { JsonValueKind.Array => v.GetArrayLength() > 0, JsonValueKind.Null or JsonValueKind.Undefined => false, _ => true };
@@ -200,7 +226,7 @@ public sealed class ExploreFiles
             Built(format, to);
             return;
         }
-        if (Groups.Count > 0 && !nest && format is ("xml" or "json")) { new ExploreFiles { Groups = [], Fields = All.ToList(), Rows = Rows }.Write(format, title, false, to); return; }
+        if (Groups.Count > 0 && !nest && format is ("xml" or "json")) { new ExploreFiles { Groups = [], Fields = All.ToList(), Rows = Rows, Columns = Columns }.Write(format, title, false, to); return; }
         switch (format)
         {
             case "csv": Csv(to); break;

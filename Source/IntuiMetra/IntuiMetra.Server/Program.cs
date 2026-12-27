@@ -97,6 +97,7 @@ builder.Services.AddSingleton<IntuiMetra.Server.Automation.DestinationStore>();
 builder.Services.AddSingleton<IntuiMetra.Server.Automation.MailServerStore>();
 builder.Services.AddSingleton<IntuiMetra.Server.Automation.Sending>();
 builder.Services.AddSingleton<IntuiMetra.Server.Automation.RunStore>();
+builder.Services.AddSingleton<IntuiMetra.Server.Automation.SentRows>();
 // Printing (M66): done by the tray app, on each user's own Printer 1 to 3.
 builder.Services.AddSingleton<IntuiMetra.Server.Automation.PrinterStore>();
 builder.Services.AddSingleton<IntuiMetra.Server.Automation.TrayApp>();
