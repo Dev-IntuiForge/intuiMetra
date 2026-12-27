@@ -469,7 +469,7 @@ So a setting never holds a user's or a site's own value, only a name for it:
   - **In the web viewer** the preview is a PDF and the browser's print window, which reaches any printer the PC has. So no server printing or tray app is needed for printing by hand.
   - **So a user's printer definitions matter mainly to automation,** and to what Central's preview starts on. For someone who only uses the web viewer, *My printers* does nothing until a job runs as them: build it after Central's.
 - **Other names with no definition** (destinations, mail lists): fail with a clear message; the site must define them.
-- **An automation job uses the definitions of the user it runs as,** and prints from the runner's PC, so its Printer 1 is that PC's default printer.
+- **An automation job uses the definitions of the user it runs as,** and prints from the tray app's PC, so its Printer 1 is that PC's default printer.
 - Import lists the names a view uses that the site hasn't defined yet.
 
 **The structure (decided, Jeff 2026-12-23): a `Custom` node with `Explore` and `Automation` subnodes, and others as required.** Names inside the subnodes are a draft:
@@ -539,7 +539,7 @@ So a setting never holds a user's or a site's own value, only a name for it:
 - `UserData` also survives `Validate` rewriting a dashboard that has no layout. Edit XML otherwise saves the text as typed. Packages copy the XML, so the settings go with it.
 - To test when it's built: Save, Save as, Edit XML, packages, and two people saving the design and the settings at once.
 - **What travels:** what belongs to the view wherever it runs: output format and page setup, file name pattern, email subject and wording, and the suggested kind of send (every time, or only with new rows).
-- **What stays in our tables:** what belongs to the site: recipients, folders, FTP addresses, schedules, the runner PC. **Never passwords:** the definition can be read in Edit XML and goes to other sites in packages.
+- **What stays in our tables:** what belongs to the site: recipients, folders, FTP addresses, schedules. **Never passwords:** the definition can be read in Edit XML and goes to other sites in packages.
 - An automation job starts from the view's settings and may override them.
 - **Backwards compatible by design (Jeff, 2026-12-23): new versions enhance, they don't break what came before.** XML is used so settings can be added or dropped with no schema change:
   - A missing setting means its default, and the default is how IntuiMetra behaved before the setting existed.
@@ -665,7 +665,8 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 - **Printing and Office need a signed-in Windows user** (§5.4), so the tray app does those, on a PC that stays signed in. Those jobs depend on that PC.
 - **Folders are full network paths** (`\\server\share`): a service has no mapped drives, and its Windows account must be allowed to write there.
 - **Built 2026-12-26:** the task lists (below).
-- **Not built yet:** running tasks on a schedule (the server runs them on *Run now*, built 2026-12-27; the older jobs still run through the tray runner, and not from the task lists); the schedule in the tray app (today the Automation page is in Central); email and FTP.
+- **Built 2026-12-27:** *Run now*, email and FTP (M62, M63), the server's schedule and the tray app that shows it (M65, below).
+- **Not built yet:** printing and Office in the tray app.
 
 **What a Custom View can send, and where (M60, Jeff 2026-12-26).** Defined in Central (built 2026-12-26), run by the server (M61; to folders, on *Run now*, built 2026-12-27).
 
@@ -682,9 +683,9 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 - **HTML is new, for a group's intranet:** a page with a fixed name that each run replaces. It shows when it was updated and reloads itself. *Note:* anyone who can open the folder sees it, with no sign-in and no seat.
 - **A Custom View has a list of named tasks,** as many as it needs, kept in its definition's `Custom` node (M56, §5.1a), so they travel with it.
 - **Email lists and FTP sites are kept separately, by name, for the site.** A task picks the name, so changing a list changes every task that uses it, and no password is in a dashboard.
-- **Running:** the server's schedule (M61). A job names a Custom View; the server reads that view's tasks and does them, and the tray app does the printing and Office ones.
+- **Running:** the server's schedule (M61). A schedule names a Custom View; the server reads that view's tasks and does them, and the tray app does the printing and Office ones.
 - **Dates aren't automation's concern.** A dashboard and an Explore view each have their own starting range (M59, §5.12), and a run uses it. SQL that needs different dates doesn't use the parameters.
-- **Recommended:** a job can tick only some of a view's tasks; *Copy task from another view*; when to send (always, only with rows, only with new rows); a task's link to an element survives renaming it; a run sees the data of the person who last saved the job (M50).
+- **Recommended:** *Copy task from another view*; when to send (always, only with rows, only with new rows); a task's link to an element survives renaming it; a run sees the data of the person who last saved the job (M50).
 
 **M62 (Jeff, 2026-12-27): export first, then steps.** A task makes its files; once they are made, its steps run in order. This replaces one destination per task, which needed two tasks, and two exports, to email and FTP the same file.
 1. **Check:** every time, only with rows, or only with new rows.
@@ -718,7 +719,7 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
   - **Every alert is a *Warning* for now:** by the portal's default policy it opens a ticket after 24 hours, or sooner if it keeps failing (IFAgent passes on a repeat at most every 6 hours), and is cleared when the task next works. A manual run counts too.
   - **Deleting a task closes its alerts,** as it can never work again.
   - `IntuiMetra:AlertRelay` is IFAgent's address; empty turns this off. Each site needs `Database/automation_alerts.sql` before the newer server.
-  - **Not passed on yet:** licence alerts and the first job runner's missed runs, which are only in the server's own log.
+  - **Not passed on yet:** licence alerts, which are only in the server's own log.
 - **Severity is set per task (recommended),** so a failed SAP feed can open a ticket, and a missed weekly summary emails a contact.
 - **Business alerts** such as negative stock still go to the retailer's own people (§5.10).
 
@@ -794,36 +795,24 @@ An **automation job** is a schedule, an ordered list of Custom Views, the identi
   - **One host per job:** each job names the Central PC that runs it, so two PCs never both run it.
   - **No Central seat** is used by a running job: automation is included in the Central licence (M40).
 
-**The automation runner: a tray app monitored by the server, like IntuiPay (M40, idea 2026-12-19).** Jeff: an automation agent, perhaps based on the DevExpress scheduler, running as a system tray app and monitored by IntuiMetra Server. **Recommended:**
-- **Name it the *automation runner*, not an agent:** this note already has data agents and AI agents (top of note).
-- **A separate tray app, part of the Central install** (`IntuiMetra.Automation.exe`), not Central's window. It starts at Windows sign-in, sits in the tray, and runs the jobs assigned to its PC as the signed-in user, so it keeps everything that suits Central (mapped drives, printers, Office, the user's email). Central's window doesn't need to be open, and closing it doesn't stop jobs.
-  - The tray menu shows the next jobs, the last results, *Run now*, *Pause* and the log.
-  - Like Central, it holds no database credentials: it asks the server to build exports and delivers them.
-- **Planning with DevExpress's scheduler:** Central's *Automation* page shows jobs on a calendar (day, week, month, timeline), with recurrence (daily, weekdays, monthly on the last business day…), drag to reschedule, and each job's runner PC as a resource.
-  - **Recommended: DevExtreme's web Scheduler** in a Central web page, like Options (M39): it's already in the dashboard's script files, follows the theme, and needs no new desktop control. The WinForms Scheduler is the alternative.
-  - Recurrence is stored as an iCalendar rule (RRULE), which the web Scheduler reads and writes, so the runner works out the next run times without the control.
-  - Jobs, schedules and run logs are stored in PostgreSQL through the server (§6.7), so any Central can plan them and the runner just reads its own.
-- **Monitored by IntuiMetra Server, like IntuiPay's tray app and HermesServer:**
-  - The runner registers with the server (PC, user, version) and sends a heartbeat; each run reports its start, steps and result.
-  - Central's *Automation* page shows every runner: online or not, last heartbeat, running job, next job, last failure.
-  - **Alerts and events go the same way as IntuiPay's to IntuiPortal (Jeff, 2026-12-19):** a job due while its runner is offline, a failed run, a runner that stops sending heartbeats, and events such as runs completed, through IFAgent and the site's alerts key to IntuiPortal.
-  - The server can't start a tray app itself. Windows starts it at sign-in; IFAgent's watchdog could restart it, as it does for IntuiPay.
-- **Licensing (Jeff, 2026-12-19, 2026-12-20):** automation is included in the IntuiMetra Central licence. The runner checks that the site's Central licence is valid, and runs no job unless it is, but it never takes a Central seat, so a running job doesn't use up a user's seat (M41, §8.2a).
-- **Spike: built 2026-12-20.**
-  - **Tables:** `metra.automation_job` (name, runner PC, start and end, RRULE, removed occurrences, on/off, Custom Views in order, format, output folder), `metra.automation_runner` (PC, user, version, heartbeat, paused, running job, licence status, last failure) and `metra.automation_run` (the run log: job, scheduled time, schedule or *run now*, PC, user, status, message, files). A unique index on (job, scheduled time) means a scheduled time runs once, even if a runner restarts or two polls race; the test showed both.
-  - **The server works out when jobs are due** (`Schedule`, with the Ical.Net library). Times are local wall-clock times with no time zone, so a 07:00 job stays at 07:00 across daylight saving (tested across 4 April 2027). Weekdays, a day of the month, UNTIL, COUNT, removed occurrences and *last weekday of the month* (BYSETPOS) all work.
-  - **The missed-run rule:** a run may start up to 15 minutes late (the PC was busy, asleep or restarting); after that the server records it as *missed*, with the reason (no runner registered, runner offline, paused, or not started). Only the latest unrun time is run, never a backlog. Editing a job restarts its schedule, so times before the edit aren't missed.
-  - **Exports:** `POST /api/manage/views/{code}/export?format=pdf|xlsx|png` builds a view's export with DevExpress's `WebDashboardExporter` through the designer's configurator (the same IntuiMetra connection and lock-down). PDF is as the viewer prints it (§5.1a's defaults: A4, one page or every row of a single grid, orientation chosen by DevExpress, the standard footer; M58); a view's own export defaults come with its settings (O-M15).
-  - **The Automation page** (`/automation`, in a Central window from the new *Automation* option in Central's status bar): DevExtreme's Scheduler with day, week, month and a timeline grouped by runner PC; drag to move, *New job*, and the job's Custom Views, format, folder and on/off in the job form. It uses the PC's date format and says *job* instead of *appointment*. Beside it: each runner (online, user, heartbeat, next job, licence, last failure) and the latest runs, refreshed every 15 seconds.
-  - **The automation runner** (`IntuiMetra.Automation.exe`, new project): a tray app that polls every 30 seconds (its heartbeat and registration), claims and runs due jobs, saves each view's file to the job's folder (or Documents\IntuiMetra Automation\{job}), and reports the result; a failure also shows a balloon. Tray menu: status, next jobs, last results (click opens the folder), *Run now*, *Pause*, the log, the output folder, *Exit*. One per user session. It asks the server about the Central licence, logs "Not checked" (no Licence Server yet) and runs anyway; it takes no seat. *Spike only:* with the Licence Server connected, a licence that isn't valid stops it running jobs (M41).
-  - **Monitoring:** the server's `AutomationWatch` checks every minute, records missed runs and notices runners that stop sending heartbeats; with run starts, results and failures, these are written to the server log as *Event:* and *Alert:* lines, ready to go to IntuiPortal.
-  - **Tested:** a scheduled PDF saved by the runner; a failing job (unknown view) logged as failed and shown as the runner's last failure; a runner restart that didn't re-run anything; a late run recorded as missed with its alert; skipping one run of a repeating job; changing one run (the series gets an exception and a one-off job is added with the same views, format and PC); *End repeat* after a count and on a date, as the editor writes them, with the server and the calendar showing the same runs.
-  - **Found:** DevExtreme writes removed occurrences and UNTIL in UTC (`20270119T183000Z`; UNTIL is local midnight at the start of the end date) though the job's times are local; the server converts both to local times with its own time zone, so a job ending "on 24 December" last runs on the 23rd, as the calendar shows. DevExtreme's repeat editor can't express *last business day of the month* (monthly is on a day number only), though the server can run such a rule; a custom repeat field would be needed.
-  - **Known limits:**
-    - Saving a job restarts its schedule, so a run that is due but not yet started (in its 15 minutes) is dropped, neither run nor missed.
-    - A job set in the hour skipped when daylight saving starts (02:00–02:59 on the last Sunday of September) is recorded as missed that night instead of running at 03:00.
-    - A run left *running* by a runner that stopped mid-run never times out.
-  - **Not built when this was written** (email, FTP and alerts have since been, §5.2 M63 and M64): alerts to IntuiPortal through IFAgent, printing, email, FTP and Office delivery, steps and maps (M12, M29), *run now* from the Automation page (it's in the tray), starting at sign-in (the installer's job; the spike writes no Run key), IFAgent restarting the runner, and running with nobody signed in (O-M16). Ical.Net (5.2.4, from nuget.org, MIT) is a new third-party dependency, outside the DevExpress offline packages; the installer build must restore it. (The runner uses the admin port since 2026-12-20, §7.2b.)
+**The schedule and the tray app, as built (M65, 2026-12-27).** This replaces the first automation spike (M40, 2026-12-20), in which a tray app on each PC ran jobs of its own.
+- **A schedule is** a Custom View, all its tasks or named ones, a first run, a repeat, on or off, and the user who last saved it (`metra.task_schedule`). *Every task* includes tasks added later. Deleting a view deletes its schedules.
+- **The server runs it by itself** (`Automation/Scheduler.cs`), signed in or not, with the tray app open or not. When a time comes it queues the tasks exactly as *Run now* does, so files, steps, retries, archive and alerts are the same.
+  - **Up to 15 minutes late still runs** (the server was restarting or the PC asleep). After that the run is recorded as *missed*, with the reason, and raises an alert, which clears when the task next works.
+  - **Never a backlog:** after days off only the latest time counts, and the log says how many passed.
+  - **A time runs once,** whatever restarts: a unique index on schedule, task and time.
+  - **A task that is already running** is waited for, within the same 15 minutes.
+  - **Changing only the tasks runs nothing.** Changing the time, or switching it back on, starts the schedule from now.
+  - **The licence:** nothing runs unless the site's Central licence is valid; times that pass meanwhile are missed, with the licence as the reason. After a restart it waits for the licence check rather than failing the run. No seat is taken.
+- **Times are local wall-clock times with no time zone,** so 07:00 stays 07:00 across daylight saving. A time in the hour skipped as daylight saving starts runs an hour later by the clock.
+- **Whose data: the person who last saved the schedule** (M50). The form and the calendar both say whose. *Note:* a designer who changes a task or view that someone with wider access has scheduled gets that person's data sent.
+- **The tray app** (`IntuiMetra.Automation.exe`, on the server's PC): the next runs, the last results, what needs attention, and a message when something fails or is missed. It asks the server every 30 seconds with Central's certificate and key and no user, so it can only look. Closing it stops nothing.
+- **The schedule window,** opened from the tray icon: DevExtreme's Scheduler by day, week, month or as a list. Double-click to add, drag to move, *Skip or remove* on an item; a repeating one asks *this run* or *every run*. Beside it: what needs attention, what is switched off, and the latest runs. A designer or administrator signs in each time it is opened.
+- **Central no longer has an Automation window.** Its task list shows each task's next run.
+- **DevExtreme writes removed runs and *End repeat* dates in UTC** though the times are local; the server turns both back into local time. A repeat ending "on 24 December" last runs on the 23rd, as the calendar shows. Its repeat editor can't say *last business day of the month*, though the server can run such a rule.
+- **Ical.Net** (5.2.4, MIT) works out the repeats: a third-party package the installer build must restore.
+- **Each site needs** `Database/automation_schedule.sql` before the newer server. It removes the spike's tables only if they hold no jobs or runs.
+- **Not built:** printing and Office in the tray app (next), starting it at sign-in (the installer's job), and *Run now* from the schedule window (it is in Central).
 
 ### 5.3 Pre- and post-process steps (M29)
 
@@ -1080,7 +1069,7 @@ Safeguards:
 
 **Jeff:** automated dashboards that show an issue are sent by email, and not sent when the data isn't anomalous. It's related to alerts, but it tells the right people that the *data* is anomalous; it isn't an IntuiPortal alert.
 
-- **Not the IntuiPortal alert route.** Alerts to IntuiPortal (M40, §8) are about the system: a missed job, a runner offline, a licence problem. They go to IntuiForge and the site's support contact. Exception dashboards are about the business (for example sales down, a stock anomaly, an order overdue) and go to the retailer's own people by email. The two share no recipients and no routing.
+- **Not the IntuiPortal alert route.** Alerts to IntuiPortal (M40, §8) are about the system: a missed or failed run, a licence problem. They go to IntuiForge and the site's support contact. Exception dashboards are about the business (for example sales down, a stock anomaly, an order overdue) and go to the retailer's own people by email. The two share no recipients and no routing.
 - **Built on automation (M40) and steps (M29), not a new mechanism.** **Recommended:** a job gets a *send only if* condition: the job runs on schedule, and the server evaluates the view's condition first. If nothing is anomalous, nothing is sent, and the run log records *ran, nothing to report*. That way a quiet run is still visible, and isn't mistaken for a job that never ran.
 - **The condition belongs to the Custom View**, so it travels in packages with the dashboard. **On an actionable view (§4.11) the condition is simply that it has rows,** so there is nothing to set up. **Recommended** for other dashboards: a check query (a count of the exception rows, under the same M50 scope as the recipient) or a threshold on a dashboard measure. Start with rules a person sets (below target by N%, negative on hand, overdue by N days). Detecting anomalies from the retailer's own history can come later, alongside the forecasting in M52's future addition.
 - **The appropriate people:** recipients come from IntuiMetra users and their scope (M50). Each store manager gets only their own stores' exceptions, and a store with nothing anomalous sends nothing, so one job can serve all stores. Head office gets the whole picture. Email goes through Central's delivery (Outlook or Microsoft 365, §5.2).
@@ -1420,7 +1409,7 @@ The datastore's defaults apply: no hardcoded passwords (D15), and Windows SSPI f
 - **Functions in `core`:** with USAGE on `core`, both logins could call any `core` function granted to PUBLIC. `core.ensure_month_partition` is SECURITY DEFINER (it makes partitions as its owner), so EXECUTE is revoked from PUBLIC and granted to `intui_loader` only; tested as both logins. The rest run with the caller's rights, so they can't write for these logins. The datastore's own roles script (`Schema/intuiforge_v0_roles.sql`) should do the same.
 - **Not built:** the fixed passwords and their obfuscation; the dev logins still use short passwords from pgpass.
 - **The designer and Explore are gated (2026-12-20):** they answer only on the admin port, with a signed-in administrator or designer (§7.2b). The first version recognised Central by its WebView2 user-agent mark; the admin port replaced that the same day.
-- **`/api/manage`** is on the admin port only, behind the certificate and key; Central's own code and the runner call it with no user (§7.2b).
+- **`/api/manage`** is on the admin port only, behind the certificate and key; Central's own code calls it with no user (§7.2b).
 
 ### 7.2 The web viewer can never design (M9, decided; enforcement recommended)
 
@@ -1429,9 +1418,9 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
 2. **Read-only storage.** It loads only published or permitted Custom Views. Save attempts are refused and logged.
 3. **Separate designer endpoint on an admin port, as HermesServer does (Jeff, 2026-12-19).** HermesServer listens on two HTTPS ports: commands on 92 and admin on 93. Its admin endpoints answer *not found* on any other port, and also need the admin key (`X-Admin-Key`); IFMonitor, HermesServer's admin app, talks to it on the admin port. IntuiMetra Server does the same, with Central in IFMonitor's place (M4):
    - **The main port** (7055 in the spike) serves browsers: the viewer, its dashboard endpoint, the viewer's events and the site CSS and images.
-   - **The admin port** (e.g. 7056) serves IntuiMetra Central and the automation runner: the designer endpoint, the management API, Options and appearance saving, *Apply licence*, runner registration and heartbeats.
+   - **The admin port** (e.g. 7056) serves IntuiMetra Central and the automation tray app (M65): the designer endpoint, the management API, Options and appearance saving, *Apply licence*, the schedule and its window.
    - Admin endpoints check the port they were reached on, so they don't exist on the main port. A firewall can then open the main port to the network or VPN and keep the admin port to Central PCs.
-   - On the admin port, Central and the runner present the installer's **client certificate** (WebView2 too) as well as the admin key; ordinary browsers have neither.
+   - On the admin port, Central and the tray app present the installer's **client certificate** (WebView2 too) as well as the admin key; ordinary browsers have neither.
    - **Built 2026-12-20:** see §7.2b.
 4. **Designer permission and a Central seat.** The user needs the right access level (`metra.app_user.access_level` ADMIN/DESIGNER) **and** a seat on the IntuiMetra Central licence (§8). With no Central licence, the designer endpoint and the management API refuse everything except package import by the server itself (§5.6).
 
@@ -1466,13 +1455,13 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
 | Serves | The viewer: `/`, `/view/*`, `/api/viewer`, session, seats, about, events, appearance CSS | Everything, the viewer included |
 | Central's routes | **Not found** (404): `/design`, `/api/designer`, `/explore`, `/api/explore`, `/options`, `/automation`, `/api/manage`, `/api/automation`, `/api/admin` | Served; the pages and Explore/designer APIs also need a signed-in ADMIN or DESIGNER |
 | Sign-in | Every active user, as a viewer | Only ADMIN and DESIGNER; the blank first-setup admin password only here. A viewer-level user's sign-in cookie (the cookie belongs to the host, not the port) counts as signed out here |
-| Seat | Viewer seat | Central seat (one per user, viewing included); the runner takes none |
+| Seat | Viewer seat | Central seat (one per user, viewing included); the tray app and scheduled runs take none |
 
-- **The client certificate** must be issued to `CN=IntuiMetra Central` with the client-authentication usage, by the CA in `IntuiMetra:ClientCa` (default `C:\ProgramData\IF\SSL\rootCaIFcrt.pem`, the IntuiForge root). The name stops another IntuiForge client certificate (a PostgreSQL client, M42) opening the admin port. The server trusts that CA for this alone, not through the Windows store. Central and the runner take it from the Windows user's personal store (then the PC's), as WebView2 must.
-- **The admin key** is kept as HermesServer keeps its own: DPAPI for the machine in `C:\ProgramData\IF\IntuiMetra\secrets.dat`, made when missing. Central and the runner read `%ProgramData%\IF\IntuiMetra\admin.key` if the installer put one there (PCs other than the server); otherwise they ask the server (`/api/admin/localkey`, which answers only on the server's own PC, on the admin port). Central's WebView2 adds the key to every request to the server (pages, frames, XHR, events) and picks the certificate without showing a picker.
-- **No usable Central licence, in Enforce mode (§8.2a):** Central's pages and the management API answer 403 ("needs a valid IntuiMetra Central licence… Apply one in About"). Sign-in, the viewer (which shows the licence notice), About and Apply licence stay open. The runner isn't refused: its poll says the licence isn't valid, so it runs nothing and its due jobs are recorded as missed. Report mode refuses nothing.
-- **Central and the runner** default to `https://localhost:7056/`. Started on the main port, they say it is the browser port. *Open in browser* (Manage views) opens the main port, which the server reports in `/api/about` (`ports`).
-- **Code:** `Auth/AdminPort.cs`, `Auth/PortGate.cs` (replaces `DesignGate`), `Shared/AdminConnection.cs` (linked into Central and the runner), `IntuiMetra.Central/WebViewSetup.cs`.
+- **The client certificate** must be issued to `CN=IntuiMetra Central` with the client-authentication usage, by the CA in `IntuiMetra:ClientCa` (default `C:\ProgramData\IF\SSL\rootCaIFcrt.pem`, the IntuiForge root). The name stops another IntuiForge client certificate (a PostgreSQL client, M42) opening the admin port. The server trusts that CA for this alone, not through the Windows store. Central and the tray app take it from the Windows user's personal store (then the PC's), as WebView2 must.
+- **The admin key** is kept as HermesServer keeps its own: DPAPI for the machine in `C:\ProgramData\IF\IntuiMetra\secrets.dat`, made when missing. Central and the tray app read `%ProgramData%\IF\IntuiMetra\admin.key` if the installer put one there (PCs other than the server); otherwise they ask the server (`/api/admin/localkey`, which answers only on the server's own PC, on the admin port). Central's WebView2 adds the key to every request to the server (pages, frames, XHR, events) and picks the certificate without showing a picker.
+- **No usable Central licence, in Enforce mode (§8.2a):** Central's pages and the management API answer 403 ("needs a valid IntuiMetra Central licence… Apply one in About"). Sign-in, the viewer (which shows the licence notice), About and Apply licence stay open. The tray app isn't refused: it says the licence isn't valid. The server runs nothing meanwhile, and due times are recorded as missed (M65). Report mode refuses nothing.
+- **Central and the tray app** default to `https://localhost:7056/`. Started on the main port, they say it is the browser port. *Open in browser* (Manage views) opens the main port, which the server reports in `/api/about` (`ports`).
+- **Code:** `Auth/AdminPort.cs`, `Auth/PortGate.cs` (replaces `DesignGate`), `Shared/AdminConnection.cs` (linked into Central and the tray app), `Shared/WebViewSetup.cs`.
 - **Development:** a development CA and client certificate in `%LOCALAPPDATA%\IntuiForge\IntuiMetra Dev CA` (made with OpenSSL; the CA is in no Windows trust store); `appsettings.Development.json` points `IntuiMetra:ClientCa` at it; the client certificate is imported into the developer's personal store.
 - **Tested (2026-12-20):** main port: viewer works, every Central route 404. Admin port: no certificate or one with another name refused in the handshake; certificate without or with a wrong key 401; a viewer-level user refused at sign-in (and signed in on the main port); blank admin password refused once an admin has one; designer pages 401 signed out, 200 signed in. Central: main window, designer, Explore (run), Options' designer preview frame, Automation page, events stream and Manage views all work; its window takes a Central seat. The runner registers and checks the licence on the admin port. Path tricks on the main port (`//api/manage/views`, `/api/manage/./views`, upper case, `%2F`, `..`) all 404. A viewer-level cookie from the main port is signed out on the admin port. Enforce was tested on a second server instance whose Licence Server was unreachable with no earlier valid check (so no grace period): Central's pages and management 403, sign-in, About and Apply licence open, runner told not allowed. *Not applied* and *expired* weren't tested separately; they go through the same `Allowed` check.
 - **Not built:**
@@ -1546,7 +1535,7 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
   - the licence notice (§8.2b) on a server with no licences: Central showed "No IntuiMetra Central licence: apply it in About", and clicking it opened About; a browser showed "No IntuiMetra licence"; with the real licences there was none;
   - the Options preview took no viewer seat.
   - The test view, test users and test passwords were removed afterwards. Jeff has set `admin`'s password on the dev database.
-- **Addresses:** `https://localhost:7055` on the server; `https://DELPHIDEV:7055` from other PCs (browsers). IntuiMetra Central and the runner use the admin port, `https://localhost:7056` by default (§7.2b). The IntuiForge certificate covers the PC name, `.local` and its addresses; the port must be open in the firewall.
+- **Addresses:** `https://localhost:7055` on the server; `https://DELPHIDEV:7055` from other PCs (browsers). IntuiMetra Central and the tray app use the admin port, `https://localhost:7056` by default (§7.2b). The IntuiForge certificate covers the PC name, `.local` and its addresses; the port must be open in the firewall.
 - **Not built:**
   - ~~Server-side checks on the rest of Central's management API and designer endpoint~~: built with the admin port (M41, §7.2b).
   - Lockout after failed attempts, and rate limiting.
@@ -1639,7 +1628,7 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
     - Every `core` and `report` view IntuiMetra ships is `security_invoker`, and `report.on_hand_rows` runs as the caller, so nothing reads around the policies. `ud_` views belong to the author login, which the policy covers.
     - `metra.v_app_user` shows each user's resolved scope (`scope_site_codes`, `sees_all_sites`).
   - **Server:** `ScopeService` works out the request's token: the signed-in user's scope; every site for the public PC session (a browser on the main port) and for an administrator with All data on in Central; **no data** with nobody signed in on the admin port. Dashboards (viewer and designer), the designer's data wizard, exports and Explore all connect with it; the dashboard data cache is kept per token. Changes in Options → Users take effect at once.
-  - **Automation:** a job runs with the scope of whoever last saved it (`automation_job.run_as_user_id`); the runner sends the job with each export. The job is honoured only with nobody signed in (the runner) and only for that job's own views; a signed-in user always gets their own scope, so nobody borrows a wider job's. Jobs saved before M50 have no user and run with every site, as before, until someone saves them again. The runner's export call itself still has no user of its own (only the admin port's certificate and key), the open M41 item.
+  - **Automation:** a scheduled run has the scope of whoever last saved the schedule (`task_schedule.run_as_user_id`), and *Run now* that of whoever pressed it. The server runs them itself, so no caller can ask for someone else's scope.
   - **Options → Users and Groups:** a *Data scope* with one inline drop-down per identifier (Corporation, Company, Country, Brand, Region, Sector, Channel, Location type, Location), the list with check marks and a filter, the checked codes shown in the closed box, and what it covers below. Ticking a location ticks the hierarchy above it (corporation to sector) for every ticked location. A new user starts at this PC's location when a workstation has the PC's name. The users list shows *Sees data of* (codes, a count, or *All locations*, flagged for an active non-administrator); the groups list shows what each group adds. Values not in the lists are refused.
   - **The override:** a *My data / All data* switch on Central's status bar for administrators, amber while on, off at every sign-in, each switch logged (`metra.scope_override_log`). Designers and browsers are refused.
   - **Tested:** as the reader in psql (each table, a partition by name, `core` and `report` views, `on_hand`, a `ud_` view, a transfer seen from both ends but not a third store, no token, a forged token, `set_config`, the loader unaffected); replaying the all-sites token in one statement, a CTE, SET/RESET ALL and a transaction (never more than the startup scope); through the server with throwaway users: a store, an area by region, a brand, own scope plus a group's, a group with no scope (sees all), each in Explore, the dashboard export and the browser viewer; the cache (a store user after an administrator); the administrator's own scope, All data on and off again at sign-in, refused for a designer and on the main port; jobs with and without a user, a signed-in user naming a wider job (ignored), a view outside the job (refused); signing out while a 12-second Explore query ran (query terminated, a copy of the cookie refused, the same user's other session unaffected), and in Central (its Explore and Options windows closed); the Users and Groups dialogs in Central.
@@ -1712,19 +1701,19 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 
 | | **Main port** (7055 in the spike) | **Admin port** (e.g. 7056, §7.2) |
 |---|---|---|
-| Used by | Browsers | IntuiMetra Central and the automation runner |
+| Used by | Browsers | IntuiMetra Central and the automation tray app |
 | Licence checked | IntuiMetra (viewer seats) | IntuiMetra Central (Central seats) |
-| Seat identity (§8.2) | Device + user | User name; the runner takes none |
+| Seat identity (§8.2) | Device + user | User name; the tray app takes none |
 | Users offered at sign-in | Every active user (`metra.app_user`) | Only users with Central rights (`access_level` ADMIN or DESIGNER) |
 
 - **The port chooses; the admin key and client certificate prove the caller (recommended).** A firewall mistake could expose the admin port, so it still needs the installer's client certificate and the admin key (§7.2). A browser then can't reach the Central users or use a Central seat even if it finds the port.
 - **Central shows the viewer through the admin port too (recommended).** Central opens on the viewer page (M39), so the viewer page is served on both ports. On the admin port, a Central user takes one Central seat for designing and viewing, not a Central seat plus a viewer seat.
 - **A Central user in a browser is a viewer.** On the main port they sign in like anyone else and take a viewer seat. The user's rights decide who may use Central; the port decides which product is in use.
-- **The automation runner (Jeff, 2026-12-20):** it connects on the admin port as the runner, not as a user.
-  - The server checks that the site's IntuiMetra Central licence is **valid**: activated and not expired. (The Licence Server reports expiry and whether the licence is stored; whether a licence suspended in SOLO is reported isn't checked yet, §8.2b.) The runner runs no job unless it is; a due job is recorded as *missed* with the licence as the reason, and an alert goes to IntuiPortal (M40).
+- **Automation (Jeff, 2026-12-20; the server runs it since M65):** the tray app connects on the admin port as itself, not as a user.
+  - The server checks that the site's IntuiMetra Central licence is **valid**: activated and not expired. (The Licence Server reports expiry and whether the licence is stored; whether a licence suspended in SOLO is reported isn't checked yet, §8.2b.) Nothing runs unless it is; a due time is recorded as *missed* with the licence as the reason, and an alert goes to IntuiPortal (M40).
   - It takes **no seat**: automation is included in the Central licence, so a running job never stops a Central user signing in.
-- **No Central licence (a view-only install, §2):** the admin port refuses Central users and the runner; the main port, and the server's own package import (§5.6), still work.
-- **Built 2026-12-20** (§7.2b): the admin port, the users offered at sign-in, the seat by port, and, in Enforce mode with no usable Central licence, Central's pages and management refused on the admin port (sign-in, About and Apply licence stay; the runner is told by its poll and records missed jobs).
+- **No Central licence (a view-only install, §2):** the admin port refuses Central users, and nothing scheduled runs; the main port, and the server's own package import (§5.6), still work.
+- **Built 2026-12-20** (§7.2b): the admin port, the users offered at sign-in, the seat by port, and, in Enforce mode with no usable Central licence, Central's pages and management refused on the admin port (sign-in, About and Apply licence stay; scheduled times are recorded as missed).
 
 ### 8.2b The Licence Server connection (M44, built 2026-12-20)
 
@@ -1735,7 +1724,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | Call | Port | Used for |
 |---|---|---|
 | `GET /licence/allocation/INTUIMETRA/{Viewer\|Central}` | App | Which licence was applied for each product |
-| `POST /licence/validate` | App | Every 5 minutes: is the licence valid? Takes no seat (the runner's check, M41) |
+| `POST /licence/validate` | App | Every 5 minutes: is the licence valid? Takes no seat (automation's check, M41) |
 | `GET /licence/status` | App | Seats in use, for the key icon and About |
 | `POST /licence/acquire`, `heartbeat`, `release` | App | Seats. *acquire* is the only call that reads `LicenceType=Floating` and grants a floating seat; `provider-acquire` always grants allocated seats, so IntuiMetra doesn't use it |
 | `GET /admin/localkey`, `POST /admin/activate`, `POST /admin/allocation` | Admin | Apply licence |
@@ -1757,10 +1746,10 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
   - In Report mode a red notice adds *(not enforced yet)*; with Enforce, Central's cover also points to About, and the cover leaves the status bar free, so About and Apply licence… stay reachable (tested).
 - **Report or Enforce (recommended: Report until both licences are applied):** `IntuiMetra:Licensing:Mode`. **Report** (the spike's default) shows the state everywhere but refuses no one. **Enforce:**
   - a page with no seat is covered with the reason, and the viewer's dashboard endpoint answers 403 to a device holding no seat;
-  - the automation runner gets no due jobs, a claim is refused (403), and the watch records due runs as *missed* with the licence as the reason.
-- **Unreachable keeps the seats already held (recommended):** if the Licence Server can't be reached, seats already held, and the runner's licence, carry on for a grace period after the last valid check (`IntuiMetra:Licensing:GraceHours`, default 24), with an amber key and an alert in the log. In Enforce mode a page that has no seat yet is refused, as §8.7 #4 says. A refusal (expired, not found, no seat free) refuses straight away. The ESET block at a site (IntuiPay, 2026-12-08) is the case this is for.
+  - nothing scheduled runs, and times that pass are recorded as *missed* with the licence as the reason (M65).
+- **Unreachable keeps the seats already held (recommended):** if the Licence Server can't be reached, seats already held, and automation's licence, carry on for a grace period after the last valid check (`IntuiMetra:Licensing:GraceHours`, default 24), with an amber key and an alert in the log. In Enforce mode a page that has no seat yet is refused, as §8.7 #4 says. A refusal (expired, not found, no seat free) refuses straight away. The ESET block at a site (IntuiPay, 2026-12-08) is the case this is for.
 - **Alerts:** a licence that becomes not applied, not valid or unreachable is logged as `Alert:`, and valid again as `Event:`, in the server's own log only: these aren't passed on yet (M64 passes on the event log's alerts, §5.2).
-- **The runner** reads the Central licence from each poll answer, shows "Not licensed: …" in its tray tooltip, and logs each change. It no longer asks About.
+- **The tray app** shows "Nothing runs: …" with the reason when the server says the Central licence isn't valid.
 - **Tested (2026-12-20):**
   - With no IntuiMetra licence applied, both products show *Not applied*, and the key is red.
   - Apply licence with an IntuiPay licence already on the Licence Server refuses it as "IntuiPay EFT Provider, not an IntuiMetra User or Central User licence". This also proved the admin key and activate path. The test sent no SOLO call, because the licence was already stored.
@@ -1870,7 +1859,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M25 | On hold (Jeff, 2026-12-27): the client's own mail first. Sending through IntuiPortal and Postmark, and its price, is a future possibility (§5.11) |
 | O-M15 | Automation settings in a Custom View's Settings (M39): which settings, and how *Auto* shows progress and errors while it runs |
 | O-M17 | Active Directory sign-in (§7.3a): Windows (Negotiate) or LDAP, mapping by `DOMAIN\user` or by AD group; needs a domain to test |
-| O-M16 | The automation runner (M40): for printing and Office only, since M61: can it work on a PC nobody is signed in to? (Task Scheduler's "run whether signed in or not" loses the desktop, printers and Office.) |
+| O-M16 | The tray app (M65): for printing and Office only, since M61: can it work on a PC nobody is signed in to? (Task Scheduler's "run whether signed in or not" loses the desktop, printers and Office.) |
 
 Closed: O-M20 (data scope, M50) on 2026-12-21; O-M3 (the viewer product name) by M24 and M32; WinForms design by M25 (web only); O-M18 (packaged view names: kept, `ud_` prefix, §5.6) and O-M19 (fixed obfuscated passwords for every login, §7.1) on 2026-12-20.
 
@@ -1883,7 +1872,7 @@ Closed: O-M20 (data scope, M50) on 2026-12-21; O-M3 (the viewer product name) by
 5. **Custom View table** and its manager in Central, including pre- and post-process steps.
 6. **Web viewer:** the selector, dashboard URLs, viewer-only, HTTPS, sign-in, floating seats, device tokens.
 7. **RP9 data agent input** (D82) with run logging (§6.7). *First slice built 2026-12-22: masters, receipts, POs and TOs (§6.1b). Next: vouchers, slips and adjustments, with stock movements.*
-8. **Automation (§5.2, M61):** task lists in Central (built 2026-12-26), files then steps, the event log, running to folders and the archive (M62, built 2026-12-27), email and FTP (M63, built 2026-12-27); then in order: alerts to IntuiPortal; the tray app for the schedule, printing and Office; steps. *Spike: the Automation page, the runner, file output and the run log are built (§5.2).*
+8. **Automation (§5.2, M61):** task lists in Central (built 2026-12-26), files then steps, the event log, running to folders and the archive (M62, built 2026-12-27), email and FTP (M63, built 2026-12-27); alerts to IntuiPortal (M64) and the schedule with its tray app (M65), both built 2026-12-27; then in order: printing and Office in the tray app; only new rows; steps.
 9. **Output layers:** map designer, formats (XML, fixed format), delivery (folder, FTP), confirmation, custom steps, dry run. First targets: RP9 ECM, then Shopify and SAP-style files.
 10. **Custom View packages:** export and import in Central, server-side import for canned installs, versions and conflict handling (§5.6).
 11. **AI agent tooling** on top of the validator.

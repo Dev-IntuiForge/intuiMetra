@@ -1,6 +1,6 @@
 namespace IntuiMetra.Automation;
 
-/// <summary>The runner's log: %LOCALAPPDATA%\IntuiForge\IntuiMetra Automation\automation.log (per user).</summary>
+/// <summary>The tray app's log: %LOCALAPPDATA%\IntuiForge\IntuiMetra Automation\automation.log (per user).</summary>
 internal static class Log
 {
     public static readonly string Folder = Path.Combine(
@@ -18,6 +18,6 @@ internal static class Log
                 File.AppendAllText(File_, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}  {message}{Environment.NewLine}");
             }
         }
-        catch { /* logging must never stop a run */ }
+        catch { /* logging must never stop the app */ }
     }
 }

@@ -1,3 +1,4 @@
+using IntuiMetra.Shared;
 using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
@@ -8,7 +9,7 @@ namespace IntuiMetra.Central;
 /// <summary>
 /// Central's main window (M39): it opens on the web viewer, the same page a browser shows, so
 /// Central and the browser work the same way. Central adds its own options to the page's status
-/// bar from outside the page (Shell\central-shell.js, injected): Design, Manage views, Automation and Options,
+/// bar from outside the page (Shell\central-shell.js, injected): Design, Manage views and Options,
 /// and Apply licence in About. The viewer page itself has none of them. Automatic refresh (M36)
 /// runs here because the injected script tells the page it's in Central.
 /// </summary>
@@ -18,7 +19,6 @@ public sealed class CentralForm : Form
     private readonly CentralApi _api;
     private readonly string? _startCode;
     private ManageViewsForm? _manage;
-    private PageWindow? _automation;
     private PageWindow? _packages;
     private PageWindow? _explore;
     private string? _exploreCode;
@@ -49,7 +49,7 @@ public sealed class CentralForm : Form
             var env = await CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(Log.Folder, "WebView2"));
             await _web.EnsureCoreWebView2Async(env);
             // The admin port (M41): client certificate and admin key.
-            await WebViewSetup.ApplyAsync(_web.CoreWebView2, _api);
+            await WebViewSetup.ApplyAsync(_web.CoreWebView2, _api.Connection, Log.Write);
             // The Windows user holds Central's seat only before any user has a password (M44, M45).
             await _web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
                 $"window.intuiMetraCentralUser = {System.Text.Json.JsonSerializer.Serialize(Environment.UserDomainName + "\\" + Environment.UserName)};");
@@ -122,11 +122,6 @@ public sealed class CentralForm : Form
                 _packages = PageWindow.Packages(_api);
                 _packages.FormClosed += (_, _) => _web.CoreWebView2.Reload();   // installed Custom Views
                 _packages.Show(this);
-                break;
-            case "automation":
-                if (_automation is { IsDisposed: false }) { _automation.Activate(); return; }
-                _automation = PageWindow.Automation(_api);
-                _automation.Show(this);
                 break;
         }
     }

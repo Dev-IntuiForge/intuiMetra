@@ -1,3 +1,4 @@
+using IntuiMetra.Shared;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -38,7 +39,7 @@ public sealed class DesignerForm : Form
             Log.Write($"Designer {_code}: WebView2 runtime {CoreWebView2Environment.GetAvailableBrowserVersionString()}, data {dataFolder}");
             var env = await CoreWebView2Environment.CreateAsync(userDataFolder: dataFolder);
             await _web.EnsureCoreWebView2Async(env);
-            await WebViewSetup.ApplyAsync(_web.CoreWebView2, _api);   // admin port (M41)
+            await WebViewSetup.ApplyAsync(_web.CoreWebView2, _api.Connection, Log.Write);   // admin port (M41)
             // Close designer (the page's button): back to the viewer on the view last designed.
             _web.CoreWebView2.WebMessageReceived += (_, e) =>
             {

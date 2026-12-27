@@ -7,12 +7,17 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationIcon>..\IntuiMetra.Central\intuimetra.ico</ApplicationIcon>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
     <!-- The admin port's certificate and key (M41), shared with IntuiMetra Central. -->
     <Compile Include="..\Shared\AdminConnection.cs" Link="Shared\AdminConnection.cs" />
+    <Compile Include="..\Shared\WebViewSetup.cs" Link="Shared\WebViewSetup.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
   </ItemGroup>
 
   <ItemGroup>

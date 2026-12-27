@@ -53,7 +53,11 @@ public sealed class TaskRunner(RunStore store, CustomViewStore views, Destinatio
 
     private static bool Ready(TaskRun run) => run.KeptIn is not null && run.Files.Count == run.Definition.Outputs!.Count && run.Files.All(f => File.Exists(Path.Combine(run.KeptIn, f.Name)));
 
-    private string? Cant(CustomViewInfo view, TaskItem task) =>
+    /// <summary>Something is waiting: the schedule has asked.</summary>
+    public void Wake() => _ask.Release();
+
+    /// <summary>Why a task can't run as it is, or null.</summary>
+    public string? Cant(CustomViewInfo view, TaskItem task) =>
         TaskList.Problem(task, view.IsExplore, view.IsExplore ? [] : TaskList.Elements(views.Load(view.Code)), places.Known()) ?? TaskList.NotYet(task) ?? sending.NotReady(task);
 
     public void SaveArchive(string? folder, int keepDays)
@@ -102,6 +106,8 @@ public sealed class TaskRunner(RunStore store, CustomViewStore views, Destinatio
                     }
                     started = true;
                 }
+                // Just started: a run that is waiting mustn't fail because the licence hasn't been looked at yet.
+                while (licences.Unknown(Product.Central)) await Task.Delay(TimeSpan.FromSeconds(1), stop);
                 while (!stop.IsCancellationRequested && store.Next() is { } run) await Run(run, stop);
                 if (DateTime.Now - cleaned > TimeSpan.FromHours(6)) { Clean(); cleaned = DateTime.Now; }
             }
@@ -164,7 +170,7 @@ public sealed class TaskRunner(RunStore store, CustomViewStore views, Destinatio
 
     private void Recovered(TaskRun run, string what)
     {
-        if (store.Clear(run, "TASK_FAILED") > 0) store.Event("info", "TASK_RECOVERED", $"{what} works again.", run);
+        if (store.Clear(run) > 0) store.Event("info", "TASK_RECOVERED", $"{what} works again.", run);
     }
 
     private static string Named(StepState s) => s.Kind switch { "folder" => $"Copy to {s.To}", "email" => $"Email {s.To}", "ftp" => $"FTP to {s.To}", _ => $"{s.Kind} {s.To}" };

@@ -5,13 +5,27 @@ using Ical.Net.DataTypes;
 namespace IntuiMetra.Server.Automation;
 
 /// <summary>
-/// When a job runs (M40). Times are local wall-clock times with no time zone ("floating" in
-/// iCalendar terms), so a 07:00 job stays at 07:00 across daylight saving. The rule is the
+/// When a schedule's tasks run (M40, M65). Times are local wall-clock times with no time zone ("floating" in
+/// iCalendar terms), so a 07:00 run stays at 07:00 across daylight saving. The rule is the
 /// RRULE the calendar's recurrence editor writes; occurrences removed in the calendar are in
 /// <c>recurrence_exception</c>, as DevExtreme writes them (comma-separated yyyyMMddTHHmmss, in UTC with a Z).
 /// </summary>
 public static class Schedule
 {
+    /// <summary>A time as the database keeps it: local, with no time zone, to the minute.</summary>
+    public static DateTime Minute(DateTime t)
+    {
+        if (t.Kind == DateTimeKind.Utc) t = t.ToLocalTime();
+        return new DateTime(t.Year, t.Month, t.Day, t.Hour, t.Minute, 0, DateTimeKind.Unspecified);
+    }
+
+    /// <summary>When a time really comes. One in the hour skipped as daylight saving starts comes an hour later by the
+    /// clock: 02:30 is 03:30 that night.</summary>
+    public static DateTime Happens(DateTime t) => TimeZoneInfo.Local.IsInvalidTime(t) ? t.AddHours(1) : t;
+
+    public static string? Frequency(string rrule) =>
+        System.Text.RegularExpressions.Regex.Match(rrule, @"(?:^|[;:])FREQ=([A-Z]+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase) is { Success: true } m ? m.Groups[1].Value.ToUpperInvariant() : null;
+
     /// <summary>Occurrences that start in [from, to], in order.</summary>
     public static IEnumerable<DateTime> Occurrences(DateTime start, string? rrule, string? exceptions, DateTime from, DateTime to)
     {

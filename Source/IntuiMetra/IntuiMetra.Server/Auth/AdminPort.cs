@@ -7,8 +7,8 @@ using System.Text.Json;
 namespace IntuiMetra.Server.Auth;
 
 /// <summary>
-/// The admin port (M41, §7.2, §8.2a), as HermesServer has: IntuiMetra Central and the automation
-/// runner use it, browsers use the main port. It needs a client certificate issued for IntuiMetra
+/// The admin port (M41, §7.2, §8.2a), as HermesServer has: IntuiMetra Central and the automation tray app
+/// use it, browsers use the main port. It needs a client certificate issued for IntuiMetra
 /// Central (checked by Kestrel against the configured CA, not the Windows trust store) and the
 /// admin key (<c>X-Admin-Key</c>). The port a request arrives on then decides the licence (Central
 /// seats) and the users offered at sign-in (Central users only).

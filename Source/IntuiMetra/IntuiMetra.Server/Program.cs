@@ -1,6 +1,6 @@
 // IntuiMetra Server — spike (design note M2–M4, M33).
 // One Kestrel process, two ports (M41, §7.2): the main port serves the viewer to browsers; the
-// admin port serves IntuiMetra Central and the automation runner (designer, Explore, management
+// admin port serves IntuiMetra Central and the automation tray app (designer, Explore, management
 // API), behind a client certificate and the admin key. Both dashboard endpoints use the same
 // backend: Custom View storage in metra.custom_view and the single `IntuiMetra` connection.
 // Licences come from the Licence Server (M44).
@@ -90,9 +90,6 @@ builder.Services.AddSingleton<IntuiMetra.Server.Appearance.AppearanceStore>();
 builder.Services.AddSingleton<IntuiMetra.Server.Refresh.DataVersions>();
 builder.Services.AddSingleton<IntuiMetra.Server.Refresh.RefreshHub>();
 builder.Services.AddHostedService<IntuiMetra.Server.Refresh.DataChangeListener>();
-// Automation (M40): jobs, runners and runs; the watch records missed runs and offline runners.
-builder.Services.AddSingleton<IntuiMetra.Server.Automation.AutomationStore>();
-builder.Services.AddHostedService<IntuiMetra.Server.Automation.AutomationWatch>();
 // Task lists (M60): the site's named email lists, FTP sites and folders; the tasks are in the views.
 builder.Services.AddDataProtection();
 builder.Services.AddSingleton<IntuiMetra.Server.Automation.DestinationStore>();
@@ -102,6 +99,9 @@ builder.Services.AddSingleton<IntuiMetra.Server.Automation.Sending>();
 builder.Services.AddSingleton<IntuiMetra.Server.Automation.RunStore>();
 builder.Services.AddSingleton<IntuiMetra.Server.Automation.TaskRunner>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<IntuiMetra.Server.Automation.TaskRunner>());
+// The schedule (M65): starts them at their times, with nobody signed in.
+builder.Services.AddSingleton<IntuiMetra.Server.Automation.ScheduleStore>();
+builder.Services.AddHostedService<IntuiMetra.Server.Automation.Scheduler>();
 builder.Services.AddHostedService<IntuiMetra.Server.Automation.AlertRelay>();
 // Licences (M44): the Licence Server connection, the two licences' status and the seats.
 builder.Services.AddSingleton(IntuiMetra.Server.Licensing.LicensingOptions.From(builder.Configuration));
@@ -179,7 +179,6 @@ IntuiMetra.Server.Refresh.RefreshHub.Map(app);
 IntuiMetra.Server.Appearance.AppearanceApi.Map(app);
 AboutApi.Map(app);
 DateRanges.Map(app);
-IntuiMetra.Server.Automation.AutomationApi.Map(app);
 IntuiMetra.Server.Automation.TaskApi.Map(app);
 
 app.Run();

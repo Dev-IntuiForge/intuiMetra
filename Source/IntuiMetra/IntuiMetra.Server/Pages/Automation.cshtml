@@ -1,29 +1,74 @@
 @page "/automation"
-@* Automation (M40): IntuiMetra Central's planning page, shown in a Central window. Jobs on a
-   DevExtreme Scheduler calendar (day, week, month, timeline by runner PC) with recurrence, and
-   beside it the automation runners the server monitors and the latest runs. *@
-@{ ViewData["ImSurface"] = IntuiMetra.Server.Appearance.Surface.Designer; }
+@using IntuiMetra.Server.Auth
+@inject UserStore Users
+@* The schedule (M65): when each Custom View's tasks run. Shown in the automation tray app's window, a program of
+   its own, so it has its own sign-in. It takes no Central seat. *@
+@{
+    ViewData["ImSurface"] = IntuiMetra.Server.Appearance.Surface.Designer;
+    var me = Session.User(HttpContext, Users);
+}
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
-    <title>Automation — IntuiMetra Central</title>
+    <title>IntuiMetra schedule</title>
     <partial name="_DashboardHead" />
     <link rel="stylesheet" href="/css/automation.css" asp-append-version="true" />
 </head>
+@if (me is null)
+{
+<body>
+<main class="au-signin">
+    <form id="signin">
+        <img src="/img/intuimetra-logo.png" alt="IntuiMetra" />
+        <h1>Automation schedule</h1>
+        <p>Sign in as a designer or administrator.</p>
+        <label for="login">User name</label>
+        <input id="login" autocomplete="username" autofocus />
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="current-password" />
+        <p class="au-failure" id="error" role="alert"></p>
+        <button class="au-button au-primary">Sign in</button>
+    </form>
+</main>
+<script>
+    document.getElementById('signin').addEventListener('submit', async e => {
+        e.preventDefault();
+        const $ = id => document.getElementById(id), button = e.target.querySelector('button');
+        $('error').textContent = '';
+        button.disabled = true;
+        try {
+            const r = await fetch('/api/session/signin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login: $('login').value, password: $('password').value }) });
+            $('password').value = '';
+            if (r.ok) { location.reload(); return; }
+            $('error').textContent = (await r.json().catch(() => ({}))).error || r.statusText;
+        } catch (x) { $('error').textContent = x.message; }
+        button.disabled = false;
+    });
+</script>
+</body>
+}
+else
+{
 <body>
 <div class="au">
     <header class="au-bar">
-        <h1>Automation</h1>
-        <span class="au-hint">Jobs run on the PC named in each job, by its automation runner. Drag a job to move it; double-click a time to add one.</span>
-        <button type="button" class="au-button au-primary" id="newJob">New job</button>
+        <h1>Automation schedule</h1>
+        <span class="au-hint">The server runs these by itself. Double-click a time to add one, or drag one to move it.</span>
+        <button type="button" class="au-button au-primary" id="add">Add to schedule</button>
+        <span class="au-user">@me.DisplayName</span>
+        <button type="button" class="au-button" id="signout">Sign out</button>
         <button type="button" class="au-button" id="close">Close</button>
     </header>
     <main class="au-calendar"><div id="scheduler"></div></main>
     <aside class="au-side">
-        <section>
-            <h2>Runners</h2>
-            <div id="runners" class="au-runners"></div>
+        <section id="alerts" class="au-alerts" hidden>
+            <h2>Needs attention</h2>
+            <div class="au-list"></div>
+        </section>
+        <section id="off" hidden>
+            <h2>Switched off</h2>
+            <div class="au-list"></div>
         </section>
         <section class="au-runs-section">
             <h2>Latest runs</h2>
@@ -31,7 +76,8 @@
         </section>
     </aside>
 </div>
-<script>window.intuiMetraAutomationPc = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Request.Query["pc"].ToString().ToUpperInvariant()));</script>
+<script>window.intuiMetraScheduleUser = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(me.DisplayName));</script>
 <script src="/js/automation.js" asp-append-version="true"></script>
 </body>
+}
 </html>

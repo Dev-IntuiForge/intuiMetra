@@ -1,9 +1,10 @@
+using IntuiMetra.Shared;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
 namespace IntuiMetra.Central;
 
-/// <summary>A server page in a Central window: Options (M39) and Automation (M40). The page's
+/// <summary>A server page in a Central window: Options (M39), Explore (M48) and Packages (M34). The page's
 /// Close button closes the window.</summary>
 public sealed class PageWindow : Form
 {
@@ -37,10 +38,6 @@ public sealed class PageWindow : Form
     public static PageWindow Explore(CentralApi api, string? code) =>
         new(api, "Explore", "explore" + (code is null ? "" : "?code=" + Uri.EscapeDataString(code)));
 
-    /// <summary>Automation: jobs on a calendar, runners and runs. New jobs default to this PC.</summary>
-    public static PageWindow Automation(CentralApi api) =>
-        new(api, "Automation", "automation?pc=" + Uri.EscapeDataString(Environment.MachineName));
-
     /// <summary>Packages (M34): install, export and the installed list.</summary>
     public static PageWindow Packages(CentralApi api) => new(api, "Packages", "packages");
 
@@ -50,7 +47,7 @@ public sealed class PageWindow : Form
         {
             var env = await CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(Log.Folder, "WebView2"));
             await _web.EnsureCoreWebView2Async(env);
-            await WebViewSetup.ApplyAsync(_web.CoreWebView2, _api);   // admin port (M41)
+            await WebViewSetup.ApplyAsync(_web.CoreWebView2, _api.Connection, Log.Write);   // admin port (M41)
             _web.CoreWebView2.WebMessageReceived += (_, e) => { if (e.WebMessageAsJson.Contains("\"close\"")) Close(); };
             var url = new Uri(_api.Server, _path);
             Log.Write($"{Text}: opening {url}");

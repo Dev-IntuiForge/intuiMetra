@@ -19,12 +19,12 @@ window.intuiMetraTasks = (function () {
     };
 
     // ---- runs ----
-    const states = { queued: 'Waiting to run', running: 'Running…', success: 'Done', failed: 'Failed', nothing: 'Nothing to send' };
+    const states = { queued: 'Waiting to run', running: 'Running…', success: 'Done', failed: 'Failed', nothing: 'Nothing to send', missed: 'Missed' };
     const stepStates = { waiting: 'not done', running: 'running', done: 'done', failed: 'failed', skipped: 'not done' };
     const busy = r => r && (r.status === 'queued' || r.status === 'running');
     const when = s => s ? new Date(s).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '';
     const size = n => n < 1024 ? `${n} bytes` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`;
-    const lastRun = r => !r ? '' : busy(r) ? states[r.status] : `${states[r.status] || r.status} ${when(r.finishedLocal)}${r.status === 'failed' ? ': ' + r.message : ''}`;
+    const lastRun = r => !r ? '' : busy(r) ? states[r.status] : `${states[r.status] || r.status} ${when(r.finishedLocal)}${r.status === 'failed' || r.status === 'missed' ? ': ' + r.message : ''}`;
 
     async function results(code, task) {
         const body = document.createElement('div');
@@ -33,9 +33,10 @@ window.intuiMetraTasks = (function () {
         const list = body.querySelector('.im-run-list'), error = body.querySelector('.im-task-error');
         async function draw() {
             const runs = await send('GET', `/api/tasks/views/${encodeURIComponent(code)}/runs?task=${task.id}`);
-            const row = (r, i) => `<div class="im-run im-run-${esc(r.status)}">
-                <div class="im-run-head"><strong>${esc(states[r.status] || r.status)}</strong><span>${esc(when(r.startedLocal || r.queuedLocal))}${r.userName ? ', by ' + esc(r.userName) : ''}</span>
-                    ${i === 0 && r.status === 'failed' ? `<button type="button" data-retry="${r.id}" title="${r.files.length ? 'Uses the same files, and does only the steps that haven’t worked' : 'Makes the files again'}">Try again</button>` : ''}</div>
+            const latest = runs.find(r => r.status !== 'missed');
+            const row = r => `<div class="im-run im-run-${esc(r.status)}">
+                <div class="im-run-head"><strong>${esc(states[r.status] || r.status)}</strong><span>${esc(when(r.occurrenceLocal && r.status === 'missed' ? r.occurrenceLocal : r.startedLocal || r.queuedLocal))}${r.trigger === 'schedule' ? ', on schedule' : r.userName ? ', by ' + esc(r.userName) : ''}</span>
+                    ${r === latest && r.status === 'failed' ? `<button type="button" data-retry="${r.id}" title="${r.files.length ? 'Uses the same files, and does only the steps that haven’t worked' : 'Makes the files again'}">Try again</button>` : ''}</div>
                 ${r.message ? `<p>${esc(r.message)}</p>` : ''}
                 ${r.files.length ? `<p>${r.files.map(f => `${esc(f.name)} (${f.rows != null ? f.rows.toLocaleString() + (f.rows === 1 ? ' row, ' : ' rows, ') : ''}${size(f.bytes)})`).join('<br>')}</p>` : ''}
                 ${r.steps.length ? `<ol>${r.steps.map(s => `<li>${esc(kinds[s.kind] || s.kind)}: ${esc(s.to)}, ${esc(stepStates[s.status] || s.status)}${s.status === 'done' && s.message ? '. ' + esc(s.message) : ''}</li>`).join('')}</ol>` : ''}
@@ -69,7 +70,7 @@ window.intuiMetraTasks = (function () {
         const locked = !v.isEditable;
         body.innerHTML = `<p class="im-form-note">The files IntuiMetra makes from “${esc(v.name)}” by itself, and what it does with them. Each change is saved straight away.</p>
             ${locked ? `<p class="im-form-note im-tasks-locked">${v.isUserDefined ? 'This view is set read-only, so its tasks can’t be changed. Set it back first, or use Save as to make a copy.' : 'This view comes with IntuiMetra, so its tasks can’t be changed. Use Save as to make your own copy, then add tasks to that.'}</p>` : ''}
-            <p class="im-form-note im-tasks-soon">${info.runs ? 'Tasks run when you choose Run now. Running them on a schedule is still to be built.' : 'Tasks don’t run yet: running them on a schedule is the next part to be built.'}</p>
+            <p class="im-form-note im-tasks-soon">Tasks run when you choose Run now, or at the times given to them in the automation schedule: open it from IntuiMetra’s icon beside the clock on the server’s PC.</p>
             <div class="im-task-list"></div>
             <div class="im-task-add"><button type="button" data-act="add">Add task…</button><button type="button" data-act="from">Copy from another view…</button></div>
             <div class="im-dlg-error im-task-error" role="alert"></div>`;
@@ -78,8 +79,8 @@ window.intuiMetraTasks = (function () {
 
         function draw() {
             const n = info.tasks.length;
-            list.innerHTML = info.tasks.map(({ task: t, problem, notYet, last }, i) => `<div class="im-task${problem ? ' im-task-bad' : ''}" data-id="${t.id}">
-                <div class="im-task-what"><strong>${esc(t.name)}</strong><span>${esc(summary(t, info))}</span>${problem ? `<span class="im-task-problem">${esc(problem)}</span>` : ''}${notYet ? `<span>${esc(notYet)}</span>` : ''}${last ? `<span class="im-task-last${last.status === 'failed' ? ' im-task-problem' : ''}">${esc(lastRun(last))}</span>` : ''}</div>
+            list.innerHTML = info.tasks.map(({ task: t, problem, notYet, last, next }, i) => `<div class="im-task${problem ? ' im-task-bad' : ''}" data-id="${t.id}">
+                <div class="im-task-what"><strong>${esc(t.name)}</strong><span>${esc(summary(t, info))}</span>${problem ? `<span class="im-task-problem">${esc(problem)}</span>` : ''}${notYet ? `<span>${esc(notYet)}</span>` : ''}${last ? `<span class="im-task-last${last.status === 'failed' || last.status === 'missed' ? ' im-task-problem' : ''}">${esc(lastRun(last))}</span>` : ''}${next ? `<span>Next run ${esc(when(next))}</span>` : ''}</div>
                 <div class="im-task-act">${info.runs ? `<button type="button" data-act="run"${problem || notYet || busy(last) ? ' disabled' : ''}>Run now</button><button type="button" data-act="results"${last ? '' : ' disabled'}>Results…</button>` : ''}
                 ${locked ? '</div>' : `
                     <button type="button" data-act="up" title="Move up" aria-label="Move ${esc(t.name)} up"${i ? '' : ' disabled'}>↑</button>
@@ -133,7 +134,7 @@ window.intuiMetraTasks = (function () {
                     break;
                 }
                 case 'delete':
-                    if (await imDialog({ title: 'Delete task', body: `<p>Delete the task <strong>${esc(t.name)}</strong>? This can’t be undone.</p>`,
+                    if (await imDialog({ title: 'Delete task', body: `<p>Delete the task <strong>${esc(t.name)}</strong>? This can’t be undone.${info.tasks[at].next ? ' It’s on the automation schedule, and won’t run from there again.' : ''}</p>`,
                         buttons: [{ text: 'Cancel', value: null, primary: true }, { text: 'Delete', value: true, danger: true }] })) await change('DELETE', '/' + id);
             }
         });

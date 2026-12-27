@@ -1,96 +1,115 @@
-// Automation (M40): plan jobs on DevExtreme's Scheduler; watch runners and runs.
+// The automation schedule (M65): when each Custom View's tasks run, on DevExtreme's Scheduler, and what ran.
 // Times are local wall-clock times end to end: the Scheduler posts them without a time zone
-// (dateSerializationFormat) and the server keeps them as they are, so a 07:00 job stays at
-// 07:00 across daylight saving.
+// (dateSerializationFormat) and the server keeps them as they are, so 07:00 stays 07:00 across daylight saving.
 (function () {
     'use strict';
-    // The PC's own date format (NZ: day first) and the calendar's words for jobs.
-    DevExpress.localization.locale(navigator.language);
     const words = {
-        'dxScheduler-newPopupTitle': 'New job', 'dxScheduler-editPopupTitle': 'Job', 'dxScheduler-openAppointment': 'Open job',
-        'dxScheduler-confirmRecurrenceEditTitle': 'Change a repeating job',
-        'dxScheduler-confirmRecurrenceEditMessage': 'Change only this run, or every run of the job?',
+        'dxScheduler-newPopupTitle': 'Add to the schedule', 'dxScheduler-editPopupTitle': 'Scheduled tasks', 'dxScheduler-openAppointment': 'Open',
+        'dxScheduler-confirmRecurrenceEditTitle': 'Change a repeating run',
+        'dxScheduler-confirmRecurrenceEditMessage': 'Change only this run, or every run?',
         'dxScheduler-confirmRecurrenceEditOccurrence': 'This run', 'dxScheduler-confirmRecurrenceEditSeries': 'Every run',
-        'dxScheduler-confirmRecurrenceDeleteTitle': 'Delete a repeating job',
-        'dxScheduler-confirmRecurrenceDeleteMessage': 'Skip only this run, or delete the job?',
-        'dxScheduler-confirmRecurrenceDeleteOccurrence': 'Skip this run', 'dxScheduler-confirmRecurrenceDeleteSeries': 'Delete the job',
+        'dxScheduler-confirmRecurrenceDeleteTitle': 'Take off the schedule',
+        'dxScheduler-confirmRecurrenceDeleteMessage': 'Skip only this run, or take every run off the schedule?',
+        'dxScheduler-confirmRecurrenceDeleteOccurrence': 'Skip this run', 'dxScheduler-confirmRecurrenceDeleteSeries': 'Every run',
+        'dxScheduler-editorLabelStartDate': 'First run', 'dxScheduler-noSubject': '(nothing chosen)',
     };
     DevExpress.localization.loadMessages({ en: words, [navigator.language]: words });
-    const api = '/api/manage/automation';
-    const thisPc = window.intuiMetraAutomationPc || '';
-    const formats = [{ id: 'pdf', text: 'PDF' }, { id: 'xlsx', text: 'Excel (xlsx)' }, { id: 'png', text: 'Image (PNG)' }];
-    const palette = ['#1e88e5', '#43a047', '#8e24aa', '#f4511e', '#00897b', '#6d4c41', '#3949ab', '#c0ca33'];
+    const api = '/api/tasks';
 
-    async function call(method, url, body) {
-        const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
-        if (!r.ok) {
-            let msg = r.status + ' ' + r.statusText;
-            try { msg = (await r.json()).error || msg; } catch { /* not JSON */ }
-            throw new Error(msg);
-        }
+    async function call(method, path, body) {
+        const r = await fetch(api + path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+        if (r.status === 401) { location.reload(); throw new Error('Sign in again.'); }
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status + ' ' + r.statusText);
         return r.status === 204 ? null : r.json();
     }
-    const say = (text, type) => DevExpress.ui.notify({ message: text, type: type || 'info', displayTime: type === 'error' ? 6000 : 2500, position: 'bottom center' });
+    const say = (text, type) => { DevExpress.ui.hideToasts(); DevExpress.ui.notify({ message: text, type: type || 'info', displayTime: type === 'error' ? 8000 : 2500, position: 'bottom center' }); };
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    const fmt = t => {
+        if (!t) return '';
+        const d = new Date(t), time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+        return d.toDateString() === new Date().toDateString() ? time : d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ' + time;
+    };
 
-    // ---- runner PCs: the calendar's resource ----
-    let pcs = [];
-    function setPcs(names) {
-        const all = [...new Set([...names, thisPc].filter(Boolean).map(n => n.toUpperCase()))].sort();
-        if (all.join() === pcs.map(p => p.id).join()) return;
-        pcs = all.map((id, i) => ({ id, text: id, color: palette[i % palette.length] }));
-        scheduler.option('resources[0].dataSource', pcs);
-    }
-
+    // ---- the views that have tasks ----
     let views = [];
-    call('GET', '/api/manage/views').then(list => { views = list.filter(v => v.kind !== 'explore').map(v => ({ code: v.code, text: v.name + (v.isPublished ? '' : ' (not published)') })); });
+    const loadViews = () => call('GET', '/views').then(v => { views = v; });
+    const tasksOf = code => (views.find(v => v.code === code) || { tasks: [] }).tasks;
 
-    // ---- the jobs, as Scheduler appointments ----
+    // ---- the schedule, as Scheduler appointments ----
     const toRequest = a => ({
-        name: a.name, runnerPc: a.runnerPc, startLocal: a.startLocal, endLocal: a.endLocal,
-        rrule: a.rrule || null, recurrenceException: a.recurrenceException || null,
-        enabled: a.enabled !== false, views: a.views || [], format: a.format || 'pdf', outputFolder: a.outputFolder || null,
+        viewCode: a.viewCode, taskIds: a.taskIds || [], startLocal: a.startLocal,
+        rrule: a.rrule || null, recurrenceException: a.recurrenceException || null, enabled: a.enabled !== false,
     });
     const store = new DevExpress.data.CustomStore({
         key: 'id',
         load: async () => {
-            const jobs = await call('GET', api + '/jobs');
-            setPcs(jobs.map(j => j.job.runnerPc));
-            return jobs.map(j => Object.assign({}, j.job, { next: j.next, disabled: false }));
+            const all = await call('GET', '/schedules');
+            drawOff(all);
+            // DevExtreme keeps "disabled" for itself: a run that can't be opened.
+            return all.map(s => Object.assign({ disabled: false }, s));
         },
-        insert: a => call('POST', api + '/jobs', toRequest(a)).then(j => { say('Job added'); return j; }),
-        update: (id, a) => call('PUT', api + '/jobs/' + id, toRequest(a)).then(j => { say('Job saved'); return j; }),
-        remove: id => call('DELETE', api + '/jobs/' + id).then(() => say('Job deleted')),
-        onModifying: () => {},
+        insert: a => call('POST', '/schedules', toRequest(a)).then(s => { say('Added to the schedule'); return s; }),
+        update: (id, a) => call('PUT', '/schedules/' + id, toRequest(a)).then(s => { say('Saved'); return s; }),
+        remove: id => call('DELETE', '/schedules/' + id).then(() => say('Taken off the schedule')),
+        errorHandler: e => say(e.message, 'error'),
     });
-    store.on('modified', () => setTimeout(refreshSide, 300));
+    store.on('modified', () => setTimeout(refresh, 300));
+
+    // DevExtreme's form asks about meetings. This one asks which view, which tasks and when.
+    let form = null;
+    const fill = code => form?.getEditor('taskIds')?.option('dataSource', tasksOf(code));
+    const formItems = [
+        { name: 'mainGroup', items: [
+            { dataField: 'viewCode', label: { text: 'Custom View' }, editorType: 'dxSelectBox', validationRules: [{ type: 'required', message: 'Choose a Custom View' }],
+              editorOptions: { valueExpr: 'code', displayExpr: 'name', searchEnabled: true, noDataText: 'No Custom View has tasks yet. Add them in IntuiMetra Central.',
+                  onValueChanged: v => { if (v.event) form.updateData('taskIds', []); fill(v.value); } } },
+            { dataField: 'taskIds', label: { text: 'Tasks' }, editorType: 'dxTagBox',
+              editorOptions: { valueExpr: 'id', displayExpr: 'name', placeholder: 'Every task in the view', showSelectionControls: true, showClearButton: true } },
+            { name: 'dateGroup', items: ['dateIcon', { name: 'dateOptionsGroup', items: ['startDateGroup'] }] },
+            'repeatGroup',
+            { dataField: 'enabled', label: { text: 'On' }, editorType: 'dxSwitch' },
+            { itemType: 'simple', template: () => el('p', 'au-note', `It will run with the data ${window.intuiMetraScheduleUser} may see, because a run uses the data of whoever last saved it.`) },
+        ] },
+        'recurrenceGroup',
+    ];
+
+    // Our tooltip replaces DevExtreme's, and its bin with it. A repeating one asks: this run, or every run?
+    function remover(a, at) {
+        const b = el('button', 'au-remove', a.rrule && at ? 'Skip or remove' : 'Remove');
+        b.type = 'button';
+        const go = async e => {
+            e.stopPropagation();
+            scheduler.hideAppointmentTooltip();
+            if (a.rrule && at) scheduler.deleteRecurrence(a, new Date(at), 'dialog');
+            else if (await DevExpress.ui.dialog.confirm(el('div', null, `Take “${a.text}” off the schedule?`).outerHTML, 'Take off the schedule')) scheduler.deleteAppointment(a);
+        };
+        b.addEventListener('click', go);
+        return b;
+    }
 
     let scrolled = false;
     const scheduler = new DevExpress.ui.dxScheduler(document.getElementById('scheduler'), {
-        dataSource: store,
-        textExpr: 'name',
+        dataSource: { store, reshapeOnPush: true },
+        textExpr: 'text',
         startDateExpr: 'startLocal',
         endDateExpr: 'endLocal',
         recurrenceRuleExpr: 'rrule',
         recurrenceExceptionExpr: 'recurrenceException',
         dateSerializationFormat: 'yyyy-MM-ddTHH:mm:ss',
-        views: ['day', 'week', 'month', { type: 'timelineWeek', name: 'Timeline by PC', groups: ['runnerPc'], cellDuration: 120 }],
+        views: ['day', 'week', 'month', { type: 'agenda', name: 'List', agendaDuration: 14 }],
         currentView: 'week',
         firstDayOfWeek: 1,
         cellDuration: 30,
         showAllDayPanel: false,
         height: '100%',
-        resources: [{ fieldExpr: 'runnerPc', dataSource: [], label: 'Runner PC', useColorAsDefault: true }],
-        editing: { allowAdding: true, allowUpdating: true, allowDeleting: true, allowDragging: true, allowResizing: true },
-        appointmentTooltipTemplate: (model) => {
-            const a = model.appointmentData;
-            const el = document.createElement('div');
-            el.className = 'au-tip';
-            el.style.textAlign = 'left';
-            el.innerHTML = '<b></b><div class="v"></div><div class="o"></div>';
-            el.querySelector('b').textContent = a.name + (a.enabled === false ? ' (off)' : '');
-            el.querySelector('.v').textContent = (a.views || []).join(', ') + ' → ' + (a.format || 'pdf').toUpperCase();
-            el.querySelector('.o').textContent = (a.outputFolder || 'no folder set') + ' · ' + a.runnerPc;
-            return el;
+        editing: { allowAdding: true, allowUpdating: true, allowDeleting: true, allowDragging: true, allowResizing: false, form: { items: formItems } },
+        appointmentTooltipTemplate: model => {
+            const a = model.appointmentData, box = el('div', 'au-tip');
+            const at = new Date((model.targetedAppointmentData || a).startLocal);
+            box.append(el('b', null, a.text + (a.enabled === false ? ' (off)' : '')),
+                el('div', null, at.toLocaleString([], { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })),
+                el('div', null, 'With ' + a.runsAs + '’s data'), remover(a, (model.targetedAppointmentData || a).startLocal));
+            return box;
         },
         // Open at the current time of day, not midnight.
         onContentReady: e => {
@@ -100,99 +119,72 @@
             at.setHours(Math.max(0, at.getHours() - 1), 0, 0, 0);
             setTimeout(() => e.component.scrollTo(at), 50);
         },
-        onAppointmentRendered: e => { if (e.appointmentData.enabled === false) e.appointmentElement.classList.add('au-disabled'); },
-        onAppointmentFormOpening: e => {
-            const form = e.form;
-            const data = e.appointmentData;
-            if (!data.runnerPc && (thisPc || pcs[0])) data.runnerPc = thisPc || pcs[0].id;
-            if (!data.format) data.format = 'pdf';
-            if (data.enabled === undefined) data.enabled = true;
-            if (!data.name) data.name = '';
-            const items = form.option('items');
-            const main = items.find(i => i.name === 'mainGroup');
-            if (!main || main.items.some(i => i.name === 'imJob')) return;
-            // A job is an appointment with no "all day" and no description; its subject is its name.
-            const walk = list => list.forEach(i => {
-                if (i.name === 'subjectEditor') { i.label = Object.assign({}, i.label, { text: 'Job name' }); i.validationRules = [{ type: 'required', message: 'Give the job a name' }]; }
-                if (i.items) { i.items = i.items.filter(x => x.name !== 'allDayEditor' && x.name !== 'descriptionGroup'); walk(i.items); }
-            });
-            walk(items);
-            // The job's own settings, under DevExtreme's name, dates, repeat and runner PC.
-            main.items.push({
-                itemType: 'group', name: 'imJob', colCount: 2,
-                items: [
-                    { dataField: 'views', label: { text: 'Custom Views (run in this order)' }, colSpan: 2, editorType: 'dxTagBox',
-                      editorOptions: { dataSource: views, valueExpr: 'code', displayExpr: 'text', searchEnabled: true, showSelectionControls: true, applyValueMode: 'useButtons' },
-                      validationRules: [{ type: 'required', message: 'Choose at least one Custom View' }] },
-                    { dataField: 'format', label: { text: 'Export as' }, editorType: 'dxSelectBox', editorOptions: { dataSource: formats, valueExpr: 'id', displayExpr: 'text' } },
-                    { dataField: 'enabled', label: { text: 'On' }, editorType: 'dxSwitch' },
-                    { dataField: 'outputFolder', label: { text: 'Save files in (a folder on the runner PC, or a share)' }, colSpan: 2, editorType: 'dxTextBox',
-                      editorOptions: { placeholder: 'e.g. \\\\server\\reports\\daily' } },
-                ],
-            });
-            form.option('items', items);
+        onAppointmentRendered: e => {
+            const box = e.appointmentElement[0] || e.appointmentElement, time = box.querySelector('.dx-scheduler-appointment-content-date');
+            if (e.appointmentData.enabled === false) box.classList.add('au-disabled');
+            // A run has a start only. The calendar needs an end to draw it, but it means nothing here.
+            if (time) time.textContent = time.textContent.split(' - ')[0];
         },
+        onAppointmentFormOpening: opening,
     });
 
-    document.getElementById('newJob').addEventListener('click', () => {
+    // As it opens: what this server has now, and a new one is on.
+    function opening(e) {
+        form = e.form;
+        form.getEditor('viewCode')?.option('dataSource', views);
+        fill(form.option('formData.viewCode'));
+        if (form.option('formData.enabled') === undefined) form.updateData('enabled', true);
+        loadViews().then(() => { form.getEditor('viewCode')?.option('dataSource', views); fill(form.option('formData.viewCode')); }).catch(() => {});
+    }
+
+    const open = a => scheduler.showAppointmentPopup(a, !a.id);
+    document.getElementById('add').addEventListener('click', () => {
         const start = new Date();
         start.setMinutes(start.getMinutes() < 30 ? 30 : 60, 0, 0);
-        scheduler.showAppointmentPopup({ name: '', startLocal: start, endLocal: new Date(start.getTime() + 30 * 60000), runnerPc: thisPc || (pcs[0] && pcs[0].id), format: 'pdf', enabled: true }, true);
+        open({ startLocal: start, endLocal: new Date(start.getTime() + 30 * 60000) });
     });
+    document.getElementById('signout').addEventListener('click', async () => { await fetch('/api/session/signout', { method: 'POST' }); location.reload(); });
     document.getElementById('close').addEventListener('click', () => {
         if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage({ command: 'close' });
         else history.back();
     });
 
-    // ---- runners and runs ----
-    const fmt = t => {
-        if (!t) return '';
-        const d = new Date(t);
-        const today = new Date();
-        const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        return d.toDateString() === today.toDateString() ? time : d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ' + time;
+    // ---- beside the calendar ----
+    const show = (id, rows) => {
+        const box = document.getElementById(id);
+        box.hidden = rows.length === 0;
+        box.querySelector('.au-list').replaceChildren(...rows);
     };
-    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-
-    async function refreshSide() {
-        try {
-            const [runners, runs] = await Promise.all([call('GET', api + '/runners'), call('GET', api + '/runs?limit=40')]);
-            setPcs(runners.map(r => r.runner.pc));
-            const box = document.getElementById('runners');
-            box.replaceChildren();
-            if (!runners.length) box.append(el('div', 'au-empty', 'No automation runner has registered yet. It starts with Windows on each PC that runs jobs.'));
-            for (const r of runners) {
-                const card = el('div', 'au-runner');
-                const head = el('div', 'au-runner-head');
-                head.append(el('span', 'au-dot' + (r.online ? (r.runner.paused ? ' paused' : ' on') : '')), el('span', null, r.runner.pc),
-                    el('span', 'au-state', r.online ? (r.runningJob ? 'running ' + r.runningJob : r.runner.paused ? 'paused' : 'online') : 'offline'));
-                const dl = el('dl');
-                const row = (k, v, cls) => { if (v) dl.append(el('dt', null, k), el('dd', cls, v)); };
-                row('User', r.runner.userName);
-                row('Heartbeat', fmt(r.runner.lastHeartbeatLocal));
-                row('Next', r.nextJob ? r.nextJob + ' at ' + fmt(r.nextTime) : 'nothing planned');
-                row('Licence', r.runner.licenceStatus);
-                row('Version', r.runner.version);
-                row('Last failure', r.runner.lastFailure ? fmt(r.runner.lastFailureLocal) + ' ' + r.runner.lastFailure : null, 'au-failure');
-                card.append(head, dl);
-                box.append(card);
-            }
-            const list = document.getElementById('runs');
-            list.replaceChildren();
-            if (!runs.length) list.append(el('div', 'au-empty', 'No runs yet.'));
-            for (const run of runs) {
-                const row = el('div', 'au-run');
-                row.append(el('span', 'au-chip ' + run.status, run.status), el('span', 'au-run-job', run.jobName),
-                    el('span', 'au-run-time', fmt(run.startedLocal || run.occurrenceLocal) + (run.trigger === 'manual' ? ' · run now' : '') + (run.runnerPc ? ' · ' + run.runnerPc : '') + (run.userName ? ' · ' + run.userName : '')));
-                const msg = run.message || (run.files && run.files.join(', '));
-                if (msg) row.append(el('span', 'au-run-msg', msg));
-                list.append(row);
-            }
-        } catch (err) {
-            say('Could not read runners: ' + err.message, 'error');
-        }
+    // One that is off may have no day on the calendar any more, so it is always listed here.
+    function drawOff(all) {
+        show('off', all.filter(s => !s.enabled).map(s => {
+            const b = el('button', 'au-link', s.text);
+            b.type = 'button';
+            b.addEventListener('click', () => open(Object.assign({}, s)));
+            const row = el('div', 'au-off');
+            row.append(b, remover(s));
+            return row;
+        }));
     }
-    refreshSide();
-    setInterval(refreshSide, 15000);
-    window.intuiMetraAutomation = { scheduler, refreshSide };
+    const states = { queued: 'waiting', running: 'running', success: 'done', failed: 'failed', nothing: 'nothing to send', missed: 'missed' };
+    async function refresh() {
+        try {
+            const [runs, alerts] = await Promise.all([call('GET', '/runs?limit=40'), call('GET', '/events?open=true&limit=20')]);
+            show('alerts', alerts.map(a => { const p = el('p'); p.append(el('span', 'au-run-time', fmt(a.atLocal)), ' ', a.message); return p; }));
+            const list = document.getElementById('runs');
+            const rows = runs.map(r => {
+                const row = el('div', 'au-run');
+                row.append(el('span', 'au-chip ' + r.status, states[r.status] || r.status), el('span', 'au-run-job', r.viewName + ': ' + r.taskName),
+                    el('span', 'au-run-time', fmt(r.occurrenceLocal || r.startedLocal || r.queuedLocal) + (r.trigger === 'manual' ? ' · Run now' + (r.userName ? ', ' + r.userName : '') : '')));
+                const msg = r.status === 'success' ? r.files.join(', ') : r.message;
+                if (msg) row.append(el('span', 'au-run-msg', msg));
+                return row;
+            });
+            list.replaceChildren(...(rows.length ? rows : [el('div', 'au-empty', 'Nothing has run yet.')]));
+        } catch (err) { say(err instanceof TypeError ? 'IntuiMetra’s server isn’t answering. Trying again…' : 'The latest runs couldn’t be read: ' + err.message, 'error'); }
+    }
+    loadViews().catch(e => say(e.message, 'error'));
+    refresh();
+    setInterval(refresh, 15000);
+    window.intuiMetraSchedule = { scheduler, refresh };
 })();

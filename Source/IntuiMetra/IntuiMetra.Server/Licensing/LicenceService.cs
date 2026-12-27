@@ -5,7 +5,7 @@ namespace IntuiMetra.Server.Licensing;
 /// <summary>
 /// IntuiMetra's connection to the Licence Server (§8, M44). Every few minutes it checks the two
 /// licences (validate: no seat) and keeps their status for the status bar's key icon, About and
-/// the automation runner. It holds the seats: a viewer (browser) or Central asks for one when it
+/// the automation schedule. It holds the seats: a viewer (browser) or Central asks for one when it
 /// opens and keeps it with a light heartbeat; the server keeps each seat alive at the Licence
 /// Server and releases the ones whose page has gone quiet.
 /// <para>Seat holders (ClientID) until sign-in exists: a viewer is its device token (a cookie),
@@ -44,6 +44,9 @@ public sealed class LicenceService(LicenceServerClient ls, LicensingOptions opti
         : new(p, LicenceState.NotChecked, null, "Not checked yet", null, null, false, null, DateTime.Now, null);
 
     public bool Usable(Product p) => Status(p).Usable(options.Grace);
+
+    /// <summary>Straight after a start: it matters, and hasn't been checked.</summary>
+    public bool Unknown(Product p) => options.Enforce && Status(p).State == LicenceState.NotChecked;
 
     /// <summary>Whether this product may be used: always in Report mode (the spike's default).</summary>
     public bool Allowed(Product p) => !options.Enforce || Usable(p);

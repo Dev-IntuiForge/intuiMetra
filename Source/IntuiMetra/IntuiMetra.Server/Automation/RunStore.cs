@@ -12,7 +12,7 @@ public sealed record StepState(int Id, string Kind, string To, string Status = "
 public sealed record RunFile(string Name, string Format, long Bytes, int? Rows);
 
 public sealed record TaskRun(long Id, string ViewCode, string ViewName, int TaskId, string TaskName, string Trigger, string? RunAsUserId, string? UserName,
-    string Status, DateTime QueuedLocal, DateTime? StartedLocal, DateTime? FinishedLocal, string? Message, TaskItem Definition, List<StepState> Steps, List<RunFile> Files, string? KeptIn)
+    string Status, DateTime QueuedLocal, DateTime? StartedLocal, DateTime? FinishedLocal, string? Message, TaskItem Definition, List<StepState> Steps, List<RunFile> Files, string? KeptIn, DateTime? OccurrenceLocal)
 {
     public string? KeptIn { get; set; } = KeptIn;
 }
@@ -26,7 +26,7 @@ public sealed record RelayItem(long Id, DateTime AtUtc, string Code, string? Sub
 public sealed class RunStore(ServerSettings settings, ILogger<RunStore> log)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private const string Columns = "id, view_code, view_name, task_id, task_name, trigger, run_as_user_id, user_name, status, queued_local, started_local, finished_local, message, definition, steps, files, kept_in";
+    private const string Columns = "id, view_code, view_name, task_id, task_name, trigger, run_as_user_id, user_name, status, queued_local, started_local, finished_local, message, definition, steps, files, kept_in, occurrence_local";
 
     private NpgsqlConnection Open()
     {
@@ -57,7 +57,7 @@ public sealed class RunStore(ServerSettings settings, ILogger<RunStore> log)
         while (r.Read())
             list.Add(new TaskRun(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.GetString(4), r.GetString(5), N<string>(r, 6), N<string>(r, 7), r.GetString(8),
                 r.GetDateTime(9), N<DateTime?>(r, 10), N<DateTime?>(r, 11), N<string>(r, 12), JsonSerializer.Deserialize<TaskItem>(r.GetString(13), Json)!,
-                JsonSerializer.Deserialize<List<StepState>>(r.GetString(14), Json)!, JsonSerializer.Deserialize<List<RunFile>>(r.GetString(15), Json)!, N<string>(r, 16)));
+                JsonSerializer.Deserialize<List<StepState>>(r.GetString(14), Json)!, JsonSerializer.Deserialize<List<RunFile>>(r.GetString(15), Json)!, N<string>(r, 16), N<DateTime?>(r, 17)));
         return list;
     }
 
@@ -72,6 +72,29 @@ public sealed class RunStore(ServerSettings settings, ILogger<RunStore> log)
             VALUES (@v, @vn, @t, @tn, @tr, @ra, @u, @d) ON CONFLICT DO NOTHING RETURNING id
             """, ("v", viewCode), ("vn", viewName), ("t", task.Id), ("tn", task.Name), ("tr", trigger), ("ra", runAs), ("u", user)), "d", task);
         return cmd.ExecuteScalar() as long?;
+    }
+
+    /// <summary>The tasks a schedule has already run, or missed, for one of its times.</summary>
+    public HashSet<int> Dealt(long schedule, DateTime occurrence)
+    {
+        using var c = Open();
+        using var cmd = Command(c, "SELECT task_id FROM metra.task_run WHERE schedule_id = @s AND occurrence_local = @o", ("s", schedule), ("o", occurrence));
+        using var r = cmd.ExecuteReader();
+        var done = new HashSet<int>();
+        while (r.Read()) done.Add(r.GetInt32(0));
+        return done;
+    }
+
+    /// <summary>A planned run: waiting to start, or missed when there is a reason. False when the task is busy, or already dealt with.</summary>
+    public TaskRun? Planned(TaskSchedule s, string viewName, TaskItem task, DateTime occurrence, string? missed)
+    {
+        using var c = Open();
+        using var cmd = WithJson(Command(c, $"""
+            INSERT INTO metra.task_run (view_code, view_name, task_id, task_name, trigger, run_as_user_id, user_name, definition, schedule_id, occurrence_local, status, message, finished_local)
+            VALUES (@v, @vn, @t, @tn, 'schedule', @ra, @u, @d, @s, @o, @st, @m, CASE WHEN @st = 'missed' THEN localtimestamp(0) END) ON CONFLICT DO NOTHING RETURNING {Columns}
+            """, ("v", s.ViewCode), ("vn", viewName), ("t", task.Id), ("tn", task.Name), ("ra", s.RunAsUserId), ("u", s.UserName), ("s", s.Id), ("o", occurrence), ("st", missed is null ? "queued" : "missed")), "d", task);
+        cmd.Parameters.Add(new NpgsqlParameter("m", NpgsqlDbType.Text) { Value = (object?)missed ?? DBNull.Value });
+        return Read(cmd).FirstOrDefault();
     }
 
     /// <summary>The next run waiting, now marked as running.</summary>
@@ -119,10 +142,11 @@ public sealed class RunStore(ServerSettings settings, ILogger<RunStore> log)
         return Read(cmd).FirstOrDefault();
     }
 
-    public List<TaskRun> Runs(string viewCode, int? taskId, int limit)
+    /// <summary>The latest runs: a task's, a view's, or everything's.</summary>
+    public List<TaskRun> Runs(string? viewCode, int? taskId, int limit)
     {
         using var c = Open();
-        using var cmd = Command(c, $"SELECT {Columns} FROM metra.task_run WHERE view_code = @v AND (@t::int IS NULL OR task_id = @t) ORDER BY id DESC LIMIT @n", ("v", viewCode), ("t", taskId), ("n", limit));
+        using var cmd = Command(c, $"SELECT {Columns} FROM metra.task_run WHERE (@v::text IS NULL OR view_code = @v) AND (@t::int IS NULL OR task_id = @t) ORDER BY id DESC LIMIT @n", ("v", viewCode), ("t", taskId), ("n", limit));
         return Read(cmd);
     }
 
@@ -134,14 +158,14 @@ public sealed class RunStore(ServerSettings settings, ILogger<RunStore> log)
         return Read(cmd).ToDictionary(r => r.TaskId);
     }
 
-    /// <summary>Puts a task's latest run back in the queue, if it failed. Its finished steps aren't done again.
+    /// <summary>Puts a task's latest run back in the queue, if it failed. A time missed since then doesn't count as a run. Its finished steps aren't done again.
     /// RunAs: whose data to make the files from again, or null when they are still there.</summary>
     public bool Retry(long id, string? runAs, string? user)
     {
         using var c = Open();
         using var cmd = Command(c, """
             UPDATE metra.task_run r SET status = 'queued', queued_local = localtimestamp(0), run_as_user_id = coalesce(@a, run_as_user_id), user_name = coalesce(@u, user_name) WHERE id = @id AND status = 'failed'
-            AND NOT EXISTS (SELECT 1 FROM metra.task_run n WHERE n.view_code = r.view_code AND n.task_id = r.task_id AND n.id > r.id)
+            AND NOT EXISTS (SELECT 1 FROM metra.task_run n WHERE n.view_code = r.view_code AND n.task_id = r.task_id AND n.id > r.id AND n.status <> 'missed')
             """, ("id", id));
         cmd.Parameters.Add(new NpgsqlParameter("a", NpgsqlDbType.Text) { Value = (object?)runAs ?? DBNull.Value });
         cmd.Parameters.Add(new NpgsqlParameter("u", NpgsqlDbType.Text) { Value = (object?)(runAs is null ? null : user) ?? DBNull.Value });
@@ -187,13 +211,27 @@ public sealed class RunStore(ServerSettings settings, ILogger<RunStore> log)
         cmd.ExecuteNonQuery();
     }
 
-    /// <summary>What failed has now worked: its open alerts are cleared. Returns how many there were.</summary>
-    public int Clear(TaskRun run, string code)
+    /// <summary>What failed, or was missed, has now worked: its open alerts are cleared. Returns how many there were.</summary>
+    public int Clear(TaskRun run)
     {
         using var c = Open();
-        using var cmd = Command(c, "UPDATE metra.event_log SET cleared_local = localtimestamp(0) WHERE level = 'alert' AND cleared_local IS NULL AND code = @c AND subject = @s", ("c", code), ("s", Subject(run)));
+        using var cmd = Command(c, "UPDATE metra.event_log SET cleared_local = localtimestamp(0) WHERE level = 'alert' AND cleared_local IS NULL AND code IN ('TASK_FAILED', 'TASK_MISSED') AND subject = @s", ("s", Subject(run)));
         return cmd.ExecuteNonQuery();
     }
+
+    /// <summary>A schedule deleted or switched off can't put right the times it missed, so those alerts are closed.</summary>
+    public int ClearMissed(long schedule)
+    {
+        using var c = Open();
+        using var cmd = Command(c, """
+            UPDATE metra.event_log e SET cleared_local = localtimestamp(0) FROM metra.task_run r
+            WHERE r.id = e.run_id AND r.schedule_id = @s AND e.code = 'TASK_MISSED' AND e.level = 'alert' AND e.cleared_local IS NULL
+            """, ("s", schedule));
+        return cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>Alerts nobody has put right yet, newest first.</summary>
+    public List<LoggedEvent> OpenAlerts(int limit) => Events(null, true, limit, true);
 
     // ---- alerts to IntuiPortal ----
 
@@ -247,13 +285,13 @@ public sealed class RunStore(ServerSettings settings, ILogger<RunStore> log)
         return cmd.ExecuteNonQuery();
     }
 
-    public List<LoggedEvent> Events(long? runId, bool problemsOnly, int limit)
+    public List<LoggedEvent> Events(long? runId, bool problemsOnly, int limit, bool openAlerts = false)
     {
         using var c = Open();
         using var cmd = Command(c, """
             SELECT id, at_local, level, code, subject, message, run_id, step_id, user_name, cleared_local FROM metra.event_log
-            WHERE (@r::bigint IS NULL OR run_id = @r) AND (NOT @p OR level <> 'info') ORDER BY id DESC LIMIT @n
-            """, ("r", runId), ("p", problemsOnly), ("n", limit));
+            WHERE (@r::bigint IS NULL OR run_id = @r) AND (NOT @p OR level <> 'info') AND (NOT @a OR level = 'alert' AND cleared_local IS NULL) ORDER BY id DESC LIMIT @n
+            """, ("r", runId), ("p", problemsOnly), ("n", limit), ("a", openAlerts));
         using var r = cmd.ExecuteReader();
         var list = new List<LoggedEvent>();
         while (r.Read())

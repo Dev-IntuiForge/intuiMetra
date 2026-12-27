@@ -4,10 +4,10 @@ namespace IntuiMetra.Server.Auth;
 /// Which port serves what (M41, §7.2, §8.2a).
 /// <list type="bullet">
 /// <item><b>Main port</b> (browsers): the viewer. Central's pages and APIs are not found there.</item>
-/// <item><b>Admin port</b> (IntuiMetra Central and the automation runner): everything, behind the
+/// <item><b>Admin port</b> (IntuiMetra Central and the automation tray app): everything, behind the
 /// client certificate (checked by Kestrel) and the admin key. Central's pages (designer, Explore,
-/// Options, Automation) also need a signed-in ADMIN or DESIGNER; the management and runner APIs
-/// are called by Central's own code and the runner, which hold the certificate and key but no user.</item>
+/// Options, the schedule) also need a signed-in ADMIN or DESIGNER; the management API and the tray app's
+/// status are called by the programs themselves, which hold the certificate and key but no user.</item>
 /// </list>
 /// </summary>
 public static class PortGate
@@ -17,6 +17,8 @@ public static class PortGate
         ["/design", "/api/designer", "/explore", "/api/explore", "/api/picker", "/options", "/automation", "/packages", "/api/packages", "/api/tasks", "/api/manage", "/api/automation", "/api/admin"];
     /// <summary>Of those, the ones a person uses in Central's windows: a signed-in designer too.</summary>
     private static readonly string[] Designers = ["/design", "/api/designer", "/explore", "/api/explore", "/api/picker", "/options", "/automation", "/packages", "/api/packages", "/api/tasks"];
+    /// <summary>The schedule window is a program of its own, so its page has the sign-in form when nobody is signed in.</summary>
+    private const string SchedulePage = "/automation";
     private const string LocalKeyPath = "/api/admin/localkey";
     /// <summary>Under /api/manage, what stays open without a usable Central licence: applying one.</summary>
     private const string ApplyLicencePath = "/api/manage/licence";
@@ -35,7 +37,7 @@ public static class PortGate
             return;
         }
 
-        // The admin port: the certificate has passed. Central and the runner on the server's own PC
+        // The admin port: the certificate has passed. Central and the tray app on the server's own PC
         // fetch the key here; on other PCs the installer gives it to them.
         if (path.Equals(LocalKeyPath, StringComparison.OrdinalIgnoreCase))
         {
@@ -46,8 +48,8 @@ public static class PortGate
         if (!admin.KeyMatches(http)) { await Refuse(http, 401, "The admin key is missing or wrong."); return; }
 
         // Enforce with no usable Central licence (§8.2a): Central's pages and management refused; sign-in,
-        // the viewer (which shows the licence notice), About and Apply licence stay. The runner checks
-        // the licence itself, so its missed jobs are still recorded.
+        // the viewer (which shows the licence notice), About and Apply licence stay, and so does what the
+        // tray app shows. The schedule checks the licence itself, so its missed runs are still recorded.
         var licences = http.RequestServices.GetRequiredService<IntuiMetra.Server.Licensing.LicenceService>();
         if (!licences.Allowed(IntuiMetra.Server.Licensing.Product.Central)
             && (Under(path, Designers) || path.StartsWithSegments("/api/manage", StringComparison.OrdinalIgnoreCase) && !path.StartsWithSegments(ApplyLicencePath, StringComparison.OrdinalIgnoreCase)))
@@ -59,6 +61,7 @@ public static class PortGate
         if (Under(path, Designers))
         {
             var user = Session.User(http, http.RequestServices.GetRequiredService<UserStore>());
+            if (user is null && path.Equals(SchedulePage, StringComparison.OrdinalIgnoreCase)) { await next(); return; }
             if (user is null) { await Refuse(http, 401, "Sign in to IntuiMetra Central as a designer or administrator."); return; }
             if (!Session.MayUseCentral(user)) { await Refuse(http, 403, "Designing and Explore need designer access (a designer or administrator)."); return; }
         }

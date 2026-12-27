@@ -5,7 +5,7 @@ using System.Security.Cryptography.X509Certificates;
 namespace IntuiMetra.Shared;
 
 /// <summary>
-/// How IntuiMetra Central and the automation runner reach IntuiMetra Server's admin port (M41, §7.2):
+/// How IntuiMetra Central and the automation tray app reach IntuiMetra Server's admin port (M41, §7.2):
 /// with the client certificate issued for IntuiMetra Central and the admin key. Shared by both apps
 /// (linked into each project).
 /// <list type="bullet">
@@ -89,7 +89,7 @@ public sealed class AdminConnection
             if (r.StatusCode == HttpStatusCode.Forbidden)
                 throw new InvalidOperationException($"IntuiMetra Server is on another PC: the admin key must be installed here ({KeyFile}).");
             if (r.StatusCode == HttpStatusCode.NotFound)
-                throw new InvalidOperationException($"{Server} is IntuiMetra Server's browser port. IntuiMetra Central and the automation runner use its admin port (normally {DefaultAdminPort}).");
+                throw new InvalidOperationException($"{Server} is IntuiMetra Server's browser port. IntuiMetra Central and the automation tray app use its admin port (normally {DefaultAdminPort}).");
             r.EnsureSuccessStatusCode();
             _keyFromServer = true;
             return _key = (await r.Content.ReadFromJsonAsync<LocalKey>(ct))?.AdminKey ?? throw new InvalidOperationException("The server gave no admin key.");

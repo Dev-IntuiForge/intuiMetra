@@ -16,8 +16,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The admin port's certificate and key (M41), shared with the automation runner. -->
+    <!-- The admin port's certificate and key (M41), shared with the automation tray app. -->
     <Compile Include="..\Shared\AdminConnection.cs" Link="Shared\AdminConnection.cs" />
+    <Compile Include="..\Shared\WebViewSetup.cs" Link="Shared\WebViewSetup.cs" />
   </ItemGroup>
 
   <ItemGroup>

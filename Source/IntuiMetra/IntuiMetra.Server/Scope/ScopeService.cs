@@ -18,7 +18,7 @@ namespace IntuiMetra.Server.Scope;
 /// </summary>
 public sealed class ScopeService(ServerSettings settings, IHttpContextAccessor http, UserStore users, ILogger<ScopeService> log)
 {
-    /// <summary>Set by code that works for someone other than the request's user (an automation job).</summary>
+    /// <summary>Set by code that works for someone other than the request's user .</summary>
     public const string ItemKey = "intuimetra.scope";
 
     // Work with no request at all (a task the server runs): its token goes with the work, across threads.
@@ -35,8 +35,7 @@ public sealed class ScopeService(ServerSettings settings, IHttpContextAccessor h
         if (http.HttpContext is not { } ctx) return "";
         if (ctx.Items.TryGetValue(ItemKey, out var set) && set is string given) return given;
         var user = Session.User(ctx, users);
-        // The public PC session is a browser on the main port. On the admin port (Central, the runner)
-        // nobody signed in means no data: a runner's export names its job (whose user's scope applies).
+        // The public PC session is a browser on the main port. On the admin port nobody signed in means no data.
         if (user is null) return Session.IsCentral(ctx) ? "" : TokenForSites(null, "public");
         if (user.IsAdmin && Session.IsCentral(ctx) && _override.ContainsKey(user.Id)) return TokenForSites(null, "all");
         return TokenFor(user.Id);
@@ -53,9 +52,6 @@ public sealed class ScopeService(ServerSettings settings, IHttpContextAccessor h
         return new Done();
     }
     private sealed class Done : IDisposable { public void Dispose() => Working.Value = null; }
-
-    /// <summary>The token for every site.</summary>
-    public string AllSites() => TokenForSites(null, "all");
 
     /// <summary>The sites a user sees, or null for every site.</summary>
     public string[]? Sites(string userId)

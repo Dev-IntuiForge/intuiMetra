@@ -1,25 +1,26 @@
+using IntuiMetra.Shared;
+
 namespace IntuiMetra.Automation;
 
-// IntuiMetra automation runner — spike (design note M40).
-// A tray app, part of the Central install, started at Windows sign-in (by the installer, not
-// by itself). It runs this PC's automation jobs as the signed-in user, monitored by IntuiMetra
-// Server through its polls. One per user session.
-//   IntuiMetra.Automation.exe [serverUrl]
+// IntuiMetra automation: a tray app on the server's PC (M61, M65). It shows the automation schedule, what is next
+// and what went wrong. The server keeps the schedule and runs it, whether or not this is open.
+// Windows starts it at sign-in (the installer sees to that). One per user session: starting it again opens the schedule.
+//   IntuiMetra.Automation.exe [serverUrl] [--schedule]
 internal static class Program
 {
     [STAThread]
     private static void Main(string[] args)
     {
+        using var again = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\IntuiMetra.Automation.Open");
         using var single = new Mutex(true, @"Local\IntuiMetra.Automation", out var first);
-        if (!first) return;   // already running in this session
+        if (!first) { again.Set(); return; }
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) => Log.Write($"ERROR {e.Exception}");
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write($"FATAL {e.ExceptionObject}");
         ApplicationConfiguration.Initialize();
-        var server = new Uri(args.FirstOrDefault(a => a.StartsWith("http", StringComparison.OrdinalIgnoreCase)) ?? $"https://localhost:{IntuiMetra.Shared.AdminConnection.DefaultAdminPort}/");   // the admin port (M41)
-        var api = new RunnerApi(server);
-        Log.Write(api.Connection.Problem is { } problem ? $"Cannot reach the admin port: {problem}"
-            : $"Client certificate {api.Connection.Certificate!.Subject} ({api.Connection.Certificate.Thumbprint})");
-        Application.Run(new RunnerContext(api));
+        var server = new Uri(args.FirstOrDefault(a => a.StartsWith("http", StringComparison.OrdinalIgnoreCase)) ?? $"https://localhost:{AdminConnection.DefaultAdminPort}/");   // the admin port (M41)
+        var connection = new AdminConnection(server);
+        Log.Write($"Start: server {server}. " + (connection.Problem ?? $"Client certificate {connection.Certificate!.Subject} ({connection.Certificate.Thumbprint})"));
+        Application.Run(new TrayContext(connection, again, args.Contains("--schedule")));
     }
 }
