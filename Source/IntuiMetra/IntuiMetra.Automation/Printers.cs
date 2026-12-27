@@ -59,9 +59,10 @@ internal static partial class Printers
     }
 
     /// <summary>The printer to use. Name: none = this PC's default printer.</summary>
-    public static PcPrinter Find(int number, string? name, bool mayAsk)
+    public static PcPrinter Find(int number, string? name, bool mayAsk) => Pick(All(false), number, name, mayAsk);
+
+    private static PcPrinter Pick(List<PcPrinter> all, int number, string? name, bool mayAsk)
     {
-        var all = All(false);
         PcPrinter p;
         if (name is null)
         {
