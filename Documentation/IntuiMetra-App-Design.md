@@ -456,7 +456,7 @@ So a setting never holds a user's or a site's own value, only a name for it:
 - **Printers (Jeff, 2026-12-23):**
   - **Printer 1 is the default printer until the user defines otherwise,** so printing works with no setup. By default printer means the one on the PC doing the printing.
   - **Every user can define their own printers,** web viewer users included, not only Central's: a *My printers* page in the viewer.
-  - **An administrator sees and changes every user's printers in Central,** as back office work: on the user in Options → Users (§7.3b).
+  - **An administrator sees and changes every user's printers in Central,** as back office work. *Built as Options → Printers (M66), which also holds a designer's own, rather than on the user in Options → Users.*
   - **Running a view by hand is not automation (Jeff, 2026-12-23): printing is always previewed, so it can be redirected.** Only automation prints straight to a named printer.
 
     | | Run by hand | Automation |
@@ -665,8 +665,8 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 - **Printing and Office need a signed-in Windows user** (§5.4), so the tray app does those, on a PC that stays signed in. Those jobs depend on that PC.
 - **Folders are full network paths** (`\\server\share`): a service has no mapped drives, and its Windows account must be allowed to write there.
 - **Built 2026-12-26:** the task lists (below).
-- **Built 2026-12-27:** *Run now*, email and FTP (M62, M63), the server's schedule and the tray app that shows it (M65, below).
-- **Not built yet:** printing and Office in the tray app.
+- **Built 2026-12-27:** *Run now*, email and FTP (M62, M63), the server's schedule and the tray app that shows it (M65, below), and printing by the tray app (M66, below).
+- **Not built, and not defined:** Office. Emails, Excel files and folders no longer need it, so what an Office step should do is an open question (O-M27).
 
 **What a Custom View can send, and where (M60, Jeff 2026-12-26).** Defined in Central (built 2026-12-26), run by the server (M61; to folders, on *Run now*, built 2026-12-27).
 
@@ -683,7 +683,7 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 - **HTML is new, for a group's intranet:** a page with a fixed name that each run replaces. It shows when it was updated and reloads itself. *Note:* anyone who can open the folder sees it, with no sign-in and no seat.
 - **A Custom View has a list of named tasks,** as many as it needs, kept in its definition's `Custom` node (M56, §5.1a), so they travel with it.
 - **Email lists and FTP sites are kept separately, by name, for the site.** A task picks the name, so changing a list changes every task that uses it, and no password is in a dashboard.
-- **Running:** the server's schedule (M61). A schedule names a Custom View; the server reads that view's tasks and does them, and the tray app does the printing and Office ones.
+- **Running:** the server's schedule (M61). A schedule names a Custom View; the server reads that view's tasks and does them, and the tray app does the printing.
 - **Dates aren't automation's concern.** A dashboard and an Explore view each have their own starting range (M59, §5.12), and a run uses it. SQL that needs different dates doesn't use the parameters.
 - **Recommended:** *Copy task from another view*; when to send (always, only with rows, only with new rows); a task's link to an element survives renaming it; a run sees the data of the person who last saved the job (M50).
 
@@ -693,7 +693,7 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 3. **Steps, in the task's order:** email, FTP, copy to a folder, print. *Later:* a send-once confirmation, and custom steps (§6.4).
 4. **Finish:** the files move to the archive if every step worked, or to *Failed* if one didn't.
 
-*Built 2026-12-27: defining the files and steps, on the task form; running to folders, the archive and the event log ("Running tasks, as built", below). Not built: only with new rows, email, FTP, printing, send once.*
+*Built 2026-12-27: defining the files and steps, on the task form; running to folders, the archive and the event log ("Running tasks, as built", below). Built since: email and FTP (M63), printing (M66). Not built: only with new rows, send once.*
 - **These are M29's post-process steps,** not a second kind. A step runs when those before it succeeded, or failed with *carry on* ticked (`onFail="continue"`). A step that runs only on failure isn't needed: failures raise an alert (below).
 - **Which files a step takes** is a fixed rule: printing takes the PDFs, a web page goes only to folders, and everything else takes every file. The form says so when a step doesn't take them all.
 - **Retries** use the same files and start at the step that failed, so nothing is sent twice. So each step's result is logged by its id, which is never reused.
@@ -726,7 +726,7 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 **Running tasks, as built (2026-12-27).** *Run now* and *Results…* on each task in Central.
 - **One worker in the server** (`Automation/TaskRunner.cs`), one run at a time. A task already waiting or running can't be started again. It needs a valid IntuiMetra Central licence.
 - **A run sees the data of whoever pressed *Run now*** (M50), and stops if that user has since been removed or made inactive. An administrator's *All data* override doesn't carry over.
-- **A task that can't be done whole isn't started:** one with an email, FTP or print step, or *Only when there are new rows*, says so and makes no file.
+- **A task that can't be done whole isn't started:** one with *Only when there are new rows*, no mail server for its email step, or a Printer 2 its user hasn't chosen, says so and makes no file.
 - **Only with rows** counts an element's rows without its totals, so a grid holding nothing but a totals line isn't sent.
 - **A query that fails stops the task.** DevExpress would otherwise put the error in the file.
 - **Nothing is left out silently.** An Explore file holds up to 1,000,000 rows, and past that the task fails. It also fails if the saved view has something in its search box, a filter on the pivot, or a filter the server can't follow (such as a month ticked in a date column's list). Put those in the SQL. A filter that is switched off on the grid isn't applied.
@@ -806,13 +806,26 @@ An **automation job** is a schedule, an ordered list of Custom Views, the identi
   - **The licence:** nothing runs unless the site's Central licence is valid; times that pass meanwhile are missed, with the licence as the reason. After a restart it waits for the licence check rather than failing the run. No seat is taken.
 - **Times are local wall-clock times with no time zone,** so 07:00 stays 07:00 across daylight saving. A time in the hour skipped as daylight saving starts runs an hour later by the clock.
 - **Whose data: the person who last saved the schedule** (M50). The form and the calendar both say whose, and a drag or a skip that changes it says so. *Note:* a designer who changes a task or view that someone with wider access has scheduled gets that person's data sent.
-- **The tray app** (`IntuiMetra.Automation.exe`, on the server's PC): the next runs, the last results, what needs attention, and a message when something fails or is missed. It asks the server every 30 seconds with Central's certificate and key and no user, so it can only look. Closing it stops nothing.
+- **The tray app** (`IntuiMetra.Automation.exe`, on the server's PC): the next runs, the last results, what needs attention, and a message when something fails or is missed. It asks the server every 30 seconds with Central's certificate and key and no user, so it can't change anything. It also prints (M66); closed, print steps wait for it and everything else goes on.
 - **The schedule window,** opened from the tray icon: DevExtreme's Scheduler by day, week, month or as a list. Double-click to add, drag to move, *Skip or remove* on an item; a repeating one asks *this run* or *every run*. Dragging every run changes the time of day and keeps the first run's date; runs skipped or moved one by one stay so. Beside it: what needs attention, what is switched off, and the latest runs. A designer or administrator signs in each time it is opened.
 - **Central no longer has an Automation window.** Its task list shows each task's next run.
 - **DevExtreme writes removed runs and *End repeat* dates in UTC** though the times are local; the server turns both back into local time. A repeat ending "on 24 December" last runs on the 23rd, as the calendar shows. Its repeat editor can't say *last business day of the month*, though the server can run such a rule.
 - **Ical.Net** (5.2.4, MIT) works out the repeats: a third-party package the installer build must restore.
 - **Each site needs** `Database/automation_schedule.sql` before the newer server. It removes the spike's tables only if they hold no jobs or runs.
-- **Not built:** printing and Office in the tray app (next), starting it at sign-in (the installer's job), and *Run now* from the schedule window (it is in Central).
+- **Not built:** starting it at sign-in (the installer's job), and *Run now* from the schedule window (it is in Central).
+
+**Printing, as built (M66, 2026-12-27).** The server makes the PDF, and the tray app on the server's PC prints that file.
+- **What prints is our own PDF** (`PdfOutput`, M58): footer, orientation, page size, and every row of a view that is one grid. The tray app adds nothing and doesn't use DevExpress's dashboard printing. Compared on a three-page grid: the print matches the PDF page for page. A page larger than the paper is shrunk to fit.
+- **The run is parked, so nothing else waits.** At a print step the run becomes `parked` in `metra.task_run` and the worker goes on to other tasks. Once the step is over the run rejoins the queue and finishes as it was begun, even if the view has changed since. It survives a restart of the server.
+- **An hour** to be taken by the tray app, then the step has failed (`IntuiMetra:PrintWaitMinutes`). A tray app that takes it and then goes quiet for 5 minutes fails it too, saying it may have been printed.
+- **Never printed twice by itself.** Each file is noted once Windows has it, and *Try again* prints only the others. *Sent to* the printer is as far as any program can see: a paper jam isn't reported.
+- **Printer 1, 2 and 3** are each user's own (§5.1a), and a run uses those of the user it runs as. They are set in Options → *Printers*: your own, or anyone's for an administrator. Each is a printer on the server's PC, with a tray and paper if wanted (`metra.user_printer`). Not chosen, Printer 1 is that PC's default printer; Printer 2 or 3 stops the task before any file is made.
+- **Refused, with the reason:** a printer that asks for a file name (*Microsoft Print to PDF*, XPS, OneNote, fax), as its window would wait for ever; one that is missing or offline; and a **default** printer that belongs to a computer connected by remote desktop, so a site's reports don't come out at a support person's desk. Such a printer can still be chosen by name, and works only while that computer is connected.
+- **Access:** the tray app has no user and the files hold data, so the server answers only on its own PC (`/api/automation/work`), gives each step to one tray app with a token, and hands out only that run's PDFs. They are not saved to disk.
+- **Library:** `DevExpress.Document.Processor`, the same version as the server's DevExpress.
+- **Testing without paper:** `IntuiMetra.Automation.exe --print-to=FOLDER` prints to PDF files there.
+- **Database:** `Database/automation_printing.sql`, run as postgres after `automation_schedule.sql` and before the newer server.
+- **Not built:** *My printers* in the web viewer (nothing runs as a viewer's user), and a printed header or copies.
 
 ### 5.3 Pre- and post-process steps (M29)
 
@@ -1854,12 +1867,13 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M23 | Captions and translations: the picker saves captions in the dashboard (§4.10), but §4.8 translates only fields without one. Likely answer: a saved caption that equals a default is still translated, a typed one isn't. Also whether §4.8's load-time defaults are still wanted for fields added by hand |
 | O-M21 | Field picker (M54): whether default captions are for the whole site (as built) or each user's own; whether one caption for a field suits every view (*Units short* for negative stock also becomes the default in Stock on hand); whether field descriptions are translated as captions are |
 | O-M22 | Dates (built, M59, §5.12). Still open: a site setting for the first day of the week (Monday now), and fiscal periods. FQ360's hidden *Custom1* and *Custom2* were for a site's own ranges; left out for now (Jeff, 2026-12-26) |
+| O-M27 | Office in the tray app: what should a step do that the server's own email, Excel files and folders don't (for example run a workbook's macro, or fill a customer's template)? Needs Office on the server's PC |
 | O-M26 | Settled 2026-12-26: an Explore view keeps its task list in its own column, as the same XML node a dashboard has (§5.2) |
 | O-M24 | Data feeds (M55): which feeds run today and for whom; where the marketing opt-in is held in RP8 and RP9. Who delivers is settled: the server sends email and FTP (M61) |
 | O-M25 | On hold (Jeff, 2026-12-27): the client's own mail first. Sending through IntuiPortal and Postmark, and its price, is a future possibility (§5.11) |
 | O-M15 | Automation settings in a Custom View's Settings (M39): which settings, and how *Auto* shows progress and errors while it runs |
 | O-M17 | Active Directory sign-in (§7.3a): Windows (Negotiate) or LDAP, mapping by `DOMAIN\user` or by AD group; needs a domain to test |
-| O-M16 | The tray app (M65): for printing and Office only, since M61: can it work on a PC nobody is signed in to? (Task Scheduler's "run whether signed in or not" loses the desktop, printers and Office.) |
+| O-M16 | The tray app (M65, M66): for printing only, since M61: can it work on a PC nobody is signed in to? (Task Scheduler's "run whether signed in or not" loses the desktop, printers and Office.) |
 
 Closed: O-M20 (data scope, M50) on 2026-12-21; O-M3 (the viewer product name) by M24 and M32; WinForms design by M25 (web only); O-M18 (packaged view names: kept, `ud_` prefix, §5.6) and O-M19 (fixed obfuscated passwords for every login, §7.1) on 2026-12-20.
 
@@ -1872,7 +1886,7 @@ Closed: O-M20 (data scope, M50) on 2026-12-21; O-M3 (the viewer product name) by
 5. **Custom View table** and its manager in Central, including pre- and post-process steps.
 6. **Web viewer:** the selector, dashboard URLs, viewer-only, HTTPS, sign-in, floating seats, device tokens.
 7. **RP9 data agent input** (D82) with run logging (§6.7). *First slice built 2026-12-22: masters, receipts, POs and TOs (§6.1b). Next: vouchers, slips and adjustments, with stock movements.*
-8. **Automation (§5.2, M61):** task lists in Central (built 2026-12-26), files then steps, the event log, running to folders and the archive (M62, built 2026-12-27), email and FTP (M63, built 2026-12-27); alerts to IntuiPortal (M64) and the schedule with its tray app (M65), both built 2026-12-27; then in order: printing and Office in the tray app; only new rows; steps.
+8. **Automation (§5.2, M61):** task lists in Central (built 2026-12-26), files then steps, the event log, running to folders and the archive (M62, built 2026-12-27), email and FTP (M63, built 2026-12-27); alerts to IntuiPortal (M64) and the schedule with its tray app (M65), both built 2026-12-27; printing in the tray app (M66, built 2026-12-27); then in order: only new rows; steps. Office waits for O-M27.
 9. **Output layers:** map designer, formats (XML, fixed format), delivery (folder, FTP), confirmation, custom steps, dry run. First targets: RP9 ECM, then Shopify and SAP-style files.
 10. **Custom View packages:** export and import in Central, server-side import for canned installs, versions and conflict handling (§5.6).
 11. **AI agent tooling** on top of the validator.

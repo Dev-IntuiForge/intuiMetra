@@ -97,6 +97,9 @@ builder.Services.AddSingleton<IntuiMetra.Server.Automation.DestinationStore>();
 builder.Services.AddSingleton<IntuiMetra.Server.Automation.MailServerStore>();
 builder.Services.AddSingleton<IntuiMetra.Server.Automation.Sending>();
 builder.Services.AddSingleton<IntuiMetra.Server.Automation.RunStore>();
+// Printing (M66): done by the tray app, on each user's own Printer 1 to 3.
+builder.Services.AddSingleton<IntuiMetra.Server.Automation.PrinterStore>();
+builder.Services.AddSingleton<IntuiMetra.Server.Automation.TrayApp>();
 builder.Services.AddSingleton<IntuiMetra.Server.Automation.TaskRunner>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<IntuiMetra.Server.Automation.TaskRunner>());
 // The schedule (M65): starts them at their times, with nobody signed in.

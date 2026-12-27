@@ -59,7 +59,7 @@
         insert: a => call('POST', '/schedules', toRequest(a)).then(s => { say('Added to the schedule'); return s; }),
         update: (id, a, was = owners.get(id)) => call('PUT', '/schedules/' + id, toRequest(a)).then(s => {
             // A drag or a skip saves it too, and doesn't show the form's note about whose data it uses.
-            if (was && was !== s.runsAs) say(`Saved. It now runs with ${s.runsAs}’s data, not ${was}’s.`, 'warning');
+            if (was && was !== s.runsAs) say(`Saved. It now runs with ${s.runsAs}’s data and printers, not ${was}’s.`, 'warning');
             else say('Saved');
             return s;
         }),
@@ -81,7 +81,7 @@
             { name: 'dateGroup', items: ['dateIcon', { name: 'dateOptionsGroup', items: ['startDateGroup'] }] },
             'repeatGroup',
             { dataField: 'enabled', label: { text: 'On' }, editorType: 'dxSwitch' },
-            { itemType: 'simple', template: () => el('p', 'au-note', `It will run with the data ${window.intuiMetraScheduleUser} may see, because a run uses the data of whoever last saved it.`) },
+            { itemType: 'simple', template: () => el('p', 'au-note', `It will run with the data ${window.intuiMetraScheduleUser} may see, and print on their printers, because a run uses those of whoever last saved it.`) },
         ] },
         'recurrenceGroup',
     ];
@@ -138,7 +138,7 @@
             const at = new Date((model.targetedAppointmentData || a).startLocal);
             box.append(el('b', null, a.text + (a.enabled === false ? ' (off)' : '')),
                 el('div', null, at.toLocaleString([], { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })),
-                el('div', null, 'With ' + a.runsAs + '’s data'), remover(a, (model.targetedAppointmentData || a).startLocal));
+                el('div', null, 'With ' + a.runsAs + '’s data and printers'), remover(a, (model.targetedAppointmentData || a).startLocal));
             return box;
         },
         // Open at the current time of day, not midnight.
@@ -197,7 +197,7 @@
             return row;
         }));
     }
-    const states = { queued: 'waiting', running: 'running', success: 'done', failed: 'failed', nothing: 'nothing to send', missed: 'missed' };
+    const states = { queued: 'waiting', running: 'running', parked: 'waiting to print', success: 'done', failed: 'failed', nothing: 'nothing to send', missed: 'missed' };
     async function refresh() {
         try {
             const [runs, alerts] = await Promise.all([call('GET', '/runs?limit=40'), call('GET', '/events?open=true&limit=20')]);

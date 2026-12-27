@@ -80,7 +80,7 @@ public sealed class ScheduleStore(ServerSettings settings, CustomViewStore views
             if (all.Count == 0) throw new InvalidOperationException($"{view.Name} has no tasks yet. Add them in IntuiMetra Central.");
             if (chosen.FirstOrDefault(t => all.All(x => x.Id != t)) is var gone and not 0) throw new InvalidOperationException("One of its tasks has been deleted: choose again.");
             foreach (var t in all.Where(t => chosen.Length == 0 || chosen.Contains(t.Id!.Value)))
-                if (runner.Cant(view, t) is { } bad) throw new InvalidOperationException($"\u201C{t.Name}\u201D can't be scheduled. {bad}");
+                if (runner.Cant(view, t, user) is { } bad) throw new InvalidOperationException($"\u201C{t.Name}\u201D can't be scheduled. {bad}");
         }
 
         using var c = Open();

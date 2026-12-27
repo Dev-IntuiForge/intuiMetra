@@ -4,7 +4,7 @@ using NpgsqlTypes;
 
 namespace IntuiMetra.Server.Automation;
 
-/// <summary>A step's result in a run. Status: waiting, running, done, failed or skipped. Sent: the files that have
+/// <summary>A step's result in a run. Status: waiting, running, parked (the tray app is to do it), done, failed or skipped. Sent: the files that have
 /// already arrived at SentTo, so trying again doesn't send them there twice.</summary>
 public sealed record StepState(int Id, string Kind, string To, string Status = "waiting", string? Message = null, DateTime? At = null, List<string>? Sent = null, string? SentTo = null);
 
@@ -12,7 +12,8 @@ public sealed record StepState(int Id, string Kind, string To, string Status = "
 public sealed record RunFile(string Name, string Format, long Bytes, int? Rows);
 
 public sealed record TaskRun(long Id, string ViewCode, string ViewName, int TaskId, string TaskName, string Trigger, string? RunAsUserId, string? UserName,
-    string Status, DateTime QueuedLocal, DateTime? StartedLocal, DateTime? FinishedLocal, string? Message, TaskItem Definition, List<StepState> Steps, List<RunFile> Files, string? KeptIn, DateTime? OccurrenceLocal)
+    string Status, DateTime QueuedLocal, DateTime? StartedLocal, DateTime? FinishedLocal, string? Message, TaskItem Definition, List<StepState> Steps, List<RunFile> Files, string? KeptIn, DateTime? OccurrenceLocal,
+    DateTime? WaitUntilLocal, string? ClaimToken)
 {
     public string? KeptIn { get; set; } = KeptIn;
 }
@@ -26,7 +27,7 @@ public sealed record RelayItem(long Id, DateTime AtUtc, string Code, string? Sub
 public sealed class RunStore(ServerSettings settings, ILogger<RunStore> log)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private const string Columns = "id, view_code, view_name, task_id, task_name, trigger, run_as_user_id, user_name, status, queued_local, started_local, finished_local, message, definition, steps, files, kept_in, occurrence_local";
+    private const string Columns = "id, view_code, view_name, task_id, task_name, trigger, run_as_user_id, user_name, status, queued_local, started_local, finished_local, message, definition, steps, files, kept_in, occurrence_local, wait_until_local, claim_token";
 
     private NpgsqlConnection Open()
     {
@@ -57,7 +58,7 @@ public sealed class RunStore(ServerSettings settings, ILogger<RunStore> log)
         while (r.Read())
             list.Add(new TaskRun(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.GetString(4), r.GetString(5), N<string>(r, 6), N<string>(r, 7), r.GetString(8),
                 r.GetDateTime(9), N<DateTime?>(r, 10), N<DateTime?>(r, 11), N<string>(r, 12), JsonSerializer.Deserialize<TaskItem>(r.GetString(13), Json)!,
-                JsonSerializer.Deserialize<List<StepState>>(r.GetString(14), Json)!, JsonSerializer.Deserialize<List<RunFile>>(r.GetString(15), Json)!, N<string>(r, 16), N<DateTime?>(r, 17)));
+                JsonSerializer.Deserialize<List<StepState>>(r.GetString(14), Json)!, JsonSerializer.Deserialize<List<RunFile>>(r.GetString(15), Json)!, N<string>(r, 16), N<DateTime?>(r, 17), N<DateTime?>(r, 18), N<string>(r, 19)));
         return list;
     }
 
@@ -102,7 +103,7 @@ public sealed class RunStore(ServerSettings settings, ILogger<RunStore> log)
     {
         using var c = Open();
         using var cmd = Command(c, $"""
-            UPDATE metra.task_run SET status = 'running', started_local = localtimestamp(0), finished_local = NULL, message = NULL
+            UPDATE metra.task_run SET status = 'running', started_local = CASE WHEN wait_until_local IS NULL THEN localtimestamp(0) ELSE started_local END, finished_local = NULL, message = NULL
             WHERE id = (SELECT id FROM metra.task_run WHERE status = 'queued' ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING {Columns}
             """);
         return Read(cmd).FirstOrDefault();
@@ -119,8 +120,70 @@ public sealed class RunStore(ServerSettings settings, ILogger<RunStore> log)
     {
         Progress(run);
         using var c = Open();
-        using var cmd = Command(c, "UPDATE metra.task_run SET status = @s, message = @m, finished_local = localtimestamp(0) WHERE id = @id", ("id", run.Id), ("s", status), ("m", message));
+        using var cmd = Command(c, "UPDATE metra.task_run SET status = @s, message = @m, finished_local = localtimestamp(0), wait_until_local = NULL, claim_token = NULL, claimed_local = NULL WHERE id = @id", ("id", run.Id), ("s", status), ("m", message));
         cmd.ExecuteNonQuery();
+    }
+
+    // ---- parked: a step only the tray app can do (M66) ----
+
+    /// <summary>The run waits, up to a time, for the tray app to do its parked step. Everything in one go, so it
+    /// is never half parked.</summary>
+    public void Park(TaskRun run, DateTime until)
+    {
+        using var c = Open();
+        using var cmd = WithJson(WithJson(Command(c, "UPDATE metra.task_run SET status = 'parked', steps = @s, files = @f, kept_in = @k, wait_until_local = @w, claim_token = NULL, claimed_local = NULL WHERE id = @id AND status = 'running'",
+            ("id", run.Id), ("k", run.KeptIn), ("w", DateTime.SpecifyKind(until, DateTimeKind.Unspecified))), "s", run.Steps), "f", run.Files);
+        cmd.ExecuteNonQuery();
+    }
+
+    public bool AnyParked()
+    {
+        using var c = Open();
+        using var cmd = Command(c, "SELECT EXISTS (SELECT 1 FROM metra.task_run WHERE status = 'parked' AND claim_token IS NULL AND wait_until_local > localtimestamp)");
+        return cmd.ExecuteScalar() is true;
+    }
+
+    /// <summary>Gives the oldest parked run to one tray app, with the token it must show from then on.</summary>
+    public TaskRun? Claim()
+    {
+        using var c = Open();
+        using var cmd = Command(c, $"""
+            UPDATE metra.task_run SET claim_token = @t, claimed_local = localtimestamp
+            WHERE id = (SELECT id FROM metra.task_run WHERE status = 'parked' AND claim_token IS NULL AND wait_until_local > localtimestamp ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING {Columns}
+            """, ("t", Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16))));
+        return Read(cmd).FirstOrDefault();
+    }
+
+    /// <summary>Changes a parked run's steps while nothing else can. Change: true once the step is over, one way or
+    /// the other, and the run goes back to the server's own queue. Null when it is no longer parked, or no longer that tray app's.</summary>
+    public TaskRun? Unpark(long id, string? token, Func<TaskRun, bool> change)
+    {
+        using var c = Open();
+        using var t = c.BeginTransaction();
+        TaskRun? run;
+        using (var find = Command(c, $"SELECT {Columns} FROM metra.task_run WHERE id = @id AND status = 'parked' AND claim_token IS NOT DISTINCT FROM @t::text FOR UPDATE", ("id", id), ("t", token)))
+        {
+            find.Transaction = t;
+            run = Read(find).FirstOrDefault();
+        }
+        if (run is null) return null;
+        var over = change(run);
+        using (var save = WithJson(Command(c, "UPDATE metra.task_run SET steps = @s, claimed_local = localtimestamp, status = CASE WHEN @o THEN 'queued' ELSE status END, claim_token = CASE WHEN @o THEN NULL ELSE claim_token END WHERE id = @id",
+            ("id", id), ("o", over)), "s", run.Steps))
+        {
+            save.Transaction = t;
+            save.ExecuteNonQuery();
+        }
+        t.Commit();
+        return run;
+    }
+
+    /// <summary>Parked runs nobody took in time, and those whose tray app hasn't been heard from for a while.</summary>
+    public List<TaskRun> Overdue(TimeSpan silent)
+    {
+        using var c = Open();
+        using var cmd = Command(c, $"SELECT {Columns} FROM metra.task_run WHERE status = 'parked' AND (claim_token IS NULL AND wait_until_local <= localtimestamp OR claim_token IS NOT NULL AND claimed_local < localtimestamp - @q) ORDER BY id", ("q", silent));
+        return Read(cmd);
     }
 
     /// <summary>Runs the server was doing when it stopped. They aren't started again by themselves: a step may
@@ -160,13 +223,15 @@ public sealed class RunStore(ServerSettings settings, ILogger<RunStore> log)
 
     /// <summary>Puts a task's latest run back in the queue, if it failed. A time missed since then doesn't count as a run. Its finished steps aren't done again.
     /// RunAs: whose data to make the files from again, or null when they are still there.</summary>
-    public bool Retry(long id, string? runAs, string? user)
+    public bool Retry(TaskRun run, string? runAs, string? user)
     {
+        // What failed, or wasn't reached, is to be done now; what has already arrived stays noted.
+        var steps = run.Steps.Select(s => s.Status == "done" ? s : s with { Status = "waiting", Message = null }).ToList();
         using var c = Open();
-        using var cmd = Command(c, """
-            UPDATE metra.task_run r SET status = 'queued', queued_local = localtimestamp(0), run_as_user_id = coalesce(@a, run_as_user_id), user_name = coalesce(@u, user_name) WHERE id = @id AND status = 'failed'
+        using var cmd = WithJson(Command(c, """
+            UPDATE metra.task_run r SET status = 'queued', steps = @s, wait_until_local = NULL, claim_token = NULL, claimed_local = NULL, queued_local = localtimestamp(0), run_as_user_id = coalesce(@a, run_as_user_id), user_name = coalesce(@u, user_name) WHERE id = @id AND status = 'failed'
             AND NOT EXISTS (SELECT 1 FROM metra.task_run n WHERE n.view_code = r.view_code AND n.task_id = r.task_id AND n.id > r.id AND n.status <> 'missed')
-            """, ("id", id));
+            """, ("id", run.Id)), "s", steps);
         cmd.Parameters.Add(new NpgsqlParameter("a", NpgsqlDbType.Text) { Value = (object?)runAs ?? DBNull.Value });
         cmd.Parameters.Add(new NpgsqlParameter("u", NpgsqlDbType.Text) { Value = (object?)(runAs is null ? null : user) ?? DBNull.Value });
         return cmd.ExecuteNonQuery() == 1;
@@ -176,7 +241,7 @@ public sealed class RunStore(ServerSettings settings, ILogger<RunStore> log)
     public List<TaskRun> Expired(int days)
     {
         using var c = Open();
-        using var cmd = Command(c, $"SELECT {Columns} FROM metra.task_run WHERE kept_in IS NOT NULL AND status NOT IN ('queued', 'running') AND finished_local < localtimestamp - make_interval(days => @d) ORDER BY id LIMIT 500", ("d", days));
+        using var cmd = Command(c, $"SELECT {Columns} FROM metra.task_run WHERE kept_in IS NOT NULL AND status NOT IN ('queued', 'running', 'parked') AND finished_local < localtimestamp - make_interval(days => @d) ORDER BY id LIMIT 500", ("d", days));
         return Read(cmd);
     }
 

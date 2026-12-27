@@ -66,7 +66,7 @@ public sealed class Scheduler(ScheduleStore schedules, RunStore runs, CustomView
             var latest = late ? runs.Runs(view.Code, task.Id, 1).FirstOrDefault() : null;
             var missed = !late ? null
                 : !licensed ? $"the IntuiMetra Central licence wasn't valid ({licences.Status(Product.Central).Message})"
-                : latest is { Status: "queued" or "running" } ? "its last run was still going"
+                : latest is { Status: "queued" or "running" or "parked" } ? "its last run was still going"
                 : "IntuiMetra's server was off or asleep at the time, or couldn't reach its database";
             var run = runs.Planned(s, view.Name, task, time, missed is null ? null : $"Missed: {missed}.");
             if (run is null) { busy = true; continue; }   // still running from before: it gets its turn, up to the limit

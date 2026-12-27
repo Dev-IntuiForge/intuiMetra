@@ -121,6 +121,7 @@ public sealed class AdminConnection
             // Once more with a fresh key (the bodies sent here are JSON or bytes, which can be sent again).
             r.Dispose();
             var again = new HttpRequestMessage(request.Method, request.RequestUri) { Content = request.Content, Version = request.Version };
+            foreach (var h in request.Headers.Where(h => h.Key != KeyHeader)) again.Headers.TryAddWithoutValidation(h.Key, h.Value);
             again.Headers.Add(KeyHeader, await conn.GetKeyAsync(ct));
             return await base.SendAsync(again, ct);
         }

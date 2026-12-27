@@ -19,9 +19,9 @@ window.intuiMetraTasks = (function () {
     };
 
     // ---- runs ----
-    const states = { queued: 'Waiting to run', running: 'Running…', success: 'Done', failed: 'Failed', nothing: 'Nothing to send', missed: 'Missed' };
-    const stepStates = { waiting: 'not done', running: 'running', done: 'done', failed: 'failed', skipped: 'not done' };
-    const busy = r => r && (r.status === 'queued' || r.status === 'running');
+    const states = { queued: 'Waiting to run', running: 'Running…', parked: 'Waiting to print', success: 'Done', failed: 'Failed', nothing: 'Nothing to send', missed: 'Missed' };
+    const stepStates = { waiting: 'not done', running: 'running', parked: 'waiting', done: 'done', failed: 'failed', skipped: 'not done' };
+    const busy = r => r && ['queued', 'running', 'parked'].includes(r.status);
     const when = s => s ? new Date(s).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '';
     const size = n => n < 1024 ? `${n} bytes` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`;
     const lastRun = r => !r ? '' : busy(r) ? states[r.status] : `${states[r.status] || r.status} ${when(r.finishedLocal)}${r.status === 'failed' || r.status === 'missed' ? ': ' + r.message : ''}`;
@@ -39,7 +39,7 @@ window.intuiMetraTasks = (function () {
                     ${r === latest && r.status === 'failed' ? `<button type="button" data-retry="${r.id}" title="${r.files.length ? 'Uses the same files, and does only the steps that haven’t worked' : 'Makes the files again'}">Try again</button>` : ''}</div>
                 ${r.message ? `<p>${esc(r.message)}</p>` : ''}
                 ${r.files.length ? `<p>${r.files.map(f => `${esc(f.name)} (${f.rows != null ? f.rows.toLocaleString() + (f.rows === 1 ? ' row, ' : ' rows, ') : ''}${size(f.bytes)})`).join('<br>')}</p>` : ''}
-                ${r.steps.length ? `<ol>${r.steps.map(s => `<li>${esc(kinds[s.kind] || s.kind)}: ${esc(s.to)}, ${esc(stepStates[s.status] || s.status)}${s.status === 'done' && s.message ? '. ' + esc(s.message) : ''}</li>`).join('')}</ol>` : ''}
+                ${r.steps.length ? `<ol>${r.steps.map(s => `<li>${esc(kinds[s.kind] || s.kind)}: ${esc(s.to)}, ${esc(stepStates[s.status] || s.status)}${['done', 'parked'].includes(s.status) && s.message ? '. ' + esc(s.message) : ''}</li>`).join('')}</ol>` : ''}
                 ${r.keptIn && !busy(r) ? `<p class="im-form-note">Files kept in ${esc(r.keptIn)}</p>` : ''}</div>`;
             list.innerHTML = runs.map(row).join('') || '<p class="im-task-none">It hasn’t run yet.</p>';
             if (busy(runs[0])) setTimeout(() => { if (body.isConnected) draw().catch(e => { error.textContent = e.message; }); }, 1000);
@@ -207,6 +207,7 @@ window.intuiMetraTasks = (function () {
                     <button type="button" data-do="remove" title="Remove" aria-label="Remove step ${i + 1}"${last ? '' : ' disabled'}>×</button></span>
                     <div class="im-task-more">${s.kind === 'email' ? `<label>Subject<input data-in="subject" maxlength="200" autocomplete="off" value="${esc(s.subject)}"></label>
                         <label>Message<textarea data-in="body" rows="2">${esc(s.body)}</textarea></label>` : ''}
+                        ${s.kind === 'printer' ? '<p class="im-form-note">The automation app prints it on the server’s PC, on the printers of whoever the task runs as (Options → Printers). It waits up to an hour for that app.</p>' : ''}
                         <p class="im-form-note im-task-takes"></p>
                         ${i < last ? `<label class="im-check"><input type="checkbox" data-in="onFail"${s.onFail === 'continue' ? ' checked' : ''}> <span>If this fails, carry on with the next step</span></label>` : ''}</div>`;
                 const part = n => row.querySelector(`[data-in=${n}]`), kind = part('kind'), to = part('to');

@@ -7,7 +7,8 @@ namespace IntuiMetra.Server.Auth;
 /// <item><b>Admin port</b> (IntuiMetra Central and the automation tray app): everything, behind the
 /// client certificate (checked by Kestrel) and the admin key. Central's pages (designer, Explore,
 /// Options, the schedule) also need a signed-in ADMIN or DESIGNER; the management API and the tray app's
-/// status are called by the programs themselves, which hold the certificate and key but no user.</item>
+/// status and printing are called by the programs themselves, which hold the certificate and key but no user
+/// (printing only from the server's own PC).</item>
 /// </list>
 /// </summary>
 public static class PortGate

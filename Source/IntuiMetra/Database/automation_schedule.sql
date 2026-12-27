@@ -29,7 +29,7 @@ ALTER TABLE metra.task_run ADD COLUMN IF NOT EXISTS schedule_id bigint;
 ALTER TABLE metra.task_run ADD COLUMN IF NOT EXISTS occurrence_local timestamp;
 COMMENT ON COLUMN metra.task_run.occurrence_local IS 'The time it was planned for; NULL when someone chose Run now.';
 ALTER TABLE metra.task_run DROP CONSTRAINT IF EXISTS task_run_status_ck;
-ALTER TABLE metra.task_run ADD CONSTRAINT task_run_status_ck CHECK (status IN ('queued', 'running', 'success', 'failed', 'nothing', 'missed'));
+ALTER TABLE metra.task_run ADD CONSTRAINT task_run_status_ck CHECK (status IN ('queued', 'running', 'parked', 'success', 'failed', 'nothing', 'missed'));
 -- A planned time runs each task once, whatever restarts.
 CREATE UNIQUE INDEX IF NOT EXISTS task_run_occurrence_uq ON metra.task_run (schedule_id, task_id, occurrence_local) WHERE schedule_id IS NOT NULL;
 

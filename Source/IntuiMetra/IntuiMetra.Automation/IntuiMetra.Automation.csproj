@@ -17,6 +17,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Prints the server's PDFs (M66). The same DevExpress version as the server. -->
+    <PackageReference Include="DevExpress.Document.Processor" Version="25.2.12" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
   </ItemGroup>
 

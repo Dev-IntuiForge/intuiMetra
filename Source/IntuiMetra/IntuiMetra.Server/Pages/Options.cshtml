@@ -27,8 +27,7 @@
         <button type="button" data-section="signin">Sign-in</button>
         <div class="opt-group">Automation</div>
         <button type="button" data-section="automation">Where to send</button>
-        <div class="opt-group opt-later">Later</div>
-        <span class="opt-later-item">Printing</span>
+        <button type="button" data-section="printers">Printers</button>
     </nav>
 
     <main class="opt-main">
@@ -87,6 +86,11 @@
             <h1>Where to send</h1>
             <p class="opt-note">The email lists, FTP sites and folders this site's automation tasks use. A Custom View's task holds only the name, so a change here reaches every task that uses it. Tasks are set up in the designer and in Explore. Changes save straight away.</p>
             <div id="destinations"></div>
+        </section>
+        <section data-section="printers" hidden>
+            <h1>Printers</h1>
+            <p class="opt-note">A Custom View's task prints on <b>Printer 1</b>, <b>2</b> or <b>3</b>. Here each user says which printer that is. A task uses the printers of the user it runs as: whoever pressed Run now, or last saved its schedule. The automation app on the server's PC does the printing, so these are the printers of that PC.</p>
+            <div id="printers"></div>
         </section>
     </main>
 
@@ -150,6 +154,7 @@
 <script>window.intuiMetraPreviewCode = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.PreviewCode));</script>
 <script src="/js/dialog.js" asp-append-version="true"></script>
 <script src="/js/destinations.js" asp-append-version="true"></script>
+<script src="/js/printers.js" asp-append-version="true"></script>
 <script src="/js/options.js" asp-append-version="true"></script>
 <script src="/js/options-users.js" asp-append-version="true"></script>
 </body>

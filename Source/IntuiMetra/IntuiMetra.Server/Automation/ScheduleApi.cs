@@ -6,8 +6,8 @@ namespace IntuiMetra.Server.Automation;
 
 /// <summary>
 /// The schedule (M65). <c>/api/tasks/schedules</c>: the schedule window, for a signed-in designer.
-/// <c>/api/automation/status</c>: what the tray app shows. It has Central's certificate and key but no user, so it
-/// only reads, and names no data.
+/// <c>/api/automation/status</c>: what the tray app shows. It has Central's certificate and key but no user, so this
+/// only reads, and names no data. The printing it does is in <see cref="WorkApi"/>.
 /// </summary>
 public static class ScheduleApi
 {

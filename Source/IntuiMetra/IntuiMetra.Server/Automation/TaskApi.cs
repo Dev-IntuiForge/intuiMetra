@@ -87,9 +87,9 @@ public static class TaskApi
         // Every view's tasks, for Copy from another view.
         api.MapGet("/views", (DestinationStore store) => store.InUse().Select(v => new { v.View.Code, v.View.Name, tasks = v.Tasks.Select(t => new { t.Id, t.Name }) }));
 
-        api.MapGet("/views/{code}", (string code, CustomViewStore views, DestinationStore store, RunStore runs, Sending sending, ScheduleStore times) => Describe(Find(views, code), views, store, runs, sending, times));
+        api.MapGet("/views/{code}", (string code, CustomViewStore views, HttpContext http) => Describe(Find(views, code), http));
 
-        api.MapPut("/views/{code}", (string code, TaskItem task, CustomViewStore views, DestinationStore store, RunStore runs, Sending sending, ScheduleStore times) =>
+        api.MapPut("/views/{code}", (string code, TaskItem task, CustomViewStore views, HttpContext http, DestinationStore store) =>
         {
             var view = Find(views, code);
             var known = store.Known();
@@ -99,31 +99,65 @@ public static class TaskApi
                 if (TaskList.Problem(task, view.IsExplore, elements, known) is { } bad) throw new InvalidOperationException(bad);
                 TaskList.Save(settings, task, elements);
             });
-            return Describe(view, views, store, runs, sending, times);
+            return Describe(view, http);
         });
-        api.MapDelete("/views/{code}/{id:int}", (string code, int id, CustomViewStore views, DestinationStore store, RunStore runs, Sending sending, ScheduleStore times) =>
+        api.MapDelete("/views/{code}/{id:int}", (string code, int id, CustomViewStore views, HttpContext http) =>
         {
             var view = Find(views, code);
             views.EditSettings(view.Code, (settings, _) => TaskList.Delete(settings, id));
-            return Describe(view, views, store, runs, sending, times);
+            return Describe(view, http);
         });
-        api.MapPut("/views/{code}/order", (string code, OrderRequest req, CustomViewStore views, DestinationStore store, RunStore runs, Sending sending, ScheduleStore times) =>
+        api.MapPut("/views/{code}/order", (string code, OrderRequest req, CustomViewStore views, HttpContext http) =>
         {
             var view = Find(views, code);
             views.EditSettings(view.Code, (settings, _) => TaskList.Order(settings, req.Ids));
-            return Describe(view, views, store, runs, sending, times);
+            return Describe(view, http);
         });
-        api.MapPost("/views/{code}/copy", (string code, CopyRequest req, CustomViewStore views, DestinationStore store, RunStore runs, Sending sending, ScheduleStore times) =>
+        api.MapPost("/views/{code}/copy", (string code, CopyRequest req, CustomViewStore views, HttpContext http) =>
         {
             var view = Find(views, code);
             var from = Find(views, req.From);
             var same = from.Code == view.Code;
             var source = views.Settings(from.Code);
             views.EditSettings(view.Code, (settings, dashboard) => TaskList.Copy(settings, source, req.TaskId, same, TaskList.Elements(dashboard)));
-            return Describe(view, views, store, runs, sending, times);
+            return Describe(view, http);
         });
         MapRuns(api);
         ScheduleApi.Map(app, api);
+        WorkApi.Map(app);
+        MapPrinters(api);
+    }
+
+    /// <summary>Each user's Printer 1 to 3 (M66): their own, or anyone's for an administrator. Only people who use
+    /// Central plan automation, so only they are listed.</summary>
+    private static void MapPrinters(RouteGroupBuilder api)
+    {
+        static AppUser Whose(string? id, HttpContext http, UserStore users)
+        {
+            var me = Session.User(http, users) ?? throw new InvalidOperationException("Sign in first.");
+            if (string.IsNullOrEmpty(id) || id == me.Id) return me;
+            if (!me.IsAdmin) throw new InvalidOperationException("Only an administrator can change someone else's printers.");
+            return users.Get(id) ?? throw new KeyNotFoundException("That user has been deleted.");
+        }
+        api.MapGet("/printers", (string? user, HttpContext http, UserStore users, PrinterStore printers, TrayApp tray) =>
+        {
+            var who = Whose(user, http, users);
+            var now = tray.Now;
+            return new
+            {
+                user = new { who.Id, name = who.DisplayName },
+                users = Session.MayManageUsers(http, users) ? users.All().Where(u => u.Active && Session.MayUseCentral(u)).Select(u => new { u.Id, name = u.DisplayName }) : [new { who.Id, name = who.DisplayName }],
+                printers = printers.Of(who.Id), pc = Environment.MachineName, app = new { now.Running, now.User }, available = now.Printers,
+            };
+        });
+        api.MapPut("/printers", (string? user, UserPrinter[] list, HttpContext http, UserStore users, PrinterStore printers, ILogger<PrinterStore> log) =>
+        {
+            var who = Whose(user, http, users);
+            var me = Session.User(http, users)!.Login;
+            printers.Save(who.Id, list, me);
+            log.LogInformation("Automation: {User} set {Whose} printers: {Printers}", me, who.Login, string.Join("; ", list.Where(p => !string.IsNullOrWhiteSpace(p.Printer)).Select(p => $"{p.Number} = {p.Printer}")));
+            return Results.NoContent();
+        });
     }
 
     private static void MapRuns(RouteGroupBuilder api)
@@ -156,8 +190,11 @@ public static class TaskApi
     private static CustomViewInfo Find(CustomViewStore views, string code) =>
         views.Get(code) ?? throw new KeyNotFoundException($"Custom View '{code}' does not exist");
 
-    private static object Describe(CustomViewInfo view, CustomViewStore views, DestinationStore store, RunStore runs, Sending sending, ScheduleStore times)
+    private static object Describe(CustomViewInfo view, HttpContext http)
     {
+        T Get<T>() where T : notnull => http.RequestServices.GetRequiredService<T>();
+        var (views, store, runs, runner, times) = (Get<CustomViewStore>(), Get<DestinationStore>(), Get<RunStore>(), Get<TaskRunner>(), Get<ScheduleStore>());
+        var me = Session.User(http, Get<UserStore>());
         var dashboard = view.IsExplore ? null : views.Load(view.Code);
         var elements = TaskList.Elements(dashboard);
         var known = store.Known();
@@ -175,7 +212,7 @@ public static class TaskApi
                 // Elements by the name they have now.
                 task = t with { Outputs = t.Outputs!.Select(o => o.Source == "element" && TaskList.Find(o, elements) is { } e ? o with { Ref = e.Ref, Caption = e.Caption } : o).ToList() },
                 problem = TaskList.Problem(t, view.IsExplore, elements, known),
-                notYet = TaskList.Problem(t, view.IsExplore, elements, known) is null ? TaskList.NotYet(t) ?? sending.NotReady(t) : null,
+                notYet = TaskList.Problem(t, view.IsExplore, elements, known) is null ? runner.NotReady(t, me) : null,
                 last = latest.TryGetValue(t.Id!.Value, out var run) ? Show(run) : null,
                 next = next.TryGetValue(t.Id.Value, out var at) ? at : (DateTime?)null,
             }),

@@ -12,8 +12,9 @@ public sealed record Status(LicenceState Licence, NextRun[] Next, RecentRun[] Re
 
 /// <summary>
 /// The icon beside the clock (M65): what runs next, what ran, and a message when something needs attention. It asks
-/// the server every 30 seconds, with Central's certificate and key and no user, so it can only look. Changing the
-/// schedule, or running something now, needs someone signed in, in the schedule window. Closing this stops nothing.
+/// the server every 30 seconds, with Central's certificate and key and no user, so it can't change anything. Changing the
+/// schedule needs someone signed in, in the schedule window. It also prints what the server's tasks print (M66):
+/// closed, print steps wait for it, and everything else goes on.
 /// </summary>
 public sealed class TrayContext : ApplicationContext
 {
@@ -26,21 +27,24 @@ public sealed class TrayContext : ApplicationContext
     private readonly ToolStripMenuItem _recent = new("Last results");
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 30_000 };
     private readonly RegisteredWaitHandle _again;
+    private readonly PrintWork _work;
     private ScheduleWindow? _window;
     private long? _seen;          // the newest alert already shown, or there when it started
     private bool _asking;
     private string? _said;
 
-    public TrayContext(AdminConnection connection, WaitHandle again, bool openSchedule)
+    public TrayContext(AdminConnection connection, WaitHandle again, bool openSchedule, string? printTo)
     {
         _connection = connection;
         _http = connection.CreateClient(TimeSpan.FromSeconds(20));
+        _work = new PrintWork(connection, printTo);
+        if (printTo is not null) Log.Write($"Testing: printing to files in {printTo}");
         var open = new ToolStripMenuItem("Open the schedule…", null, (_, _) => OpenSchedule()) { Font = new Font(SystemFonts.MenuFont!, FontStyle.Bold) };
         var menu = new ContextMenuStrip();
         menu.Items.AddRange([
             open, _status, new ToolStripSeparator(), _alerts, _next, _recent, new ToolStripSeparator(),
             new ToolStripMenuItem("Open this app’s log", null, (_, _) => OpenLog()),
-            new ToolStripMenuItem("Exit", null, (_, _) => ExitThread()) { ToolTipText = "The server carries on running the schedule" },
+            new ToolStripMenuItem("Exit", null, (_, _) => ExitThread()) { ToolTipText = "The server carries on running the schedule, but nothing is printed until this is started again" },
         ]);
         foreach (var m in new[] { _next, _recent }) Fill(m, []);
         _tray = new NotifyIcon { Icon = AppIcon(SystemInformation.SmallIconSize), Text = "IntuiMetra automation", ContextMenuStrip = menu, Visible = true };
@@ -81,6 +85,7 @@ public sealed class TrayContext : ApplicationContext
             var s = (await _http.GetFromJsonAsync<Status>("api/automation/status"))!;
             Say("The server is answering");
             Show(s);
+            await _work.LookAsync();
         }
         catch (Exception ex)
         {
@@ -94,6 +99,7 @@ public sealed class TrayContext : ApplicationContext
     private void Show(Status s)
     {
         State(!s.Licence.Allowed && !s.Licence.Unknown ? "Nothing runs: " + s.Licence.Message
+            : _work.Now is { } printing ? "Printing " + printing
             : s.Recent.FirstOrDefault(r => r.Status == "running") is { } now ? "Running " + now.What
             : s.Alerts.Length > 0 ? $"{s.Alerts.Length} need{(s.Alerts.Length == 1 ? "s" : "")} attention"
             : s.Next.Length > 0 ? $"Next: {When(s.Next[0].At)}, {s.Next[0].What}" : "Nothing is scheduled");
@@ -125,7 +131,7 @@ public sealed class TrayContext : ApplicationContext
 
     private static string When(DateTime t) => t.Date == DateTime.Today ? t.ToString("HH:mm") : t.Date == DateTime.Today.AddDays(1) ? $"Tomorrow {t:HH:mm}" : t.ToString("ddd d MMM HH:mm");
 
-    private static string Word(string status) => status switch { "success" => "done", "nothing" => "nothing to send", "queued" => "waiting", _ => status };
+    private static string Word(string status) => status switch { "success" => "done", "nothing" => "nothing to send", "queued" => "waiting", "parked" => "waiting to print", _ => status };
 
     private static void Fill(ToolStripMenuItem menu, IEnumerable<ToolStripItem> items)
     {
@@ -159,6 +165,7 @@ public sealed class TrayContext : ApplicationContext
         _tray.Visible = false;
         _tray.Dispose();
         _http.Dispose();
+        _work.Dispose();
         base.ExitThreadCore();
     }
 }

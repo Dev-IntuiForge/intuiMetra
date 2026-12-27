@@ -25,7 +25,7 @@ html, body { height: 100%; margin: 0; font: 13px "Segoe UI", system-ui, sans-ser
 .au-chip.success { background: #2e7d32; color: #fff; }
 .au-chip.failed { background: var(--im-error); color: #fff; }
 .au-chip.missed { background: #8a5a00; color: #fff; }
-.au-chip.running { background: var(--im-primary); color: var(--im-primary-fg); }
+.au-chip.running, .au-chip.parked { background: var(--im-primary); color: var(--im-primary-fg); }
 .au-disabled { opacity: .5; }
 
 .au-user { color: var(--im-muted); }
