@@ -284,11 +284,11 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
   - **Not filtered (master data):** `core.site`, and `customer`, `employee` and `site_identifier` although they carry a location; like the hierarchy lists, everyone sees them.
   - **Not built:** an AI agent in the page (§4.5's tooling isn't built), Explore views in automation, owners and settings after the first save (Save as chooses them), column captions (M37), and paging through more than 100,000 rows.
 
-### 4.9a Data Sets: Explore's successor (M68, Jeff 2026-12-29; not built)
+### 4.9a Data Sets: Explore's successor (M68, Jeff 2026-12-29; step 1 built the same day)
 
 **Jeff:** Explore should use database views as its source, as dashboards do, with named layouts that can be loaded again. A saved view is then there for future dashboards. It should support master and detail, such as an invoice with its items and its tenders, which suits JSON and XML; the Custom View restores the whole setup. Detail views get their own prefix, `DET_` and not `UD_`, and don't repeat header fields that aren't needed. The query builder can link the parts into a more detailed, or simpler, flat view.
 
-**Today** *Save* keeps SQL and one layout where dashboards can't see it, and *Save as view* makes a `ud_` view with no layout. A Data Set replaces both.
+**In Explore** *Save* kept SQL and one layout where dashboards couldn't see it, and *Save as view* made a `ud_` view with no layout. A Data Set replaces both. **What is built is under "Step 1 as built", at the end of this section;** the rest is still to come. Elsewhere in this document, *Explore* and *Explore view* mean *Data Sets* and *Data Set*.
 
 | Word | Means |
 |---|---|
@@ -347,14 +347,29 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 
 **Ready-made (recommended):** IntuiMetra supplies an Invoices Data Set, with separate invoice, items and tenders views, to start from. `report.sales_rows` and the other mixed document views (M51) stay as they are, for dashboards.
 
-**Existing Explore views:** the development site has none. Any elsewhere would be converted: the SQL to a view, its layout to one called *Default*.
+**Existing Explore views:** the development site has none. Any elsewhere open as Data Sets with their layout called *Default*, and their SQL becomes a view the next time they are saved.
 
 **Order to build:**
-1. Views and named layouts, dates, the new name, tasks that name a layout.
+1. Views and named layouts, dates, the new name, tasks that name a layout. *Built 2026-12-29.*
 2. Details on screen.
 3. Nested JSON and XML, with new rows.
 4. Flat views.
 5. The query builder.
+
+**Step 1 as built (2026-12-29)**
+- **Saving:** new or changed SQL is saved as a `ud_` view, named after the Data Set unless someone types another name. The SQL is kept once, with the view.
+  - SQL that is only `SELECT * FROM report.x` uses that view as it is, IntuiMetra's own included. Changing it later makes a view of the site's own.
+  - SQL that uses the date parameters stays in the Data Set, and dashboards can't use it. A Data Set that already has a view can't be changed to such SQL; *Save as* keeps it in a new one.
+- **Changing a view that is used elsewhere** names the dashboards and Data Sets, and the columns they would lose, then asks. It was refused before when the columns changed. Another database view that depends on it still stops a change of columns.
+- **Layouts:** choose, save as new, rename, open with this one, delete. Layouts can be saved while the view itself is read-only. Two designers saving different layouts don't undo each other.
+- **When the view and a layout differ:** what is gone is taken out of the layout on screen, with a note, and a new column is hidden until it is ticked. While the SQL is being changed, new columns show straight away. **A task doesn't guess:** a column its layout doesn't know is left out of the file, and one its layout uses that has gone stops the task with a message.
+- **Dates:** the date column belongs to the Data Set and the range to each layout. A time on the last day counts. *Undefined Date Range* applies no condition, so rows without a date stay. Running only part of the SQL applies no dates and leaves the layout alone.
+- **Tasks** choose a layout, the first one unless changed. Copied to another Data Set, a task looks for a layout of the same name. Changing a task's layout doesn't make it forget the rows it has sent.
+- **The list of views** replaces *My views*: right-click to use one in a new Data Set, copy one of IntuiMetra's, set read-only, show in or hide from dashboards, or delete.
+- **Deleting a Data Set** offers to delete its view as well when nothing else uses it.
+- **Packages** carry the view, date column, layouts and *Show in dashboards*. Such a package is format 2, which an older IntuiMetra refuses with a message to update. A package without any of it is still format 1.
+- **Kept as they were:** the saved kind `explore`, `/explore` and `/api/explore`. Only the wording changed.
+- **Database:** `Database/data_sets.sql`, run before the newer server starts. `metra.custom_view` gets `main_view` and `date_column`, layouts stay together in `layout_json`, and `metra.ud_view` gets `show_in_dashboards`.
 
 ### 4.10 The field picker: results from a canned query (M54, Jeff 2026-12-22; first slice built the same day)
 
@@ -1972,7 +1987,7 @@ Closed: O-M20 (data scope, M50) on 2026-12-21; O-M3 (the viewer product name) by
 9. **Output layers:** map designer, formats (XML, fixed format), delivery (folder, FTP), confirmation, custom steps, dry run. First targets: RP9 ECM, then Shopify and SAP-style files.
 10. **Custom View packages:** export and import in Central, server-side import for canned installs, versions and conflict handling (§5.6).
 11. **AI agent tooling** on top of the validator.
-11a. **Explore (§4.9):** *spike built 2026-12-20*: the reader's `core` grant and the author login (§7.1a), the SQL editor and grid, Explore Custom Views, Save as view. Next: Data Sets, its successor (M68, §4.9a), in the order given there; the AI agent in the page.
+11a. **Explore (§4.9), now Data Sets (§4.9a, step 1 built 2026-12-29):** *spike built 2026-12-20*: the reader's `core` grant and the author login (§7.1a), the SQL editor and grid, Explore Custom Views, Save as view. Next: Data Sets, its successor (M68, §4.9a), in the order given there; the AI agent in the page.
 11b. **The field picker (§4.10):** first slice: `sales_daily` and `on_hand`, the two lists, a grid in the designer.
 12. **Licensing outside IntuiMetra:**
     - **SOLO:** create the IntuiMetra Central product option (floating).

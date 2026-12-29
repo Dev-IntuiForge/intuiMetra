@@ -102,6 +102,9 @@ public static class DateRanges
         p.ReplaceWith(fresh);
     }
 
+    /// <summary>The range that leaves nothing out.</summary>
+    public static bool IsEvery(Period p) => Named(p.Range) == "Undefined Date Range";
+
     // As report.period_bounds reads a name: any case, any spaces (FlexQuery 360 has a double space in some).
     private static string? Named(string? name) =>
         string.Join(' ', (name ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) is var plain

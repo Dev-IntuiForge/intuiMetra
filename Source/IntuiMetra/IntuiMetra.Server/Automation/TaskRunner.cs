@@ -61,7 +61,7 @@ public sealed class TaskRunner(RunStore store, SentRows memory, CustomViewStore 
 
     /// <summary>Why a task can't run as it is for this user, or null.</summary>
     public string? Cant(CustomViewInfo view, TaskItem task, AppUser? user) =>
-        TaskList.Problem(task, view.IsExplore, view.IsExplore ? [] : TaskList.Elements(views.Load(view.Code)), places.Known()) ?? NotReady(task, user);
+        TaskList.Problem(task, view.IsExplore, view.IsExplore ? [] : TaskList.Elements(views.Load(view.Code)), places.Known(), view.IsExplore ? views.LoadExplore(view.Code)?.Layouts : null) ?? NotReady(task, user);
 
     /// <summary>Why a task that is set up properly can't run here, for this user, yet.</summary>
     public string? NotReady(TaskItem task, AppUser? user) => sending.NotReady(task) ?? (user is null ? null : printers.NotReady(task, new(user.Id, user.DisplayName)));
@@ -220,10 +220,11 @@ public sealed class TaskRunner(RunStore store, SentRows memory, CustomViewStore 
         using var _ = scope.WorkFor(id);
         if (view.IsExplore)
         {
-            var saved = views.LoadExplore(view.Code) ?? throw new InvalidOperationException("The view has no SQL.");
-            var data = explore.Run(saved.Sql, period: ExploreFiles.Dates(saved.Layout), forFile: true);
+            var saved = views.LoadExplore(view.Code) ?? throw new InvalidOperationException("The Data Set has been deleted.");
+            var layout = TaskList.Layout(task, saved.Layouts) ?? throw new InvalidOperationException($"The Data Set has no layout called \u201C{task.LayoutName}\u201D any more. Edit the task and choose another.");
+            var data = explore.Run(saved.Query, period: ExploreFiles.Dates(layout.Layout), forFile: true, dateColumn: saved.DateColumn);
             if (data.Truncated) throw new InvalidOperationException($"The query returns more than {ExploreService.FileRows:N0} rows. Narrow it down: a file is never cut short.");
-            var shaped = ExploreFiles.Shape(data, saved.Layout);
+            var shaped = ExploreFiles.Shape(data, layout.Layout);
             if (task.When == "rows" && shaped.Count == 0) return Nothing(run);
             if (task.OnlyNew)
             {

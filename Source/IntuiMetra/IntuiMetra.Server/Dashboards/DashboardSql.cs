@@ -36,7 +36,7 @@ public static class DashboardSql
     public static string? Check(string? sql)
     {
         if (SqlText.CheckSingle(sql, out var body) is { } bad)
-            return bad.StartsWith("Explore runs one statement") ? "A dashboard's SQL must be one statement: remove the semicolon between statements." : bad;
+            return bad.StartsWith("Only one statement runs") ? "A dashboard's SQL must be one statement: remove the semicolon between statements." : bad;
         var first = FirstWord(body);
         return Queries.Contains(first, StringComparer.OrdinalIgnoreCase) || first == "("
             ? null

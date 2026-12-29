@@ -96,7 +96,7 @@
         const owners = await call('GET', '/api/manage/owners').catch(() => []);
         const sel = $('owners');
         sel.innerHTML = '';
-        sel.append(new Option('Everyone (published); Explore views only me', ''));
+        sel.append(new Option('Everyone (published); Data Sets only me', ''));
         for (const o of owners) sel.append(new Option(`${o.key} \u2014 ${o.name} (${o.kind})`, o.key));
     }
 
@@ -146,7 +146,7 @@
             const p = picked.cv.get(v.code);
             const ro = p ? p.readOnly : v.readOnly;
             return `<div class="pk-item"><input type="checkbox" data-cv="${esc(v.code)}"${p ? ' checked' : ''} aria-label="Export ${esc(v.name)}">
-                <span>${esc(v.name)} <span class="pk-badge">${v.kind === 'explore' ? 'Explore view' : 'Dashboard'}${v.folder ? ' · ' + esc(v.folder) : ''}</span></span>
+                <span>${esc(v.name)} <span class="pk-badge">${v.kind === 'explore' ? 'Data Set' : 'Dashboard'}${v.folder ? ' · ' + esc(v.folder) : ''}</span></span>
                 <label class="ro"><input type="checkbox" data-cv-ro="${esc(v.code)}"${ro ? ' checked' : ''}${p ? '' : ' disabled'}> Read-only</label>
                 ${v.uses.length ? `<small>uses ${v.uses.map(esc).join(', ')}</small>` : ''}</div>`;
         }).join('') : '<div class="pk-empty">No user defined Custom Views yet.</div>';
@@ -161,7 +161,7 @@
                 <span>${esc(v.label)} <span class="pk-badge">${esc(v.name)}</span></span>
                 <label class="ro"><input type="checkbox" data-view-ro="${esc(v.name)}"${ro ? ' checked' : ''}${p ? '' : ' disabled'}> Read-only</label>
                 <small>${by && !p ? `included: ${esc(by)} uses it` : ''}${v.uses.length ? `${by && !p ? ' · ' : ''}reads ${v.uses.map(esc).join(', ')}` : ''}${v.description ? `${by || v.uses.length ? ' · ' : ''}${esc(v.description)}` : ''}</small></div>`;
-        }).join('') : '<div class="pk-empty">No views of this site\u2019s own yet (Explore\u2019s Save as view).</div>';
+        }).join('') : '<div class="pk-empty">No views of this site\u2019s own yet (saving a Data Set makes one).</div>';
     }
 
     $('exCvs').addEventListener('change', e => {

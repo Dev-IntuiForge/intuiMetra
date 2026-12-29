@@ -115,8 +115,9 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<IntuiMetra.Server.
 // Sign-in (M45): the IntuiMetra cookie; the public PC session needs none.
 builder.Services.AddSingleton<IntuiMetra.Server.Auth.UserStore>();
 builder.Services.AddSingleton<IntuiMetra.Server.Auth.UserAdmin>();
-// Explore (M48): SQL run read-only, Explore Custom Views, and the site's report.ud_* views.
+// Data Sets (M48, M68): SQL run read-only, Data Sets, and the site's report.ud_* views.
 builder.Services.AddSingleton<IntuiMetra.Server.Explore.ExploreService>();
+builder.Services.AddSingleton<IntuiMetra.Server.Explore.DataSets>();
 // The field picker (M54): canned queries, their fields and default captions.
 builder.Services.AddSingleton<IntuiMetra.Server.Picker.PickerService>();
 builder.Services.AddSingleton<IntuiMetra.Server.Packages.PackageService>();

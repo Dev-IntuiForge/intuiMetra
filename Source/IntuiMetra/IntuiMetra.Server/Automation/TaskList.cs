@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Xml.Linq;
+using IntuiMetra.Server.Explore;
 
 namespace IntuiMetra.Server.Automation;
 
@@ -13,9 +14,10 @@ public sealed record TaskStep(int? Id, string? Kind, string? To, string? Subject
 
 /// <summary>One task (M60, M62): the files to make, then the steps to do with them, in order. When: always,
 /// rows, newRows or changedRows, looked for in the file at TestIndex. For new rows (M67), Keys: the columns that
-/// identify an Explore view's row; AllRows: its files hold every row, not only the new ones.</summary>
+/// identify a Data Set's row; AllRows: its files hold every row, not only the new ones. LayoutId, LayoutName: the Data Set's layout the files
+/// follow (M68); neither means its default one, and a name without an id a layout that isn't there.</summary>
 public sealed record TaskItem(int? Id, string? Name, string? When, int? TestIndex, IReadOnlyList<TaskOutput>? Outputs, IReadOnlyList<TaskStep>? Steps,
-    IReadOnlyList<string>? Keys = null, bool AllRows = false)
+    IReadOnlyList<string>? Keys = null, bool AllRows = false, int? LayoutId = null, string? LayoutName = null)
 {
     [System.Text.Json.Serialization.JsonIgnore] public bool OnlyNew => When is "newRows" or "changedRows";
 }
@@ -71,9 +73,13 @@ public static class TaskList
             var steps = t.Element("Steps")?.Elements("Step").Select(x => new TaskStep(Id(x), (string?)x.Attribute("kind"), (string?)x.Attribute("to"),
                 (string?)x.Element("Subject"), (string?)x.Element("Body"), (string?)x.Attribute("onFail") ?? "stop")).ToList() ?? [];
             return new TaskItem(Id(t), (string?)t.Attribute("name"), (string?)t.Attribute("when") ?? "always", test < 0 ? null : test, outputs, steps,
-                t.Element("Keys")?.Elements("Key").Select(k => (string?)k.Attribute("column") ?? "").ToList(), (string?)t.Attribute("send") == "all");
+                t.Element("Keys")?.Elements("Key").Select(k => (string?)k.Attribute("column") ?? "").ToList(), (string?)t.Attribute("send") == "all",
+                Number((string?)t.Attribute("layout")), (string?)t.Attribute("layoutName"));
         }).ToList();
     }
+
+    /// <summary>The layout a task's files follow, or null when it has been deleted.</summary>
+    public static DataSetLayout? Layout(TaskItem t, DataSetLayouts layouts) => t.LayoutId is null && t.LayoutName is null ? layouts.Default : t.LayoutId is { } id ? layouts.Get(id) : null;
 
     /// <summary>The element an output means: by its component name, else by its caption when only one has it
     /// (editing an element into another kind gives it a new component name).</summary>
@@ -87,7 +93,7 @@ public static class TaskList
     {
         "dashboard" => Pages,
         "element" => element is { HasData: false } ? Pages : [.. Pages, "xlsx", "csv"],
-        // XML and JSON come from Explore only (Jeff, 2026-12-27): its SQL or its grouping gives them their shape.
+        // XML and JSON come from Data Sets only (Jeff, 2026-12-27): its SQL or its grouping gives them their shape.
         "explore" => ["xlsx", "csv", "xml", "json", "html"],
         _ => [],
     };
@@ -101,11 +107,12 @@ public static class TaskList
 
     /// <summary>Why a task can't run as it is, or null: used before saving one, and to show one that has
     /// stopped working (an element deleted, a list this site hasn't set up).</summary>
-    public static string? Problem(TaskItem t, bool explore, IReadOnlyList<TaskElement> elements, Func<string, string, bool> known)
+    public static string? Problem(TaskItem t, bool explore, IReadOnlyList<TaskElement> elements, Func<string, string, bool> known, DataSetLayouts? layouts = null)
     {
         if (string.IsNullOrWhiteSpace(t.Name)) return "Give the task a name.";
         if (t.Name.Trim().Length > 100) return "A task's name can be up to 100 characters.";
         if (t.Outputs is not { Count: > 0 } outputs) return "Add a file to make.";
+        if (layouts is not null && Layout(t, layouts) is null) return $"The Data Set has no layout {(string.IsNullOrEmpty(t.LayoutName) ? "that this task can use" : $"called \u201C{t.LayoutName}\u201D")} any more. Edit the task and choose another.";
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var o in outputs)
         {
@@ -116,14 +123,14 @@ public static class TaskList
                 if (e is null) return $"\u201C{o.Caption ?? o.Ref}\u201D is no longer in the dashboard: choose another element, or take it out of the task.";
             }
             else if (o.Source != (explore ? "explore" : "dashboard")) return "Choose what each file is made from.";
-            if (!Formats(o.Source, e).Contains(o.Format)) return $"{(e is null ? explore ? "An Explore view" : "A whole dashboard" : $"\u201C{e.Caption}\u201D")} can't be made as {(string.IsNullOrEmpty(o.Format) ? "that" : o.Format.ToUpperInvariant())}.";
+            if (!Formats(o.Source, e).Contains(o.Format)) return $"{(e is null ? explore ? "A Data Set" : "A whole dashboard" : $"\u201C{e.Caption}\u201D")} can't be made as {(string.IsNullOrEmpty(o.Format) ? "that" : o.Format.ToUpperInvariant())}.";
             if (FileName(o.FileName) is { } bad) return bad;
             if (!names.Add(o.FileName!.Trim() + "." + o.Format)) return $"Two files are called \u201C{o.FileName.Trim()}.{o.Format}\u201D: give each its own name.";
         }
         if (!Whens.Contains(t.When)) return "Choose when to run it.";
         if (t.When != "always" && (t.TestIndex is not { } i || i < 0 || i >= outputs.Count || !HasRows(outputs[i], outputs[i].Source == "element" ? Find(outputs[i], elements) : null)))
             return explore ? "Choose the file to look for rows in." : "Choose the element to look for rows in: a whole dashboard has no single set of rows.";
-        if (t.When == "changedRows" && !explore) return "Only an Explore view can look for changed rows: a dashboard's elements show totals, which don't say when they changed.";
+        if (t.When == "changedRows" && !explore) return "Only a Data Set can look for changed rows: a dashboard's elements show totals, which don't say when they changed.";
         if (t.OnlyNew && explore && (t.Keys is not { Count: > 0 } || t.Keys.Any(string.IsNullOrWhiteSpace))) return "Tick the columns that identify a row, so IntuiMetra can tell which rows are new.";
         if (t.OnlyNew && !explore && Find(outputs[t.TestIndex!.Value], elements) is { HasKeys: false } plain) return $"New rows can only be looked for in a grid with at least one column that isn't a total, and \u201C{plain.Caption}\u201D isn't one.";
         if (t.Steps is not { Count: > 0 } steps) return "Add a step: what to do with the files once they're made.";
@@ -182,7 +189,7 @@ public static class TaskList
     }
 
     /// <summary>Adds a task, or changes the one with its id. The request has passed <see cref="Problem"/>.</summary>
-    public static int Save(XElement settings, TaskItem t, IReadOnlyList<TaskElement> elements)
+    public static int Save(XElement settings, TaskItem t, IReadOnlyList<TaskElement> elements, DataSetLayouts? layouts = null)
     {
         var root = Root(settings);
         var name = t.Name!.Trim();
@@ -191,6 +198,9 @@ public static class TaskList
         if (x is null) root.Add(x = new XElement("Task", new XAttribute("id", Next(root, "Task"))));
         x.SetAttributeValue("name", name);
         x.SetAttributeValue("when", t.When);
+        var layout = layouts is null || t.LayoutId is null ? null : Layout(t, layouts);
+        x.SetAttributeValue("layout", layout?.Id);
+        x.SetAttributeValue("layoutName", layout?.Name);
 
         var (box, before) = Box(x, "Outputs", "Output");
         var now = new List<XElement>();
@@ -254,8 +264,8 @@ public static class TaskList
     }
 
     /// <summary>A copy of a task, from this view or another. From another view an element is matched by its
-    /// caption; one that isn't here shows as a problem to put right.</summary>
-    public static int Copy(XElement settings, XElement? from, int id, bool sameView, IReadOnlyList<TaskElement> elements)
+    /// caption, and a layout by its name; one that isn't here shows as a problem to put right.</summary>
+    public static int Copy(XElement settings, XElement? from, int id, bool sameView, IReadOnlyList<TaskElement> elements, DataSetLayouts? layouts = null)
     {
         var source = new XElement(from?.Element("Automation") ?? throw new KeyNotFoundException("That task has been deleted."));
         Number(source, "Task");
@@ -267,6 +277,7 @@ public static class TaskList
         for (var n = 2; names.Contains(free); n++) free = $"{name} ({n})";
         x.SetAttributeValue("id", Next(root, "Task"));
         x.SetAttributeValue("name", free);
+        if (!sameView && (string?)x.Attribute("layoutName") is { } wanted) x.SetAttributeValue("layout", layouts?.Named(wanted)?.Id);
         if (!sameView)
             foreach (var o in x.Element("Outputs")?.Elements("Output").Where(o => (string?)o.Attribute("source") == "element") ?? [])
                 o.SetAttributeValue("ref", ByCaption((string?)o.Attribute("caption"), elements)?.Ref);

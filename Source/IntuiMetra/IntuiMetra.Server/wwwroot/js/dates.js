@@ -1,5 +1,5 @@
 // The Dates window (M59, design note §5.12): one window for choosing a date range by name in the
-// viewer, the designer (the range a dashboard starts with) and Explore. X and Y, or a start and end
+// viewer, the designer (the range a dashboard starts with) and Data Sets. X and Y, or a start and end
 // date, show only for the ranges that need them. The names and the dates come from the server.
 // A period is { range, x, y, start, end }, with dates as yyyy-mm-dd.
 window.intuiMetraDates = (function () {

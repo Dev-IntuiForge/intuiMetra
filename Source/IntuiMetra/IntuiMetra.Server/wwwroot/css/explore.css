@@ -1,4 +1,4 @@
-/* Explore (M48): tool bar across the top, views and tables on the left, SQL above the results. */
+/* Data Sets (M48, M68): tool bar across the top, views and tables on the left, SQL above the results. */
 html, body { height: 100%; margin: 0; font: 13px "Segoe UI", system-ui, sans-serif; color: var(--im-fg); background: var(--im-bg); }
 .ex { display: grid; grid-template-columns: 280px 1fr; grid-template-rows: auto 1fr; height: 100vh; }
 .ex-bar { grid-column: 1 / 3; display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--im-line); flex-wrap: wrap; }
@@ -13,8 +13,6 @@ html, body { height: 100%; margin: 0; font: 13px "Segoe UI", system-ui, sans-ser
 .ex-btn:disabled { opacity: .45; cursor: default; }
 .ex-primary { background: var(--im-primary); border-color: var(--im-primary); color: var(--im-primary-fg); }
 .ex-primary:hover:not(:disabled) { background: var(--im-primary); filter: brightness(1.12); }
-.ex-views-label { color: var(--im-muted); }
-.ex-views { display: inline-block; }
 
 .ex-side { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--im-line); background: var(--im-status-bg); }
 .ex-side #catalog { flex: 1; min-height: 0; padding: 6px 4px 0; }
@@ -27,7 +25,10 @@ html[data-im-tone="dark"] .ex-node .ex-own { color: #8fb4ff; }
 .ex-main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .ex-editor-bar, .ex-results-bar { display: flex; align-items: center; gap: 10px; padding: 6px 10px; }
 .ex-rows { color: var(--im-muted); }
-.ex-rows select { height: 26px; border: 1px solid var(--im-border); border-radius: 4px; background: var(--im-input-bg); color: var(--im-fg); font: inherit; }
+.ex-rows select, .ex-pick { height: 26px; border: 1px solid var(--im-border); border-radius: 4px; background: var(--im-input-bg); color: var(--im-fg); font: inherit; }
+.ex-pick { max-width: 220px; }
+.ex-note { padding: 6px 12px; color: var(--im-warn); }
+.ex-note[hidden] { display: none; }
 .ex-status { color: var(--im-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ex-editor { height: 220px; flex: none; border-top: 1px solid var(--im-line); border-bottom: 1px solid var(--im-line); }
 .ex-error { padding: 8px 12px; background: rgba(179, 38, 30, .08); color: var(--im-error); border-bottom: 1px solid var(--im-line); }

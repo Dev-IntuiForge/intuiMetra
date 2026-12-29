@@ -109,12 +109,12 @@ public sealed class CentralForm : Form
                 options.Show(this);
                 break;
             case "explore":
-                // One Explore window, unless an Explore view is opened while another is open: then a second
+                // One Data Sets window, unless a Data Set is opened while another is open: then a second
                 // window, so the first one's unsaved changes are never lost.
                 if (_explore is { IsDisposed: false } && (code is null || code == _exploreCode)) { _explore.Activate(); return; }
                 _explore = PageWindow.Explore(_api, code);
                 _exploreCode = code;
-                _explore.FormClosed += (_, _) => _web.CoreWebView2.Reload();   // Explore views may have changed
+                _explore.FormClosed += (_, _) => _web.CoreWebView2.Reload();   // Data Sets may have changed
                 _explore.Show(this);
                 break;
             case "packages":

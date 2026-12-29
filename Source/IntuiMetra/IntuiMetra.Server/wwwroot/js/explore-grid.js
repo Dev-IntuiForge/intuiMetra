@@ -1,8 +1,9 @@
-// Explore's results (M48): a DevExtreme grid or pivot over the rows a query returned. Explore
+// A Data Set's results (M48, M68): a DevExtreme grid or pivot over the rows a query returned. Explore
 // and the viewer both use it. The layout (columns, grouping, filters, sorting, pivot fields) is
-// DevExtreme's own state, saved with an Explore Custom View as JSON.
+// DevExtreme's own state, saved as one of a Data Set's layouts.
 //   const g = IntuiMetraExploreGrid.create(host, { onChange });
-//   g.show(result, layout?)   result = { columns: [{ name, dataType }], rows: [[...]] }
+//   g.show(result, layout?, showNew?)   result = { columns: [{ name, dataType }], rows: [[...]] }
+//       -> { missing, added }: columns the layout uses that aren't there, and those it doesn't know
 //   g.layout()                -> { mode, grid, pivot }
 //   g.setMode('grid' | 'pivot'); g.exportExcel(name)
 window.IntuiMetraExploreGrid = (function () {
@@ -74,7 +75,7 @@ window.IntuiMetraExploreGrid = (function () {
                 onOptionChanged: e => { if (/^(columns|filterValue|searchPanel|grouping|sorting)/.test(e.fullName)) changed(); },
                 onExporting: e => {
                     e.cancel = true;
-                    exportExcel(opts.name?.() || 'IntuiMetra Explore');
+                    exportExcel(opts.name?.() || 'Data Set');
                 },
             });
         }
@@ -101,7 +102,7 @@ window.IntuiMetraExploreGrid = (function () {
                 fieldPanel: { visible: true, showDataFields: true, showRowFields: true, showColumnFields: true, showFilterFields: true },
                 fieldChooser: { enabled: true, applyChangesMode: 'instantly' },
                 export: { enabled: true },
-                onExporting: e => { e.cancel = true; exportExcel(opts.name?.() || 'IntuiMetra Explore'); },
+                onExporting: e => { e.cancel = true; exportExcel(opts.name?.() || 'Data Set'); },
             });
             new DevExpress.ui.dxPivotGridFieldChooser(pivotEl.querySelector('.xg-chooser'), {
                 dataSource: pivotSource, height: '100%', layout: 2, applyChangesMode: 'instantly',
@@ -118,15 +119,41 @@ window.IntuiMetraExploreGrid = (function () {
             grid = pivot = pivotSource = null;
         }
 
-        function show(result, layout) {
+        // The view and its layouts change apart from each other (M68): a layout loses what's no longer there, and
+        // a column it doesn't know is added to it, hidden unless showNew.
+        function fit(layout, showNew) {
+            const have = new Set(fields.map(f => f.field)), out = structuredClone(layout), missing = new Set(), added = new Set();
+            const names = f => !Array.isArray(f) ? [] : typeof f[0] === 'string' && f[0] !== '!' ? [f[0]] : f.flatMap(names);
+            const g = out.grid, p = out.pivot;
+            if (Array.isArray(g?.columns)) {
+                for (const c of g.columns) if (c.dataField && !have.has(c.dataField) && (c.visible !== false || c.groupIndex >= 0 || c.sortOrder)) missing.add(c.dataField);
+                g.columns = g.columns.filter(c => !c.dataField || have.has(c.dataField));
+                const known = new Set(g.columns.map(c => c.dataField));
+                let next = Math.max(-1, ...g.columns.map(c => c.visibleIndex ?? -1)) + 1;
+                for (const f of fields) if (!known.has(f.field)) { added.add(f.field); g.columns.push({ dataField: f.field, name: f.field, dataType: f.dataType, visible: !!showNew, visibleIndex: next++ }); }
+            }
+            const lost = names(g?.filterValue).filter(n => !have.has(n));
+            if (lost.length) { lost.forEach(n => missing.add(n)); g.filterValue = null; }
+            if (Array.isArray(p?.fields)) {
+                for (const f of p.fields) if (f.dataField && !have.has(f.dataField) && f.area) missing.add(f.dataField);
+                p.fields = p.fields.filter(f => !f.dataField || have.has(f.dataField));
+                const known = new Set(p.fields.map(f => f.dataField));
+                for (const f of fields) if (!known.has(f.field)) p.fields.push({ dataField: f.field, area: null });
+            }
+            return { layout: out, missing: [...missing], added: [...added] };
+        }
+
+        function show(result, layout, showNew) {
             restoring = true;
             dispose();
             fields = fieldsOf(result.columns);
             data = rowsOf(fields, result.rows);
             makeGrid();
             makePivot();
-            if (layout) apply(layout); else setMode(mode, true);
+            const fitted = layout ? fit(layout, showNew) : { missing: [], added: [] };
+            if (layout) apply(fitted.layout); else setMode(mode, true);
             setTimeout(() => { restoring = false; }, 0);
+            return fitted;
         }
 
         function apply(layout) {
@@ -134,7 +161,7 @@ window.IntuiMetraExploreGrid = (function () {
             try {
                 if (layout.grid) grid?.state(layout.grid);
                 if (layout.pivot) pivotSource?.state(layout.pivot);
-            } catch (e) { console.warn('Explore: the saved layout did not fit these columns', e); }
+            } catch (e) { console.warn('Data Sets: the saved layout did not fit these columns', e); }
             setMode(layout.mode || 'grid', true);
             setTimeout(() => { restoring = false; }, 0);
         }
@@ -154,11 +181,11 @@ window.IntuiMetraExploreGrid = (function () {
         async function exportExcel(name) {
             if (!window.ExcelJS || !window.saveAs) { alert('Excel export is not available (ExcelJS missing).'); return; }
             const workbook = new ExcelJS.Workbook();
-            const sheet = workbook.addWorksheet((name || 'Explore').replace(/[\\/?*[\]:]/g, ' ').slice(0, 31));
+            const sheet = workbook.addWorksheet((name || 'Data Set').replace(/[\\/?*[\]:]/g, ' ').slice(0, 31));
             if (mode === 'pivot') await DevExpress.excelExporter.exportPivotGrid({ component: pivot, worksheet: sheet });
             else await DevExpress.excelExporter.exportDataGrid({ component: grid, worksheet: sheet, autoFilterEnabled: true });
             const buffer = await workbook.xlsx.writeBuffer();
-            saveAs(new Blob([buffer], { type: 'application/octet-stream' }), (name || 'Explore') + '.xlsx');
+            saveAs(new Blob([buffer], { type: 'application/octet-stream' }), (name || 'Data Set') + '.xlsx');
         }
 
         return {

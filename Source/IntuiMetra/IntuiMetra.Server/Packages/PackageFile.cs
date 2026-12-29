@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using IntuiMetra.Server.Explore;
 
 namespace IntuiMetra.Server.Packages;
 
@@ -14,7 +15,8 @@ namespace IntuiMetra.Server.Packages;
 public sealed class PackageFile
 {
     public const string Format = "intuimetra-package";
-    public const int FormatVersion = 1;
+    /// <summary>2: Data Sets over a view, with named layouts (M68). A package without any is still written as 1.</summary>
+    public const int FormatVersion = 2;
     public const string Extension = ".impkg";
     private const long MaxBytes = 20 * 1024 * 1024, MaxEntry = 10 * 1024 * 1024;
     private const int MaxItems = 500;
@@ -26,14 +28,17 @@ public sealed class PackageFile
     /// <summary>One item. Kind: view, dashboard or explore. Key: the view's name (ud_…) or the Custom
     /// View's code (UD_…), the same at every site. File: its content in the zip.</summary>
     public sealed record Item(string Kind, string Key, string Name, string? Folder, string? Description,
-        bool ReadOnly, string? RefreshMode, int? RefreshMinutes, string File);
+        bool ReadOnly, string? RefreshMode, int? RefreshMinutes, string File,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? ShowInDashboards = null);
 
     public sealed record Manifest(string Format, int FormatVersion, Guid Id, string Name, string Version, Author Author,
         string? Description, DateTime Created, List<Item> Items);
 
-    /// <summary>An Explore Custom View's content file. Settings (its tasks, M60) only when it has some.</summary>
-    public sealed record ExploreBody(string Sql, string? Layout,
-        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Settings = null);
+    /// <summary>A Data Set's content file. Settings (its tasks, M60), its view and date column (M68) only when it has them.</summary>
+    public sealed record ExploreBody(string? Sql, string? Layout,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Settings = null,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? MainView = null,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? DateColumn = null);
 
     public required Manifest Info { get; init; }
     public required IReadOnlyDictionary<string, string> Files { get; init; }
@@ -60,13 +65,19 @@ public sealed class PackageFile
         w.Write(text);
     }
 
-    public static string ExploreText(string sql, string? layout, string? settings) => JsonSerializer.Serialize(new ExploreBody(sql, layout, settings), Json);
-    /// <summary>An Explore view's hash. Without settings it's what it was before they existed, so views installed
-    /// earlier still count as unchanged.</summary>
-    public static string ExploreHash(string sql, string? layout, string? settings) =>
-        Hash(sql + "\n\u0000\n" + (layout ?? "") + (settings is null ? "" : "\n\u0000\n" + settings));
-    public static ExploreBody ReadExplore(string text) =>
-        JsonSerializer.Deserialize<ExploreBody>(text, Json) ?? throw new PackageException("An Explore view's file is empty.");
+    public static string ExploreText(ExploreContent e) => JsonSerializer.Serialize(new ExploreBody(e.MainView is null ? e.Sql ?? "" : null, e.Layout, e.Settings, e.MainView, e.DateColumn), Json);
+    /// <summary>A Data Set's hash. Without settings, a view or a date column it's what it was before they existed, so
+    /// those installed earlier still count as unchanged.</summary>
+    public static string ExploreHash(ExploreContent e) =>
+        Hash(e.Sql + "\n\u0000\n" + (e.Layout ?? "") + (e.Settings is null ? "" : "\n\u0000\n" + e.Settings)
+            + (e.MainView is null ? "" : "\n\u0000view\n" + e.MainView) + (e.DateColumn is null ? "" : "\n\u0000date\n" + e.DateColumn));
+    public static ExploreContent ReadExplore(string text)
+    {
+        var b = JsonSerializer.Deserialize<ExploreBody>(text, Json) ?? throw new PackageException("A Data Set's file is empty.");
+        if (b.MainView is not null && !ExploreContent.IsViewName(b.MainView)) throw new PackageException("A Data Set's view has a name that can't be used.");
+        _ = DataSetLayouts.Read(b.Layout);   // throws if it can't be read
+        return new(b.MainView is null ? b.Sql?.Trim() ?? "" : null, b.Layout, b.Settings, b.MainView, b.MainView is null ? null : b.DateColumn);
+    }
 
     /// <summary>Reads and checks a package. Anything wrong is a PackageException with the reason.</summary>
     public static PackageFile Read(byte[] bytes)

@@ -94,11 +94,12 @@ public static class TaskApi
         {
             var view = Find(views, code);
             var known = store.Known();
+            var layouts = Layouts(views, view);
             views.EditSettings(view.Code, (settings, dashboard) =>
             {
                 var elements = TaskList.Elements(dashboard);
-                if (TaskList.Problem(task, view.IsExplore, elements, known) is { } bad) throw new InvalidOperationException(bad);
-                TaskList.Save(settings, task, elements);
+                if (TaskList.Problem(task, view.IsExplore, elements, known, layouts) is { } bad) throw new InvalidOperationException(bad);
+                TaskList.Save(settings, task, elements, layouts);
             });
             return Describe(view, http);
         });
@@ -109,12 +110,12 @@ public static class TaskApi
             memory.Forget(view.Code, id, deleted: true);
             return Describe(view, http);
         });
-        // An Explore view's columns, to choose what identifies a row (M67). Only checks the SQL: reads no rows.
+        // A Data Set's columns, to choose what identifies a row (M67). Only checks the SQL: reads no rows.
         api.MapGet("/views/{code}/columns", (string code, CustomViewStore views, ExploreService explore) =>
         {
-            var sql = views.LoadExplore(Find(views, code).Code)?.Sql ?? throw new InvalidOperationException("The view has no SQL.");
+            var sql = views.LoadExplore(Find(views, code).Code)?.Query ?? throw new InvalidOperationException("That isn't a Data Set.");
             try { return ExploreFiles.Shape(explore.Run(sql, maxRows: 0), null).Columns.Select(f => new { f.Name, f.Type }); }
-            catch (ExploreService.Problem ex) { throw new InvalidOperationException($"The view's SQL doesn't work: {ex.Message}"); }
+            catch (ExploreService.Problem ex) { throw new InvalidOperationException($"The Data Set's SQL doesn't work: {ex.Message}"); }
         });
         // What a task remembers having sent, and forgetting it, to send everything again.
         api.MapGet("/views/{code}/{id:int}/sent", (string code, int id, SentRows memory) => new { count = memory.Count(code, id) });
@@ -136,7 +137,8 @@ public static class TaskApi
             var from = Find(views, req.From);
             var same = from.Code == view.Code;
             var source = views.Settings(from.Code);
-            views.EditSettings(view.Code, (settings, dashboard) => TaskList.Copy(settings, source, req.TaskId, same, TaskList.Elements(dashboard)));
+            var layouts = Layouts(views, view);
+            views.EditSettings(view.Code, (settings, dashboard) => TaskList.Copy(settings, source, req.TaskId, same, TaskList.Elements(dashboard), layouts));
             return Describe(view, http);
         });
         MapRuns(api);
@@ -207,6 +209,8 @@ public static class TaskApi
     private static CustomViewInfo Find(CustomViewStore views, string code) =>
         views.Get(code) ?? throw new KeyNotFoundException($"Custom View '{code}' does not exist");
 
+    private static DataSetLayouts? Layouts(CustomViewStore views, CustomViewInfo view) => view.IsExplore ? views.LoadExplore(view.Code)?.Layouts : null;
+
     private static object Describe(CustomViewInfo view, HttpContext http)
     {
         T Get<T>() where T : notnull => http.RequestServices.GetRequiredService<T>();
@@ -215,6 +219,7 @@ public static class TaskApi
         var dashboard = view.IsExplore ? null : views.Load(view.Code);
         var elements = TaskList.Elements(dashboard);
         var known = store.Known();
+        var layouts = Layouts(views, view);
         var latest = runs.Latest(view.Code);
         var tasks = TaskList.Read(views.Settings(view.Code));
         var next = times.NextFor(view.Code, tasks.Select(t => t.Id!.Value));
@@ -222,14 +227,15 @@ public static class TaskApi
         {
             view = new { view.Code, view.Name, view.IsExplore, view.IsEditable, view.IsUserDefined, designed = view.IsExplore || dashboard is not null },
             runs = true,   // Run now and Results can be offered
+            layouts = layouts?.All.Select(l => new { l.Id, l.Name }), defaultLayout = layouts?.DefaultId,
             elements = elements.Select(e => new { e.Ref, e.Caption, e.HasData, e.HasKeys, formats = TaskList.Formats("element", e) }),
             wholeFormats = TaskList.Formats(view.IsExplore ? "explore" : "dashboard", null),
             tasks = tasks.Select(t => new
             {
                 // Elements by the name they have now.
-                task = t with { Outputs = t.Outputs!.Select(o => o.Source == "element" && TaskList.Find(o, elements) is { } e ? o with { Ref = e.Ref, Caption = e.Caption } : o).ToList() },
-                problem = TaskList.Problem(t, view.IsExplore, elements, known),
-                notYet = TaskList.Problem(t, view.IsExplore, elements, known) is null ? runner.NotReady(t, me) : null,
+                task = t with { LayoutName = layouts is not null && TaskList.Layout(t, layouts) is { } l ? l.Name : t.LayoutName, Outputs = t.Outputs!.Select(o => o.Source == "element" && TaskList.Find(o, elements) is { } e ? o with { Ref = e.Ref, Caption = e.Caption } : o).ToList() },
+                problem = TaskList.Problem(t, view.IsExplore, elements, known, layouts),
+                notYet = TaskList.Problem(t, view.IsExplore, elements, known, layouts) is null ? runner.NotReady(t, me) : null,
                 last = latest.TryGetValue(t.Id!.Value, out var run) ? Show(run) : null,
                 next = next.TryGetValue(t.Id.Value, out var at) ? at : (DateTime?)null,
             }),

@@ -1,5 +1,5 @@
 // A Custom View's automation tasks (M60 to M62): the files each makes, then the steps done with them, in order. Opened from the
-// designer and from Explore. The tasks are part of the view's definition; each change here saves at once,
+// designer and from Data Sets. The tasks are part of the view's definition; each change here saves at once,
 // apart from the design. The schedule is the server's, and is given elsewhere.
 window.intuiMetraTasks = (function () {
     const D = () => window.intuiMetraDestinations;
@@ -14,7 +14,7 @@ window.intuiMetraTasks = (function () {
 
     const sourceName = (o, info) => o.source === 'dashboard' ? 'Whole dashboard' : o.source === 'explore' ? 'Its rows' : o.caption || o.ref || '(nothing chosen)';
     const summary = (t, info) => {
-        const files = t.outputs.map(o => `${sourceName(o, info)} as ${formatNames[o.format] || o.format || '?'}`).join(', ');
+        const files = t.outputs.map(o => `${sourceName(o, info)}${o.source === 'explore' && t.layoutName && info.layouts?.length > 1 ? ` (${t.layoutName})` : ''} as ${formatNames[o.format] || o.format || '?'}`).join(', ');
         const steps = t.steps.map(s => s.kind === 'printer' ? `print on ${s.to}` : s.kind === 'email' ? `email ${s.to}` : s.kind === 'ftp' ? `FTP to ${s.to}` : s.kind === 'folder' ? `copy to ${s.to}` : s.kind || '?').join(', then ');
         return `${files} → ${steps || 'no steps yet'}${t.when !== 'always' ? `. ${whens[t.when] || t.when}` : ''}`;
     };
@@ -176,9 +176,12 @@ window.intuiMetraTasks = (function () {
         let places;
         try { places = await D().load(); }
         catch (e) { await imDialog({ title: 'Task', body: `<p>${esc(e.message)}</p>` }); return; }
+        const layoutId = !explore ? null : !t || !t.layoutId && !t.layoutName ? info.defaultLayout : t.layoutId, layoutGone = explore && !info.layouts.some(l => l.id === layoutId);
         const body = document.createElement('div');
         body.className = 'im-form im-task-form';
         body.innerHTML = `<label>Task name<input name="name" maxlength="100" autocomplete="off" autofocus value="${esc(t?.name)}" placeholder="Such as Weekly sales to managers"></label>
+            ${explore ? `<label>Layout<select name="layout">${layoutGone ? `<option value="">${esc(t.layoutName || 'Deleted')} (no longer there)</option>` : ''}${info.layouts.map(l => `<option value="${l.id}">${esc(l.name)}${l.id === info.defaultLayout && info.layouts.length > 1 ? ' (opens first)' : ''}</option>`).join('')}</select></label>
+            <p class="im-form-note">The files have the columns, order, grouping, filter and dates of this layout, as it is when the task runs.</p>` : ''}
             <div class="im-form-label">Files to make</div><div class="im-task-files"></div>
             <button type="button" class="im-link" data-act="add-file">Add another file</button>
             <p class="im-form-note">In a file name, and in an email’s subject and message, <code>{date}</code>, <code>{time}</code> and <code>{view}</code> are filled in when it runs.<span class="im-task-counts" hidden> In the email, <code>{new}</code> is the number of rows found and <code>{before}</code> the number there that were sent before.</span></p>
@@ -191,6 +194,7 @@ window.intuiMetraTasks = (function () {
             <button type="button" class="im-link" data-act="add-step">Add another step</button>`;
         const get = n => body.querySelector(`[name=${n}]`), files = body.querySelector('.im-task-files'), stepBox = body.querySelector('.im-task-steps');
         const NEW = '\u0000new';
+        if (explore) get('layout').value = layoutGone ? '' : layoutId;
 
         const elementOf = o => info.elements.find(e => e.ref === o.ref);
         const formatsOf = o => o.source === 'element' ? elementOf(o)?.formats || [] : info.wholeFormats;
@@ -331,7 +335,7 @@ window.intuiMetraTasks = (function () {
             box.hidden = !on;
             body.querySelector('.im-task-counts').hidden = !on;
             if (!on) return;
-            const first = '<p class="im-form-note">The first run finds every row new. A row counts as sent once the steps have worked. Only rows inside the view’s own dates are looked at.</p>';
+            const first = `<p class="im-form-note">The first run finds every row new. A row counts as sent once the steps have worked. Only rows inside the ${explore ? 'layout' : 'view'}’s own dates are looked at.</p>`;
             if (!explore) {
                 box.innerHTML = `<p class="im-form-note">A row of the grid is new when its columns, leaving out the totals, haven’t been sent together before, or have gone and come back. The files hold everything, as the dashboard shows it, not only the new rows.</p>${first}`;
                 return;
@@ -392,6 +396,7 @@ window.intuiMetraTasks = (function () {
             id: t?.id ?? null, name: get('name').value, when: get('when').value,
             testIndex: get('when').value === 'always' ? null : Number(get('test').value),
             keys: explore && onlyNew(get('when').value) ? keys || [] : null, allRows: explore && onlyNew(get('when').value) && allRows,
+            layoutId: explore && Number(get('layout').value) || null, layoutName: explore && !get('layout').value ? t.layoutName || 'Deleted' : null,
             outputs: outputs.map(({ auto, ...o }) => o),
             steps: steps.map((s, i) => ({ ...s, onFail: i < steps.length - 1 ? s.onFail : 'stop' }))
         });

@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using IntuiMetra.Server.Explore;
 using Npgsql;
 
 namespace IntuiMetra.Server.Storage;
@@ -10,7 +11,7 @@ public sealed record CustomViewInfo(string Code, string Name, string? Folder, IR
     string RefreshMode = "off", int? RefreshMinutes = null, string Kind = CustomViewKind.Dashboard, bool ReadOnly = false)
 {
     public bool IsPublished => Owners.Count == 0;
-    /// <summary>An Explore Custom View (M48): SQL and a grid layout, no dashboard XML.</summary>
+    /// <summary>A Data Set (M48, M68): a view or SQL with grid layouts, no dashboard XML.</summary>
     public bool IsExplore => Kind == CustomViewKind.Explore;
     /// <summary>
     /// User defined (M49, §5.6a): made at the site, by an AI agent, or contracted and delivered in
@@ -36,10 +37,6 @@ public static class CustomViewKind
     public const string Dashboard = "dashboard";
     public const string Explore = "explore";
 }
-
-/// <summary>An Explore Custom View's SQL, grid layout (DevExtreme state, as JSON text) and our settings
-/// (<see cref="ViewSettings"/>, as XML text). Saving the SQL and layout leaves the settings as they are.</summary>
-public sealed record ExploreContent(string Sql, string? Layout, string? Settings = null);
 
 /// <summary>Someone or somewhere that can own a Custom View. Key is the unique owner name;
 /// Name describes it; Kind is user, group or location.</summary>
@@ -220,44 +217,60 @@ public sealed class CustomViewStore(ServerSettings settings, IntuiMetra.Server.R
     /// </summary>
     public void DashboardChanged(string code) => versions.Bump(code);
 
-    /// <summary>An Explore Custom View's SQL and layout, or null if it isn't one.</summary>
+    /// <summary>A Data Set's view or SQL, and its layouts, or null if it isn't one.</summary>
     public ExploreContent? LoadExplore(string code)
     {
         using var c = Open();
-        using var cmd = new NpgsqlCommand("SELECT sql_text, layout_json, settings_xml FROM metra.custom_view WHERE code = @c AND kind = 'explore'", c);
-        cmd.Parameters.AddWithValue("c", code);
-        using var r = cmd.ExecuteReader();
-        return r.Read() ? new ExploreContent(r.IsDBNull(0) ? "" : r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2)) : null;
+        return Content(c, null, code);
     }
 
-    public void SaveExplore(string code, ExploreContent content)
+    private static ExploreContent? Content(NpgsqlConnection c, NpgsqlTransaction? tx, string code)
+    {
+        using var cmd = new NpgsqlCommand("SELECT sql_text, layout_json, settings_xml, main_view, date_column FROM metra.custom_view WHERE code = @c AND kind = 'explore'" + (tx is null ? "" : " FOR UPDATE"), c, tx);
+        cmd.Parameters.AddWithValue("c", code);
+        using var r = cmd.ExecuteReader();
+        string? Text(int i) => r.IsDBNull(i) ? null : r.GetString(i);
+        return r.Read() ? new ExploreContent(Text(0), Text(1), Text(2), Text(3), Text(4)) : null;
+    }
+
+    /// <summary>Changes a Data Set from what is saved now, so two people's layouts don't undo each other. Its
+    /// settings are left as they are.</summary>
+    public void EditExplore(string code, Func<ExploreContent, ExploreContent> change)
     {
         EnsureEditable(code);
         using var c = Open();
+        using var tx = c.BeginTransaction();
+        var now = change(Content(c, tx, code) ?? throw new KeyNotFoundException($"Data Set '{code}' does not exist"));
         using var cmd = new NpgsqlCommand(
-            "UPDATE metra.custom_view SET sql_text = @s, layout_json = @l, modified_local = localtimestamp(0) WHERE code = @c AND kind = 'explore'", c);
+            "UPDATE metra.custom_view SET sql_text = @s, layout_json = @l, main_view = @v, date_column = @d, modified_local = localtimestamp(0) WHERE code = @c", c, tx);
         cmd.Parameters.AddWithValue("c", code);
-        cmd.Parameters.AddWithValue("s", content.Sql);
-        cmd.Parameters.AddWithValue("l", (object?)content.Layout ?? DBNull.Value);
-        if (cmd.ExecuteNonQuery() == 0)
-            throw new KeyNotFoundException($"Explore view '{code}' does not exist");
+        ExploreParameters(cmd, now);
+        cmd.ExecuteNonQuery();
+        tx.Commit();
     }
 
-    /// <summary>Creates an Explore Custom View (M48). Codes share one name space with dashboards.</summary>
+    public static void ExploreParameters(NpgsqlCommand cmd, ExploreContent content)
+    {
+        cmd.Parameters.AddWithValue("s", (object?)content.Sql ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("l", (object?)content.Layout ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("v", (object?)content.MainView ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("d", (object?)content.DateColumn ?? DBNull.Value);
+    }
+
+    /// <summary>Creates a Data Set (M48). Codes share one name space with dashboards.</summary>
     public string CreateExplore(string name, string? folder, ExploreContent content, IReadOnlyList<string>? owners = null)
     {
         var code = MakeCode(name);
         using var c = Open();
         using var tx = c.BeginTransaction();
         using (var cmd = new NpgsqlCommand(
-            "INSERT INTO metra.custom_view (code, name, folder, kind, sql_text, layout_json, settings_xml) VALUES (@c, @n, @f, 'explore', @s, @l, @x)", c, tx))
+            "INSERT INTO metra.custom_view (code, name, folder, kind, sql_text, layout_json, settings_xml, main_view, date_column) VALUES (@c, @n, @f, 'explore', @s, @l, @x, @v, @d)", c, tx))
         {
             cmd.Parameters.AddWithValue("x", (object?)content.Settings ?? DBNull.Value);
             cmd.Parameters.AddWithValue("c", code);
             cmd.Parameters.AddWithValue("n", name);
             cmd.Parameters.AddWithValue("f", (object?)folder ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("s", content.Sql);
-            cmd.Parameters.AddWithValue("l", (object?)content.Layout ?? DBNull.Value);
+            ExploreParameters(cmd, content);
             cmd.ExecuteNonQuery();
         }
         WriteOwners(c, tx, code, owners ?? []);
@@ -265,12 +278,13 @@ public sealed class CustomViewStore(ServerSettings settings, IntuiMetra.Server.R
         return code;
     }
 
-    /// <summary>Custom Views whose dashboard XML or Explore SQL names the given report view (M48: before it's changed or dropped).</summary>
+    /// <summary>Custom Views that use the given report view, in dashboard XML or as a Data Set's view or SQL (M48: before it's changed or dropped).</summary>
     public IReadOnlyList<CustomViewInfo> UsingReportView(string viewName)
     {
         using var c = Open();
         using var cmd = new NpgsqlCommand(
-            "SELECT code FROM metra.custom_view WHERE dashboard_xml ~* @p OR sql_text ~* @p", c);
+            "SELECT code FROM metra.custom_view WHERE dashboard_xml ~* @p OR sql_text ~* @p OR main_view = @v", c);
+        cmd.Parameters.AddWithValue("v", viewName);
         cmd.Parameters.AddWithValue("p", @"\m(report\.)?" + System.Text.RegularExpressions.Regex.Escape(viewName) + @"\M");
         var codes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using (var r = cmd.ExecuteReader()) while (r.Read()) codes.Add(r.GetString(0));

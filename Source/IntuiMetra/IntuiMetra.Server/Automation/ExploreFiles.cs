@@ -10,7 +10,7 @@ using IntuiMetra.Server.Explore;
 namespace IntuiMetra.Server.Automation;
 
 /// <summary>
-/// An Explore view's rows as files (M60): the columns, order, sorting, grouping and filter of its saved grid.
+/// A Data Set's rows as files (M60): the columns, order, sorting, grouping and filter of its saved grid.
 /// In XML and JSON the grouping makes the nodes (Jeff, 2026-12-27): each grouped column is a node, named after
 /// the column, holding the next; a view that isn't grouped gives a plain list. SQL that returns one JSON or XML
 /// column is the other way, for a layout someone else has set: the document is the file, exactly as the SQL
@@ -56,7 +56,7 @@ public sealed class ExploreFiles
     /// <summary>The same view with only some of its rows.</summary>
     public ExploreFiles Only(IReadOnlyList<object?[]> rows) => new() { Groups = Groups, Fields = Fields, Rows = rows, Columns = Columns, Document = Document };
 
-    /// <summary>The dates the view opens with, saved in its layout (M59).</summary>
+    /// <summary>The dates a layout opens with, saved in its layout (M59).</summary>
     public static Period Dates(string? layout)
     {
         if (!string.IsNullOrEmpty(layout) && JsonDocument.Parse(layout).RootElement.TryGetProperty("period", out var p) && p.ValueKind == JsonValueKind.Object)
@@ -81,11 +81,16 @@ public sealed class ExploreFiles
         var grid = string.IsNullOrEmpty(layout) ? default : JsonDocument.Parse(layout).RootElement.TryGetProperty("grid", out var g) && g.ValueKind == JsonValueKind.Object ? g : default;
         if (grid.ValueKind != JsonValueKind.Object) return new() { Groups = [], Fields = fields, Rows = data.Rows, Document = document, Columns = fields };
 
-        if (Text(grid, "searchText") is { Length: > 0 }) throw new InvalidOperationException("The view was saved with something in its search box, which a task can't follow. Clear it or use a filter, and save the view again.");
+        if (Text(grid, "searchText") is { Length: > 0 }) throw new InvalidOperationException("The layout was saved with something in its search box, which a task can't follow. Clear it or use a filter, and save the layout again.");
         var states = grid.TryGetProperty("columns", out var cs) && cs.ValueKind == JsonValueKind.Array
             ? cs.EnumerateArray().Where(c => Text(c, "dataField") is not null).GroupBy(c => Text(c, "dataField")!).ToDictionary(x => x.Key, x => x.First()) : [];
         int? Number(Field f, string name) => states.TryGetValue(f.Name, out var s) && s.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : null;
-        bool Hidden(Field f) => states.TryGetValue(f.Name, out var s) && s.TryGetProperty("visible", out var v) && v.ValueKind == JsonValueKind.False;
+        // The view and its layouts change apart from each other (M68): what a layout doesn't know is left out, and
+        // what it shows, groups or sorts by has to be there, or a file would change without anyone choosing it.
+        if (states.Where(s => !fields.Any(f => f.Name == s.Key) && (!(s.Value.TryGetProperty("visible", out var v) && v.ValueKind == JsonValueKind.False)
+                || Text(s.Value, "sortOrder") is not null || s.Value.TryGetProperty("groupIndex", out var at) && at.ValueKind == JsonValueKind.Number && at.GetInt32() >= 0)).Select(s => s.Key).ToList() is { Count: > 0 } gone)
+            throw new InvalidOperationException($"The layout uses {string.Join(", ", gone.Select(n => $"\u201C{n}\u201D"))}, which the view no longer returns. Open the Data Set, put the layout right and save it.");
+        bool Hidden(Field f) => states.Count > 0 && !states.ContainsKey(f.Name) || states.TryGetValue(f.Name, out var s) && s.TryGetProperty("visible", out var v) && v.ValueKind == JsonValueKind.False;
         bool Down(Field f) => states.TryGetValue(f.Name, out var s) && Text(s, "sortOrder") == "desc";
 
         IEnumerable<object?[]> rows = data.Rows;
@@ -110,7 +115,7 @@ public sealed class ExploreFiles
             rows = sorted!;
         }
         var shown = fields.Except(groups).Where(f => !Hidden(f)).OrderBy(f => Number(f, "visibleIndex") ?? int.MaxValue).ThenBy(f => f.At).ToList();
-        if (shown.Count + groups.Count == 0) throw new InvalidOperationException("The view was saved with every column hidden, so there's nothing to send.");
+        if (shown.Count + groups.Count == 0) throw new InvalidOperationException("The layout was saved with every column hidden, so there's nothing to send.");
         return new() { Groups = groups, Fields = shown, Rows = rows.ToList(), Document = document, Columns = fields };
     }
 
@@ -138,7 +143,7 @@ public sealed class ExploreFiles
     }
 
     private static Exception CantFilter(string what) =>
-        new InvalidOperationException($"The view's saved filter uses {what}, which a task can't follow yet. Change the filter, or put it in the SQL, and save the view again.");
+        new InvalidOperationException($"The layout's saved filter uses {what}, which a task can't follow yet. Change the filter, or put it in the SQL, and save it again.");
 
     private static Func<object?[], bool> Filter(JsonElement e, Dictionary<string, Field> fields)
     {

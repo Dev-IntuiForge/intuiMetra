@@ -1,6 +1,6 @@
-// Explore (M48, §4.9): SQL in an Ace editor, run read-only on the server, rows in a DevExtreme
-// grid or pivot (explore-grid.js). Saves Explore Custom Views (SQL + layout) and the site's own
-// views, report.ud_* ("My views", shown without the prefix).
+// Data Sets (M48, M68, §4.9a): a view or SQL in an Ace editor, run read-only on the server, its rows in a
+// DevExtreme grid or pivot (explore-grid.js) with named layouts. Saving keeps the SQL as one of the site's own
+// views, report.ud_*. SQL that uses the date parameters itself stays in the Data Set.
 (function () {
     'use strict';
     const $ = id => document.getElementById(id);
@@ -8,19 +8,12 @@
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
     let session = null;
-    let current = null;          // the open Explore Custom View: { code, name, folder, owners }
-    let currentView = null;      // the ud_ view chosen in My views: { name, description, sql }
-    // The view chosen in My views; a read-only one (M49) can be run and saved under a new name only.
-    const setView = v => {
-        currentView = v;
-        const ro = !!v?.readOnly, b = id => document.getElementById(id);
-        b('cmdUpdateView').disabled = !v || ro;
-        b('cmdDeleteView').disabled = !v || ro;
-        b('cmdViewReadOnly').disabled = !v;
-        b('cmdViewReadOnly').setAttribute('aria-pressed', ro ? 'true' : 'false');
-    };
-    let lastRun = null;          // { sql, result }
-    let dirty = false;
+    let current = null;          // the open Data Set, as a Custom View: { code, name, folder, owners }
+    let main = null;             // its view: { name, own, readOnly, description, usedBy }; null when the SQL stays in the Data Set
+    let layouts = [], layoutId = null, defaultLayout = null;
+    let dateColumn = '';         // what the dates apply to
+    let lastRun = null;          // { result, partial }: partial when only the selected SQL was run
+    let dirtySql = false, dirtyLayout = false;
     let errorMarker = null;
 
     async function call(method, url, body) {
@@ -50,26 +43,36 @@
         getCompletions: (ed, sess, pos, prefix, cb) => cb(null, completions),
     });
 
-    function markDirty() { dirty = true; $('dirty').hidden = false; }
-    function markClean() { dirty = false; $('dirty').hidden = true; }
+    const showDirty = () => { $('dirty').hidden = !(dirtySql || dirtyLayout); };
+    function markDirty() { dirtySql = true; showDirty(); }
+    function markLayout() { dirtyLayout = true; showDirty(); }
+    function markClean() { dirtySql = dirtyLayout = false; showDirty(); }
+    const isDirty = () => dirtySql || dirtyLayout;
 
-    // ---- dates (M59): @DateRange and the rest in the SQL take their values from the Dates window ----
+    // ---- dates (M59, M68): for the date column, or for @DateRange and the rest in the SQL ----
     const dates = window.intuiMetraDates, btnDates = $('cmdDates');
     const DATE_ARGS = '@DateRange, @X, @Y, @CustomStartDate, @CustomEndDate';
     const DATE_CONDITION = `business_date BETWEEN report.period_start(${DATE_ARGS})\n                      AND report.period_end(${DATE_ARGS})`;
     const FIRST_DATES = { range: 'This Month To Date', x: 1, y: 1, start: null, end: null };
-    let period = { ...FIRST_DATES };   // saved with the view: the dates it opens with
+    let period = { ...FIRST_DATES };   // saved with each layout: the dates it opens with
     const usesDates = () => /@(DateRange|X|Y|CustomStartDate|CustomEndDate)\b/i.test(editor.getValue());
+    const dated = () => usesDates() || !!dateColumn;
     function showDates() {
-        if (!btnDates || !dates) return;
-        btnDates.textContent = usesDates() ? 'Dates: ' + dates.label(period) : 'Dates…';
+        btnDates.textContent = dated() ? 'Dates: ' + dates.label(period) : 'Dates…';
+        const pick = $('dateColumn'), uses = usesDates();
+        const found = (lastRun && !lastRun.partial ? lastRun.result.columns : []).filter(c => c.dataType === 'date' || c.dataType === 'datetime').map(c => c.name);
+        const names = [...new Set([...(dateColumn ? [dateColumn] : []), ...found])];
+        pick.replaceChildren(new Option(uses ? 'Dates are in the SQL' : names.length ? 'No date column' : 'No date column found', ''), ...(uses ? [] : names.map(n => new Option('By ' + n, n))));
+        pick.value = uses ? '' : dateColumn;
+        pick.disabled = uses || !names.length;
     }
-    btnDates?.addEventListener('click', async () => {
-        const uses = usesDates();
+    $('dateColumn').addEventListener('change', e => { dateColumn = e.target.value; markDirty(); showDates(); run(); });
+    btnDates.addEventListener('click', async () => {
+        const on = dated();
         const p = await dates.choose({
-            period, apply: uses ? 'Run' : 'OK', extra: uses ? null : 'Add to the SQL',
-            note: uses ? 'Save keeps these dates with the Explore view, and it opens with them.'
-                : 'The SQL doesn’t use the dates yet. Add to the SQL puts a condition on business_date where the cursor is; change the column to the one you need.'
+            period, apply: on ? 'Run' : 'OK', extra: on ? null : 'Add to the SQL',
+            note: on ? 'Saved with the layout, which opens with these dates.'
+                : 'Nothing says what the dates apply to yet. Run the SQL and choose its date column, beside Dates. If its rows have no date, as with totals, Add to the SQL puts a condition on business_date where the cursor is; such SQL can’t be used in dashboards.'
         });
         if (!p) return;
         const { extra, ...chosen } = p;
@@ -77,14 +80,14 @@
         period = chosen;
         if (extra) { editor.insert(DATE_CONDITION); editor.focus(); }
         showDates();
-        if (changed) markDirty();
-        if (uses) run();
+        if (changed) markLayout();
+        if (on) run();
     });
 
     // ---- results ----
     const results = IntuiMetraExploreGrid.create($('results'), {
-        onChange: () => { if (lastRun) markDirty(); },
-        name: () => current?.name || 'IntuiMetra Explore',
+        onChange: () => { if (lastRun && !lastRun.partial) markLayout(); },
+        name: () => current?.name || 'Data Set',
     });
 
     function showMode(m) {
@@ -94,10 +97,12 @@
     }
     $('modeGrid').addEventListener('click', () => showMode('grid'));
     $('modePivot').addEventListener('click', () => showMode('pivot'));
-    $('cmdExport').addEventListener('click', () => { if (lastRun) results.exportExcel(current?.name || 'IntuiMetra Explore'); });
-    $('cmdResetLayout').addEventListener('click', () => { if (lastRun) { results.show(lastRun.result); showMode('grid'); markDirty(); } });
+    $('cmdExport').addEventListener('click', () => { if (lastRun) results.exportExcel(current?.name || 'Data Set'); });
+    $('cmdResetLayout').addEventListener('click', () => { if (lastRun) { results.show(lastRun.result); showMode('grid'); note(''); markLayout(); } });
 
     // ---- running ----
+    const note = text => { $('note').textContent = text; $('note').hidden = !text; };
+
     function clearError() {
         $('error').hidden = true;
         if (errorMarker !== null) { editor.session.removeMarker(errorMarker); errorMarker = null; }
@@ -123,17 +128,27 @@
         const range = editor.getSelectionRange();
         const selected = editor.getSelectedText();
         const sql = selected.trim() ? selected : editor.getValue();
+        const partial = !!selected.trim() && selected.trim() !== editor.getValue().trim();
         const offset = selected.trim() ? editor.session.doc.positionToIndex(range.start, 0) : 0;
         clearError();
         $('status').textContent = 'Running…';
         $('cmdRun').disabled = true;
         try {
-            const result = await call('POST', '/api/explore/run', { sql, maxRows: Number($('maxRows').value), period: dates ? period : undefined });
-            const keepLayout = lastRun && sameColumns(lastRun.result, result) ? results.layout() : pendingLayout;
-            pendingLayout = null;
-            lastRun = { sql, result };
+            const result = await call('POST', '/api/explore/run', { sql, maxRows: Number($('maxRows').value), period, dateColumn: partial || usesDates() ? null : dateColumn || null });
+            // The layout stays as it is while the SQL changes; one just opened is shown as it was saved. Part of the
+            // SQL is shown plain, and leaves the layout alone.
+            if (lastRun && !lastRun.partial) pendingLayout = results.layout();
+            const saved = pendingSaved;
+            lastRun = { result, partial };
             $('empty').hidden = true;
-            results.show(result, keepLayout || undefined);
+            const fitted = results.show(result, partial ? null : pendingLayout, !saved);
+            if (!partial) {
+                pendingLayout = null; pendingSaved = false;
+                if (fitted.missing.length) markLayout();
+                note([fitted.missing.length ? `This layout uses ${fitted.missing.join(', ')}, which ${fitted.missing.length === 1 ? 'is' : 'are'} no longer in the rows. Put the layout right and save it, or its automation tasks won’t run.` : '',
+                    saved && fitted.added.length ? `Not in this layout yet: ${fitted.added.join(', ')}. Tick ${fitted.added.length === 1 ? 'it' : 'them'} in the column chooser to show ${fitted.added.length === 1 ? 'it' : 'them'}.` : ''].filter(Boolean).join(' '));
+            } else note('These are the rows of the selected SQL only. Run it all to get back to the layout.');
+            showDates();
             showMode(results.mode);
             $('status').textContent = `${result.rows.length.toLocaleString()} row${result.rows.length === 1 ? '' : 's'}`
                 + (result.truncated ? ` (stopped at ${result.rows.length.toLocaleString()}: raise the limit or narrow the query)` : '')
@@ -146,9 +161,8 @@
         }
     }
     $('cmdRun').addEventListener('click', run);
-    let pendingLayout = null;   // a saved layout waiting for its first run
-
-    const sameColumns = (a, b) => a.columns.length === b.columns.length && a.columns.every((c, i) => c.name === b.columns[i].name);
+    let pendingLayout = null;   // a layout waiting for the next run of all the SQL
+    let pendingSaved = false;   // it's as it was saved
 
     // ---- the catalog: report views and core tables, double-click to insert ----
     let catalog = null;
@@ -179,13 +193,13 @@
                 span.className = 'ex-node' + (item.column ? ' col' : item.schema ? ' obj' : ' root') + (item.own ? ' own' : '');
                 span.textContent = item.text;
                 if (item.type) { const t = document.createElement('small'); t.textContent = ' ' + item.type; span.append(t); }
-                if (item.own) { const t = document.createElement('small'); t.className = 'ex-own'; t.textContent = ' my view'; span.append(t); }
+                if (item.own) { const t = document.createElement('small'); t.className = 'ex-own'; const v = udViews.find(x => x.viewName === item.text); t.textContent = ' my view' + (v?.readOnly ? ', read-only' : '') + (v && !v.showInDashboards ? ', not in dashboards' : ''); span.append(t); }
                 span.title = [item.insert, item.type, item.comment].filter(Boolean).join('\n');
                 el.append(span);
             },
         });
-        // Right-click a report view: the site's own opens in My views; any other (IntuiMetra's own,
-        // M49) can only be copied with Save as my view…, whose SQL then opens for work.
+        // Right-click a report view: use it in a new Data Set. The site's own can be set read-only, kept out of the
+        // dashboards' lists or deleted; one that comes with IntuiMetra (M49) can only be copied.
         const menuEl = document.createElement('div');
         document.body.append(menuEl);
         const menu = new DevExpress.ui.dxContextMenu(menuEl, {
@@ -195,10 +209,13 @@
             const it = e.itemData;
             if (it.schema !== 'report' || it.column) return;
             e.event.preventDefault();
-            const ud = it.own && it.text.startsWith('ud_') ? it.text.slice(3) : null;
-            menu.option('items', ud
-                ? [{ text: 'Open in My views', action: () => udBox.option('value', ud) }]
-                : [{ text: 'Save as my view…', action: () => copyView(it) }]);
+            const own = it.own && udViews.find(v => v.viewName === it.text);
+            menu.option('items', [{ text: 'Use in a new Data Set', action: () => useView(it.text) },
+                ...(own ? [
+                    { text: own.readOnly ? 'Allow changes' : 'Make read-only', beginGroup: true, action: () => changeView(own, '/readonly', { readOnly: !own.readOnly }, own.readOnly ? `${own.viewName} can be changed again.` : `${own.viewName} is read-only: it can be used, not changed or deleted.`) },
+                    { text: own.showInDashboards ? 'Hide from dashboards' : 'Show in dashboards', action: () => changeView(own, '/show', { show: !own.showInDashboards }, own.showInDashboards ? `${own.viewName} is no longer offered when an element is added. Elements that use it already aren’t affected.` : `${own.viewName} is offered when an element is added to a dashboard.`) },
+                    { text: 'Delete view…', disabled: own.readOnly, action: () => deleteView(own) },
+                ] : [{ text: 'Copy as my view…', action: () => copyView(it) }])]);
             menu.option('target', e.itemElement);
             menu.option('position', { of: e.event });
             menu.show();
@@ -212,75 +229,49 @@
     }
     const find = (items, id) => { for (const i of items || []) { if (i.id === id) return i; const f = find(i.items, id); if (f) return f; } return null; };
 
-    // ---- My views: the site's own report.ud_* ----
+    // ---- the site's own views: report.ud_* ----
     let udViews = [];
-    let quietBox = false;   // set while the box is redrawn, so the editor isn't reloaded
-    const udBox = new DevExpress.ui.dxSelectBox($('udViews'), {
-        items: [], displayExpr: v => v ? v.name + (v.readOnly ? ' (read-only)' : '') : '', valueExpr: 'name', placeholder: 'Choose a view…', searchEnabled: true, width: 170,
-        showClearButton: true,
-        onValueChanged: async e => {
-            if (quietBox) return;
-            if (e.value === (currentView?.name ?? null)) return;
-            const v = udViews.find(x => x.name === e.value) || null;
-            if (v && dirty && !(await confirmDiscard())) { udBox.option('value', currentView?.name ?? null); return; }
-            setView(v);
-            if (v) {
-                editor.setValue(v.sql + '\n', -1);
-                markClean();
-                $('status').textContent = `My view ${v.name}` + (v.description ? `: ${v.description}` : '') + '. Run it, change it, then Save as view to update it.';
-            }
-        },
-    });
-    async function loadViews() {
-        udViews = await call('GET', '/api/explore/views');
-        udBox.option('items', udViews);
+    // The views first: the list below shows how each is set.
+    const refresh = async () => { udViews = await call('GET', '/api/explore/views'); await loadCatalog(); };
+
+    async function useView(name) {
+        if (isDirty() && !(await confirmDiscard())) return;
+        startNew(`SELECT * FROM report.${name}`);
+        await run();
     }
 
-    $('cmdSaveView').addEventListener('click', async () => {
-        const selected = editor.getSelectedText();
-        const sql = (selected.trim() ? selected : editor.getValue()).trim();
-        const body = document.createElement('div');
-        body.className = 'im-form';
-        body.innerHTML = `<p class="im-form-note">Saves ${selected.trim() ? 'the selected SQL' : 'the SQL'} as a view in <code>report</code>, named with this site's prefix <code>ud_</code>. Dashboards can then use it as a data source, and AI agents find it by its description.</p>
-            <label>Name<span class="ex-prefixed"><span>ud_</span><input id="vName" autocomplete="off" spellcheck="false" autofocus></span></label>
-            <label>Description<textarea id="vDesc" rows="3" placeholder="What it answers, its grain and units"></textarea></label>`;
-        body.querySelector('#vName').value = currentView?.name ?? '';
-        body.querySelector('#vDesc').value = currentView?.description ?? '';
-        let replace = false;
+    async function changeView(v, what, body, done) {
+        try {
+            await call('PUT', '/api/explore/views/' + encodeURIComponent(v.name) + what, body);
+            await refresh();
+            if (main?.name === v.viewName) await reload();
+            $('status').textContent = done;
+        } catch (e) { $('status').textContent = e.message; }
+    }
+
+    async function deleteView(v) {
         const ok = await imDialog({
-            title: 'Save as view', body, wide: true,
-            buttons: [{ text: 'Cancel', value: null }, { text: 'Save view', value: true, primary: true }],
-            validate: async () => {
-                const name = body.querySelector('#vName').value.trim();
-                if (!name) return 'Give the view a name.';
-                const taken = udViews.some(v => v.name === name.toLowerCase().replace(/[\s-]+/g, '_').replace(/^ud_/, ''));
-                if (taken && !replace) { replace = true; return `There's already a view called ${name}. Press Save view again to replace it, or change the name.`; }
-                try {
-                    const v = await call('PUT', '/api/explore/views', { name, sql, description: body.querySelector('#vDesc').value, replace });
-                    setView(v);
-                    return null;
-                } catch (e) { replace = false; return e.message + (e.data?.hint ? ' ' + e.data.hint : ''); }
-            },
+            title: 'Delete view', body: `<p>Delete the view <strong>${esc(v.viewName)}</strong>?</p><p class="im-form-note">It can't be undone. IntuiMetra refuses if a dashboard, a Data Set or another view uses it.</p>`,
+            buttons: [{ text: 'Cancel', value: null }, { text: 'Delete', value: true, danger: true }],
+            validate: async () => { try { await call('DELETE', '/api/explore/views/' + encodeURIComponent(v.name)); return null; } catch (e) { return e.message; } },
         });
         if (!ok) return;
-        await loadViews();
-        udBox.option('value', currentView.name);
-        $('status').textContent = `Saved as report.${currentView.viewName}.`;
-        loadCatalog();
-    });
+        await refresh();
+        $('status').textContent = `Deleted ${v.viewName}.`;
+    }
 
-    // Save as for a view IntuiMetra ships: it's copied to a ud_ view first, then its SQL opens here.
+    // Copy for a view IntuiMetra ships: as a ud_ view, in a new Data Set to work on.
     async function copyView(item) {
         const body = document.createElement('div');
         body.className = 'im-form';
-        body.innerHTML = `<p class="im-form-note"><strong>${esc(item.text)}</strong> comes with IntuiMetra, so it can't be changed. Save a copy as one of this site's own views; its SQL then opens here to work on.</p>
+        body.innerHTML = `<p class="im-form-note"><strong>${esc(item.text)}</strong> comes with IntuiMetra, so it can't be changed. Save a copy as one of this site's own views; it then opens here in a new Data Set.</p>
             <label>Name<span class="ex-prefixed"><span>ud_</span><input id="vName" autocomplete="off" spellcheck="false" autofocus></span></label>
             <label>Description<textarea id="vDesc" rows="3"></textarea></label>`;
         body.querySelector('#vName').value = item.text;
         body.querySelector('#vDesc').value = item.comment ?? '';
         let saved = null;
         const ok = await imDialog({
-            title: 'Save as my view', body, wide: true,
+            title: 'Copy as my view', body, wide: true,
             buttons: [{ text: 'Cancel', value: null }, { text: 'Save copy', value: true, primary: true }],
             validate: async () => {
                 const name = body.querySelector('#vName').value.trim();
@@ -292,117 +283,105 @@
             },
         });
         if (!ok || !saved) return;
-        await loadViews();
-        loadCatalog();
-        udBox.option('value', saved.name);   // opens its SQL (asks first if the editor has changes)
-        $('status').textContent = `Copied ${item.text} to report.${saved.viewName}.` + (currentView?.name === saved.name ? ' Run it, change it, then Save view.' : '');
+        await refresh();
+        await useView(saved.viewName);
+        $('status').textContent = `Copied ${item.text} to report.${saved.viewName}.`;
     }
 
-    // Save view: replaces the view chosen in My views, after asking. Save as view is for a new name.
-    $('cmdUpdateView').addEventListener('click', async () => {
-        if (!currentView) { $('status').textContent = 'Choose a view in My views first.'; return; }
-        const v = currentView;
-        const selected = editor.getSelectedText();
-        const sql = (selected.trim() ? selected : editor.getValue()).trim();
-        if (!sql) { $('status').textContent = 'There\'s no SQL to save.'; return; }
-        const ok = await imDialog({
-            title: 'Save view',
-            body: `<p>Replace the view <strong>${esc(v.name)}</strong> (report.${esc(v.viewName)}) with ${selected.trim() ? 'the selected SQL' : 'the SQL in the editor'}?</p>
-                <p class="im-form-note">Dashboards and other views that use it see the change straight away. IntuiMetra refuses if its columns change while a Custom View or another view uses it. To keep the old one, use Save as view… with a new name.</p>`,
-            buttons: [{ text: 'Cancel', value: null }, { text: 'Replace', value: true, primary: true }],
-            validate: async () => {
-                try {
-                    setView(await call('PUT', '/api/explore/views', { name: v.name, sql, description: v.description, replace: true }));
-                    return null;
-                } catch (e) { return e.message + (e.data?.hint ? ' ' + e.data.hint : ''); }
-            },
-        });
-        if (!ok) return;
-        await loadViews();
-        udBox.option('value', currentView.name);
-        $('status').textContent = `Saved report.${currentView.viewName}.`;
-        loadCatalog();
-    });
-
-    // A designer's Read-only setting on the chosen view (M49). The database keeps it as it is too.
-    $('cmdViewReadOnly').addEventListener('click', async () => {
-        if (!currentView) return;
-        const to = !currentView.readOnly;
-        try {
-            const v = await call('PUT', '/api/explore/views/' + encodeURIComponent(currentView.name) + '/readonly', { readOnly: to });
-            await loadViews();
-            setView(udViews.find(x => x.name === v.name) || v);
-            quietBox = true; udBox.option('value', null); udBox.option('value', v.name); quietBox = false;   // redraws "(read-only)"
-            $('status').textContent = to ? `${v.name} is read-only: it can be run and saved under a new name, not changed or deleted.` : `${v.name} can be changed again.`;
-        } catch (e) { $('status').textContent = e.message; }
-    });
-
-    $('cmdDeleteView').addEventListener('click', async () => {
-        if (!currentView) { $('status').textContent = 'Choose a view in My views first.'; return; }
-        const v = currentView;
-        const ok = await imDialog({
-            title: 'Delete view', body: `<p>Delete the view <strong>${esc(v.name)}</strong> (report.${esc(v.viewName)})?</p><p class="im-form-note">It can't be undone. IntuiMetra refuses if a Custom View or another view uses it.</p>`,
-            buttons: [{ text: 'Cancel', value: null }, { text: 'Delete', value: true, danger: true }],
-            validate: async () => { try { await call('DELETE', '/api/explore/views/' + encodeURIComponent(v.name)); return null; } catch (e) { return e.message; } },
-        });
-        if (!ok) return;
-        setView(null);
-        await loadViews();
-        udBox.option('value', null);
-        $('status').textContent = `Deleted ${v.name}.`;
-        loadCatalog();
-    });
-
-    // ---- Explore Custom Views ----
+    // ---- the Data Set ----
     function showCurrent() {
-        $('cvName').textContent = current ? current.name : 'New exploration';
-        $('cvName').title = current ? `${current.name} (${current.code})` + (current.folder ? ` in ${current.folder}` : '') : 'Not saved yet';
-        // IntuiMetra's own Explore views (M49): Save as only.
-        // IntuiMetra's own and read-only Explore views (M49): Save as only.
+        $('cvName').textContent = current ? current.name : 'New Data Set';
+        $('cvName').title = current ? `${current.name} (${current.code})` + (current.folder ? ` in ${current.folder}` : '') + (main ? `\nReads report.${main.name}` : '\nIts SQL uses the date parameters, so dashboards can’t use it') : 'Not saved yet';
+        // IntuiMetra's own Data Sets (M49): Save as only.
+        // IntuiMetra's own and read-only Data Sets (M49): Save as only.
         const locked = !!current && current.isEditable === false;
         $('cmdDelete').disabled = !current || locked;
         $('cmdSave').disabled = locked;
-        $('cmdSave').title = !locked ? 'Save the SQL and the grid layout (Ctrl+S)'
-            : current.isUserDefined ? 'This Explore view is set read-only: use Save as… to keep your changes, or set it back with Read-only'
-            : 'This Explore view comes with IntuiMetra: use Save as… to keep your changes';
+        $('cmdSave').title = !locked ? 'Save the SQL and the layout (Ctrl+S)'
+            : current.isUserDefined ? 'This Data Set is set read-only: use Save as… to keep your changes, or set it back with Read-only'
+            : 'This Data Set comes with IntuiMetra: use Save as… to keep your changes';
         $('cmdCvReadOnly').disabled = !current || !current.isUserDefined;
         $('cmdCvReadOnly').setAttribute('aria-pressed', current?.readOnly ? 'true' : 'false');
-        if ($('cmdTasks')) $('cmdTasks').disabled = !current;   // a new exploration has nowhere to keep them yet
-        document.title = (current ? current.name + ' — ' : '') + 'Explore — IntuiMetra Central';
+        if ($('cmdTasks')) $('cmdTasks').disabled = !current;   // a new one has nowhere to keep them yet
+        document.title = (current ? current.name + ' — ' : '') + 'Data Sets — IntuiMetra Central';
         if (current) history.replaceState(null, '', '/explore?code=' + encodeURIComponent(current.code));
+        const pick = $('layoutPick');
+        pick.replaceChildren(...(layouts.length ? layouts.map(l => new Option(l.name + (l.id === defaultLayout && layouts.length > 1 ? ' (opens first)' : ''), l.id)) : [new Option('Not saved yet', '')]));
+        pick.value = layoutId ?? '';
+        pick.disabled = layouts.length < 2;
+        $('cmdLayouts').disabled = !current || locked;
+        showDates();
+    }
+
+    // What was saved, without touching the editor or the results.
+    function take(r) {
+        current = r.view; main = r.main; layouts = r.layouts; defaultLayout = r.defaultLayout;
+        if (!layouts.some(l => l.id === layoutId)) layoutId = defaultLayout;
+        showCurrent();
+    }
+    const read = code => call('GET', '/api/explore/cv/' + encodeURIComponent(code));
+    const reload = async () => take(await read(current.code));
+
+    // A layout and the dates it opens with are saved together.
+    function takeLayout(text) {
+        const { period: saved, ...layout } = text ? JSON.parse(text) : {};
+        period = saved || { ...FIRST_DATES };
+        pendingLayout = Object.keys(layout).length ? layout : null;
+        pendingSaved = !!pendingLayout;
     }
 
     async function open(code) {
-        const r = await call('GET', '/api/explore/cv/' + encodeURIComponent(code));
-        current = r.view;
-        setView(null);
-        udBox.option('value', null);
-        // The layout and the dates it opens with are saved together.
-        const { period: saved, ...layout } = r.layout ? JSON.parse(r.layout) : {};
-        period = saved || { ...FIRST_DATES };
-        editor.setValue((r.sql || '') + '\n', -1);
-        showDates();
+        const r = await read(code);
+        layoutId = r.defaultLayout;
+        dateColumn = r.dateColumn || '';
         lastRun = null;
+        takeLayout(r.layouts.find(l => l.id === layoutId)?.layout);
+        editor.setValue((r.sql || '') + '\n', -1);
         results.clear();
+        note('');
         $('empty').hidden = false;
-        pendingLayout = Object.keys(layout).length ? layout : null;
-        showCurrent();
+        take(r);
         markClean();
         await run();
+        // Restoring a layout isn't a change; one that had to lose a column is.
+        dirtySql = false; dirtyLayout = !$('note').hidden && /^This layout uses/.test($('note').textContent); showDirty();
+    }
+
+    function startNew(sql) {
+        current = main = lastRun = null; layouts = []; layoutId = defaultLayout = null; dateColumn = '';
+        pendingLayout = null; pendingSaved = false; period = { ...FIRST_DATES };
+        editor.setValue(sql ? sql + '\n' : '', -1);
+        results.clear();
+        note('');
+        $('empty').hidden = false;
+        history.replaceState(null, '', '/explore');
+        showCurrent();
         markClean();
     }
 
-    async function confirmDiscard() {
+    async function confirmDiscard(text = 'The SQL or layout has changed since it was saved. Discard the changes?') {
         return !!(await imDialog({
-            title: 'Not saved', body: '<p>The SQL or layout has changed since it was saved. Discard the changes?</p>',
+            title: 'Not saved', body: `<p>${esc(text)}</p>`,
             buttons: [{ text: 'Keep editing', value: null }, { text: 'Discard', value: true, danger: true }],
         }));
     }
 
-    const content = () => {
-        const layout = { ...(lastRun ? results.layout() : pendingLayout), ...(dates && usesDates() ? { period } : {}) };
-        return { sql: editor.getValue().trim(), layout: Object.keys(layout).length ? JSON.stringify(layout) : null };
+    const layoutText = () => {
+        const layout = { ...(lastRun && !lastRun.partial ? results.layout() : pendingLayout), ...(dated() ? { period } : {}) };
+        return Object.keys(layout).length ? JSON.stringify(layout) : null;
     };
+    const content = () => ({ sql: editor.getValue().trim(), dateColumn: usesDates() ? null : dateColumn || null, layoutId, layout: layoutText() });
+
+    // Asks for one line of text; the action's own refusal keeps the window open.
+    async function ask(title, label, value, button, action) {
+        const body = document.createElement('div');
+        body.className = 'im-form';
+        body.innerHTML = `<label>${esc(label)}<input maxlength="60" autocomplete="off" autofocus></label>`;
+        const input = body.querySelector('input');
+        input.value = value;
+        return imDialog({ title, body, buttons: [{ text: 'Cancel', value: null }, { text: button, value: true, primary: true }],
+            validate: async () => { try { await action(input.value.trim()); return null; } catch (e) { return e.message; } } });
+    }
 
     async function save() {
         if (!current) return saveAs();
@@ -411,10 +390,21 @@
                 : `${current.name} comes with IntuiMetra, so it can't be saved over. Use Save as… to keep your changes.`;
             return;
         }
+        const put = confirmed => call('PUT', '/api/explore/cv/' + encodeURIComponent(current.code), { ...content(), confirmed });
         try {
-            await call('PUT', '/api/explore/cv/' + encodeURIComponent(current.code), Object.assign({ name: current.name, folder: current.folder }, content()));
+            let r;
+            try { r = await put(false); }
+            catch (e) {
+                if (!e.data?.confirm) throw e;
+                if (!await imDialog({ title: 'Used elsewhere', body: `<p>${esc(e.message)}</p>`, buttons: [{ text: 'Cancel', value: null, primary: true }, { text: 'Save anyway', value: true, danger: true }] })) return;
+                r = await put(true);
+            }
+            const sqlChanged = dirtySql;
+            take(r);
             markClean();
+            if ($('note').textContent.startsWith('This layout uses')) note('');
             $('status').textContent = `Saved ${current.name}.`;
+            if (sqlChanged) await refresh();
         } catch (e) { showError(e, 0); }
     }
 
@@ -423,11 +413,17 @@
         const body = document.createElement('div');
         body.className = 'im-form';
         const mine = session?.login ?? '';
+        // The view itself is used when that's all the SQL reads.
+        const makesView = !usesDates() && !/^\s*select\s+\*\s+from\s+report\s*\.\s*[a-z_][a-z0-9_]*\s*;?\s*$/i.test(editor.getValue());
         body.innerHTML = `<label>Name<input id="cvN" autocomplete="off" autofocus></label>
             <div class="im-form-row"><label>Category<input id="cvC" autocomplete="off" placeholder="General"></label>
             <label>Subcategory<input id="cvS" autocomplete="off"></label></div>
             <label>Who sees it<select id="cvO" class="ex-select"></select></label>
-            <p class="im-form-note">Explore views are opened in Explore, in IntuiMetra Central; the viewer shows dashboards only. One can read any core table, so it starts as yours only.</p>`;
+            <div class="ex-new-view"><label>Its view<span class="ex-prefixed"><span>ud_</span><input id="cvV" autocomplete="off" spellcheck="false"></span></label>
+            <label>What the view holds<textarea id="cvD" rows="2" placeholder="What each row is, for whoever uses it in a dashboard, and for AI agents"></textarea></label>
+            <label class="im-check"><input type="checkbox" id="cvW" checked> <span>Show in dashboards: offer the view when an element is added</span></label></div>
+            <p class="im-form-note">Data Sets are opened in IntuiMetra Central; the viewer shows dashboards only. ${makesView ? 'The SQL is saved as a view, which every designer can use, whoever sees the Data Set.' : usesDates() ? 'The SQL uses the date parameters, so it stays in the Data Set and dashboards can’t use it.' : ''}</p>`;
+        body.querySelector('.ex-new-view').hidden = !makesView;
         const sel = body.querySelector('#cvO');
         sel.append(new Option('Only me (' + mine + ')', mine), new Option('Everyone (published)', ''));
         for (const o of owners.filter(o => o.key.toLowerCase() !== mine.toLowerCase()))
@@ -436,25 +432,31 @@
         body.querySelector('#cvN').value = current ? current.name + ' copy' : '';
         body.querySelector('#cvC').value = cat || '';
         body.querySelector('#cvS').value = sub || '';
+        // The view is called after the Data Set until someone types a name for it.
+        const viewName = body.querySelector('#cvV'), follow = () => { viewName.placeholder = body.querySelector('#cvN').value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^ud_/, '') || 'its_name'; };
+        body.querySelector('#cvN').addEventListener('input', follow);
+        body.querySelector('#cvD').value = current && main?.own ? main.description || '' : '';
+        follow();
         let code = null;
         const ok = await imDialog({
-            title: current ? 'Save as a new Explore view' : 'Save Explore view', body, wide: true,
+            title: current ? 'Save as a new Data Set' : 'Save Data Set', body, wide: true,
             buttons: [{ text: 'Cancel', value: null }, { text: 'Save', value: true, primary: true }],
             validate: async () => {
                 const name = body.querySelector('#cvN').value.trim();
                 if (!name) return 'Give it a name.';
                 const folder = [body.querySelector('#cvC').value.trim(), body.querySelector('#cvS').value.trim()].filter(Boolean).join('/');
                 try {
-                    code = (await call('POST', '/api/explore/cv', Object.assign({ name, folder, owners: sel.value ? [sel.value] : [], tasksFrom: current?.code ?? null }, content()))).code;
+                    code = (await call('POST', '/api/explore/cv', { ...content(), name, folder, owners: sel.value ? [sel.value] : [], from: current?.code ?? null,
+                        viewName: viewName.value.trim() || null, description: body.querySelector('#cvD').value, showInDashboards: body.querySelector('#cvW').checked })).code;
                     return null;
-                } catch (e) { return e.message; }
+                } catch (e) { return e.message + (e.data?.hint ? ' ' + e.data.hint : ''); }
             },
         });
         if (!ok) return;
-        current = (await call('GET', '/api/explore/cv/' + encodeURIComponent(code))).view;
-        showCurrent();
+        take(await read(code));
         markClean();
-        $('status').textContent = `Saved ${current.name}.`;
+        $('status').textContent = `Saved ${current.name}` + (main ? `, which reads report.${main.name}.` : '.');
+        await refresh();
     }
 
     $('cmdSave').addEventListener('click', () => save());
@@ -462,20 +464,79 @@
     $('cmdTasks')?.addEventListener('click', () => { if (current) window.intuiMetraTasks.open(current.code); });
 
     $('cmdNew').addEventListener('click', async () => {
-        if (dirty && !(await confirmDiscard())) return;
-        current = null; setView(null); lastRun = null; pendingLayout = null; period = { ...FIRST_DATES };
-        udBox.option('value', null);
-        editor.setValue('', -1);
-        results.clear();
-        $('empty').hidden = false;
-        history.replaceState(null, '', '/explore');
-        showCurrent();
-        markClean();
+        if (isDirty() && !(await confirmDiscard())) return;
+        startNew('');
         editor.focus();
     });
 
+    // ---- layouts ----
+    $('layoutPick').addEventListener('change', async e => {
+        const id = Number(e.target.value);
+        if (dirtyLayout && !(await confirmDiscard('This layout has changed since it was saved. Discard its changes?'))) { e.target.value = layoutId; return; }
+        layoutId = id;
+        const before = JSON.stringify(period);
+        takeLayout(layouts.find(l => l.id === id)?.layout);
+        dirtyLayout = false;
+        showDirty();
+        showDates();
+        const plain = !pendingLayout, sql = dirtySql;
+        if (lastRun && !lastRun.partial && !(dated() && JSON.stringify(period) !== before)) {
+            const last = lastRun;
+            const fitted = results.show(last.result, pendingLayout, false);
+            pendingLayout = null; pendingSaved = false;
+            showMode(plain ? 'grid' : results.mode);
+            note(fitted.missing.length ? `This layout uses ${fitted.missing.join(', ')}, which ${fitted.missing.length === 1 ? 'is' : 'are'} no longer in the rows. Put the layout right and save it, or its automation tasks won’t run.`
+                : fitted.added.length ? `Not in this layout yet: ${fitted.added.join(', ')}. Tick ${fitted.added.length === 1 ? 'it' : 'them'} in the column chooser to show ${fitted.added.length === 1 ? 'it' : 'them'}.` : '');
+            if (fitted.missing.length) markLayout();
+        } else { lastRun = null; await run(); dirtySql = sql; }
+        showDirty();
+    });
+    const layoutUrl = () => '/api/explore/cv/' + encodeURIComponent(current.code) + '/layouts';
+    const layoutMenuEl = document.createElement('div');
+    document.body.append(layoutMenuEl);
+    const layoutMenu = new DevExpress.ui.dxContextMenu(layoutMenuEl, { items: [], onItemClick: e => e.itemData.action() });
+    $('cmdLayouts').addEventListener('click', () => {
+        const l = layouts.find(x => x.id === layoutId);
+        layoutMenu.option('items', [
+            { text: 'Save as a new layout…', action: async () => {
+                // A layout belongs to the saved rows: with other SQL its columns might not be there.
+                if (dirtySql) { $('status').textContent = 'The SQL or the date column has changed too: save the Data Set first, then its new layout.'; return; }
+                let id = null;
+                if (!await ask('New layout', 'Layout name', '', 'Save', async name => { id = (await call('POST', layoutUrl(), { name, layout: layoutText() })).id; })) return;
+                layoutId = id;
+                await reload();
+                dirtyLayout = false; showDirty();
+                $('status').textContent = `Saved the layout ${layouts.find(x => x.id === id)?.name}.`;
+            } },
+            { text: 'Rename…', action: async () => { if (await ask('Rename layout', 'Layout name', l.name, 'Rename', name => call('PUT', `${layoutUrl()}/${l.id}`, { name }))) await reload(); } },
+            { text: 'Open with this layout', disabled: l.id === defaultLayout, action: async () => {
+                try { await call('PUT', `${layoutUrl()}/${l.id}`, { makeDefault: true }); await reload(); $('status').textContent = `${current.name} opens with ${l.name}.`; } catch (e) { $('status').textContent = e.message; }
+            } },
+            { text: 'Delete layout…', beginGroup: true, disabled: layouts.length < 2, action: async () => {
+                const buttons = [{ text: 'Cancel', value: null, primary: true }, { text: 'Delete', value: true, danger: true }];
+                if (!await imDialog({ title: 'Delete layout', body: `<p>Delete the layout <strong>${esc(l.name)}</strong>? This can't be undone.</p>`, buttons })) return;
+                const remove = confirmed => call('DELETE', `${layoutUrl()}/${l.id}?confirmed=${confirmed}`);
+                try {
+                    try { await remove(false); }
+                    catch (e) {
+                        if (!e.data?.confirm) throw e;
+                        if (!await imDialog({ title: 'Used by tasks', body: `<p>${esc(e.message)}</p>`, buttons })) return;
+                        await remove(true);
+                    }
+                    await reload();
+                    dirtyLayout = false;
+                    $('layoutPick').dispatchEvent(new Event('change'));
+                    $('status').textContent = `Deleted the layout ${l.name}.`;
+                } catch (e) { $('status').textContent = e.message; }
+            } },
+        ]);
+        layoutMenu.option('target', $('cmdLayouts'));
+        layoutMenu.option('position', { my: 'left top', at: 'left bottom', of: $('cmdLayouts') });
+        layoutMenu.show();
+    });
+
     $('cmdOpen').addEventListener('click', async () => {
-        if (dirty && !(await confirmDiscard())) return;
+        if (isDirty() && !(await confirmDiscard())) return;
         const list = await call('GET', '/api/explore/cv');
         const body = document.createElement('div');
         body.className = 'im-open';
@@ -486,7 +547,7 @@
             const q = filter.value.trim().toLowerCase();
             box.replaceChildren();
             const shown = list.filter(v => !q || (v.name + ' ' + (v.folder || '')).toLowerCase().includes(q));
-            if (!shown.length) { box.innerHTML = '<div class="im-open-group">No Explore views</div>'; return; }
+            if (!shown.length) { box.innerHTML = '<div class="im-open-group">No Data Sets</div>'; return; }
             let group = null;
             for (const v of shown.sort((a, b) => (a.folder || '').localeCompare(b.folder || '') || a.name.localeCompare(b.name))) {
                 if ((v.folder || 'General') !== group) {
@@ -503,49 +564,54 @@
         };
         filter.addEventListener('input', draw);
         draw();
-        const ok = await imDialog({ title: 'Open Explore view', body, wide: true,
+        const ok = await imDialog({ title: 'Open Data Set', body, wide: true,
             buttons: [{ text: 'Cancel', value: null }, { text: 'Open', value: true, primary: true }],
-            validate: async () => chosen ? null : 'Choose a view.' });
+            validate: async () => chosen ? null : 'Choose a Data Set.' });
         if (ok && chosen) await open(chosen).catch(e => showError(e, 0));
     });
 
-    // A designer's Read-only setting on the open Explore view (M49), through its Custom View settings.
+    // A designer's Read-only setting on the open Data Set (M49), through its Custom View settings.
     $('cmdCvReadOnly').addEventListener('click', async () => {
         if (!current?.isUserDefined) return;
         const to = !current.readOnly;
-        if (dirty) { $('status').textContent = 'Save or discard the changes before changing Read-only.'; return; }
+        if (isDirty()) { $('status').textContent = 'Save or discard the changes before changing Read-only.'; return; }
         try {
             await call('PUT', '/api/manage/views/' + encodeURIComponent(current.code) + '/settings', {
                 name: current.name, folder: current.folder, owners: current.owners,
                 refreshMode: current.refreshMode, refreshMinutes: current.refreshMinutes, readOnly: to });
-            current = (await call('GET', '/api/explore/cv/' + encodeURIComponent(current.code))).view;
-            showCurrent();
+            await reload();
             $('status').textContent = to ? `${current.name} is read-only: it can be run and copied with Save as…, not saved over or deleted.` : `${current.name} can be changed again.`;
         } catch (e) { $('status').textContent = e.message; }
     });
 
     $('cmdDelete').addEventListener('click', async () => {
         if (!current) return;
+        const free = main?.own && !main.readOnly && !main.usedBy.length;
+        const body = document.createElement('div');
+        body.innerHTML = `<p>Delete <strong>${esc(current.name)}</strong> for everyone, with its layouts and automation tasks? This can't be undone.</p>
+            ${free ? `<label class="im-check"><input type="checkbox" checked> <span>Delete its view ${esc(main.name)} too: nothing else uses it</span></label>`
+                : main?.own ? `<p class="im-form-note">Its view ${esc(main.name)} is kept${main.usedBy.length ? ': ' + esc(main.usedBy.join(', ')) + (main.usedBy.length === 1 ? ' uses it' : ' use it') : ', because it’s read-only'}.</p>` : ''}`;
         const ok = await imDialog({
-            title: 'Delete Explore view', body: `<p>Delete <strong>${esc(current.name)}</strong> for everyone? Its link stops working. This can't be undone.</p>`,
+            title: 'Delete Data Set', body,
             buttons: [{ text: 'Cancel', value: null }, { text: 'Delete', value: true, danger: true }],
         });
         if (!ok) return;
-        await call('DELETE', '/api/explore/cv/' + encodeURIComponent(current.code));
-        $('status').textContent = `Deleted ${current.name}.`;
-        current = null;
-        showCurrent();
-        history.replaceState(null, '', '/explore');
-        markDirty();
+        try {
+            const r = await call('DELETE', '/api/explore/cv/' + encodeURIComponent(current.code) + '?withView=' + !!body.querySelector('input')?.checked);
+            const name = current.name;
+            startNew('');
+            await refresh();
+            $('status').textContent = `Deleted ${name}. ${r?.view || ''}`;
+        } catch (e) { $('status').textContent = e.message; }
     });
 
     $('cmdClose').addEventListener('click', async () => {
-        if (dirty && !(await confirmDiscard())) return;
-        dirty = false;
+        if (isDirty() && !(await confirmDiscard())) return;
+        markClean();
         if (central) window.chrome.webview.postMessage({ command: 'close', code: current?.code ?? null });
         else location.href = current ? '/view/' + encodeURIComponent(current.code) : '/';
     });
-    window.addEventListener('beforeunload', e => { if (dirty && !central) { e.preventDefault(); e.returnValue = ''; } });
+    window.addEventListener('beforeunload', e => { if (isDirty() && !central) { e.preventDefault(); e.returnValue = ''; } });
 
     // ---- the divider between the SQL and the results ----
     (function () {
@@ -565,12 +631,13 @@
         try { session = await call('GET', '/api/session'); } catch { session = null; }
         if (!session?.signedIn || !['ADMIN', 'DESIGNER'].includes(session.accessLevel)) {
             const b = $('blocked');
-            b.innerHTML = '<div><img src="/img/intuimetra-logo.png" alt="" width="150" height="100"><p>Explore needs a designer or administrator signed in to IntuiMetra Central.</p></div>';
+            b.innerHTML = '<div><img src="/img/intuimetra-logo.png" alt="" width="150" height="100"><p>Data Sets need a designer or administrator signed in to IntuiMetra Central.</p></div>';
             b.hidden = false;
             return;
         }
         showCurrent();
-        await Promise.all([loadCatalog(), loadViews()]).catch(e => { $('status').textContent = e.message; });
+        markClean();
+        await refresh().catch(e => { $('status').textContent = e.message; });
         if (window.intuiMetraExploreCode) await open(window.intuiMetraExploreCode).catch(e => showError(e, 0));
         else { editor.focus(); editor.navigateFileEnd(); }
         markClean();

@@ -58,7 +58,7 @@ internal sealed class DesignerStorage(CustomViewStore store) : IEditableDashboar
     public XDocument LoadDashboard(string dashboardID)
     {
         if (store.Get(dashboardID) is { IsExplore: true } explore)
-            throw new InvalidOperationException($"{explore.Name} is an Explore view: open it in Explore");
+            throw new InvalidOperationException($"{explore.Name} is a Data Set: open it in Data Sets");
         // The date parameters are there to use in any dashboard, however old (M59); kept when it's saved.
         // Our own settings stay out of it, and SaveDesign puts them back (M56).
         return store.Load(dashboardID) is { } saved ? DateRanges.Complete(ViewSettings.Without(saved)) : NewDashboard.Create(store.Get(dashboardID)?.Name ?? dashboardID);

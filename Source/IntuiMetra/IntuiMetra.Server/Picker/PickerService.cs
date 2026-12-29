@@ -78,7 +78,10 @@ public sealed class PickerService(ServerSettings settings, ScopeService scope)
                     list.Add(new Query(r.GetString(0), r.GetString(1), Text(r, 2), Text(r, 3), view, filter, Fields(view)));
                 }
 
-            foreach (var (name, v) in views.Where(v => v.Key.StartsWith(ExploreService.Prefix, StringComparison.Ordinal) && list.All(q => q.View != v.Key)))
+            var hidden = new HashSet<string>();   // Show in dashboards unticked (M68)
+            using (var cmd = new NpgsqlCommand("SELECT view_name FROM metra.ud_view WHERE NOT show_in_dashboards", c))
+            using (var r = cmd.ExecuteReader()) while (r.Read()) hidden.Add(r.GetString(0));
+            foreach (var (name, v) in views.Where(v => v.Key.StartsWith(ExploreService.Prefix, StringComparison.Ordinal) && !hidden.Contains(v.Key) && list.All(q => q.View != v.Key)))
                 list.Add(new Query(name.ToUpperInvariant(), name[ExploreService.Prefix.Length..], OwnFolder, v.Comment, name, null, Fields(name)));
         }
         catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.InsufficientPrivilege)

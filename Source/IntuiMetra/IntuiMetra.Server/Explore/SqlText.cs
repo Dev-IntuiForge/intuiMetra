@@ -111,7 +111,7 @@ public static class SqlText
             var last = semicolons[^1];
             var onlyTrailing = !Enumerable.Range(last + 1, sql.Length - last - 1).Any(k => significant[k]);
             if (semicolons.Count > 1 || !onlyTrailing)
-                return "Explore runs one statement at a time: remove the semicolon" + (semicolons.Count > 1 ? "s" : "") +
+                return "Only one statement runs at a time: remove the semicolon" + (semicolons.Count > 1 ? "s" : "") +
                        " between statements, or select one statement and run that.";
             cut = last;
         }

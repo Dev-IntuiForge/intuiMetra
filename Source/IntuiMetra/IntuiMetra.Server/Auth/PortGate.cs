@@ -64,7 +64,7 @@ public static class PortGate
             var user = Session.User(http, http.RequestServices.GetRequiredService<UserStore>());
             if (user is null && path.Equals(SchedulePage, StringComparison.OrdinalIgnoreCase)) { await next(); return; }
             if (user is null) { await Refuse(http, 401, "Sign in to IntuiMetra Central as a designer or administrator."); return; }
-            if (!Session.MayUseCentral(user)) { await Refuse(http, 403, "Designing and Explore need designer access (a designer or administrator)."); return; }
+            if (!Session.MayUseCentral(user)) { await Refuse(http, 403, "Designing and Data Sets need designer access (a designer or administrator)."); return; }
         }
         await next();
     });

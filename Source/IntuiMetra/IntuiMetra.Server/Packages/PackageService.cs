@@ -15,7 +15,7 @@ namespace IntuiMetra.Server.Packages;
 /// in a rolled-back transaction first, so a missing core table or column is reported before
 /// anything is installed.
 /// </summary>
-public sealed class PackageService(ServerSettings settings, CustomViewStore store, IntuiMetra.Server.Automation.DestinationStore destinations, ILogger<PackageService> log)
+public sealed class PackageService(ServerSettings settings, CustomViewStore store, ExploreService explore, IntuiMetra.Server.Automation.DestinationStore destinations, ILogger<PackageService> log)
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private const string Prefix = ExploreService.Prefix;   // ud_
@@ -102,14 +102,14 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
     }
 
     private string? CustomViewText(CustomViewInfo v) =>
-        v.IsExplore ? store.LoadExplore(v.Code)?.Sql : store.Load(v.Code)?.ToString();
+        v.IsExplore ? store.LoadExplore(v.Code)?.Query : store.Load(v.Code)?.ToString();
 
     private string CustomViewHash(CustomViewInfo v)
     {
         if (v.IsExplore)
         {
             var e = store.LoadExplore(v.Code);
-            return PackageFile.ExploreHash(e?.Sql ?? "", e?.Layout, e?.Settings);
+            return PackageFile.ExploreHash(e ?? new("", null));
         }
         return PackageFile.Hash(store.Load(v.Code)?.ToString() ?? "");
     }
@@ -180,6 +180,7 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
         var cvItems = new List<PackageFile.Item>();
         var needed = new List<string>();
+        var format = 1;   // older servers can read it, until something needs more
         foreach (var pick in cvPicks)
         {
             var v = store.Get(pick.Key) ?? throw new PackageException($"There's no Custom View {pick.Key}.");
@@ -189,8 +190,9 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
             {
                 var e = store.LoadExplore(v.Code) ?? throw new PackageException($"{v.Name} has nothing saved.");
                 file = $"custom-views/{v.Code}.json";
-                text = PackageFile.ExploreText(e.Sql, e.Layout, e.Settings);
-                needed.AddRange(Named(e.Sql, own.Keys));
+                text = PackageFile.ExploreText(e);
+                needed.AddRange(Named(e.Query, own.Keys));
+                if (e.MainView is not null || DataSetLayouts.HasNames(e.Layout)) format = PackageFile.FormatVersion;
             }
             else
             {
@@ -212,17 +214,18 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
         var viewReadOnly = viewPicks.Where(p => p.ReadOnly is not null)
             .ToDictionary(p => ExploreService.ViewName(p.Key)!, p => p.ReadOnly!.Value, StringComparer.Ordinal);
         var items = new List<PackageFile.Item>();
+        var hidden = explore.UdViews().Where(v => !v.ShowInDashboards).Select(v => v.ViewName).ToHashSet();
         foreach (var key in InstallOrder(needed, deps))
         {
             var v = own[key];
             var file = $"views/{key}.sql";
             files[file] = v.Definition;
             items.Add(new PackageFile.Item("view", key, key[Prefix.Length..], null, v.Comment,
-                viewReadOnly.TryGetValue(key, out var ro) ? ro : v.ReadOnly, null, null, file));
+                viewReadOnly.TryGetValue(key, out var ro) ? ro : v.ReadOnly, null, null, file, hidden.Contains(key) ? false : null));
         }
         items.AddRange(cvItems);
 
-        var manifest = new PackageFile.Manifest(PackageFile.Format, PackageFile.FormatVersion, id, name!, version!,
+        var manifest = new PackageFile.Manifest(PackageFile.Format, format, id, name!, version!,
             new PackageFile.Author(authorName!, req.AuthorKind!), string.IsNullOrWhiteSpace(req.Description) ? null : req.Description.Trim(),
             DateTime.Now, items);
         var bytes = PackageFile.Write(manifest, files);
@@ -336,7 +339,7 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
         {
             var dkey = DecisionKey(i);
             string status, note; string[] choices;
-            var type = i.Kind switch { "view" => "View", "explore" => "Explore view", _ => "Dashboard" };
+            var type = i.Kind switch { "view" => "View", "explore" => "Data Set", _ => "Dashboard" };
             installed.TryGetValue(dkey, out var inst);
             if (i.Kind == "view")
             {
@@ -376,7 +379,7 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
                 .Select(s => $"{s.Kind switch { "email" => "email list", "ftp" => "FTP site", _ => "folder" }} \u201C{s.To}\u201D").Distinct().ToList();
             return missing.Count == 0 ? "" : $" Its automation tasks need names this site hasn't set up yet: {string.Join(", ", missing)}.";
         }
-        catch (Exception ex) when (ex is PackageException or JsonException or InvalidOperationException or System.Xml.XmlException) { return ""; }   // Validate says what's wrong
+        catch (Exception ex) when (ex is PackageException or JsonException or InvalidOperationException or System.Xml.XmlException or ExploreService.Problem) { return ""; }   // Validate says what's wrong
     }
 
     /// <summary>An item the site has under the same name: from this package and unchanged since it
@@ -398,7 +401,7 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
     /// <summary>
     /// Creates the views that would install, in order, in one transaction as the author login, then
     /// rolls it back: errors (a missing core table or column, a view that reads a missing view) are
-    /// found before anything is installed. Explore SQL is checked in the same transaction, after the
+    /// found before anything is installed. Data Sets are checked in the same transaction, after the
     /// views; dashboard XML as Edit XML checks it.
     /// </summary>
     private List<string> Validate(PackageFile p, List<ItemPreview> items)
@@ -423,14 +426,14 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
                 try
                 {
                     var e = PackageFile.ReadExplore(p.Text(i));
-                    if (SqlText.CheckSingle(e.Sql, out var body) is { } bad) { problems.Add($"{i.Name}: {bad}"); continue; }
+                    if (SqlText.CheckSingle(e.Query, out var body) is { } bad) { problems.Add($"{i.Name}: {bad}"); continue; }
                     if (e.Settings is { } own) ViewSettings.Parse(own);
                     Exec(c, tx, "SAVEPOINT cv");
                     var bound = IntuiMetra.Server.Dashboards.DateRanges.Bind(body);   // any dates will do for a check (M59)
-                    try { Exec(c, tx, $"SELECT * FROM (\n{bound.Sql}\n) AS x LIMIT 0", bound.UsesDates ? IntuiMetra.Server.Dashboards.DateRanges.Values(new(IntuiMetra.Server.Dashboards.DateRanges.Default)) : []); Exec(c, tx, "RELEASE SAVEPOINT cv"); }
+                    try { Exec(c, tx, $"SELECT * FROM (\n{bound.Sql}\n) AS x{(e.DateColumn is null ? "" : $" WHERE x.\"{e.DateColumn.Replace("\"", "\"\"")}\" < current_date")} LIMIT 0", bound.UsesDates ? IntuiMetra.Server.Dashboards.DateRanges.Values(new(IntuiMetra.Server.Dashboards.DateRanges.Default)) : []); Exec(c, tx, "RELEASE SAVEPOINT cv"); }
                     catch (PostgresException pg) { Exec(c, tx, "ROLLBACK TO SAVEPOINT cv"); problems.Add($"{i.Name}: {pg.MessageText}"); }
                 }
-                catch (Exception ex) when (ex is PackageException or JsonException or InvalidOperationException) { problems.Add($"{i.Name}: {ex.Message}"); }
+                catch (Exception ex) when (ex is PackageException or JsonException or InvalidOperationException or ExploreService.Problem) { problems.Add($"{i.Name}: {ex.Message}"); }
             }
             else if (ManagementApi.Validate(p.Text(i), i.Key, out _) is { } bad)
                 problems.Add($"{i.Name}: {bad.Message}");
@@ -491,7 +494,7 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
     /// <summary>
     /// Installs a package with the site's choices (none given: the defaults, which keep anything the
     /// site changed or made itself). New Custom Views get the owners given (none = published);
-    /// Explore views, which can read all of core, get <paramref name="exploreOwners"/> if no owners are
+    /// Data Sets, which can read all of core, get <paramref name="exploreOwners"/> if no owners are
     /// given. Views install first in one author transaction, then the Custom Views and the records
     /// in one metra transaction: not one transaction, so a failure in the second leaves the views.
     /// </summary>
@@ -609,12 +612,13 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
             before = q.ExecuteScalar() as bool?;
         }
         using (var up = new NpgsqlCommand("""
-            INSERT INTO metra.ud_view (view_name, sql_text, description, made_by, read_only, created_by, modified_by)
-            VALUES (@v, @s, @d, 'user', @r, @u, @u)
+            INSERT INTO metra.ud_view (view_name, sql_text, description, made_by, read_only, created_by, modified_by, show_in_dashboards)
+            VALUES (@v, @s, @d, 'user', @r, @u, @u, @show)
             ON CONFLICT (view_name) DO UPDATE SET sql_text = EXCLUDED.sql_text, description = EXCLUDED.description,
                 read_only = EXCLUDED.read_only, modified_by = EXCLUDED.modified_by, modified_local = localtimestamp(0)
             """, c, tx))
         {
+            up.Parameters.AddWithValue("show", i.ShowInDashboards ?? true);
             up.Parameters.AddWithValue("v", i.Key);
             up.Parameters.AddWithValue("s", body.Trim());
             up.Parameters.AddWithValue("d", (object?)i.Description ?? DBNull.Value);
@@ -628,11 +632,13 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
     private (string Code, string Hash) InstallCustomView(NpgsqlConnection c, NpgsqlTransaction tx, PackageFile.Item i, string text,
         string choice, IReadOnlyList<string>? owners, IReadOnlyList<string> exploreOwners, string? userId, string user, string version)
     {
-        string? xml = null, sql = null, layout = null, own = null;
+        string? xml = null, own = null;
+        ExploreContent? set = null;
         if (i.Kind == "explore")
         {
             var e = PackageFile.ReadExplore(text);
-            sql = e.Sql.Trim(); layout = e.Layout; own = e.Settings is null ? null : ViewSettings.Parse(e.Settings).ToString();
+            own = e.Settings is null ? null : ViewSettings.Parse(e.Settings).ToString();
+            set = e with { Settings = own };
         }
         else
         {
@@ -652,7 +658,7 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
                 before = q.ExecuteScalar() is true;
             }
             using var up = new NpgsqlCommand("""
-                UPDATE metra.custom_view SET name = @n, folder = @f, kind = @k, dashboard_xml = @x, sql_text = @s, layout_json = @l, settings_xml = @set,
+                UPDATE metra.custom_view SET name = @n, folder = @f, kind = @k, dashboard_xml = @x, sql_text = @s, layout_json = @l, main_view = @v, date_column = @d, settings_xml = @set,
                     refresh_mode = @rm, refresh_minutes = @rmin, read_only = @ro, modified_local = localtimestamp(0)
                 WHERE code = @c
                 """, c, tx);
@@ -665,8 +671,8 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
         {
             if (choice == "both") { code = store.MakeCode(i.Name); name = $"{i.Name} ({version})"; }
             using (var ins = new NpgsqlCommand("""
-                INSERT INTO metra.custom_view (code, name, folder, kind, dashboard_xml, sql_text, layout_json, settings_xml, refresh_mode, refresh_minutes, read_only)
-                VALUES (@c, @n, @f, @k, @x, @s, @l, @set, @rm, @rmin, @ro)
+                INSERT INTO metra.custom_view (code, name, folder, kind, dashboard_xml, sql_text, layout_json, main_view, date_column, settings_xml, refresh_mode, refresh_minutes, read_only)
+                VALUES (@c, @n, @f, @k, @x, @s, @l, @v, @d, @set, @rm, @rmin, @ro)
                 """, c, tx))
             {
                 Params(ins);
@@ -683,7 +689,7 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
             }
             if (i.ReadOnly) CustomViewStore.LogReadOnly(c, tx, "custom_view", code, true, userId, user + " (package)");
         }
-        var hash = i.Kind == "explore" ? PackageFile.ExploreHash(sql!, layout, own) : PackageFile.Hash(xml!);
+        var hash = i.Kind == "explore" ? PackageFile.ExploreHash(set!) : PackageFile.Hash(xml!);
         return (code, hash);
 
         void Params(NpgsqlCommand cmd)
@@ -693,8 +699,7 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
             cmd.Parameters.AddWithValue("f", (object?)i.Folder ?? DBNull.Value);
             cmd.Parameters.AddWithValue("k", i.Kind == "explore" ? CustomViewKind.Explore : CustomViewKind.Dashboard);
             cmd.Parameters.AddWithValue("x", (object?)xml ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("s", (object?)sql ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("l", (object?)layout ?? DBNull.Value);
+            CustomViewStore.ExploreParameters(cmd, set ?? new(null, null));
             cmd.Parameters.AddWithValue("set", (object?)own ?? DBNull.Value);
             cmd.Parameters.AddWithValue("rm", refresh!);
             cmd.Parameters.AddWithValue("rmin", (object?)minutes ?? DBNull.Value);

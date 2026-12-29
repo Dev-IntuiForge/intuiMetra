@@ -4,7 +4,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 namespace IntuiMetra.Central;
 
-/// <summary>A server page in a Central window: Options (M39), Explore (M48) and Packages (M34). The page's
+/// <summary>A server page in a Central window: Options (M39), Data Sets (M48) and Packages (M34). The page's
 /// Close button closes the window.</summary>
 public sealed class PageWindow : Form
 {
@@ -34,9 +34,9 @@ public sealed class PageWindow : Form
         return new(api, "Options", "options" + (q.Count == 0 ? "" : "?" + string.Join("&", q)));
     }
 
-    /// <summary>Explore (M48): SQL in a grid or pivot; opens an Explore view when given its code.</summary>
+    /// <summary>Data Sets (M48, M68): views and SQL in a grid or pivot; opens a Data Set when given its code.</summary>
     public static PageWindow Explore(CentralApi api, string? code) =>
-        new(api, "Explore", "explore" + (code is null ? "" : "?code=" + Uri.EscapeDataString(code)));
+        new(api, "Data Sets", "explore" + (code is null ? "" : "?code=" + Uri.EscapeDataString(code)));
 
     /// <summary>Packages (M34): install, export and the installed list.</summary>
     public static PageWindow Packages(CentralApi api) => new(api, "Packages", "packages");
