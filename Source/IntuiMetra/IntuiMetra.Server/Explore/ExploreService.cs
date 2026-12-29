@@ -405,6 +405,11 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
     public void CheckLinks(string above, string detail, IReadOnlyList<DetailLink> links, string level, string name)
     {
         Problem Bad(string message) => new(message) { Level = level };
+        // PostgreSQL's join ignores the spaces that fill a fixed-length code; looking one up in text doesn't.
+        static bool Fixed(string type) => type == "character" || type.StartsWith("character(");
+        var (up, down) = (Run(above, 0).Columns, Run(detail, 0).Columns);
+        if (links.FirstOrDefault(l => up.Any(c => c.Name == l.From && Fixed(c.Type)) && down.Any(c => c.Name == l.To && !Fixed(c.Type))) is { } padded)
+            throw Bad($"{name} can't be linked by {padded.From}, because it has a fixed length there and not in {name}. Cast it to text in the SQL: {padded.From}::text AS {padded.From}.");
         foreach (var (sql, columns, where) in new[] { (above, links.Select(l => l.From), "the rows it belongs to"), (detail, links.Select(l => l.To), name) })
         {
             var has = Run(sql, 0).Columns;

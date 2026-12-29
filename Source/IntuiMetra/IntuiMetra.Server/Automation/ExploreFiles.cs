@@ -36,6 +36,8 @@ public sealed class ExploreFiles
     /// <summary>One detail: its columns, and its rows for each row above it, found by the row itself.</summary>
     public sealed record Part(string Id, ExploreFiles Files, IReadOnlyDictionary<object?[], List<object?[]>> Of);
     public IReadOnlyList<Part> Parts { get; set; } = [];
+    /// <summary>Only the first of its rows were read, for a preview.</summary>
+    public bool Partly { get; set; }
 
     /// <summary>When IntuiMetra last wrote a row (M67), the column that says whether it has changed.</summary>
     public const string Written = "loaded_local";

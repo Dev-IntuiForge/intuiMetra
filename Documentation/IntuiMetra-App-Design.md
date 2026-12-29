@@ -392,7 +392,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **One snapshot:** the main rows and every detail are read in one `REPEATABLE READ` transaction. Each detail is read once for all the rows above it, up to a million rows, past which the task fails.
 - **New rows:** the main row decides, only the rows that go have their details read, and each goes whole. *New or changed* also sees a changed line or tender, because the loader keeps one hash for the whole document. `document_id` on its own is treated as an id, so a document that leaves the dates and comes back isn't sent again.
 - **What stops a task, with a message:** a detail or a column it uses that has gone, a list named the same as a column beside it, and a name XML can't have. Saving a Data Set without a detail that a task sends asks first.
-- **Preview** on the task form shows the first three rows as the file would have them, and sends nothing.
+- **Preview** on the task form shows the first three rows as the file would have them, and sends nothing. Of a large view it reads only the first 1,000 rows, and says so.
 - **Excel, CSV and web pages** still hold the main rows only, and the form says so. A sheet or file for each level is recommended above, not built.
 - **Database:** nothing new. The names are in the Custom View's settings, so they go with it in packages.
 

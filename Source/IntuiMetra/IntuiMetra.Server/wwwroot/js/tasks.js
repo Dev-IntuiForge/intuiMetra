@@ -293,7 +293,9 @@ window.intuiMetraTasks = (function () {
             box.innerHTML = '<p class="im-form-note">Reading…</p>';
             const { auto, ...file } = o;
             send('POST', `/api/tasks/views/${encodeURIComponent(v.code)}/preview`, { file, layoutId: Number(get('layout').value) || null }).then(r => {
-                box.innerHTML = `<p class="im-form-note">${r.rows ? `The first ${r.rows === 1 ? 'row' : `${r.rows} rows`}${r.more ? '' : ', which is all there are'}, as the file would have ${r.rows === 1 ? 'it' : 'them'} now. Nothing has been sent.` : 'There are no rows for this layout’s dates and filter.'}${r.cut ? ' It’s cut short here.' : ''}</p><pre class="im-preview" tabindex="0"></pre>`;
+                // Out of a large view only some rows are read here, so which come first, or whether any do, isn't known.
+                const some = n => n === 1 ? 'One row' : `${n} rows`;
+                box.innerHTML = `<p class="im-form-note">${r.partOf ? `${r.rows ? `${some(r.rows)} as the file would have ${r.rows === 1 ? 'it' : 'them'}` : 'No rows to show'}, from the first ${r.partOf.toLocaleString()} read. The task filters and sorts all of them, so its file can start with others. Nothing has been sent.` : r.rows ? `The first ${r.rows === 1 ? 'row' : `${r.rows} rows`}${r.more ? '' : ', which is all there are'}, as the file would have ${r.rows === 1 ? 'it' : 'them'} now. Nothing has been sent.` : 'There are no rows for this layout’s dates and filter.'}${r.cut ? ' It’s cut short here.' : ''}</p><pre class="im-preview" tabindex="0"></pre>`;
                 box.querySelector('pre').textContent = r.text;
             }).catch(e => { box.innerHTML = `<p class="im-dlg-error">${esc(e.message)}</p>`; });
             await imDialog({ title: `Preview: ${o.fileName || 'file'}.${o.format}`, body: box, wide: true, buttons: [{ text: 'Close', value: null, primary: true }] });

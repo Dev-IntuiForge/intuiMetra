@@ -12,6 +12,7 @@ namespace IntuiMetra.Server.Automation;
 public static class TaskApi
 {
     public sealed record OrderRequest(int[] Ids);
+    private const int PreviewRows = 1000;
     public sealed record PreviewRequest(TaskOutput File, int? LayoutId);
     public sealed record CopyRequest(string From, int TaskId);
     public sealed record ArchiveRequest(string? Folder, int KeepDays);
@@ -129,13 +130,13 @@ public static class TaskApi
             try
             {
                 using var at = explore.Begin();
-                var all = DetailRows.Rows(explore, at, saved, layout.Layout, 1000);
+                var all = DetailRows.Rows(explore, at, saved, layout.Layout, PreviewRows);
                 var some = all.Only(all.Rows.Take(3).ToList());
                 DetailRows.Read(explore, at, some, saved.DetailList, [req.File], layout.Layout);
                 using var text = new MemoryStream();
                 some.Write(req.File, "", text);
                 var s = System.Text.Encoding.UTF8.GetString(text.GetBuffer(), 0, (int)text.Length);
-                return new { text = s.Length > 100_000 ? s[..100_000] : s, cut = s.Length > 100_000, rows = some.Count, more = all.Rows.Count > some.Rows.Count };
+                return new { text = s.Length > 100_000 ? s[..100_000] : s, cut = s.Length > 100_000, rows = some.Count, more = all.Rows.Count > some.Rows.Count, partOf = all.Partly ? PreviewRows : (int?)null };
             }
             catch (ExploreService.Problem ex) { throw new InvalidOperationException(ex.Message); }
         });

@@ -15,7 +15,9 @@ public static class DetailRows
     {
         var data = explore.Run(saved.Query, most, ExploreFiles.Dates(layout, saved.DateColumn is not null), forFile: most is null, dateColumn: saved.DateColumn, within: at);
         if (data.Truncated && most is null) throw TooMany("The query returns");
-        return ExploreFiles.Shape(data, layout);
+        var shaped = ExploreFiles.Shape(data, layout);
+        shaped.Partly = data.Truncated;
+        return shaped;
     }
 
     private static InvalidOperationException TooMany(string what) => new($"{what} more than {ExploreService.FileRows:N0} rows. Narrow it down: a file is never cut short.");
