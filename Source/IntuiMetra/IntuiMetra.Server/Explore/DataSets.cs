@@ -34,16 +34,20 @@ public sealed class DataSets(CustomViewStore store, ExploreService explore)
         {
             view = v, sql = own?.Sql ?? saved.Query, dateColumn = saved.DateColumn,
             main = saved.MainView is null ? null : new { name = saved.MainView, own = own is not null, readOnly = own?.ReadOnly ?? true, description = own?.Description,
-                usedBy = store.UsingReportView(saved.MainView).Where(x => x.Code != v.Code).Select(x => x.Name) },
+                usedBy = UsedBy(saved.MainView, v.Code) },
             layouts = layouts.All, defaultLayout = layouts.DefaultId,
             details = saved.DetailList.Select(d =>
             {
                 var mine = views.FirstOrDefault(x => x.ViewName == d.View);
                 return new { d.Id, d.Name, d.Parent, d.Links, sql = mine?.Sql ?? d.Query, view = new { name = d.View, own = mine is not null, readOnly = mine?.ReadOnly ?? true,
-                    usedBy = store.UsingReportView(d.View).Where(x => x.Code != v.Code).Select(x => x.Name) } };
+                    usedBy = UsedBy(d.View, v.Code) } };
             }),
         };
     }
+
+    /// <summary>What else reads a view: other Custom Views, and views such as flat ones.</summary>
+    private IEnumerable<string> UsedBy(string view, string but) =>
+        store.UsingReportView(view).Where(x => x.Code != but).Select(x => x.Name).Concat(explore.ReadersOf(view).Select(x => "the view " + x)).ToList();
 
     public void Save(string code, SaveRequest req, string? userId)
     {

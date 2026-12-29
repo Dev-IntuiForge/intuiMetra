@@ -284,11 +284,11 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
   - **Not filtered (master data):** `core.site`, and `customer`, `employee` and `site_identifier` although they carry a location; like the hierarchy lists, everyone sees them.
   - **Not built:** an AI agent in the page (§4.5's tooling isn't built), Explore views in automation, owners and settings after the first save (Save as chooses them), column captions (M37), and paging through more than 100,000 rows.
 
-### 4.9a Data Sets: Explore's successor (M68, Jeff 2026-12-29; steps 1 and 2 built the same day, step 3 on 2026-12-30)
+### 4.9a Data Sets: Explore's successor (M68, Jeff 2026-12-29; steps 1 and 2 built the same day, steps 3 and 4 on 2026-12-30)
 
 **Jeff:** Explore should use database views as its source, as dashboards do, with named layouts that can be loaded again. A saved view is then there for future dashboards. It should support master and detail, such as an invoice with its items and its tenders, which suits JSON and XML; the Custom View restores the whole setup. Detail views get their own prefix, `DET_` and not `UD_`, and don't repeat header fields that aren't needed. The query builder can link the parts into a more detailed, or simpler, flat view.
 
-**In Explore** *Save* kept SQL and one layout where dashboards couldn't see it, and *Save as view* made a `ud_` view with no layout. A Data Set replaces both. **What is built is under "Step 1 as built", "Step 2 as built" and "Step 3 as built", at the end of this section;** the rest is still to come. Elsewhere in this document, *Explore* and *Explore view* mean *Data Sets* and *Data Set*.
+**In Explore** *Save* kept SQL and one layout where dashboards couldn't see it, and *Save as view* made a `ud_` view with no layout. A Data Set replaces both. **What is built is under "Step 1 as built" to "Step 4 as built", at the end of this section;** the rest is still to come. Elsewhere in this document, *Explore* and *Explore view* mean *Data Sets* and *Data Set*.
 
 | Word | Means |
 |---|---|
@@ -353,14 +353,14 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 1. Views and named layouts, dates, the new name, tasks that name a layout. *Built 2026-12-29.*
 2. Details on screen. *Built 2026-12-29.*
 3. Nested JSON and XML, with new rows. *Built 2026-12-30.*
-4. Flat views.
+4. Flat views. *Built 2026-12-30.*
 5. The query builder.
 
 **Step 1 as built (2026-12-29)**
 - **Saving:** new or changed SQL is saved as a `ud_` view, named after the Data Set unless someone types another name. The SQL is kept once, with the view.
   - SQL that is only `SELECT * FROM report.x` uses that view as it is, IntuiMetra's own included. Changing it later makes a view of the site's own.
   - SQL that uses the date parameters stays in the Data Set, and dashboards can't use it. A Data Set that already has a view can't be changed to such SQL; *Save as* keeps it in a new one.
-- **Changing a view that is used elsewhere** names the dashboards and Data Sets, and the columns they would lose, then asks. It was refused before when the columns changed. Another database view that depends on it still stops a change of columns.
+- **Changing a view that is used elsewhere** names the dashboards and Data Sets, and the columns they would lose, then asks. It was refused before when the columns changed. Another database view that depends on it stopped a change of columns until step 4.
 - **Layouts:** choose, save as new, rename, open with this one, delete. Layouts can be saved while the view itself is read-only. Two designers saving different layouts don't undo each other.
 - **When the view and a layout differ:** what is gone is taken out of the layout on screen, with a note, and a new column is hidden until it is ticked. While the SQL is being changed, new columns show straight away. **A task doesn't guess:** a column its layout doesn't know is left out of the file, and one its layout uses that has gone stops the task with a message.
 - **Dates:** the date column belongs to the Data Set and the range to each layout. A time on the last day counts. *Undefined Date Range* applies no condition, so rows without a date stay. A layout saved before the date column was chosen keeps every row. Running only part of the SQL applies no dates and leaves the layout alone.
@@ -395,6 +395,19 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **Preview** on the task form shows the first three rows as the file would have them, and sends nothing. Of a large view it reads only the first 1,000 rows, and says so.
 - **Excel, CSV and web pages** still hold the main rows only, and the form says so. A sheet or file for each level is recommended above, not built.
 - **Database:** nothing new. The names are in the Custom View's settings, so they go with it in packages.
+
+**Step 4 as built (2026-12-30)**
+- ***Flat view…*** on a saved Data Set: choose one detail, or none, and tick the columns. A detail inside another brings the levels above it. *Preview* shows the first 20 rows and the SQL. It is made from the saved views, so changed SQL has to be saved first. SQL that uses the date parameters has no view to make one from.
+- **Every column is ticked to start with,** except the ones that link a detail. A name used twice gets the detail's in front, such as `items_total`, and any name can be changed. The form warns when the date column is left out.
+- **A main row without any of the detail stays,** as one row, so totals agree with the main rows.
+- **First row only:** a tick on each number from above the detail, on by itself for amounts but not for rates and prices. The other rows are empty, not zero. It is right by store, date or customer, and wrong once rows are filtered or grouped by a column of the detail; the form and the view's description say so.
+- **Speed:** the numbering is inside each document's rows, with the chosen main columns named there too, so PostgreSQL applies a date or store condition first. Measured on 250,000 documents with a million lines, one month: 57 ms, against 266 ms when all the lines were numbered first. Nothing is numbered when no such total is used.
+- **Main rows that share a link** (two rows with the same `document_id`) are refused, as each item would be counted twice. This is checked when the view is saved, not later.
+- **What is saved is an ordinary `ud_` view** that reads the Data Set's own views, so changed rows and conditions come through. The form can open it again while its SQL is still as the form wrote it. One changed by hand, or installed from a package, is changed through its SQL.
+- **Changing a view that others read:** when its columns change, the site's own views that read it are made again as they were, in the same step. If one needs a column that has gone, or is read-only, nothing is saved and the message names it. The question before saving also covers dashboards that use the view through another.
+- **Deleting a Data Set** keeps the views that a flat view reads, and says so.
+- **Packages:** a flat view, or a dashboard that uses one, brings the views it reads. Exporting the Data Set doesn't bring its flat views unless they are ticked.
+- **Database:** nothing new.
 
 ### 4.10 The field picker: results from a canned query (M54, Jeff 2026-12-22; first slice built the same day)
 
@@ -2012,7 +2025,7 @@ Closed: O-M20 (data scope, M50) on 2026-12-21; O-M3 (the viewer product name) by
 9. **Output layers:** map designer, formats (XML, fixed format), delivery (folder, FTP), confirmation, custom steps, dry run. First targets: RP9 ECM, then Shopify and SAP-style files.
 10. **Custom View packages:** export and import in Central, server-side import for canned installs, versions and conflict handling (§5.6).
 11. **AI agent tooling** on top of the validator.
-11a. **Explore (§4.9), now Data Sets (§4.9a, steps 1 to 3 built 2026-12-30):** *spike built 2026-12-20*: the reader's `core` grant and the author login (§7.1a), the SQL editor and grid, Explore Custom Views, Save as view. Next: Data Sets, its successor (M68, §4.9a), in the order given there; the AI agent in the page.
+11a. **Explore (§4.9), now Data Sets (§4.9a, steps 1 to 4 built 2026-12-30):** *spike built 2026-12-20*: the reader's `core` grant and the author login (§7.1a), the SQL editor and grid, Explore Custom Views, Save as view. Next: Data Sets, its successor (M68, §4.9a), in the order given there; the AI agent in the page.
 11b. **The field picker (§4.10):** first slice: `sales_daily` and `on_hand`, the two lists, a grid in the designer.
 12. **Licensing outside IntuiMetra:**
     - **SOLO:** create the IntuiMetra Central product option (floating).

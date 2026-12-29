@@ -1,0 +1,19 @@
+/* Flat view (M68): the columns to tick, and the first rows. */
+.im-dlg:has(> .im-dlg-body > .fv) { width: min(860px, calc(100vw - 32px)); }
+.fv-list { max-height: 320px; overflow: auto; border: 1px solid var(--im-line); border-radius: 4px; margin: 8px 0; }
+.fv table { width: 100%; border-collapse: collapse; }
+.fv th { position: sticky; top: 0; z-index: 1; padding: 5px 8px; background: var(--im-status-bg); text-align: left; font-weight: 600; white-space: nowrap; }
+.fv td { padding: 2px 8px; }
+.fv td small { color: var(--im-muted); }
+.fv td:first-child { width: 20px; }
+.im-form.fv td input { margin: 0; height: 24px; }
+.im-form.fv td input[type="checkbox"] { display: inline; width: auto; height: auto; }
+.fv-level td { padding-top: 6px; border-top: 1px solid var(--im-line); font-weight: 600; }
+.fv-once { width: 100px; }
+.fv .fv-wide { flex: 2; }
+.fv-warn { color: var(--im-warn); }
+.fv-preview .fv-list { max-height: 220px; }
+.fv-preview td:first-child { width: auto; }
+.fv-preview td, .fv-preview th { white-space: nowrap; }
+.fv-num { text-align: right; }
+.fv pre { overflow: auto; font: 12px Consolas, monospace; }

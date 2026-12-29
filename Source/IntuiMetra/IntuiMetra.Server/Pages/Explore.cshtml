@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="/css/dates.css" asp-append-version="true" />
     <link rel="stylesheet" href="/css/tasks.css" asp-append-version="true" />
     <link rel="stylesheet" href="/css/explore.css" asp-append-version="true" />
+    <link rel="stylesheet" href="/css/flat-view.css" asp-append-version="true" />
     <link rel="stylesheet" href="/css/explore-grid.css" asp-append-version="true" />
     <script src="/lib/exceljs.min.js" asp-append-version="true"></script>
     <script src="/lib/FileSaver.min.js" asp-append-version="true"></script>
@@ -31,6 +32,7 @@
         <button type="button" class="ex-btn" id="cmdDelete" title="Delete this Data Set">Delete…</button>
         <button type="button" class="ex-btn" id="cmdCvReadOnly" aria-pressed="false" title="Read-only: open, run and copy only, so nobody changes this Data Set by accident" disabled>Read-only</button>
         <button type="button" class="ex-btn" id="cmdTasks" title="Automation tasks: what is sent from this Data Set, and where to" disabled>Tasks…</button>
+        <button type="button" class="ex-btn" id="cmdFlat" title="Make a view with one row for each of a detail’s rows, for dashboards, pivots and Excel" disabled>Flat view…</button>
         <span class="ex-spacer"></span>
         <button type="button" class="ex-btn" id="cmdClose">Close</button>
     </header>
@@ -75,6 +77,7 @@
 <script src="/js/dates.js" asp-append-version="true"></script>
 <script src="/js/destinations.js" asp-append-version="true"></script>
 <script src="/js/tasks.js" asp-append-version="true"></script>
+<script src="/js/flat-view.js" asp-append-version="true"></script>
 <script src="/js/explore-grid.js" asp-append-version="true"></script>
 <script>window.intuiMetraExploreCode = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Request.Query["code"].ToString()));</script>
 <script src="/js/explore.js" asp-append-version="true"></script>

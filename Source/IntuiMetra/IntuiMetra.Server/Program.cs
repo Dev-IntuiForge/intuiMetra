@@ -118,6 +118,7 @@ builder.Services.AddSingleton<IntuiMetra.Server.Auth.UserAdmin>();
 // Data Sets (M48, M68): SQL run read-only, Data Sets, and the site's report.ud_* views.
 builder.Services.AddSingleton<IntuiMetra.Server.Explore.ExploreService>();
 builder.Services.AddSingleton<IntuiMetra.Server.Explore.DataSets>();
+builder.Services.AddSingleton<IntuiMetra.Server.Explore.FlatViews>();
 // The field picker (M54): canned queries, their fields and default captions.
 builder.Services.AddSingleton<IntuiMetra.Server.Picker.PickerService>();
 builder.Services.AddSingleton<IntuiMetra.Server.Packages.PackageService>();

@@ -292,8 +292,8 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
     /// Saves the site's own views, all of them or none. Each one's SQL is checked by running it read-only first, so
     /// errors point into it. An existing view is replaced only when asked. When other Custom Views than
     /// <paramref name="forCode"/> use one, the person is told which, and which columns they'd lose, and has to
-    /// confirm, once for all of them and whatever <paramref name="also"/> asks. Another database view that uses it stops a change of columns, because it would
-    /// have to go too.
+    /// confirm, once for all of them and whatever <paramref name="also"/> asks. The site's own views that read one,
+    /// such as flat views, are made again as they were when its columns change, or stop the save if they can't be.
     /// </summary>
     public void SaveViews(IReadOnlyList<ViewChange> changes, string? userId, string? forCode, bool confirmed, IReadOnlyList<string>? also = null)
     {
@@ -302,6 +302,7 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
         var known = UdViews().ToDictionary(v => v.ViewName);
         var ready = new List<(ViewChange Change, string Body, bool Exists, IReadOnlyList<CustomViewInfo> Users)>();
         var asks = new List<string>(also ?? []);
+        var further = new HashSet<string>();   // dashboards that use a view through another
         foreach (var x in changes)
         {
             var view = x.View;
@@ -318,7 +319,14 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
             var exists = there.Contains(view);
             if (exists && !x.Replace) throw Bad($"There's already a view called {Label(view)}.", 409);
             var users = exists ? views.UsingReportView(view).Where(v => !string.Equals(v.Code, forCode, StringComparison.OrdinalIgnoreCase)).ToList() : [];
-            if (users.Count > 0 && !(known.TryGetValue(view, out var was) && was.Sql.Trim() == body.Trim()))
+            var same = known.TryGetValue(view, out var was) && was.Sql.Trim() == body.Trim();
+            foreach (var reader in exists && !same ? ReadersOf(view) : [])
+            {
+                if (views.UsingReportView(reader) is not { Count: > 0 } through) continue;
+                asks.Add($"{Names(through)} use{(through.Count == 1 ? "s" : "")} the view {reader}, which reads {view}, and will change too.");
+                foreach (var v in through.Where(v => !v.IsExplore)) further.Add(v.Code);
+            }
+            if (users.Count > 0 && !same)
             {
                 var lost = Run($"SELECT * FROM report.{view}", 0).Columns.Where(o => !columns.Any(n => n.Name == o.Name && n.Type == o.Type)).Select(o => o.Name).ToList();
                 asks.Add($"{Names(users)} also use{(users.Count == 1 ? "s" : "")} the view {view}, and will change too." +
@@ -332,10 +340,21 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
         {
             c.Open();
             using var tx = c.BeginTransaction();
+            var again = new List<Reader>();   // taken away so that a view they read could change
             foreach (var (x, body, exists, _) in ready)
             {
-                try { Create(c, tx, x.View, body, x.Description, exists); }
+                try { Create(c, tx, x.View, body, x.Description, exists, again); }
                 catch (Problem p) when (x.Level is not null) { throw p.At(x.Level); }
+                again.RemoveAll(r => r.Name == x.View);
+            }
+            foreach (var r in again)
+            {
+                try { Exec(c, tx, $"CREATE VIEW report.{r.Name} AS\n{r.Definition}"); }
+                catch (PostgresException pg)
+                {
+                    throw new Problem($"The view {r.Name} reads what this changes, and wouldn't work any more: {pg.MessageText}. Change or delete {r.Name} first, or keep the column.", 409);
+                }
+                Comment(c, tx, r.Name, r.Comment);
             }
             tx.Commit();
         }
@@ -362,11 +381,50 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
             }
             tx.Commit();
         }
-        foreach (var code in ready.SelectMany(r => r.Users).Where(v => !v.IsExplore).Select(v => v.Code).Distinct()) views.DashboardChanged(code);   // or they'd keep what the old view gave
+        foreach (var code in ready.SelectMany(r => r.Users).Where(v => !v.IsExplore).Select(v => v.Code).Concat(further).Distinct()) views.DashboardChanged(code);   // or they'd keep what the old view gave
         foreach (var (x, _, _, _) in ready) log.LogInformation("Explore: {User} saved view report.{View} ({MadeBy})", userId, x.View, x.MadeBy);
     }
 
-    private static void Create(NpgsqlConnection c, NpgsqlTransaction tx, string view, string body, string? description, bool exists)
+    private sealed record Reader(string Name, bool Own, string Definition, string? Comment);
+
+    /// <summary>The views that read this one, directly or through others, a view before those that read it. The
+    /// definitions name every table's schema, so the search path must be pg_catalog alone.</summary>
+    private static List<Reader> Readers(NpgsqlConnection c, NpgsqlTransaction tx, string view)
+    {
+        string path;
+        using (var was = new NpgsqlCommand("SELECT current_setting('search_path')", c, tx)) path = (string)was.ExecuteScalar()!;
+        void Path(string to) { using var set = new NpgsqlCommand("SELECT pg_catalog.set_config('search_path', $1, true)", c, tx) { Parameters = { new() { Value = to } } }; set.ExecuteNonQuery(); }
+        Path("pg_catalog");
+        var list = new List<Reader>();
+        using (var cmd = new NpgsqlCommand("""
+            WITH RECURSIVE r(oid, depth) AS (
+                SELECT c.oid, 0 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'report' AND c.relname = $1
+              UNION
+                SELECT rw.ev_class, r.depth + 1 FROM r
+                JOIN pg_depend d ON d.refclassid = 'pg_class'::regclass AND d.refobjid = r.oid AND d.classid = 'pg_rewrite'::regclass
+                JOIN pg_rewrite rw ON rw.oid = d.objid
+                WHERE rw.ev_class <> r.oid)
+            SELECT c.relname, n.nspname = 'report' AND c.relkind = 'v' AND c.relname ~ '^(ud|det)_' AND pg_get_userbyid(c.relowner) = 'intuimetra_author',
+                   pg_get_viewdef(c.oid, true), obj_description(c.oid, 'pg_class')
+            FROM (SELECT oid, max(depth) AS depth FROM r GROUP BY oid) r JOIN pg_class c ON c.oid = r.oid JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE r.depth > 0 ORDER BY r.depth, c.relname
+            """, c, tx) { Parameters = { new() { Value = view } } })
+        using (var r = cmd.ExecuteReader())
+            while (r.Read()) list.Add(new(r.GetString(0), r.GetBoolean(1), r.GetString(2).Trim().TrimEnd(';'), r.IsDBNull(3) ? null : r.GetString(3)));
+        Path(path);
+        return list;
+    }
+
+    /// <summary>The site's own views that read this one, directly or through others.</summary>
+    public IReadOnlyList<string> ReadersOf(string view)
+    {
+        using var c = new NpgsqlConnection(scope.Reporting());
+        c.Open();
+        using var tx = c.BeginTransaction();
+        return Readers(c, tx, view).Where(r => r.Own).Select(r => r.Name).ToList();
+    }
+
+    private static void Create(NpgsqlConnection c, NpgsqlTransaction tx, string view, string body, string? description, bool exists, List<Reader> again)
     {
         try
         {
@@ -377,9 +435,15 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
         {
             // Columns renamed, removed or retyped: PostgreSQL can only drop and re-create.
             Exec(c, tx, "ROLLBACK TO SAVEPOINT replace_view");
-            try { Exec(c, tx, $"DROP VIEW report.{view}"); }
-            catch (PostgresException dep) when (dep.SqlState == "2BP01")
-            { throw new Problem($"Its columns changed, and other views use it: {dep.Detail ?? dep.MessageText}", 409); }
+            var readers = Readers(c, tx, view);
+            if (readers.FirstOrDefault(r => !r.Own) is { } other) throw new Problem($"Its columns changed, and the view {other.Name} reads it, which isn't one of this site's own.", 409);
+            foreach (var r in Enumerable.Reverse(readers))
+            {
+                try { Exec(c, tx, $"DROP VIEW report.{r.Name}"); }
+                catch (PostgresException locked) when (locked.SqlState == "42501") { throw new Problem($"Its columns changed, and the view {r.Name}, which reads it, is set read-only. Set that back first (right-click it in the list of views).", 403); }
+            }
+            again.InsertRange(0, readers);   // ahead of those taken away before, which may read them
+            Exec(c, tx, $"DROP VIEW report.{view}");
             try { Exec(c, tx, $"CREATE VIEW report.{view} AS\n{body}"); }
             catch (PostgresException none) when (none.SqlState == "42P01") { throw ReadsItself(view); }
         }
@@ -390,9 +454,11 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
         catch (Exception ex) { throw Translate(ex, $"CREATE OR REPLACE VIEW report.{view} AS\n".Length); }
         try { Exec(c, tx, $"SELECT * FROM report.{view} LIMIT 0"); }
         catch (PostgresException pg) when (pg.SqlState == "42P17") { throw ReadsItself(view); }
-        var comment = string.IsNullOrWhiteSpace(description) ? "NULL" : "'" + description.Trim().Replace("'", "''") + "'";
-        Exec(c, tx, $"COMMENT ON VIEW report.{view} IS {comment}");
+        Comment(c, tx, view, description);
     }
+
+    private static void Comment(NpgsqlConnection c, NpgsqlTransaction tx, string view, string? text) =>
+        Exec(c, tx, $"COMMENT ON VIEW report.{view} IS {(string.IsNullOrWhiteSpace(text) ? "NULL" : "'" + text.Trim().Replace("'", "''") + "'")}");
 
     private static string Quoted(string name) => "\"" + name.Replace("\"", "\"\"") + "\"";
 

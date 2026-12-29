@@ -459,6 +459,8 @@
         $('cmdCvReadOnly').disabled = !current || !current.isUserDefined;
         $('cmdCvReadOnly').setAttribute('aria-pressed', current?.readOnly ? 'true' : 'false');
         if ($('cmdTasks')) $('cmdTasks').disabled = !current;   // a new one has nowhere to keep them yet
+        $('cmdFlat').disabled = !current || !main;
+        $('cmdFlat').title = current && !main ? 'The SQL uses the date parameters, so no view can be made from it' : 'Make a view with one row for each of a detail’s rows, for dashboards, pivots and Excel';
         document.title = (current ? current.name + ' — ' : '') + 'Data Sets — IntuiMetra Central';
         if (current) history.replaceState(null, '', '/explore?code=' + encodeURIComponent(current.code));
         const pick = $('layoutPick');
@@ -638,6 +640,18 @@
     $('cmdSaveAs').addEventListener('click', () => saveAs());
     $('cmdTasks')?.addEventListener('click', () => { if (current) window.intuiMetraTasks.open(current.code); });
 
+    // It's made from the saved views, so what's on screen has to be them.
+    $('cmdFlat').addEventListener('click', async () => {
+        if (!current || !main) return;
+        if (dirtySql) { $('status').textContent = 'Save the Data Set first: a flat view is made from its saved views.'; return; }
+        try {
+            const name = await intuiMetraFlatView.open({ code: current.code, name: current.name, call });
+            if (!name) return;
+            await reload();
+            await refresh();
+            $('status').textContent = `Saved report.${name}. It’s in the list on the left, to use in a new Data Set.`;
+        } catch (e) { $('status').textContent = e.message; }
+    });
     $('cmdNew').addEventListener('click', async () => {
         if (isDirty() && !(await confirmDiscard())) return;
         startNew('');

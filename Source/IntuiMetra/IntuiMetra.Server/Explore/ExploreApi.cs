@@ -65,6 +65,11 @@ public static class ExploreApi
         g.MapPut("/cv/{code}", (string code, DataSets.SaveRequest req, HttpContext http, DataSets sets) => Do(() => { sets.Save(code, req, Me(http)); return sets.Get(code); }));
         g.MapDelete("/cv/{code}", (string code, bool? withView, HttpContext http, DataSets sets) => Do(() => new { view = sets.Delete(code, withView == true, Me(http)) }));
 
+        // Flat views made from it (M68): the join is written on the server, from what is ticked.
+        g.MapGet("/cv/{code}/flat", (string code, FlatViews flat) => Do(() => flat.Get(code)));
+        g.MapPost("/cv/{code}/flat/preview", (string code, FlatViews.FlatRequest req, FlatViews flat) => Do(() => flat.Preview(code, req)));
+        g.MapPost("/cv/{code}/flat", (string code, FlatViews.FlatRequest req, HttpContext http, FlatViews flat) => Do(() => new { view = flat.Save(code, req, Me(http)) }));
+
         // Its layouts, saved apart from its SQL.
         g.MapPost("/cv/{code}/layouts", (string code, LayoutRequest req, DataSets sets) => Do(() => new { id = sets.AddLayout(code, req.Name, req.Layout) }));
         g.MapPut("/cv/{code}/layouts/{id:int}", (string code, int id, LayoutRequest req, DataSets sets) => Do(() => { sets.ChangeLayout(code, id, req.Name, req.MakeDefault); return null; }));
