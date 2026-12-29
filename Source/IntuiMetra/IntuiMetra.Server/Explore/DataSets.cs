@@ -96,10 +96,11 @@ public sealed class DataSets(CustomViewStore store, ExploreService explore)
         List<string> gone = [], kept = [];
         foreach (var view in views.Distinct())
         {
-            if (!own.Contains(view) && view != saved.MainView) continue;   // IntuiMetra's own stay, and needn't be mentioned
+            if (!own.Contains(view)) continue;   // IntuiMetra's own stay, and needn't be mentioned
             try { explore.DropView(view, userId); gone.Add("report." + view); }
             catch (ExploreService.Problem p) { kept.Add($"Its view report.{view} was kept: {p.Message}"); }
         }
+        if (gone.Count + kept.Count == 0) return null;
         return string.Join(" ", (gone.Count == 0 ? [] : new[] { $"Its view{(gone.Count == 1 ? "" : "s")} {string.Join(", ", gone)} {(gone.Count == 1 ? "was" : "were")} deleted too." }).Concat(kept));
     }
 
@@ -193,12 +194,20 @@ public sealed class DataSets(CustomViewStore store, ExploreService explore)
             }
             foreach (var x in changes.Where(x => (view == x.View ? 1 : 0) + details.Count(d => d.View == x.View) > 1))
                 throw new ExploreService.Problem($"Two parts of this Data Set read {x.View}, and one of them changes it. Give one its own SQL.") { Level = x.Level };
+            // Each by itself first, so what's wrong is told about the right one.
+            explore.Run(body, 0);
+            foreach (var d in details)
+                try { explore.Run(sql[d.Id], 0); }
+                catch (ExploreService.Problem p) { throw p.At(d.Id); }
             foreach (var d in details)
                 try { explore.CheckLinks(d.Parent is null ? body : sql[d.Parent], sql[d.Id], d.Links, d.Id, d.Name); }
                 catch (ExploreService.Problem p) when (p.Level is null) { throw p.At(d.Id); }
         }
         else if (changes.Count > 0)
+        {
+            explore.Run(body, 0);
             foreach (var d in before.Where(d => d.Parent is null)) explore.CheckLinks(body, d.Query, d.Links, d.Id, d.Name);   // the details stay, so the main rows must still fit them
+        }
         explore.SaveViews(changes, userId, code, confirmed);
         return (view, kept, details, changes.Where(x => !x.Replace).Select(x => x.View).ToList());
     }

@@ -96,6 +96,7 @@
     const results = IntuiMetraExploreGrid.create($('results'), {
         onChange: () => { if (lastRun && !lastRun.partial) markLayout(); },
         name: () => current?.name || 'Data Set',
+        onExported: () => { if (lastRun?.parts?.length) $('status').textContent = 'The Excel file has the main rows only, without their details.'; },
     });
 
     function showMode(m) {
@@ -107,7 +108,6 @@
     $('modePivot').addEventListener('click', () => { showMode('pivot'); if (lastRun?.parts?.length) $('status').textContent = 'The pivot uses the main rows only, without their details.'; });
     $('cmdExport').addEventListener('click', () => { if (!lastRun) return;
         results.exportExcel(current?.name || 'Data Set');
-        if (lastRun.parts?.length) $('status').textContent = 'The Excel file has the main rows only, without their details.';
     });
     $('cmdResetLayout').addEventListener('click', () => { if (lastRun) { results.show(lastRun.result, null, false, lastRun.parts); showMode('grid'); note(''); markLayout(); } });
 
@@ -581,7 +581,7 @@
             const twice = sqlChanged && repeated();
             if (twice) note(twice);
             if (sqlChanged) await refresh();
-        } catch (e) { showError(e, 0); }
+        } catch (e) { if (e.data?.position && !e.data.level) openLevel(''); showError(e, 0); }
     }
 
     async function saveAs() {
@@ -625,7 +625,7 @@
                     code = (await call('POST', '/api/explore/cv', { ...content(), name, folder, owners: sel.value ? [sel.value] : [], from: current?.code ?? null,
                         viewName: viewName.value.trim() || null, description: body.querySelector('#cvD').value, showInDashboards: body.querySelector('#cvW').checked })).code;
                     return null;
-                } catch (e) { return e.message + (e.data?.hint ? ' ' + e.data.hint : ''); }
+                } catch (e) { const of = details.find(d => d.id === e.data?.level); return (of ? `${of.name}: ` : '') + e.message + (e.data?.hint ? ' ' + e.data.hint : ''); }
             },
         });
         if (!ok) return;

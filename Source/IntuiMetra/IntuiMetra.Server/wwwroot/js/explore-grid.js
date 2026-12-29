@@ -1,7 +1,7 @@
 // A Data Set's results (M48, M68): a DevExtreme grid or pivot over the rows a query returned. Explore
 // and the viewer both use it. The layout (columns, grouping, filters, sorting, pivot fields) is
 // DevExtreme's own state, saved as one of a Data Set's layouts.
-//   const g = IntuiMetraExploreGrid.create(host, { onChange });
+//   const g = IntuiMetraExploreGrid.create(host, { onChange, onExported });
 //   g.show(result, layout?, showNew?, parts?)   result = { columns: [{ name, dataType }], rows: [[...]] }
 //       parts: the details each row opens to, [{ id, name, links: [{ from, to }], columns, load(values), parts }]
 //       -> { missing, added }: columns the layout uses that aren't there, and those it doesn't know
@@ -265,6 +265,7 @@ window.IntuiMetraExploreGrid = (function () {
             else await DevExpress.excelExporter.exportDataGrid({ component: grid, worksheet: sheet, autoFilterEnabled: true });
             const buffer = await workbook.xlsx.writeBuffer();
             saveAs(new Blob([buffer], { type: 'application/octet-stream' }), (name || 'Data Set') + '.xlsx');
+            opts.onExported?.();
         }
 
         return {
