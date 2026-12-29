@@ -1,6 +1,6 @@
 # IntuiMetra — application design note
 
-**Status:** draft for review. First written 2026-12-13, revised 2026-12-26.
+**Status:** draft for review. First written 2026-12-13, revised 2026-12-29.
 **Scope:** the IntuiMetra application layer on the `intuiforge` PostgreSQL datastore: designing dashboards, Custom Views, data agents, automation, the web viewer, security and licensing.
 **Companion documents:**
 - `RP8Datastore-NET8-Conversion-Analysis.md`: the datastore and its decisions D1–D82.
@@ -283,6 +283,78 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
   - **Connections:** Npgsql pools per connection string, so each scope has its own pool; scoped pools are capped at 10 connections and idle ones close after a minute. Many store logins at once still use more PostgreSQL connections than one pool did: watch `max_connections` (100 by default) on a large chain.
   - **Not filtered (master data):** `core.site`, and `customer`, `employee` and `site_identifier` although they carry a location; like the hierarchy lists, everyone sees them.
   - **Not built:** an AI agent in the page (§4.5's tooling isn't built), Explore views in automation, owners and settings after the first save (Save as chooses them), column captions (M37), and paging through more than 100,000 rows.
+
+### 4.9a Data Sets: Explore's successor (M68, Jeff 2026-12-29; not built)
+
+**Jeff:** Explore should use database views as its source, as dashboards do, with named layouts that can be loaded again. A saved view is then there for future dashboards. It should support master and detail, such as an invoice with its items and its tenders, which suits JSON and XML; the Custom View restores the whole setup. Detail views get their own prefix, `DET_` and not `UD_`, and don't repeat header fields that aren't needed. The query builder can link the parts into a more detailed, or simpler, flat view.
+
+**Today** *Save* keeps SQL and one layout where dashboards can't see it, and *Save as view* makes a `ud_` view with no layout. A Data Set replaces both.
+
+| Word | Means |
+|---|---|
+| **Database view** | One table of rows: `ud_` for a main view, `det_` for a detail |
+| **Data Set** | A main view, any detail views, and the columns that link them. A single view is a Data Set with no details |
+| **Layout** | Columns, order, captions, grouping and filters for every level, or a pivot; saved by name |
+| **Custom View** | What is saved and opened: a Dashboard or a Data Set |
+
+- **The name (recommended):** *Data Set* replaces *Explore* on the buttons and lists. *Data View* was considered and dropped, as it is too close to a database view (Jeff).
+- **Links between levels:** invoice → items, and invoice → tenders, side by side. A detail can have details of its own, such as an order's lines and their store allocations.
+
+**Views**
+- **Saving a Data Set saves its SQL as views,** so there is one *Save*. SQL that is only being tried out is not a view until it is saved.
+- **`det_` views hold only the link, the line number or sequence, and their own fields** (Jeff):
+  - `ud_invoices`: `document_id`, invoice number, date, store, customer, totals;
+  - `det_invoice_items`: `document_id`, `line_no`, item, quantity, price, discount, tax;
+  - `det_invoice_tenders`: `document_id`, `seq`, tender type, amount.
+- **Checked on saving (recommended):** a `det_` view must have its link columns, and columns that are also in the main view are pointed out.
+- **Link on document id and line number, never on a line's own `id`,** which changes when the loader rewrites a document (M67).
+- **`det_` follows the rules of `ud_`:** the site's own, editable, in packages (M49), made through `intuimetra_author`. The code that looks for `ud_` has to know both.
+- **`det_` views stay out of the dashboard lists (recommended).** They have no date or store to filter or group by; dashboards use `ud_` views, flat ones included.
+- **Store access is unaffected:** every line, tender and allocation table in `core` carries `site_id` and its own policy (M50), so a `det_` view needn't show the store.
+- **Changing a view affects everything that uses it.** List the dashboards, Data Sets, layouts and tasks first, and warn when a column is removed or renamed. This extends today's check (§4.9).
+- **Keeping the list tidy (recommended):** folders and a description as dashboards have, and *Show in dashboards*, on by default.
+
+**Dates**
+- **A database view can't take parameters,** so a Data Set records its main view's date column, and IntuiMetra applies the date range (M59) to it. Details follow the main rows found.
+- **SQL that uses the date parameters in its own way,** such as comparing two periods, can't be a view. It stays as SQL in its Data Set and is marked as not available to dashboards.
+
+**Layouts**
+- **Any number per Data Set, one of them the default.** Such as *By store*, *By brand pivot*, *SAP feed*.
+- **A layout that has lost a column still opens,** and says what is missing.
+- **A task names its layout,** so an export doesn't change because somebody rearranged the grid. It fails with a message if the layout has gone.
+- **A layout's filter works on rows already loaded** (100,000 on screen), so large views need the date range or their SQL to narrow them first.
+- **A dashboard can't load one directly,** as its grid is a different DevExpress control. *Add element* could start from one, copying columns, order, captions and totals, and the pivot where possible; row grouping has no equivalent. Our settings in the dashboard's XML (M56) would record which layout an element came from. The views a dashboard uses are not recorded there, as its data sources already say so. **Recommended, later.**
+
+**One Data Set, two results**
+
+| Result | Good for |
+|---|---|
+| **Nested:** each invoice with its items and tenders inside | JSON, XML, looking into one invoice |
+| **Flat:** one row per item, with chosen invoice columns beside it | Dashboards, pivots, Excel, CSV |
+
+- **On screen:** a grid of main rows, each opening to its details. A pivot uses one level at a time.
+- **JSON and XML:** nested, with a name for each level (`Invoice`, `Items`, `Item`) to match what the receiver expects.
+- **Excel and CSV of a nested set (recommended):** a sheet, or a file, for each level, with the main row's number on every row.
+- **All levels are read in one database snapshot,** so a load that is running can't give an invoice without its new lines.
+- **New rows (M67):** the main row decides, and the document goes whole. *New or changed* uses the main row's `loaded_local`, which moves when a line changes. Feeds that needed SQL returning one finished document can then use it too.
+
+**Flat views**
+- **Made from the Data Set:** it knows the links, so the user picks one detail, or none, and ticks the columns; IntuiMetra writes the join and saves it as a `ud_` view.
+- **One detail list at a time.** Invoice with items and tenders joined together multiplies the rows: three items and two tenders become six.
+- **Invoice totals repeat on every item row,** and adding them up counts them more than once. **Recommended:** offer to put them on the first row only.
+- **The DevExpress query builder** is for more unusual links. The dashboard designer has it already; opening it from a Data Set, with its SQL put in the SQL box, has to be tried. It is for advanced users, so *Add element* stays simple (M54). It doesn't stop anyone joining two detail lists.
+- **Not data federation:** a federated join is flat too, and is done in the server's memory, while all our parts are in one database. It could be a later option for combining our data with something outside it, such as a budget spreadsheet.
+
+**Ready-made (recommended):** IntuiMetra supplies an Invoices Data Set, with separate invoice, items and tenders views, to start from. `report.sales_rows` and the other mixed document views (M51) stay as they are, for dashboards.
+
+**Existing Explore views:** the development site has none. Any elsewhere would be converted: the SQL to a view, its layout to one called *Default*.
+
+**Order to build:**
+1. Views and named layouts, dates, the new name, tasks that name a layout.
+2. Details on screen.
+3. Nested JSON and XML, with new rows.
+4. Flat views.
+5. The query builder.
 
 ### 4.10 The field picker: results from a canned query (M54, Jeff 2026-12-22; first slice built the same day)
 
@@ -834,7 +906,7 @@ An **automation job** is a schedule, an ordered list of Custom Views, the identi
 - **In an email's subject and message,** `{new}` is the number of rows found and `{before}` the number still there that were sent before.
 - **Changing the columns starts afresh.** Deleting the task or view forgets its rows.
 - **The document row views:** `row_id` is now made from the document's id and the line's number or sequence. The loader deletes and writes again a changed document's lines, so their own `id` changes, and every line of an edited receipt would have been new. A line inserted in the middle still renumbers those after it. `loaded_local`, the document's, is the last column.
-- **Not possible:** SQL that returns one finished JSON or XML document, as it has no rows to compare.
+- **Not possible:** SQL that returns one finished JSON or XML document, as it has no rows to compare. Data Sets (M68, §4.9a) are to replace most of these.
 - **Database:** `Database/core_transfers_asn.sql` (only for `core` tables made before D84–D86), `Database/document_rows.sql` again, then `Database/automation_new_rows.sql`, as postgres, after `automation_printing.sql` and before the newer server. It replaces the views in place, so a site's own `report.ud_*` views that use them stay; only a site with an old column order has them dropped and made again, and there such a view must be dropped first.
 
 ### 5.3 Pre- and post-process steps (M29)
@@ -1376,7 +1448,7 @@ The parts to design deliberately:
 
 - **Engine outputs**, whatever the source: export to **Excel** and save to disk, or build an **XML or JSON** file (and CSV) from the processed data.
   - Automated runs write to a configured path, e.g. a network share the service account can write to.
-  - Nested XML or JSON (an order with its lines) uses a small **shape template** that groups flat rows into the file's structure.
+  - Nested XML or JSON (an order with its lines) uses a small **shape template** that groups flat rows into the file's structure. *Since M68 (§4.9a), a Data Set's own levels and names are to do this for feeds made in Central.*
 - **Interactive:** as in FQ360, IntuiMetra Central exports a data source to Excel for further exploration. It gets the data from the server and saves it on the PC, so the PC still needs no database credentials.
 
 ### 6.7 Agent run logging (M31)
@@ -1900,7 +1972,7 @@ Closed: O-M20 (data scope, M50) on 2026-12-21; O-M3 (the viewer product name) by
 9. **Output layers:** map designer, formats (XML, fixed format), delivery (folder, FTP), confirmation, custom steps, dry run. First targets: RP9 ECM, then Shopify and SAP-style files.
 10. **Custom View packages:** export and import in Central, server-side import for canned installs, versions and conflict handling (§5.6).
 11. **AI agent tooling** on top of the validator.
-11a. **Explore (§4.9):** *spike built 2026-12-20*: the reader's `core` grant and the author login (§7.1a), the SQL editor and grid, Explore Custom Views, Save as view. Next: views in packages (§5.6), the AI agent in the page.
+11a. **Explore (§4.9):** *spike built 2026-12-20*: the reader's `core` grant and the author login (§7.1a), the SQL editor and grid, Explore Custom Views, Save as view. Next: Data Sets, its successor (M68, §4.9a), in the order given there; the AI agent in the page.
 11b. **The field picker (§4.10):** first slice: `sales_daily` and `on_hand`, the two lists, a grid in the designer.
 12. **Licensing outside IntuiMetra:**
     - **SOLO:** create the IntuiMetra Central product option (floating).
