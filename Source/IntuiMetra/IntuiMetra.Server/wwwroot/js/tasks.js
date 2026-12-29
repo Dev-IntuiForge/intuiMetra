@@ -181,7 +181,7 @@ window.intuiMetraTasks = (function () {
         body.className = 'im-form im-task-form';
         body.innerHTML = `<label>Task name<input name="name" maxlength="100" autocomplete="off" autofocus value="${esc(t?.name)}" placeholder="Such as Weekly sales to managers"></label>
             ${explore ? `<label>Layout<select name="layout">${layoutGone ? `<option value="">${esc(t.layoutName || 'Deleted')} (no longer there)</option>` : ''}${info.layouts.map(l => `<option value="${l.id}">${esc(l.name)}${l.id === info.defaultLayout && info.layouts.length > 1 ? ' (opens first)' : ''}</option>`).join('')}</select></label>
-            <p class="im-form-note">The files have the columns, order, grouping, filter and dates of this layout, as it is when the task runs.</p>` : ''}
+            <p class="im-form-note">The files have the columns, order, grouping, filter and dates of this layout, as it is when the task runs.</p>${info.details?.length ? `<p class="im-form-note im-task-details">They hold the main rows only, without ${esc(info.details.join(', '))}.</p>` : ''}` : ''}
             <div class="im-form-label">Files to make</div><div class="im-task-files"></div>
             <button type="button" class="im-link" data-act="add-file">Add another file</button>
             <p class="im-form-note">In a file name, and in an email’s subject and message, <code>{date}</code>, <code>{time}</code> and <code>{view}</code> are filled in when it runs.<span class="im-task-counts" hidden> In the email, <code>{new}</code> is the number of rows found and <code>{before}</code> the number there that were sent before.</span></p>

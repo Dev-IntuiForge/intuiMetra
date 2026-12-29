@@ -14,6 +14,11 @@ namespace IntuiMetra.Server.Explore;
 public sealed class ExploreService(ServerSettings settings, CustomViewStore views, IntuiMetra.Server.Scope.ScopeService scope, ILogger<ExploreService> log)
 {
     public const string Prefix = "ud_";
+    /// <summary>A Data Set's detail (M68): only its link, line number and own columns, so dashboards aren't offered it.</summary>
+    public const string DetailPrefix = "det_";
+    public static bool IsDetail(string view) => view.StartsWith(DetailPrefix, StringComparison.Ordinal);
+    /// <summary>How the site's own views are listed: ud_ is left off, and det_ isn't, or two could look the same.</summary>
+    public static string Label(string view) => view.StartsWith(Prefix, StringComparison.Ordinal) && !IsDetail(view[Prefix.Length..]) ? view[Prefix.Length..] : view;
     public const int DefaultRows = 10_000, MaxRows = 100_000;
     /// <summary>For a file (M62). Past this a task fails: a file is never cut short.</summary>
     public const int FileRows = 1_000_000;
@@ -25,12 +30,16 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
     {
         /// <summary>It can be done anyway, once the person has read this.</summary>
         public bool Confirm { get; } = confirm;
+        /// <summary>The detail it is about (its id), when the page has several.</summary>
+        public string? Level { get; init; }
+        public Problem At(string level) => new(Message, Status, Position, Detail, Hint, Confirm) { Level = level };
         public int Status { get; } = status;
         public int? Position { get; } = position;
         public string? Detail { get; } = detail;
         public string? Hint { get; } = hint;
     }
 
+    public sealed record Match(string? Column, string? Value);
     public sealed record Column(string Name, string Type, string DataType);
     public sealed record Result(IReadOnlyList<Column> Columns, IReadOnlyList<object?[]> Rows, bool Truncated, long Milliseconds);
 
@@ -40,8 +49,9 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
     /// Runs one SELECT as the read-only dashboard login, inside a read-only transaction, wrapped as
     /// a subquery so only a query can run and the row count is capped. The time limit is a cancel
     /// from Npgsql, which the SQL itself can't turn off. DateColumn (M68): only rows dated in the period.
+    /// Matches: only a detail's rows for one row above it.
     /// </summary>
-    public Result Run(string? sql, int? maxRows = null, Period? period = null, bool forFile = false, string? dateColumn = null)
+    public Result Run(string? sql, int? maxRows = null, Period? period = null, bool forFile = false, string? dateColumn = null, IReadOnlyList<Match>? matches = null)
     {
         if (SqlText.CheckSingle(sql, out var body) is { } bad) throw new Problem(bad);
         var limit = forFile ? FileRows : Math.Clamp(maxRows ?? DefaultRows, 0, MaxRows);   // 0: check the query and its columns only
@@ -51,8 +61,11 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
         period ??= new(DateRanges.Default);
         // Every date: no condition, or rows without a date would go.
         var dated = !string.IsNullOrWhiteSpace(dateColumn) && !DateRanges.IsEvery(period);
-        var column = $"explore.\"{dateColumn?.Replace("\"", "\"\"")}\"";
-        var where = dated ? $" WHERE {column} >= report.period_start($1, $2, $3, $4, $5) AND {column} < report.period_end($1, $2, $3, $4, $5) + 1" : "";
+        var column = $"explore.{Quoted(dateColumn ?? "")}";
+        List<string> conditions = dated ? [$"{column} >= report.period_start($1, $2, $3, $4, $5) AND {column} < report.period_end($1, $2, $3, $4, $5) + 1"] : [];
+        var after = bound.UsesDates || dated ? 5 : 0;
+        conditions.AddRange((matches ?? []).Select((m, i) => $"explore.{Quoted(m.Column ?? "")} = ${after + i + 1}"));
+        var where = conditions.Count == 0 ? "" : " WHERE " + string.Join(" AND ", conditions);
         var watch = Stopwatch.StartNew();
         using var c = new NpgsqlConnection(scope.Reporting());
         c.Open();
@@ -60,6 +73,8 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
         using (var ro = new NpgsqlCommand("SET TRANSACTION READ ONLY", c, tx)) ro.ExecuteNonQuery();
         using var cmd = new NpgsqlCommand($"{WrapStart}{bound.Sql}\n) AS explore{where} LIMIT {(limit == 0 ? 0 : limit + 1)}", c, tx) { CommandTimeout = TimeoutSeconds };
         if (bound.UsesDates || dated) foreach (var p in DateRanges.Values(period)) cmd.Parameters.Add(p);
+        // Untyped, so PostgreSQL reads each value as its column's type and an index still helps.
+        foreach (var m in matches ?? []) cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Unknown, Value = (object?)m.Value ?? DBNull.Value });
         try
         {
             using var r = cmd.ExecuteReader();
@@ -75,6 +90,10 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
                 rows.Add(row);
             }
             return new Result(columns, rows, truncated, watch.ElapsedMilliseconds);
+        }
+        catch (PostgresException pg) when (matches is { Count: > 0 } && (pg.Position > WrapStart.Length + bound.Sql.Length || pg.SqlState.StartsWith("22")))
+        {
+            throw new Problem($"The rows can't be found by {string.Join(" and ", matches.Select(m => m.Column))}: {pg.MessageText}. Check the columns that link them.");
         }
         catch (PostgresException pg) when (dated && pg.Position > WrapStart.Length + bound.Sql.Length)
         {
@@ -141,7 +160,7 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
             SELECT n.nspname, c.relname,
                    CASE c.relkind WHEN 'v' THEN 'view' WHEN 'm' THEN 'view' ELSE 'table' END,
                    obj_description(c.oid, 'pg_class'),
-                   pg_get_userbyid(c.relowner) = 'intuimetra_author' AND c.relname LIKE 'ud\_%',
+                   pg_get_userbyid(c.relowner) = 'intuimetra_author' AND c.relname ~ '^(ud|det)_',
                    a.attname, format_type(a.atttypid, a.atttypmod), col_description(c.oid, a.attnum)
             FROM pg_class c
             JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -169,7 +188,7 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
         return list;
     }
 
-    // ---- the site's own views: report.ud_* ----
+    // ---- the site's own views: report.ud_*, and report.det_* for a Data Set's details ----
 
     public sealed record UdView(string Name, string ViewName, string? Description, string Sql, string MadeBy, DateTime? ModifiedLocal, bool ReadOnly = false, bool ShowInDashboards = true);
 
@@ -183,7 +202,7 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
             using var cmd = new NpgsqlCommand("""
                 SELECT c.relname, pg_get_viewdef(c.oid, true), obj_description(c.oid, 'pg_class')
                 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-                WHERE n.nspname = 'report' AND c.relkind = 'v' AND c.relname LIKE 'ud\_%'
+                WHERE n.nspname = 'report' AND c.relkind = 'v' AND c.relname ~ '^(ud|det)_'
                   AND pg_get_userbyid(c.relowner) = 'intuimetra_author'
                 ORDER BY c.relname
                 """, c);
@@ -199,8 +218,8 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
             while (r.Read()) saved[r.GetString(0)] = (r.GetString(1), r.GetString(2), r.GetDateTime(3), r.GetBoolean(4), r.GetBoolean(5));
         }
         return own.Select(v => saved.TryGetValue(v.View, out var s)
-                ? new UdView(v.View[Prefix.Length..], v.View, v.Comment, s.Sql, s.MadeBy, s.Modified, s.ReadOnly, s.Show)
-                : new UdView(v.View[Prefix.Length..], v.View, v.Comment, v.Def.Trim(), "user", null))
+                ? new UdView(Label(v.View), v.View, v.Comment, s.Sql, s.MadeBy, s.Modified, s.ReadOnly, s.Show)
+                : new UdView(Label(v.View), v.View, v.Comment, v.Def.Trim(), "user", null, ShowInDashboards: !IsDetail(v.View)))
             .ToList();
     }
 
@@ -212,56 +231,119 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
         return Regex.IsMatch(n, "^[a-z][a-z0-9_]{0,59}$") ? Prefix + n : null;
     }
 
-    /// <summary>A view name for a Data Set, from its name, that nothing in report has yet.</summary>
-    public string FreeViewName(string name)
+    /// <summary>The name of a view there is already: det_items as well as ud_sales_by_week or sales_by_week.</summary>
+    public static string? KnownName(string? name) => Regex.IsMatch((name ?? "").Trim(), "^det_[a-z0-9_]{1,59}$") ? name!.Trim() : ViewName(name);
+
+    /// <summary>A view name for a Data Set or one of its details, from its name, that nothing in report has yet, nor
+    /// <paramref name="alsoTaken"/>.</summary>
+    public string FreeViewName(string name, string prefix = Prefix, IEnumerable<string>? alsoTaken = null)
     {
         var plain = Regex.Replace(name.Trim().ToLowerInvariant(), "[^a-z0-9]+", "_").Trim('_');
-        if (plain.StartsWith(Prefix, StringComparison.Ordinal)) plain = plain[Prefix.Length..];
+        if (plain.StartsWith(prefix, StringComparison.Ordinal)) plain = plain[prefix.Length..];
         if (plain.Length == 0 || !char.IsAsciiLetter(plain[0])) plain = ("set_" + plain).Trim('_');
         if (plain.Length > 50) plain = plain[..50].Trim('_');
-        var taken = Catalog().Where(o => o.Schema == "report").Select(o => o.Name).ToHashSet();
-        var free = Prefix + plain;
-        for (var n = 2; taken.Contains(free); n++) free = $"{Prefix}{plain}_{n}";
+        var taken = Catalog().Where(o => o.Schema == "report").Select(o => o.Name).Concat(alsoTaken ?? []).ToHashSet();
+        var free = prefix + plain;
+        for (var n = 2; taken.Contains(free); n++) free = $"{prefix}{plain}_{n}";
         return free;
     }
 
-    /// <summary>
-    /// Saves SQL as report.ud_name (M48, M68). The SQL is checked by running it read-only first, so errors
-    /// point into it. An existing view is replaced only when asked. When other Custom Views than
-    /// <paramref name="forCode"/> use it, the person is told which, and which columns they'd lose, and has to
-    /// confirm. Another database view that uses it stops a change of columns, because it would have to go too.
-    /// </summary>
+    /// <summary>Saves SQL as report.ud_name (M48, M68); see <see cref="SaveViews"/>.</summary>
     public UdView SaveView(string? name, string? sql, string? description, bool replace, string madeBy, string? userId,
         string? forCode = null, bool confirmed = false, bool? show = null)
     {
         var view = ViewName(name) ?? throw new Problem("A view name starts with a letter and has only letters, digits and underscores (up to 60).");
-        if (SqlText.CheckSingle(sql, out var body) is { } bad) throw new Problem(bad);
-        if (DateRanges.Uses(body))
-            throw new Problem("A view can't take a date range, because PostgreSQL views have no parameters. Leave the dates out of the view (keep the date column) and choose them where it's used, or save this as a Data Set, which keeps such SQL.");
-        EnsureNotReadOnly(view);
-        var columns = Run(body, 0).Columns;   // checks it as a query, as the dashboards will read it
-        if (columns.GroupBy(x => x.Name).FirstOrDefault(g => g.Count() > 1) is { } twice)
-            throw new Problem($"Two columns are called {twice.Key}, which a view can't have. Give one another name with AS, such as {twice.Key} AS {twice.Key}_2.");
+        SaveViews([new(view, sql, description, replace, madeBy, show)], userId, forCode, confirmed);
+        return UdViews().First(v => v.ViewName == view);
+    }
 
-        using var c = new NpgsqlConnection(scope.Authoring());
-        c.Open();
-        using var tx = c.BeginTransaction();
-        var exists = Scalar<bool>(c, tx,
-            "SELECT EXISTS (SELECT 1 FROM pg_views WHERE schemaname = 'report' AND viewname = @v)", ("v", view));
-        if (exists && !replace) throw new Problem($"There's already a view called {view[Prefix.Length..]}.", 409);
-        var users = exists ? views.UsingReportView(view).Where(v => !string.Equals(v.Code, forCode, StringComparison.OrdinalIgnoreCase)).ToList() : [];
-        if (users.Count > 0 && !confirmed && !(UdViews().FirstOrDefault(v => v.ViewName == view) is { } was && was.Sql.Trim() == body.Trim()))
+    /// <summary>One view to save. Level: the detail it's for, if any.</summary>
+    public sealed record ViewChange(string View, string? Sql, string? Description, bool Replace, string MadeBy, bool? Show = null, string? Level = null);
+
+    /// <summary>
+    /// Saves the site's own views, all of them or none. Each one's SQL is checked by running it read-only first, so
+    /// errors point into it. An existing view is replaced only when asked. When other Custom Views than
+    /// <paramref name="forCode"/> use one, the person is told which, and which columns they'd lose, and has to
+    /// confirm, once for all of them. Another database view that uses it stops a change of columns, because it would
+    /// have to go too.
+    /// </summary>
+    public void SaveViews(IReadOnlyList<ViewChange> changes, string? userId, string? forCode, bool confirmed)
+    {
+        if (changes.Count == 0) return;
+        var there = Catalog().Where(o => o.Schema == "report").Select(o => o.Name).ToHashSet();
+        var known = UdViews().ToDictionary(v => v.ViewName);
+        var ready = new List<(ViewChange Change, string Body, bool Exists, IReadOnlyList<CustomViewInfo> Users)>();
+        var asks = new List<string>();
+        foreach (var x in changes)
         {
-            var lost = Run($"SELECT * FROM report.{view}", 0).Columns.Where(o => !columns.Any(n => n.Name == o.Name && n.Type == o.Type)).Select(o => o.Name).ToList();
-            throw new Problem($"{Names(users)} also use{(users.Count == 1 ? "s" : "")} the view {view}, and will change too." +
-                (lost.Count == 0 ? "" : $" {(lost.Count == 1 ? "This column is" : "These columns are")} removed, renamed or of another type: {string.Join(", ", lost)}. Anything there that shows {(lost.Count == 1 ? "it" : "them")} will stop working."),
-                409, confirm: true);
+            var view = x.View;
+            Problem Bad(string message, int status = 400) => new(message, status) { Level = x.Level };
+            if (SqlText.CheckSingle(x.Sql, out var body) is { } bad) throw Bad(bad);
+            if (DateRanges.Uses(body))
+                throw Bad("A view can't take a date range, because PostgreSQL views have no parameters. Leave the dates out of the view (keep the date column) and choose them where it's used, or save this as a Data Set, which keeps such SQL.");
+            try { EnsureNotReadOnly(view); } catch (Problem p) { throw Bad(p.Message, p.Status); }
+            IReadOnlyList<Column> columns;   // checks it as a query, as the dashboards will read it
+            try { columns = Run(body, 0).Columns; }
+            catch (Problem p) when (x.Level is not null) { throw p.At(x.Level); }
+            if (columns.GroupBy(c => c.Name).FirstOrDefault(g => g.Count() > 1) is { } twice)
+                throw Bad($"Two columns are called {twice.Key}, which a view can't have. Give one another name with AS, such as {twice.Key} AS {twice.Key}_2.");
+            var exists = there.Contains(view);
+            if (exists && !x.Replace) throw Bad($"There's already a view called {Label(view)}.", 409);
+            var users = exists ? views.UsingReportView(view).Where(v => !string.Equals(v.Code, forCode, StringComparison.OrdinalIgnoreCase)).ToList() : [];
+            if (users.Count > 0 && !(known.TryGetValue(view, out var was) && was.Sql.Trim() == body.Trim()))
+            {
+                var lost = Run($"SELECT * FROM report.{view}", 0).Columns.Where(o => !columns.Any(n => n.Name == o.Name && n.Type == o.Type)).Select(o => o.Name).ToList();
+                asks.Add($"{Names(users)} also use{(users.Count == 1 ? "s" : "")} the view {view}, and will change too." +
+                    (lost.Count == 0 ? "" : $" {(lost.Count == 1 ? "This column is" : "These columns are")} removed, renamed or of another type: {string.Join(", ", lost)}. Anything there that shows {(lost.Count == 1 ? "it" : "them")} will stop working."));
+            }
+            ready.Add((x, body, exists, users));
         }
-        var create = $"CREATE OR REPLACE VIEW report.{view} AS\n{body}";
+        if (asks.Count > 0 && !confirmed) throw new Problem(string.Join(" ", asks), 409, confirm: true);
+
+        using (var c = new NpgsqlConnection(scope.Authoring()))
+        {
+            c.Open();
+            using var tx = c.BeginTransaction();
+            foreach (var (x, body, exists, _) in ready)
+            {
+                try { Create(c, tx, x.View, body, x.Description, exists); }
+                catch (Problem p) when (x.Level is not null) { throw p.At(x.Level); }
+            }
+            tx.Commit();
+        }
+        using (var m = new NpgsqlConnection(settings.MetadataConnection))
+        {
+            m.Open();
+            using var tx = m.BeginTransaction();
+            foreach (var (x, body, _, _) in ready)
+            {
+                using var up = new NpgsqlCommand("""
+                    INSERT INTO metra.ud_view (view_name, sql_text, description, made_by, created_by, modified_by, show_in_dashboards)
+                    VALUES (@v, @s, @d, @m, @u, @u, coalesce(@show, true))
+                    ON CONFLICT (view_name) DO UPDATE SET sql_text = EXCLUDED.sql_text, description = EXCLUDED.description,
+                        made_by = EXCLUDED.made_by, modified_by = EXCLUDED.modified_by, modified_local = localtimestamp(0),
+                        show_in_dashboards = coalesce(@show, metra.ud_view.show_in_dashboards)
+                    """, m, tx);
+                up.Parameters.Add(new NpgsqlParameter("show", NpgsqlTypes.NpgsqlDbType.Boolean) { Value = (object?)(IsDetail(x.View) ? false : x.Show) ?? DBNull.Value });
+                up.Parameters.AddWithValue("v", x.View);
+                up.Parameters.AddWithValue("s", body.Trim());
+                up.Parameters.AddWithValue("d", (object?)x.Description?.Trim() ?? DBNull.Value);
+                up.Parameters.AddWithValue("m", x.MadeBy);
+                up.Parameters.AddWithValue("u", (object?)userId ?? DBNull.Value);
+                up.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+        foreach (var code in ready.SelectMany(r => r.Users).Where(v => !v.IsExplore).Select(v => v.Code).Distinct()) views.DashboardChanged(code);   // or they'd keep what the old view gave
+        foreach (var (x, _, _, _) in ready) log.LogInformation("Explore: {User} saved view report.{View} ({MadeBy})", userId, x.View, x.MadeBy);
+    }
+
+    private static void Create(NpgsqlConnection c, NpgsqlTransaction tx, string view, string body, string? description, bool exists)
+    {
         try
         {
             using (var sp = new NpgsqlCommand("SAVEPOINT replace_view", c, tx)) sp.ExecuteNonQuery();
-            Exec(c, tx, create);
+            Exec(c, tx, $"CREATE OR REPLACE VIEW report.{view} AS\n{body}");
         }
         catch (PostgresException pg) when (exists && pg.SqlState is "42P16" or "42804")
         {
@@ -275,36 +357,43 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
         }
         catch (PostgresException pg) when (pg.SqlState == "42501")
         {
-            throw new Problem(pg.MessageText.Contains("read-only") ? pg.MessageText : $"{view} comes with IntuiMetra, so it can't be changed. Right-click it and choose Copy as my view… to have one you can change.", 403);
+            throw new Problem(pg.MessageText.Contains("read-only") ? pg.MessageText : $"{view} comes with IntuiMetra, so it can't be changed. Right-click it and choose Copy as my view\u2026 to have one you can change.", 403);
         }
         catch (Exception ex) { throw Translate(ex, $"CREATE OR REPLACE VIEW report.{view} AS\n".Length); }
         try { Exec(c, tx, $"SELECT * FROM report.{view} LIMIT 0"); }
         catch (PostgresException pg) when (pg.SqlState == "42P17") { throw ReadsItself(view); }
         var comment = string.IsNullOrWhiteSpace(description) ? "NULL" : "'" + description.Trim().Replace("'", "''") + "'";
         Exec(c, tx, $"COMMENT ON VIEW report.{view} IS {comment}");
-        tx.Commit();
+    }
 
-        using (var m = new NpgsqlConnection(settings.MetadataConnection))
+    private static string Quoted(string name) => "\"" + name.Replace("\"", "\"\"") + "\"";
+
+    /// <summary>A join of a level and its detail that returns nothing: PostgreSQL then says whether the columns are
+    /// there and can be compared.</summary>
+    public static string LinkSql(string above, string detail, IReadOnlyList<DetailLink> links) =>
+        $"SELECT 1 FROM (\n{above}\n) AS above JOIN (\n{detail}\n) AS detail ON {string.Join(" AND ", links.Select(l => $"above.{Quoted(l.From)} = detail.{Quoted(l.To)}"))} LIMIT 0";
+
+    /// <summary>Stops a detail whose links can't find its rows. Both are SQL that has been checked already.</summary>
+    public void CheckLinks(string above, string detail, IReadOnlyList<DetailLink> links, string level, string name)
+    {
+        Problem Bad(string message) => new(message) { Level = level };
+        foreach (var (sql, columns, where) in new[] { (above, links.Select(l => l.From), "the rows it belongs to"), (detail, links.Select(l => l.To), name) })
         {
-            m.Open();
-            using var up = new NpgsqlCommand("""
-                INSERT INTO metra.ud_view (view_name, sql_text, description, made_by, created_by, modified_by, show_in_dashboards)
-                VALUES (@v, @s, @d, @m, @u, @u, coalesce(@show, true))
-                ON CONFLICT (view_name) DO UPDATE SET sql_text = EXCLUDED.sql_text, description = EXCLUDED.description,
-                    made_by = EXCLUDED.made_by, modified_by = EXCLUDED.modified_by, modified_local = localtimestamp(0),
-                    show_in_dashboards = coalesce(@show, metra.ud_view.show_in_dashboards)
-                """, m);
-            up.Parameters.Add(new NpgsqlParameter("show", NpgsqlTypes.NpgsqlDbType.Boolean) { Value = (object?)show ?? DBNull.Value });
-            up.Parameters.AddWithValue("v", view);
-            up.Parameters.AddWithValue("s", body.Trim());
-            up.Parameters.AddWithValue("d", (object?)description?.Trim() ?? DBNull.Value);
-            up.Parameters.AddWithValue("m", madeBy);
-            up.Parameters.AddWithValue("u", (object?)userId ?? DBNull.Value);
-            up.ExecuteNonQuery();
+            var has = Run(sql, 0).Columns;
+            foreach (var column in columns)
+            {
+                var found = has.FirstOrDefault(h => h.Name == column) ?? throw Bad($"{name} is linked by {column}, which isn't in {where}. Choose the columns again.");
+                if (has.Count(h => h.Name == column) > 1) throw Bad($"Two columns are called {column}. Give one another name with AS, such as {column} AS {column}_2.");
+                if (found.DataType == "datetime") throw Bad($"{name} can't be linked by {column}, because it holds a time. Link it by a number or code, such as document_id.");
+            }
         }
-        foreach (var d in users.Where(v => !v.IsExplore)) views.DashboardChanged(d.Code);   // or they'd keep what the old view gave
-        log.LogInformation("Explore: {User} saved view report.{View} ({MadeBy})", userId, view, madeBy);
-        return UdViews().First(v => v.ViewName == view);
+        var bound = DateRanges.Bind(LinkSql(above, detail, links));
+        using var c = new NpgsqlConnection(scope.Reporting());
+        c.Open();
+        using var cmd = new NpgsqlCommand(bound.Sql, c) { CommandTimeout = TimeoutSeconds };
+        if (bound.UsesDates) foreach (var p in DateRanges.Values(new(DateRanges.Default))) cmd.Parameters.Add(p);
+        try { cmd.ExecuteNonQuery(); }
+        catch (PostgresException pg) { throw Bad($"{name} can't be linked by {string.Join(" and ", links.Select(l => l.From == l.To ? l.From : $"{l.From} = {l.To}"))}: {pg.MessageText}."); }
     }
 
     private static Problem ReadsItself(string view) => new($"The SQL reads {view}, the view it would replace. Read from the views and tables that one was made from.");
@@ -346,8 +435,9 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
     /// Data Sets has no metra.ud_view row yet, and gets one.</summary>
     public void ShowInDashboards(string? name, bool show)
     {
-        var view = ViewName(name) ?? throw new Problem("No such view.", 404);
+        var view = KnownName(name) ?? throw new Problem("No such view.", 404);
         var own = UdViews().FirstOrDefault(v => v.ViewName == view) ?? throw new Problem("No such view of this site's own.", 404);
+        if (IsDetail(view)) throw new Problem($"{view} is a Data Set's detail, which dashboards aren't offered. Save its SQL as a view of its own to use it there.");
         using var m = new NpgsqlConnection(settings.MetadataConnection);
         m.Open();
         using var cmd = new NpgsqlCommand("""
@@ -364,7 +454,7 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
     /// <summary>Drops one of the site's own views, unless a Custom View or another view uses it.</summary>
     public void DropView(string? name, string? userId)
     {
-        var view = ViewName(name) ?? throw new Problem("No such view.", 404);
+        var view = KnownName(name) ?? throw new Problem("No such view.", 404);
         EnsureNotReadOnly(view);
         if (views.UsingReportView(view) is { Count: > 0 } users)
             throw new Problem($"{Names(users)} use{(users.Count == 1 ? "s" : "")} it. Change or delete {(users.Count == 1 ? "that view" : "those views")} first.", 409);
@@ -394,7 +484,7 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
         using var cmd = new NpgsqlCommand("SELECT read_only FROM metra.ud_view WHERE view_name = @v", m);
         cmd.Parameters.AddWithValue("v", view);
         if (cmd.ExecuteScalar() is true)
-            throw new Problem($"{view[Prefix.Length..]} is set read-only. Set it back first (right-click it in the list of views), or use Save as…", 403);
+            throw new Problem($"{Label(view)} is set read-only. Set it back first (right-click it in the list of views), or use Save as…", 403);
     }
 
     /// <summary>
@@ -403,7 +493,7 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
     /// </summary>
     public UdView SetViewReadOnly(string? name, bool readOnly, string? userId, string? userName)
     {
-        var view = ViewName(name) ?? throw new Problem("No such view.", 404);
+        var view = KnownName(name) ?? throw new Problem("No such view.", 404);
         var own = UdViews().FirstOrDefault(v => v.ViewName == view) ?? throw new Problem("No such view of this site's own.", 404);
         if (own.ReadOnly == readOnly) return own;
         using (var m = new NpgsqlConnection(settings.MetadataConnection))

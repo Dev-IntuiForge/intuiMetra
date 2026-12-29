@@ -49,6 +49,8 @@
                 <select id="maxRows"><option>1000</option><option selected>10000</option><option>100000</option></select> rows</label>
             <span class="ex-status" id="status" aria-live="polite">Read-only: nothing here can change your data.</span>
         </div>
+        <div class="ex-levels" id="levels" role="tablist" aria-label="Main rows and details"></div>
+        <div class="ex-detail-bar" id="detailBar" hidden></div>
         <div class="ex-editor" id="editor"></div>
         <div class="ex-error" id="error" role="alert" hidden></div>
         <div class="ex-split" id="split" title="Drag to resize"></div>
@@ -60,7 +62,7 @@
                 <button type="button" id="modeGrid" aria-pressed="true">Grid</button>
                 <button type="button" id="modePivot" aria-pressed="false">Pivot</button>
             </div>
-            <button type="button" class="ex-btn" id="cmdExport" title="Export the grid or pivot as shown to Excel">Export to Excel</button>
+            <button type="button" class="ex-btn" id="cmdExport" title="Export the main rows, or the pivot, as shown to Excel">Export to Excel</button>
             <button type="button" class="ex-btn" id="cmdResetLayout" title="Columns, grouping and filters back to plain">Reset layout</button>
         </div>
         <div class="ex-note" id="note" role="status" hidden></div>

@@ -2,9 +2,10 @@
 // and the viewer both use it. The layout (columns, grouping, filters, sorting, pivot fields) is
 // DevExtreme's own state, saved as one of a Data Set's layouts.
 //   const g = IntuiMetraExploreGrid.create(host, { onChange });
-//   g.show(result, layout?, showNew?)   result = { columns: [{ name, dataType }], rows: [[...]] }
+//   g.show(result, layout?, showNew?, parts?)   result = { columns: [{ name, dataType }], rows: [[...]] }
+//       parts: the details each row opens to, [{ id, name, links: [{ from, to }], columns, load(values), parts }]
 //       -> { missing, added }: columns the layout uses that aren't there, and those it doesn't know
-//   g.layout()                -> { mode, grid, pivot }
+//   g.layout()                -> { mode, grid, pivot, details: { id: state } }
 //   g.setMode('grid' | 'pivot'); g.exportExcel(name)
 window.IntuiMetraExploreGrid = (function () {
     'use strict';
@@ -19,9 +20,13 @@ window.IntuiMetraExploreGrid = (function () {
         });
     }
 
-    function rowsOf(fields, rows) {
+    const columnsOf = fields => fields.map(f => ({ dataField: f.field, caption: f.caption, dataType: f.dataType,
+        format: f.dataType === 'date' ? 'shortDate' : f.dataType === 'datetime' ? 'shortDateShortTime' : undefined }));
+
+    function rowsOf(fields, rows, raw) {
         return rows.map(r => {
             const o = {};
+            raw?.set(o, Object.fromEntries(fields.map((f, i) => [f.field, r[i]])));
             fields.forEach((f, i) => {
                 const v = r[i];
                 o[f.field] = v != null && (f.dataType === 'date' || f.dataType === 'datetime') ? new Date(f.dataType === 'date' ? v + 'T00:00:00' : v) : v;
@@ -40,13 +45,16 @@ window.IntuiMetraExploreGrid = (function () {
         const gridEl = host.querySelector('.xg-grid'), pivotEl = host.querySelector('.xg-pivot');
         let mode = 'grid', fields = [], data = [], grid = null, pivot = null, pivotSource = null;
         let restoring = false;
+        let parts = [], states = {};            // the details, and how each one's columns are set, by its id
+        let raw = new WeakMap();                // a row as it came: its links are looked up with that, not with dates made of it
+        let read = new WeakMap();               // a row's details once read, as scrolling away and back builds them again
+        const live = new Set();                 // the detail grids open now
         const changed = () => { if (!restoring) opts.onChange?.(); };
 
         function makeGrid() {
             grid = new DevExpress.ui.dxDataGrid(gridEl, {
                 dataSource: data,
-                columns: fields.map(f => ({ dataField: f.field, caption: f.caption, dataType: f.dataType,
-                    format: f.dataType === 'date' ? 'shortDate' : f.dataType === 'datetime' ? 'shortDateShortTime' : undefined })),
+                columns: columnsOf(fields),
                 height: '100%',
                 showBorders: true,
                 showRowLines: false,
@@ -65,6 +73,7 @@ window.IntuiMetraExploreGrid = (function () {
                 sorting: { mode: 'multiple' },
                 scrolling: { mode: 'virtual' },
                 paging: { enabled: false },
+                masterDetail: detailsOf(parts),
                 summary: {
                     totalItems: [{ column: fields[0]?.field, summaryType: 'count', displayFormat: '{0} rows' }]
                         .concat(fields.filter(f => f.dataType === 'number').map(f => ({ column: f.field, summaryType: 'sum', displayFormat: '{0}', valueFormat: '#,##0.##' }))),
@@ -78,6 +87,64 @@ window.IntuiMetraExploreGrid = (function () {
                     exportExcel(opts.name?.() || 'Data Set');
                 },
             });
+        }
+
+        // ---- details: each row opens to its own, and theirs in turn ----
+        const detailsOf = list => list.length ? { enabled: true, template: (el, info) => showDetails(el.get ? el.get(0) : el, info.data, list) } : { enabled: false };
+
+        function showDetails(el, row, list) {
+            el.classList.add('xg-details');
+            for (const part of list) {
+                const box = document.createElement('div');
+                box.className = 'xg-detail';
+                box.innerHTML = '<div class="xg-detail-wait"></div><div class="xg-detail-grid"></div>';
+                el.append(box);
+                const wait = box.firstChild, say = text => { wait.textContent = `${part.name}: ${text}`; };
+                say('reading…');
+                let known = read.get(row);
+                if (!known) read.set(row, known = {});
+                const values = part.links.map(l => raw.get(row)?.[l.from]);
+                (known[part.id] ||= values.some(v => v == null) ? Promise.resolve({ columns: part.columns, rows: [] }) : part.load(values)).then(async result => {
+                    // A row scrolled back to is built before it's on the page, and its rows are here already.
+                    for (let i = 0; i < 40 && !box.isConnected; i++) await new Promise(r => setTimeout(r, 25));
+                    if (!box.isConnected) return;
+                    if (!result.rows.length) return say('none');
+                    wait.remove();
+                    makeDetail(box.lastChild, part, result);
+                }).catch(e => { delete known[part.id]; say(e.message); });
+            }
+        }
+
+        function makeDetail(el, part, result) {
+            const own = fieldsOf(result.columns), links = new Set(part.links.map(l => l.to));
+            const mine = { id: part.id, quiet: true, grid: null };
+            const count = result.rows.length.toLocaleString();
+            mine.grid = new DevExpress.ui.dxDataGrid(el, {
+                dataSource: rowsOf(own, result.rows, raw),
+                columns: columnsOf(own).map(c => ({ ...c, visible: !links.has(c.dataField) })),
+                showBorders: true, showRowLines: false, columnAutoWidth: true,
+                allowColumnReordering: true, allowColumnResizing: true, columnResizingMode: 'widget',
+                columnChooser: { enabled: true, mode: 'select' },
+                headerFilter: { visible: true }, filterSyncEnabled: true,
+                sorting: { mode: 'multiple' },
+                scrolling: { mode: 'standard' }, paging: { enabled: false },
+                toolbar: { items: [{ location: 'before', text: `${part.name} (${result.truncated ? 'first ' : ''}${count})` }, 'columnChooserButton'] },
+                masterDetail: detailsOf(part.parts || []),
+                onOptionChanged: e => { if (!mine.quiet && /^(columns|filterValue|sorting)/.test(e.fullName)) { clearTimeout(mine.timer); mine.timer = setTimeout(() => keep(mine), 0); } },
+                onDisposing: () => { clearTimeout(mine.timer); live.delete(mine); },
+            });
+            if (states[part.id]) mine.grid.state(structuredClone(states[part.id]));
+            live.add(mine);
+            settle(mine);
+        }
+        const settle = mine => { mine.quiet = true; clearTimeout(mine.settling); mine.settling = setTimeout(() => { mine.quiet = false; }, 100); };
+
+        // One detail's columns are the same in every row: a change in one goes to the others that are open.
+        function keep(mine) {
+            const { columns, filterValue } = mine.grid.state();
+            states[mine.id] = { columns, filterValue: filterValue ?? null };
+            for (const other of live) if (other !== mine && other.id === mine.id) { settle(other); other.grid.state(structuredClone(states[mine.id])); }
+            changed();
         }
 
         function makePivot() {
@@ -117,40 +184,52 @@ window.IntuiMetraExploreGrid = (function () {
                 el.replaceChildren();
             }
             grid = pivot = pivotSource = null;
+            live.clear();
+        }
+
+        const names = f => !Array.isArray(f) ? [] : typeof f[0] === 'string' && f[0] !== '!' ? [f[0]] : f.flatMap(names);
+        // One grid's saved state, for the columns there are now. A detail's name goes with its columns' names.
+        function fitGrid(g, own, showNew, missing, added, name) {
+            const have = new Set(own.map(f => f.field)), tell = n => name ? `${n} in ${name}` : n;
+            if (Array.isArray(g?.columns)) {
+                for (const c of g.columns) if (c.dataField && !have.has(c.dataField) && (c.visible !== false || c.groupIndex >= 0 || c.sortOrder)) missing.add(tell(c.dataField));
+                g.columns = g.columns.filter(c => !c.dataField || have.has(c.dataField));
+                const known = new Set(g.columns.map(c => c.dataField));
+                let next = Math.max(-1, ...g.columns.map(c => c.visibleIndex ?? -1)) + 1;
+                for (const f of own) if (!known.has(f.field)) { added.add(tell(f.field)); g.columns.push({ dataField: f.field, name: f.field, dataType: f.dataType, visible: !!showNew, visibleIndex: next++ }); }
+            }
+            const lost = names(g?.filterValue).filter(n => !have.has(n));
+            if (lost.length) { lost.forEach(n => missing.add(tell(n))); g.filterValue = null; }
+            return have;
         }
 
         // The view and its layouts change apart from each other (M68): a layout loses what's no longer there, and
         // a column it doesn't know is added to it, hidden unless showNew.
         function fit(layout, showNew) {
-            const have = new Set(fields.map(f => f.field)), out = structuredClone(layout), missing = new Set(), added = new Set();
-            const names = f => !Array.isArray(f) ? [] : typeof f[0] === 'string' && f[0] !== '!' ? [f[0]] : f.flatMap(names);
-            const g = out.grid, p = out.pivot;
-            if (Array.isArray(g?.columns)) {
-                for (const c of g.columns) if (c.dataField && !have.has(c.dataField) && (c.visible !== false || c.groupIndex >= 0 || c.sortOrder)) missing.add(c.dataField);
-                g.columns = g.columns.filter(c => !c.dataField || have.has(c.dataField));
-                const known = new Set(g.columns.map(c => c.dataField));
-                let next = Math.max(-1, ...g.columns.map(c => c.visibleIndex ?? -1)) + 1;
-                for (const f of fields) if (!known.has(f.field)) { added.add(f.field); g.columns.push({ dataField: f.field, name: f.field, dataType: f.dataType, visible: !!showNew, visibleIndex: next++ }); }
-            }
-            const lost = names(g?.filterValue).filter(n => !have.has(n));
-            if (lost.length) { lost.forEach(n => missing.add(n)); g.filterValue = null; }
+            const out = structuredClone(layout), missing = new Set(), added = new Set(), p = out.pivot;
+            const have = fitGrid(out.grid, fields, showNew, missing, added);
             if (Array.isArray(p?.fields)) {
                 for (const f of p.fields) if (f.dataField && !have.has(f.dataField) && f.area) missing.add(f.dataField);
                 p.fields = p.fields.filter(f => !f.dataField || have.has(f.dataField));
                 const known = new Set(p.fields.map(f => f.dataField));
                 for (const f of fields) if (!known.has(f.field)) p.fields.push({ dataField: f.field, area: null });
             }
-            return { layout: out, missing: [...missing], added: [...added] };
+            const each = list => { for (const x of list) { if (out.details?.[x.id]) fitGrid(out.details[x.id], fieldsOf(x.columns), showNew, missing, added, x.name); each(x.parts || []); } };
+            const stops = missing.size > 0;   // tasks use the main rows' columns only
+            each(parts);
+            return { stops, layout: out, missing: [...missing], added: [...added] };
         }
 
-        function show(result, layout, showNew) {
+        function show(result, layout, showNew, details) {
             restoring = true;
             dispose();
+            parts = details || []; raw = new WeakMap(); read = new WeakMap();
             fields = fieldsOf(result.columns);
-            data = rowsOf(fields, result.rows);
+            data = rowsOf(fields, result.rows, raw);
             makeGrid();
             makePivot();
             const fitted = layout ? fit(layout, showNew) : { missing: [], added: [] };
+            states = fitted.layout?.details || {};
             if (layout) apply(fitted.layout); else setMode(mode, true);
             setTimeout(() => { restoring = false; }, 0);
             return fitted;
@@ -175,7 +254,7 @@ window.IntuiMetraExploreGrid = (function () {
         }
 
         function layout() {
-            return { mode, grid: grid?.state() ?? null, pivot: pivotSource?.state() ?? null };
+            return { mode, grid: grid?.state() ?? null, pivot: pivotSource?.state() ?? null, ...(Object.keys(states).length ? { details: structuredClone(states) } : {}) };
         }
 
         async function exportExcel(name) {
@@ -192,7 +271,7 @@ window.IntuiMetraExploreGrid = (function () {
             show, apply, layout, setMode, exportExcel,
             get mode() { return mode; },
             get rowCount() { return data.length; },
-            clear() { dispose(); fields = []; data = []; },
+            clear() { dispose(); fields = []; data = []; parts = []; states = {}; },
             refresh() { (mode === 'grid' ? grid : pivot)?.updateDimensions?.(); },
         };
     }

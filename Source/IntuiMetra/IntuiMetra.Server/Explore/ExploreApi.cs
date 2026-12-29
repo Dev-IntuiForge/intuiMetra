@@ -10,7 +10,7 @@ namespace IntuiMetra.Server.Explore;
 /// </summary>
 public static class ExploreApi
 {
-    public sealed record RunRequest(string? Sql, int? MaxRows, IntuiMetra.Server.Dashboards.Period? Period = null, string? DateColumn = null);
+    public sealed record RunRequest(string? Sql, int? MaxRows, IntuiMetra.Server.Dashboards.Period? Period = null, string? DateColumn = null, ExploreService.Match[]? Matches = null);
     public sealed record ViewRequest(string? Name, string? Sql, string? Description, bool Replace = false, string? MadeBy = "user", bool Confirmed = false);
     public sealed record ReadOnlyRequest(bool ReadOnly);
     public sealed record CopyRequest(string? Source, string? Name, string? Description);
@@ -33,14 +33,14 @@ public static class ExploreApi
             try { return action() is { } v ? Results.Ok(v) : Results.NoContent(); }
             catch (ExploreService.Problem p)
             {
-                return Results.Json(new { error = p.Message, position = p.Position, detail = p.Detail, hint = p.Hint, confirm = p.Confirm }, statusCode: p.Status);
+                return Results.Json(new { error = p.Message, position = p.Position, detail = p.Detail, hint = p.Hint, confirm = p.Confirm, level = p.Level }, statusCode: p.Status);
             }
         }
 
-        g.MapPost("/run", (RunRequest req, ExploreService x) => Do(() => x.Run(req.Sql, req.MaxRows, req.Period, dateColumn: req.DateColumn)));
+        g.MapPost("/run", (RunRequest req, ExploreService x) => Do(() => x.Run(req.Sql, req.MaxRows, req.Period, dateColumn: req.DateColumn, matches: req.Matches)));
         g.MapGet("/catalog", (ExploreService x) => Results.Ok(x.Catalog()));
 
-        // The site's own views, report.ud_* (names without the prefix).
+        // The site's own views, report.ud_* (names without the prefix) and report.det_*.
         g.MapGet("/views", (ExploreService x) => Results.Ok(x.UdViews()));
         g.MapPut("/views", (ViewRequest req, HttpContext http, ExploreService x) => Do(() =>
             x.SaveView(req.Name, req.Sql, req.Description, req.Replace, req.MadeBy == "ai" ? "ai" : "user", Me(http), confirmed: req.Confirmed)));

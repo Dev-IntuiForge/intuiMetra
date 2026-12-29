@@ -762,7 +762,7 @@ DO $$
 DECLARE v record;
 BEGIN
     FOR v IN SELECT n.nspname, c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-             WHERE n.nspname IN ('core', 'report') AND c.relkind = 'v' AND c.relname NOT LIKE 'ud\_%' LOOP
+             WHERE n.nspname IN ('core', 'report') AND c.relkind = 'v' AND c.relname !~ '^(ud|det)_' LOOP
         EXECUTE format('ALTER VIEW %I.%I SET (security_invoker = true)', v.nspname, v.relname);
     END LOOP;
 END $$;

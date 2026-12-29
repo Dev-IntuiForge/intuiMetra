@@ -7,6 +7,9 @@ ALTER TABLE metra.custom_view ADD COLUMN IF NOT EXISTS date_column varchar(63);
 COMMENT ON COLUMN metra.custom_view.main_view IS
     'A Data Set''s view in report, without the schema. Its SQL is in metra.ud_view when it is the site''s own; sql_text is then NULL. NULL: the SQL stays in sql_text, because it uses the date parameters itself or was saved before Data Sets.';
 COMMENT ON COLUMN metra.custom_view.date_column IS 'The column of main_view that the date range applies to; NULL = none.';
+ALTER TABLE metra.custom_view ADD COLUMN IF NOT EXISTS details_json text;
+COMMENT ON COLUMN metra.custom_view.details_json IS
+    'A Data Set''s details: [ { "id", "name", "view" (det_..., in report), "parent" (a detail''s id; null = the main rows), "links": [ { "from", "to" } ] } ].';
 COMMENT ON COLUMN metra.custom_view.layout_json IS
     'A Data Set''s named layouts: { "nextId", "default", "layouts": [ { "id", "name", "layout" } ] }. Saved before M68: the one layout by itself.';
 COMMENT ON COLUMN metra.custom_view.kind IS 'dashboard (dashboard_xml) or explore (a Data Set, M48 and M68).';

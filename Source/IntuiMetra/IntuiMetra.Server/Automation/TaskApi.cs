@@ -228,6 +228,7 @@ public static class TaskApi
             view = new { view.Code, view.Name, view.IsExplore, view.IsEditable, view.IsUserDefined, designed = view.IsExplore || dashboard is not null },
             runs = true,   // Run now and Results can be offered
             layouts = layouts?.All.Select(l => new { l.Id, l.Name }), defaultLayout = layouts?.DefaultId,
+            details = view.IsExplore ? views.LoadExplore(view.Code)?.DetailList.Select(d => d.Name) : null,   // not in the files yet (M68)
             elements = elements.Select(e => new { e.Ref, e.Caption, e.HasData, e.HasKeys, formats = TaskList.Formats("element", e) }),
             wholeFormats = TaskList.Formats(view.IsExplore ? "explore" : "dashboard", null),
             tasks = tasks.Select(t => new

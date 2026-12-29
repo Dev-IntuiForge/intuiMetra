@@ -105,11 +105,12 @@ public sealed class DataSetLayouts
 /// A Data Set as saved: the view it reads (MainView, in report), or its own SQL when that can't be a view; the
 /// column its dates apply to; its layouts and our settings (<see cref="Storage.ViewSettings"/>, as XML text).
 /// </summary>
-public sealed record ExploreContent(string? Sql, string? Layout, string? Settings = null, string? MainView = null, string? DateColumn = null)
+public sealed record ExploreContent(string? Sql, string? Layout, string? Settings = null, string? MainView = null, string? DateColumn = null, string? Details = null)
 {
     public static bool IsViewName(string? name) => name is not null && Regex.IsMatch(name, "^[a-z_][a-z0-9_]{0,62}$");
 
     /// <summary>What is run: the view as it is now, or the SQL.</summary>
     public string Query => MainView is null ? Sql ?? "" : IsViewName(MainView) ? $"SELECT * FROM report.{MainView}" : throw new ExploreService.Problem("The Data Set's view has a name that can't be used.");
     public DataSetLayouts Layouts => DataSetLayouts.Read(Layout);
+    public IReadOnlyList<DataSetDetail> DetailList => DataSetDetails.Read(Details);
 }

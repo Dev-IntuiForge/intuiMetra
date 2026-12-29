@@ -57,3 +57,17 @@ html[data-im-tone="dark"] .ex-node .ex-own { color: #8fb4ff; }
 .im-open-row.sel small { color: inherit; }
 /* Read-only toggles (M49): pressed while the view is read-only. */
 .ex-btn[aria-pressed="true"] { background: var(--im-hover); border-color: var(--im-fg); font-weight: 600; }
+
+/* Details (M68): a tab for each query, and the details a row of the grid opens to. */
+.ex-levels { display: flex; gap: 2px; padding: 0 10px; flex-wrap: wrap; }
+.ex-levels button { height: 28px; padding: 0 14px; border: 1px solid transparent; border-bottom: 0; border-radius: 4px 4px 0 0; background: none; color: var(--im-muted); font: inherit; cursor: pointer; }
+.ex-levels button:hover:not(:disabled) { background: var(--im-hover); }
+.ex-levels button[aria-selected="true"] { border-color: var(--im-line); background: var(--im-hover); color: var(--im-fg); font-weight: 600; }
+.ex-levels button:disabled { opacity: .45; cursor: default; }
+.ex-detail-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--im-line); flex-wrap: wrap; }
+.ex-detail-bar[hidden] { display: none; }
+.xg-details { padding: 6px 10px 10px 24px !important; }
+.xg-detail + .xg-detail { margin-top: 10px; }
+.xg-detail-wait { color: var(--im-muted); padding: 4px 0; }
+.xg-detail .dx-toolbar .dx-toolbar-label, .xg-detail .dx-toolbar .dx-toolbar-label > div { font-size: 14px; font-weight: 600; }
+.xg-detail .dx-datagrid-header-panel .dx-toolbar { margin-bottom: 4px; }

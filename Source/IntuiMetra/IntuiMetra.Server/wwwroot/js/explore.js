@@ -1,6 +1,7 @@
 // Data Sets (M48, M68, §4.9a): a view or SQL in an Ace editor, run read-only on the server, its rows in a
 // DevExtreme grid or pivot (explore-grid.js) with named layouts. Saving keeps the SQL as one of the site's own
-// views, report.ud_*. SQL that uses the date parameters itself stays in the Data Set.
+// views, report.ud_*. SQL that uses the date parameters itself stays in the Data Set. Details, such as an invoice's
+// items, each have a tab with their own SQL, saved as report.det_*; a row of the grid opens to them.
 (function () {
     'use strict';
     const $ = id => document.getElementById(id);
@@ -13,6 +14,8 @@
     let layouts = [], layoutId = null, defaultLayout = null;
     let dateColumn = '';         // what the dates apply to
     let lastRun = null;          // { result, partial }: partial when only the selected SQL was run
+    let details = [];            // { id, name, parent ('' = the main rows), links: [{ from, to }], view, session, columns, sql }
+    let level = '';              // the tab open now: a detail's id, or '' for the main rows
     let dirtySql = false, dirtyLayout = false;
     let errorMarker = null;
 
@@ -34,7 +37,12 @@
         theme: document.documentElement.dataset.imTone === 'dark' ? 'ace/theme/tomorrow_night' : 'ace/theme/sqlserver',
     });
     editor.setValue('-- Write a query over the report views and core tables, then press Ctrl+Enter.\n-- Select part of the text to run just that.\n', 1);
-    editor.session.on('change', () => { markDirty(); clearError(); showDates(); });
+    // Each tab has a session of its own, with its own undo. The Data Set's own SQL is always the main one's, whichever is open.
+    const mainLevel = { id: '', name: 'Main', session: editor.session };
+    const mainSql = () => mainLevel.session.getValue();
+    const setMainSql = text => mainLevel.session.setValue(text);
+    const onEdit = () => { markDirty(); clearError(); showDates(); };
+    editor.session.on('change', onEdit);
     editor.commands.addCommand({ name: 'run', bindKey: { win: 'Ctrl-Enter|F5', mac: 'Command-Enter' }, exec: run });
     editor.commands.addCommand({ name: 'save', bindKey: { win: 'Ctrl-S', mac: 'Command-S' }, exec: () => save() });
 
@@ -55,7 +63,7 @@
     const DATE_CONDITION = `business_date BETWEEN report.period_start(${DATE_ARGS})\n                      AND report.period_end(${DATE_ARGS})`;
     const FIRST_DATES = { range: 'This Month To Date', x: 1, y: 1, start: null, end: null };
     let period = { ...FIRST_DATES };   // saved with each layout: the dates it opens with
-    const usesDates = () => /@(DateRange|X|Y|CustomStartDate|CustomEndDate)\b/i.test(editor.getValue());
+    const usesDates = () => /@(DateRange|X|Y|CustomStartDate|CustomEndDate)\b/i.test(mainSql());
     const dated = () => usesDates() || !!dateColumn;
     function showDates() {
         btnDates.textContent = dated() ? 'Dates: ' + dates.label(period) : 'Dates…';
@@ -66,7 +74,7 @@
         pick.value = uses ? '' : dateColumn;
         pick.disabled = uses || !names.length;
     }
-    $('dateColumn').addEventListener('change', e => { dateColumn = e.target.value; markDirty(); showDates(); run(); });
+    $('dateColumn').addEventListener('change', e => { dateColumn = e.target.value; markDirty(); showDates(); runMain(); });
     btnDates.addEventListener('click', async () => {
         const on = dated();
         const p = await dates.choose({
@@ -78,10 +86,10 @@
         const { extra, ...chosen } = p;
         const changed = JSON.stringify(chosen) !== JSON.stringify(period);
         period = chosen;
-        if (extra) { editor.insert(DATE_CONDITION); editor.focus(); }
+        if (extra) { openLevel(''); editor.insert(DATE_CONDITION); editor.focus(); }
         showDates();
         if (changed) markLayout();
-        if (on) run();
+        if (on) runMain();
     });
 
     // ---- results ----
@@ -96,9 +104,12 @@
         $('modePivot').setAttribute('aria-pressed', String(m === 'pivot'));
     }
     $('modeGrid').addEventListener('click', () => showMode('grid'));
-    $('modePivot').addEventListener('click', () => showMode('pivot'));
-    $('cmdExport').addEventListener('click', () => { if (lastRun) results.exportExcel(current?.name || 'Data Set'); });
-    $('cmdResetLayout').addEventListener('click', () => { if (lastRun) { results.show(lastRun.result); showMode('grid'); note(''); markLayout(); } });
+    $('modePivot').addEventListener('click', () => { showMode('pivot'); if (lastRun?.parts?.length) $('status').textContent = 'The pivot uses the main rows only, without their details.'; });
+    $('cmdExport').addEventListener('click', () => { if (!lastRun) return;
+        results.exportExcel(current?.name || 'Data Set');
+        if (lastRun.parts?.length) $('status').textContent = 'The Excel file has the main rows only, without their details.';
+    });
+    $('cmdResetLayout').addEventListener('click', () => { if (lastRun) { results.show(lastRun.result, null, false, lastRun.parts); showMode('grid'); note(''); markLayout(); } });
 
     // ---- running ----
     const note = text => { $('note').textContent = text; $('note').hidden = !text; };
@@ -111,6 +122,7 @@
 
     function showError(e, offset) {
         const d = e.data || {};
+        if (d.level && details.some(x => x.id === d.level)) { openLevel(d.level); offset = 0; }
         const box = $('error');
         box.innerHTML = `<strong>${esc(e.message)}</strong>` + (d.detail ? `<div>${esc(d.detail)}</div>` : '') + (d.hint ? `<div class="ex-hint">${esc(d.hint)}</div>` : '');
         box.hidden = false;
@@ -128,26 +140,34 @@
         const range = editor.getSelectionRange();
         const selected = editor.getSelectedText();
         const sql = selected.trim() ? selected : editor.getValue();
-        const partial = !!selected.trim() && selected.trim() !== editor.getValue().trim();
+        const own = details.find(d => d.id === level);   // a detail's tab shows all its rows, by themselves
+        const partial = !!own || !!selected.trim() && selected.trim() !== editor.getValue().trim();
         const offset = selected.trim() ? editor.session.doc.positionToIndex(range.start, 0) : 0;
         clearError();
         $('status').textContent = 'Running…';
         $('cmdRun').disabled = true;
         try {
-            const result = await call('POST', '/api/explore/run', { sql, maxRows: Number($('maxRows').value), period, dateColumn: partial || usesDates() ? null : dateColumn || null });
+            const [result] = await Promise.all([call('POST', '/api/explore/run', { sql, maxRows: Number($('maxRows').value), period, dateColumn: partial || usesDates() ? null : dateColumn || null }),
+                ...(partial ? [] : details.map(describe))]);
+            const refused = partial ? [] : details.filter(d => d.error || !linked(d));
             // The layout stays as it is while the SQL changes; one just opened is shown as it was saved. Part of the
             // SQL is shown plain, and leaves the layout alone.
             if (lastRun && !lastRun.partial) pendingLayout = results.layout();
             const saved = pendingSaved;
-            lastRun = { result, partial };
+            const parts = partial ? [] : partsOf('');
+            if (!partial) { mainLevel.columns = result.columns; mainLevel.sql = sql.trim(); }
+            lastRun = { result, partial, parts };
             $('empty').hidden = true;
-            const fitted = results.show(result, partial ? null : pendingLayout, !saved);
+            const fitted = results.show(result, partial ? null : pendingLayout, !saved, parts);
             if (!partial) {
                 pendingLayout = null; pendingSaved = false;
                 if (fitted.missing.length) markLayout();
-                note([fitted.missing.length ? `This layout uses ${fitted.missing.join(', ')}, which ${fitted.missing.length === 1 ? 'is' : 'are'} no longer in the rows. Put the layout right and save it, or its automation tasks won’t run.` : '',
+                note([fitted.missing.length ? `This layout uses ${fitted.missing.join(', ')}, which ${fitted.missing.length === 1 ? 'is' : 'are'} no longer in the rows. Put the layout right and save it${fitted.stops ? ', or its automation tasks won’t run' : ''}.` : '',
+                    ...refused.map(d => `${d.name} isn’t shown: ${d.error ? d.error.message : 'choose the columns that link it'}.`.replace(/\.\.$/, '.')),
                     saved && fitted.added.length ? `Not in this layout yet: ${fitted.added.join(', ')}. Tick ${fitted.added.length === 1 ? 'it' : 'them'} in the column chooser to show ${fitted.added.length === 1 ? 'it' : 'them'}.` : ''].filter(Boolean).join(' '));
-            } else note('These are the rows of the selected SQL only. Run it all to get back to the layout.');
+            } else note(own ? `These are the rows of ${own.name} by themselves. Choose Main to see them inside the rows they belong to.` : 'These are the rows of the selected SQL only. Run it all to get back to the layout.');
+            if (own && !selected.trim()) { own.columns = result.columns; own.sql = sql.trim(); own.error = null; await describe(levelOf(own.parent)); suggestLinks(own); }
+            showLevels();
             showDates();
             showMode(results.mode);
             $('status').textContent = `${result.rows.length.toLocaleString()} row${result.rows.length === 1 ? '' : 's'}`
@@ -161,6 +181,141 @@
         }
     }
     $('cmdRun').addEventListener('click', run);
+    const runMain = () => { openLevel(''); return run(); };
+
+    // ---- details (M68): a tab each, and what links them ----
+    const linked = d => d.links.length > 0 && d.links.every(l => l.from && l.to);
+    const levelOf = id => details.find(d => d.id === id) || mainLevel;
+    const children = id => details.filter(d => d.parent === id);
+
+    // The columns its SQL returns now, or what's wrong with it.
+    async function describe(d) {
+        const sql = d.session.getValue().trim();
+        if (d.columns && d.sql === sql) return;
+        try { d.columns = (await call('POST', '/api/explore/run', { sql, maxRows: 0 })).columns; d.error = null; }
+        catch (e) { d.columns = null; d.error = e; }
+        d.sql = sql;
+    }
+
+    // What the grid opens each row to, with the SQL as it was run. One that isn't ready is left out, and those inside it.
+    const partsOf = parent => children(parent).filter(d => d.columns && linked(d)).map(d => {
+        const sql = d.sql, links = structuredClone(d.links);
+        return { id: d.id, name: d.name, links, columns: d.columns, parts: partsOf(d.id),
+            load: values => call('POST', '/api/explore/run', { sql, maxRows: 1000, matches: links.map((l, i) => ({ column: l.to, value: String(values[i]) })) }) };
+    });
+
+    // The document and the line are what our tables link by, so they're offered when both sides have them.
+    function suggestLinks(d) {
+        const above = levelOf(d.parent).columns;
+        if (d.links.length || !above || !d.columns) return;
+        const both = (d.parent ? ['document_id', 'line_no'] : ['document_id']).filter(n => above.some(c => c.name === n) && d.columns.some(c => c.name === n));
+        d.links = both.map(n => ({ from: n, to: n }));
+    }
+
+    function newDetail(x) {
+        const d = { parent: '', links: [], view: null, columns: null, sql: null, error: null, ...x, session: ace.createEditSession(x.sql || '', 'ace/mode/pgsql') };
+        d.sql = null;
+        d.session.setOptions({ tabSize: 4, useSoftTabs: true });
+        d.session.on('change', onEdit);
+        return d;
+    }
+
+    function openLevel(id) {
+        if (level === id) return;
+        level = id;
+        clearError();
+        editor.setSession(levelOf(id).session);
+        showLevels();
+    }
+
+    // Choosing a tab shows its rows: Main with everything in it, or a detail by itself once it has SQL.
+    async function chooseLevel(id) {
+        if (level === id) return;
+        openLevel(id);
+        editor.focus();
+        if (!id) { if (lastRun && (lastRun.partial || lastRun.stale || details.some(d => d.session.getValue().trim() !== d.sql))) await run(); return; }
+        const d = levelOf(id);
+        if (!d.session.getValue().trim()) return;
+        await Promise.all([describe(d), describe(levelOf(d.parent))]);
+        suggestLinks(d);
+        showLevels();
+    }
+
+    function detailsChanged() { markDirty(); if (lastRun) lastRun.stale = true; showLevels(); }
+
+    function showLevels() {
+        const bar = $('levels'), d = details.find(x => x.id === level), locked = !!current && current.isEditable === false;
+        const tab = x => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(x.id === level)); b.dataset.level = x.id;
+            b.textContent = x.name; b.title = x.id ? `${x.name}, inside ${levelOf(x.parent).name}` + (x.view ? `\nReads report.${x.view.name}` : '') : 'The main rows'; b.addEventListener('click', () => chooseLevel(x.id)); return b; };
+        const inOrder = parent => children(parent).flatMap(x => [x, ...inOrder(x.id)]);
+        const add = document.createElement('button');
+        add.type = 'button'; add.className = 'ex-add-level'; add.textContent = '+ Add detail'; add.title = 'Rows each main row opens to, such as an invoice’s items'; add.disabled = locked;
+        add.addEventListener('click', () => addDetail());
+        bar.replaceChildren(tab(mainLevel), ...inOrder('').map(tab), add);
+        const strip = $('detailBar');
+        strip.hidden = !d;
+        if (!d) return;
+        const above = levelOf(d.parent), inside = new Set([d.id]);
+        for (const x of inOrder(d.id)) inside.add(x.id);
+        const pick = (columns, value, set, label) => { const s = document.createElement('select'); s.className = 'ex-pick'; s.setAttribute('aria-label', label);
+            const names = [...new Set([...(value ? [value] : []), ...(columns || []).map(c => c.name)])];
+            s.append(new Option(names.length ? 'Choose…' : 'Run the SQL first', ''), ...names.map(n => new Option(n, n))); s.value = value || ''; s.addEventListener('change', () => { set(s.value); detailsChanged(); }); return s; };
+        const say = text => { const t = document.createElement('span'); t.className = 'ex-rows'; t.textContent = text; return t; };
+        const button = (text, title, act) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'ex-btn'; b.textContent = text; b.title = title; b.addEventListener('click', act); return b; };
+        const parent = document.createElement('select');
+        parent.className = 'ex-pick'; parent.setAttribute('aria-label', 'Inside');
+        parent.append(new Option('Main', ''), ...details.filter(x => !inside.has(x.id)).map(x => new Option(x.name, x.id)));
+        parent.value = d.parent;
+        parent.addEventListener('change', async () => { d.parent = parent.value; d.links = []; detailsChanged(); await Promise.all([describe(levelOf(d.parent)), describe(d)]); suggestLinks(d); showLevels(); });
+        const links = d.links.length ? d.links : [{ from: '', to: '' }];
+        strip.replaceChildren(say('Inside'), parent, say('linked where'),
+            ...links.flatMap((l, i) => {
+                const set = (k, v) => { if (!d.links.length) d.links = [l]; l[k] = v; };
+                return [...(i ? [say('and')] : []), pick(above.columns, l.from, v => set('from', v), `Column in ${above.name}`), say('='), pick(d.columns, l.to, v => set('to', v), `Column in ${d.name}`),
+                    ...(links.length > 1 ? [button('×', 'Leave out this pair', () => { d.links.splice(i, 1); detailsChanged(); })] : [])];
+            }),
+            button('+', 'Link by another column as well', () => { d.links = [...links, { from: '', to: '' }]; showLevels(); }),
+            Object.assign(document.createElement('span'), { className: 'ex-spacer' }),
+            button('Rename…', 'Rename this detail', () => ask('Rename detail', 'Name', d.name, 'Rename', name => { nameProblem(name, d); d.name = name; detailsChanged(); })),
+            button('Remove…', 'Take this detail out of the Data Set', () => removeDetail(d)));
+        for (const e of strip.querySelectorAll('select, button')) if (locked) e.disabled = true;
+    }
+
+    function nameProblem(name, but) {
+        if (!name) throw new Error('Give it a name, such as Items.');
+        if (details.some(x => x !== but && x.name.toLowerCase() === name.toLowerCase())) throw new Error(`There’s already a detail called ${name}.`);
+    }
+
+    async function addDetail(view) {
+        const usual = view ? view.replace(/^(det|ud)_/, '').split('_').pop().replace(/^./, c => c.toUpperCase()) : '';
+        const parent = level;
+        let made = null;
+        if (!await ask('Add detail', parent ? `Name, for the rows inside ${levelOf(parent).name}` : 'Name, such as Items or Tenders', details.some(x => x.name === usual) ? '' : usual, 'Add', name => {
+            nameProblem(name);
+            made = newDetail({ id: 'd' + Math.random().toString(36).slice(2, 10), name, parent, sql: view ? `SELECT * FROM report.${view}\n` : '' });
+        })) return;
+        details.push(made);
+        detailsChanged();
+        await chooseLevel(made.id);
+        $('status').textContent = view ? `Added ${made.name}. Choose Main to see it inside each row.` : 'Write its SQL: what links it, such as document_id, its line number and its own columns.';
+    }
+
+    async function removeDetail(d) {
+        const gone = [d], more = id => { for (const x of children(id)) { gone.push(x); more(x.id); } };
+        more(d.id);
+        if (!await imDialog({ title: 'Remove detail', body: `<p>Take <strong>${esc(d.name)}</strong>${gone.length > 1 ? `, and ${esc(gone.slice(1).map(x => x.name).join(', '))} inside it,` : ''} out of this Data Set?</p>`
+                + (gone.some(x => x.view?.own) ? `<p class="im-form-note">${gone.filter(x => x.view?.own).length === 1 ? 'Its view stays' : 'Their views stay'} in the list on the left until you delete ${gone.filter(x => x.view?.own).length === 1 ? 'it' : 'them'} there.</p>` : ''),
+            buttons: [{ text: 'Cancel', value: null, primary: true }, { text: 'Remove', value: true, danger: true }] })) return;
+        details = details.filter(x => !gone.includes(x));
+        detailsChanged();
+        await chooseLevel('');
+    }
+
+    // A detail needn't repeat what the rows above it have.
+    const repeated = () => details.map(d => {
+        const above = levelOf(d.parent).columns, twice = above && d.columns ? d.columns.map(c => c.name).filter(n => above.some(c => c.name === n) && !d.links.some(l => l.to === n)) : [];
+        return twice.length ? `${d.name} also has ${twice.join(', ')}, which ${twice.length === 1 ? 'is' : 'are'} in ${levelOf(d.parent).name} too. Leave ${twice.length === 1 ? 'it' : 'them'} out of its SQL unless it’s a value of its own.` : '';
+    }).filter(Boolean).join(' ');
     let pendingLayout = null;   // a layout waiting for the next run of all the SQL
     let pendingSaved = false;   // it's as it was saved
 
@@ -193,7 +348,7 @@
                 span.className = 'ex-node' + (item.column ? ' col' : item.schema ? ' obj' : ' root') + (item.own ? ' own' : '');
                 span.textContent = item.text;
                 if (item.type) { const t = document.createElement('small'); t.textContent = ' ' + item.type; span.append(t); }
-                if (item.own) { const t = document.createElement('small'); t.className = 'ex-own'; const v = udViews.find(x => x.viewName === item.text); t.textContent = ' my view' + (v?.readOnly ? ', read-only' : '') + (v && !v.showInDashboards ? ', not in dashboards' : ''); span.append(t); }
+                if (item.own) { const t = document.createElement('small'); t.className = 'ex-own'; const v = udViews.find(x => x.viewName === item.text); t.textContent = ' my view' + (v?.readOnly ? ', read-only' : '') + (v?.viewName.startsWith('det_') ? ', detail' : v && !v.showInDashboards ? ', not in dashboards' : ''); span.append(t); }
                 span.title = [item.insert, item.type, item.comment].filter(Boolean).join('\n');
                 el.append(span);
             },
@@ -211,9 +366,10 @@
             e.event.preventDefault();
             const own = it.own && udViews.find(v => v.viewName === it.text);
             menu.option('items', [{ text: 'Use in a new Data Set', action: () => useView(it.text) },
+                ...(current && current.isEditable === false ? [] : [{ text: 'Add as a detail…', action: () => addDetail(it.text) }]),
                 ...(own ? [
                     { text: own.readOnly ? 'Allow changes' : 'Make read-only', beginGroup: true, action: () => changeView(own, '/readonly', { readOnly: !own.readOnly }, own.readOnly ? `${own.viewName} can be changed again.` : `${own.viewName} is read-only: it can be used, not changed or deleted.`) },
-                    { text: own.showInDashboards ? 'Hide from dashboards' : 'Show in dashboards', action: () => changeView(own, '/show', { show: !own.showInDashboards }, own.showInDashboards ? `${own.viewName} is no longer offered when an element is added. Elements that use it already aren’t affected.` : `${own.viewName} is offered when an element is added to a dashboard.`) },
+                    ...(own.viewName.startsWith('det_') ? [] : [{ text: own.showInDashboards ? 'Hide from dashboards' : 'Show in dashboards', action: () => changeView(own, '/show', { show: !own.showInDashboards }, own.showInDashboards ? `${own.viewName} is no longer offered when an element is added. Elements that use it already aren’t affected.` : `${own.viewName} is offered when an element is added to a dashboard.`) }]),
                     { text: 'Delete view…', disabled: own.readOnly, action: () => deleteView(own) },
                 ] : [{ text: 'Copy as my view…', action: () => copyView(it) }])]);
             menu.option('target', e.itemElement);
@@ -242,9 +398,9 @@
 
     async function changeView(v, what, body, done) {
         try {
-            await call('PUT', '/api/explore/views/' + encodeURIComponent(v.name) + what, body);
+            await call('PUT', '/api/explore/views/' + encodeURIComponent(v.viewName) + what, body);
             await refresh();
-            if (main?.name === v.viewName) await reload();
+            if (current && [main?.name, ...details.map(d => d.view?.name)].includes(v.viewName)) await reload();
             $('status').textContent = done;
         } catch (e) { $('status').textContent = e.message; }
     }
@@ -253,7 +409,7 @@
         const ok = await imDialog({
             title: 'Delete view', body: `<p>Delete the view <strong>${esc(v.viewName)}</strong>?</p><p class="im-form-note">It can't be undone. IntuiMetra refuses if a dashboard, a Data Set or another view uses it.</p>`,
             buttons: [{ text: 'Cancel', value: null }, { text: 'Delete', value: true, danger: true }],
-            validate: async () => { try { await call('DELETE', '/api/explore/views/' + encodeURIComponent(v.name)); return null; } catch (e) { return e.message; } },
+            validate: async () => { try { await call('DELETE', '/api/explore/views/' + encodeURIComponent(v.viewName)); return null; } catch (e) { return e.message; } },
         });
         if (!ok) return;
         await refresh();
@@ -311,18 +467,22 @@
         pick.disabled = layouts.length < 2;
         $('cmdLayouts').disabled = !current || locked;
         showDates();
+        showLevels();
     }
 
     // What was saved, without touching the editor or the results.
     function take(r) {
         current = r.view; main = r.main; layouts = r.layouts; defaultLayout = r.defaultLayout;
         if (!layouts.some(l => l.id === layoutId)) layoutId = defaultLayout;
+        for (const x of r.details || []) { const d = details.find(y => y.id === x.id); if (d) d.view = x.view; }
         showCurrent();
     }
     // After a save, the SQL as it is kept: a view of our own shows what it's made from, to be changed here.
     function takeSaved(r) {
         take(r);
-        if (r.sql && r.sql.trim() !== editor.getValue().trim().replace(/;$/, '')) editor.setValue(r.sql + '\n', -1);
+        const plain = session => session.getValue().trim().replace(/;$/, '');
+        if (r.sql && r.sql.trim() !== plain(mainLevel.session)) setMainSql(r.sql + '\n');
+        for (const x of r.details || []) { const d = details.find(y => y.id === x.id); if (d && x.sql.trim() !== plain(d.session)) d.session.setValue(x.sql + '\n'); }
         markClean();
     }
     const read = code => call('GET', '/api/explore/cv/' + encodeURIComponent(code));
@@ -343,7 +503,10 @@
         dateColumn = r.dateColumn || '';
         lastRun = null;
         takeLayout(r.layouts.find(l => l.id === layoutId)?.layout);
-        editor.setValue((r.sql || '') + '\n', -1);
+        level = ''; editor.setSession(mainLevel.session);
+        details = (r.details || []).map(d => newDetail({ ...d, parent: d.parent || '' }));
+        mainLevel.columns = null;
+        setMainSql((r.sql || '') + '\n');
         results.clear();
         note('');
         $('empty').hidden = false;
@@ -357,7 +520,9 @@
     function startNew(sql) {
         current = main = lastRun = null; layouts = []; layoutId = defaultLayout = null; dateColumn = '';
         pendingLayout = null; pendingSaved = false; period = { ...FIRST_DATES };
-        editor.setValue(sql ? sql + '\n' : '', -1);
+        level = ''; editor.setSession(mainLevel.session);
+        details = []; mainLevel.columns = null;
+        setMainSql(sql ? sql + '\n' : '');
         results.clear();
         note('');
         $('empty').hidden = false;
@@ -375,9 +540,12 @@
 
     const layoutText = () => {
         const layout = { ...(lastRun && !lastRun.partial ? results.layout() : pendingLayout), ...(dated() ? { period } : {}) };
+        // Details that have been taken out go from the layout too.
+        if (layout.details) { layout.details = Object.fromEntries(Object.entries(layout.details).filter(([id]) => details.some(d => d.id === id))); if (!Object.keys(layout.details).length) delete layout.details; }
         return Object.keys(layout).length ? JSON.stringify(layout) : null;
     };
-    const content = () => ({ sql: editor.getValue().trim(), dateColumn: usesDates() ? null : dateColumn || null, layoutId, layout: layoutText() });
+    const content = () => ({ sql: mainSql().trim(), dateColumn: usesDates() ? null : dateColumn || null, layoutId, layout: layoutText(),
+        details: details.map(d => ({ id: d.id, name: d.name, sql: d.session.getValue().trim(), parent: d.parent || null, links: d.links })) });
 
     // Asks for one line of text; the action's own refusal keeps the window open.
     async function ask(title, label, value, button, action) {
@@ -410,6 +578,8 @@
             takeSaved(r);
             if ($('note').textContent.startsWith('This layout uses')) note('');
             $('status').textContent = `Saved ${current.name}.`;
+            const twice = sqlChanged && repeated();
+            if (twice) note(twice);
             if (sqlChanged) await refresh();
         } catch (e) { showError(e, 0); }
     }
@@ -420,7 +590,7 @@
         body.className = 'im-form';
         const mine = session?.login ?? '';
         // The view itself is used when that's all the SQL reads.
-        const makesView = !usesDates() && !/^\s*select\s+\*\s+from\s+report\s*\.\s*[a-z_][a-z0-9_]*\s*;?\s*$/i.test(editor.getValue());
+        const makesView = !usesDates() && !/^\s*select\s+\*\s+from\s+report\s*\.\s*[a-z_][a-z0-9_]*\s*;?\s*$/i.test(mainSql());
         body.innerHTML = `<label>Name<input id="cvN" autocomplete="off" autofocus></label>
             <div class="im-form-row"><label>Category<input id="cvC" autocomplete="off" placeholder="General"></label>
             <label>Subcategory<input id="cvS" autocomplete="off"></label></div>
@@ -428,7 +598,7 @@
             <div class="ex-new-view"><label>Its view<span class="ex-prefixed"><span>ud_</span><input id="cvV" autocomplete="off" spellcheck="false"></span></label>
             <label>What the view holds<textarea id="cvD" rows="2" placeholder="What each row is, for whoever uses it in a dashboard, and for AI agents"></textarea></label>
             <label class="im-check"><input type="checkbox" id="cvW" checked> <span>Show in dashboards: offer the view when an element is added</span></label></div>
-            <p class="im-form-note">Data Sets are opened in IntuiMetra Central; the viewer shows dashboards only. ${makesView ? 'The SQL is saved as a view, which every designer can use, whoever sees the Data Set.' : usesDates() ? 'The SQL uses the date parameters, so it stays in the Data Set and dashboards can’t use it.' : ''}</p>`;
+            <p class="im-form-note">Data Sets are opened in IntuiMetra Central; the viewer shows dashboards only. ${makesView ? 'The SQL is saved as a view, which every designer can use, whoever sees the Data Set.' : usesDates() ? 'The SQL uses the date parameters, so it stays in the Data Set and dashboards can’t use it.' : ''}${details.length ? ' Each detail is saved as a view too, its name starting det_, and dashboards aren’t offered those.' : ''}</p>`;
         body.querySelector('.ex-new-view').hidden = !makesView;
         const sel = body.querySelector('#cvO');
         sel.append(new Option('Only me (' + mine + ')', mine), new Option('Everyone (published)', ''));
@@ -487,10 +657,10 @@
         const plain = !pendingLayout, sql = dirtySql;
         if (lastRun && !lastRun.partial && !(dated() && JSON.stringify(period) !== before)) {
             const last = lastRun;
-            const fitted = results.show(last.result, pendingLayout, false);
+            const fitted = results.show(last.result, pendingLayout, false, last.parts);
             pendingLayout = null; pendingSaved = false;
             showMode(plain ? 'grid' : results.mode);
-            note(fitted.missing.length ? `This layout uses ${fitted.missing.join(', ')}, which ${fitted.missing.length === 1 ? 'is' : 'are'} no longer in the rows. Put the layout right and save it, or its automation tasks won’t run.`
+            note(fitted.missing.length ? `This layout uses ${fitted.missing.join(', ')}, which ${fitted.missing.length === 1 ? 'is' : 'are'} no longer in the rows. Put the layout right and save it${fitted.stops ? ', or its automation tasks won’t run' : ''}.`
                 : fitted.added.length ? `Not in this layout yet: ${fitted.added.join(', ')}. Tick ${fitted.added.length === 1 ? 'it' : 'them'} in the column chooser to show ${fitted.added.length === 1 ? 'it' : 'them'}.` : '');
             if (fitted.missing.length) markLayout();
         } else { lastRun = null; await run(); dirtySql = sql; }
@@ -591,11 +761,12 @@
 
     $('cmdDelete').addEventListener('click', async () => {
         if (!current) return;
-        const free = main?.own && !main.readOnly && !main.usedBy.length;
+        const views = [main, ...details.map(d => d.view)].filter((v, i, all) => v?.own && all.findIndex(x => x?.name === v.name) === i);
+        const free = views.filter(v => !v.readOnly && !v.usedBy.length), stay = views.filter(v => !free.includes(v)), names = list => esc(list.map(v => v.name).join(', '));
         const body = document.createElement('div');
         body.innerHTML = `<p>Delete <strong>${esc(current.name)}</strong> for everyone, with its layouts and automation tasks? This can't be undone.</p>
-            ${free ? `<label class="im-check"><input type="checkbox" checked> <span>Delete its view ${esc(main.name)} too: nothing else uses it</span></label>`
-                : main?.own ? `<p class="im-form-note">Its view ${esc(main.name)} is kept${main.usedBy.length ? ': ' + esc(main.usedBy.join(', ')) + (main.usedBy.length === 1 ? ' uses it' : ' use it') : ', because it’s read-only'}.</p>` : ''}`;
+${free.length ? `<label class="im-check"><input type="checkbox" checked> <span>Delete its view${free.length === 1 ? '' : 's'} ${names(free)} too: nothing else uses ${free.length === 1 ? 'it' : 'them'}</span></label>` : ''}
+            ${stay.map(v => `<p class="im-form-note">Its view ${esc(v.name)} is kept${v.usedBy.length ? ': ' + esc(v.usedBy.join(', ')) + (v.usedBy.length === 1 ? ' uses it' : ' use it') : ', because it’s read-only'}.</p>`).join('')}`;
         const ok = await imDialog({
             title: 'Delete Data Set', body,
             buttons: [{ text: 'Cancel', value: null }, { text: 'Delete', value: true, danger: true }],

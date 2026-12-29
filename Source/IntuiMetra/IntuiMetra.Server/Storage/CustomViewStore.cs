@@ -226,11 +226,11 @@ public sealed class CustomViewStore(ServerSettings settings, IntuiMetra.Server.R
 
     private static ExploreContent? Content(NpgsqlConnection c, NpgsqlTransaction? tx, string code)
     {
-        using var cmd = new NpgsqlCommand("SELECT sql_text, layout_json, settings_xml, main_view, date_column FROM metra.custom_view WHERE code = @c AND kind = 'explore'" + (tx is null ? "" : " FOR UPDATE"), c, tx);
+        using var cmd = new NpgsqlCommand("SELECT sql_text, layout_json, settings_xml, main_view, date_column, details_json FROM metra.custom_view WHERE code = @c AND kind = 'explore'" + (tx is null ? "" : " FOR UPDATE"), c, tx);
         cmd.Parameters.AddWithValue("c", code);
         using var r = cmd.ExecuteReader();
         string? Text(int i) => r.IsDBNull(i) ? null : r.GetString(i);
-        return r.Read() ? new ExploreContent(Text(0), Text(1), Text(2), Text(3), Text(4)) : null;
+        return r.Read() ? new ExploreContent(Text(0), Text(1), Text(2), Text(3), Text(4), Text(5)) : null;
     }
 
     /// <summary>Changes a Data Set from what is saved now, so two people's layouts don't undo each other. Its
@@ -242,7 +242,7 @@ public sealed class CustomViewStore(ServerSettings settings, IntuiMetra.Server.R
         using var tx = c.BeginTransaction();
         var now = change(Content(c, tx, code) ?? throw new KeyNotFoundException($"Data Set '{code}' does not exist"));
         using var cmd = new NpgsqlCommand(
-            "UPDATE metra.custom_view SET sql_text = @s, layout_json = @l, main_view = @v, date_column = @d, modified_local = localtimestamp(0) WHERE code = @c", c, tx);
+            "UPDATE metra.custom_view SET sql_text = @s, layout_json = @l, main_view = @v, date_column = @d, details_json = @e, modified_local = localtimestamp(0) WHERE code = @c", c, tx);
         cmd.Parameters.AddWithValue("c", code);
         ExploreParameters(cmd, now);
         cmd.ExecuteNonQuery();
@@ -255,6 +255,7 @@ public sealed class CustomViewStore(ServerSettings settings, IntuiMetra.Server.R
         cmd.Parameters.AddWithValue("l", (object?)content.Layout ?? DBNull.Value);
         cmd.Parameters.AddWithValue("v", (object?)content.MainView ?? DBNull.Value);
         cmd.Parameters.AddWithValue("d", (object?)content.DateColumn ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("e", (object?)content.Details ?? DBNull.Value);
     }
 
     /// <summary>Creates a Data Set (M48). Codes share one name space with dashboards.</summary>
@@ -264,7 +265,7 @@ public sealed class CustomViewStore(ServerSettings settings, IntuiMetra.Server.R
         using var c = Open();
         using var tx = c.BeginTransaction();
         using (var cmd = new NpgsqlCommand(
-            "INSERT INTO metra.custom_view (code, name, folder, kind, sql_text, layout_json, settings_xml, main_view, date_column) VALUES (@c, @n, @f, 'explore', @s, @l, @x, @v, @d)", c, tx))
+            "INSERT INTO metra.custom_view (code, name, folder, kind, sql_text, layout_json, settings_xml, main_view, date_column, details_json) VALUES (@c, @n, @f, 'explore', @s, @l, @x, @v, @d, @e)", c, tx))
         {
             cmd.Parameters.AddWithValue("x", (object?)content.Settings ?? DBNull.Value);
             cmd.Parameters.AddWithValue("c", code);
@@ -283,7 +284,7 @@ public sealed class CustomViewStore(ServerSettings settings, IntuiMetra.Server.R
     {
         using var c = Open();
         using var cmd = new NpgsqlCommand(
-            "SELECT code FROM metra.custom_view WHERE dashboard_xml ~* @p OR sql_text ~* @p OR main_view = @v", c);
+            "SELECT code FROM metra.custom_view WHERE dashboard_xml ~* @p OR sql_text ~* @p OR main_view = @v OR details_json ~* @p", c);
         cmd.Parameters.AddWithValue("v", viewName);
         cmd.Parameters.AddWithValue("p", @"\m(report\.)?" + System.Text.RegularExpressions.Regex.Escape(viewName) + @"\M");
         var codes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

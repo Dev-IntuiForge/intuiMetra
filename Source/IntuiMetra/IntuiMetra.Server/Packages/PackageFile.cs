@@ -15,8 +15,8 @@ namespace IntuiMetra.Server.Packages;
 public sealed class PackageFile
 {
     public const string Format = "intuimetra-package";
-    /// <summary>2: Data Sets over a view, with named layouts (M68). A package without any is still written as 1.</summary>
-    public const int FormatVersion = 2;
+    /// <summary>2: Data Sets over a view, with named layouts (M68). 3: with details. A package is written as the lowest that has what it needs.</summary>
+    public const int FormatVersion = 3;
     public const string Extension = ".impkg";
     private const long MaxBytes = 20 * 1024 * 1024, MaxEntry = 10 * 1024 * 1024;
     private const int MaxItems = 500;
@@ -25,7 +25,7 @@ public sealed class PackageFile
 
     public sealed record Author(string Name, string Kind);
 
-    /// <summary>One item. Kind: view, dashboard or explore. Key: the view's name (ud_…) or the Custom
+    /// <summary>One item. Kind: view, dashboard or explore. Key: the view's name (ud_… or det_…) or the Custom
     /// View's code (UD_…), the same at every site. File: its content in the zip.</summary>
     public sealed record Item(string Kind, string Key, string Name, string? Folder, string? Description,
         bool ReadOnly, string? RefreshMode, int? RefreshMinutes, string File,
@@ -38,7 +38,8 @@ public sealed class PackageFile
     public sealed record ExploreBody(string? Sql, string? Layout,
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Settings = null,
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? MainView = null,
-        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? DateColumn = null);
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? DateColumn = null,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Details = null);
 
     public required Manifest Info { get; init; }
     public required IReadOnlyDictionary<string, string> Files { get; init; }
@@ -65,18 +66,19 @@ public sealed class PackageFile
         w.Write(text);
     }
 
-    public static string ExploreText(ExploreContent e) => JsonSerializer.Serialize(new ExploreBody(e.MainView is null ? e.Sql ?? "" : null, e.Layout, e.Settings, e.MainView, e.DateColumn), Json);
+    public static string ExploreText(ExploreContent e) => JsonSerializer.Serialize(new ExploreBody(e.MainView is null ? e.Sql ?? "" : null, e.Layout, e.Settings, e.MainView, e.DateColumn, e.Details), Json);
     /// <summary>A Data Set's hash. Without settings, a view or a date column it's what it was before they existed, so
     /// those installed earlier still count as unchanged.</summary>
     public static string ExploreHash(ExploreContent e) =>
         Hash(e.Sql + "\n\u0000\n" + (e.Layout ?? "") + (e.Settings is null ? "" : "\n\u0000\n" + e.Settings)
-            + (e.MainView is null ? "" : "\n\u0000view\n" + e.MainView) + (e.DateColumn is null ? "" : "\n\u0000date\n" + e.DateColumn));
+            + (e.MainView is null ? "" : "\n\u0000view\n" + e.MainView) + (e.DateColumn is null ? "" : "\n\u0000date\n" + e.DateColumn) + (e.Details is null ? "" : "\n\u0000details\n" + e.Details));
     public static ExploreContent ReadExplore(string text)
     {
         var b = JsonSerializer.Deserialize<ExploreBody>(text, Json) ?? throw new PackageException("A Data Set's file is empty.");
         if (b.MainView is not null && !ExploreContent.IsViewName(b.MainView)) throw new PackageException("A Data Set's view has a name that can't be used.");
         _ = DataSetLayouts.Read(b.Layout);   // throws if it can't be read
-        return new(b.MainView is null ? b.Sql?.Trim() ?? "" : null, b.Layout, b.Settings, b.MainView, b.MainView is null ? null : b.DateColumn);
+        var details = DataSetDetails.ToText(DataSetDetails.Read(b.Details));
+        return new(b.MainView is null ? b.Sql?.Trim() ?? "" : null, b.Layout, b.Settings, b.MainView, b.MainView is null ? null : b.DateColumn, details);
     }
 
     /// <summary>Reads and checks a package. Anything wrong is a PackageException with the reason.</summary>

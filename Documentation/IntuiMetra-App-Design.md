@@ -284,11 +284,11 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
   - **Not filtered (master data):** `core.site`, and `customer`, `employee` and `site_identifier` although they carry a location; like the hierarchy lists, everyone sees them.
   - **Not built:** an AI agent in the page (§4.5's tooling isn't built), Explore views in automation, owners and settings after the first save (Save as chooses them), column captions (M37), and paging through more than 100,000 rows.
 
-### 4.9a Data Sets: Explore's successor (M68, Jeff 2026-12-29; step 1 built the same day)
+### 4.9a Data Sets: Explore's successor (M68, Jeff 2026-12-29; steps 1 and 2 built the same day)
 
 **Jeff:** Explore should use database views as its source, as dashboards do, with named layouts that can be loaded again. A saved view is then there for future dashboards. It should support master and detail, such as an invoice with its items and its tenders, which suits JSON and XML; the Custom View restores the whole setup. Detail views get their own prefix, `DET_` and not `UD_`, and don't repeat header fields that aren't needed. The query builder can link the parts into a more detailed, or simpler, flat view.
 
-**In Explore** *Save* kept SQL and one layout where dashboards couldn't see it, and *Save as view* made a `ud_` view with no layout. A Data Set replaces both. **What is built is under "Step 1 as built", at the end of this section;** the rest is still to come. Elsewhere in this document, *Explore* and *Explore view* mean *Data Sets* and *Data Set*.
+**In Explore** *Save* kept SQL and one layout where dashboards couldn't see it, and *Save as view* made a `ud_` view with no layout. A Data Set replaces both. **What is built is under "Step 1 as built" and "Step 2 as built", at the end of this section;** the rest is still to come. Elsewhere in this document, *Explore* and *Explore view* mean *Data Sets* and *Data Set*.
 
 | Word | Means |
 |---|---|
@@ -351,7 +351,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 
 **Order to build:**
 1. Views and named layouts, dates, the new name, tasks that name a layout. *Built 2026-12-29.*
-2. Details on screen.
+2. Details on screen. *Built 2026-12-29.*
 3. Nested JSON and XML, with new rows.
 4. Flat views.
 5. The query builder.
@@ -370,6 +370,19 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **Packages** carry the view, date column, layouts and *Show in dashboards*. Such a package is format 2, which an older IntuiMetra refuses with a message to update. A package without any of it is still format 1. A view's SQL travels as PostgreSQL writes it out, without the comments and line breaks it was typed with.
 - **Kept as they were:** the saved kind `explore`, `/explore` and `/api/explore`. Only the wording changed.
 - **Database:** `Database/data_sets.sql`, run before the newer server starts. `metra.custom_view` gets `main_view` and `date_column`, layouts stay together in `layout_json`, and `metra.ud_view` gets `show_in_dashboards`.
+
+**Step 2 as built (2026-12-29)**
+- **A tab for each query:** *Main*, then a tab for each detail, with its own SQL, name, what it is inside and the columns that link it. *Add detail* makes one, as does right-clicking a view. Up to 20 details, inside one another to any depth.
+- **Links:** `document_id` is offered by itself when both sides have it, and `line_no` too for a detail inside a detail. More than one pair of columns can be used. A column that holds a time can't be a link.
+- **On screen** each row opens to its details, one under another, read from the database when the row is opened (up to 1,000 rows each). Running a detail's tab shows its rows by themselves. A detail that fails is left out with a note, and the rest still opens.
+- **Dates** apply to the main rows. A detail can't use the date parameters.
+- **Layouts** keep each detail's columns, order, widths, sorting and header filters. A change in one open row goes to the others. The link columns start hidden.
+- **Saving** checks every part first, then saves all the views together or none. One question covers everything else that uses them. Columns a detail repeats from the rows above it are pointed out.
+- **`det_` views** are named after the Data Set and the detail, such as `det_invoices_items`. They are listed with the views but not offered to dashboards. *Save as* shares a detail whose SQL is unchanged and makes a new view for one that was changed.
+- **Taking a detail out** leaves its view in the list. Deleting the Data Set offers to delete all of its views that nothing else uses.
+- **Not yet:** the pivot, the Excel export and automation tasks use the main rows only, and say so. Nested files are step 3.
+- **Packages** with details are format 3.
+- **Database:** `metra.custom_view.details_json`, added to `Database/data_sets.sql`, which is safe to run again.
 
 ### 4.10 The field picker: results from a canned query (M54, Jeff 2026-12-22; first slice built the same day)
 

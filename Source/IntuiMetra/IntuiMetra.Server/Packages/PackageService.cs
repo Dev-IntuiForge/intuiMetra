@@ -18,7 +18,6 @@ namespace IntuiMetra.Server.Packages;
 public sealed class PackageService(ServerSettings settings, CustomViewStore store, ExploreService explore, IntuiMetra.Server.Automation.DestinationStore destinations, ILogger<PackageService> log)
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);
-    private const string Prefix = ExploreService.Prefix;   // ud_
 
     // ---- what this site has ----
 
@@ -43,7 +42,7 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
         using (var cmd = new NpgsqlCommand("""
             SELECT c.relname, pg_catalog.pg_get_viewdef(c.oid, true), pg_catalog.obj_description(c.oid, 'pg_class')
             FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'report' AND c.relkind = 'v' AND c.relname LIKE 'ud\_%'
+            WHERE n.nspname = 'report' AND c.relkind = 'v' AND c.relname ~ '^(ud|det)_'
               AND pg_catalog.pg_get_userbyid(c.relowner) = 'intuimetra_author'
             """, c, tx))
         using (var r = cmd.ExecuteReader())
@@ -68,7 +67,7 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
             JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = rw.oid AND d.refclassid = 'pg_class'::regclass
             JOIN pg_class ref ON ref.oid = d.refobjid
             JOIN pg_namespace rn ON rn.oid = ref.relnamespace
-            WHERE n.nspname = 'report' AND v.relname LIKE 'ud\_%' AND rn.nspname = 'report' AND ref.relname LIKE 'ud\_%' AND ref.oid <> v.oid
+            WHERE n.nspname = 'report' AND v.relname ~ '^(ud|det)_' AND rn.nspname = 'report' AND ref.relname ~ '^(ud|det)_' AND ref.oid <> v.oid
             """, c);
         using var r = cmd.ExecuteReader();
         while (r.Read())
@@ -102,7 +101,7 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
     }
 
     private string? CustomViewText(CustomViewInfo v) =>
-        v.IsExplore ? store.LoadExplore(v.Code)?.Query : store.Load(v.Code)?.ToString();
+        v.IsExplore ? store.LoadExplore(v.Code) is { } e ? e.Query + "\n" + e.Details : null : store.Load(v.Code)?.ToString();
 
     private string CustomViewHash(CustomViewInfo v)
     {
@@ -133,7 +132,7 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
         }).ToList();
         var views = own.Values.OrderBy(v => v.Name).Select(v => new
         {
-            v.Name, Label = v.Name[Prefix.Length..], Description = v.Comment, v.ReadOnly,
+            v.Name, Label = ExploreService.Label(v.Name), Description = v.Comment, v.ReadOnly,
             Uses = InstallOrder(deps.GetValueOrDefault(v.Name) ?? [], deps),
         }).ToList();
         var exported = new List<object>();
@@ -191,8 +190,8 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
                 var e = store.LoadExplore(v.Code) ?? throw new PackageException($"{v.Name} has nothing saved.");
                 file = $"custom-views/{v.Code}.json";
                 text = PackageFile.ExploreText(e);
-                needed.AddRange(Named(e.Query, own.Keys));
-                if (e.MainView is not null || DataSetLayouts.HasNames(e.Layout)) format = PackageFile.FormatVersion;
+                needed.AddRange(Named(e.Query + "\n" + e.Details, own.Keys));
+                format = Math.Max(format, e.Details is not null ? 3 : e.MainView is not null || DataSetLayouts.HasNames(e.Layout) ? 2 : 1);
             }
             else
             {
@@ -207,20 +206,21 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
         }
         foreach (var pick in viewPicks)
         {
-            var key = ExploreService.ViewName(pick.Key);
+            var key = ExploreService.KnownName(pick.Key);
             if (key is null || !own.ContainsKey(key)) throw new PackageException($"There's no view of this site's own called {pick.Key}.");
             needed.Add(key);
         }
         var viewReadOnly = viewPicks.Where(p => p.ReadOnly is not null)
-            .ToDictionary(p => ExploreService.ViewName(p.Key)!, p => p.ReadOnly!.Value, StringComparer.Ordinal);
+            .ToDictionary(p => ExploreService.KnownName(p.Key)!, p => p.ReadOnly!.Value, StringComparer.Ordinal);
         var items = new List<PackageFile.Item>();
         var hidden = explore.UdViews().Where(v => !v.ShowInDashboards).Select(v => v.ViewName).ToHashSet();
         foreach (var key in InstallOrder(needed, deps))
         {
+            if (ExploreService.IsDetail(key)) format = 3;   // an older server refuses the name
             var v = own[key];
             var file = $"views/{key}.sql";
             files[file] = v.Definition;
-            items.Add(new PackageFile.Item("view", key, key[Prefix.Length..], null, v.Comment,
+            items.Add(new PackageFile.Item("view", key, ExploreService.Label(key), null, v.Comment,
                 viewReadOnly.TryGetValue(key, out var ro) ? ro : v.ReadOnly, null, null, file, hidden.Contains(key) ? false : null));
         }
         items.AddRange(cvItems);
@@ -310,7 +310,7 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
         c.Open();
         using var cmd = new NpgsqlCommand("""
             SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'report' AND c.relname LIKE 'ud\_%' AND pg_get_userbyid(c.relowner) <> 'intuimetra_author'
+            WHERE n.nspname = 'report' AND c.relname ~ '^(ud|det)_' AND pg_get_userbyid(c.relowner) <> 'intuimetra_author'
             """, c);
         using var r = cmd.ExecuteReader();
         while (r.Read()) set.Add(r.GetString(0));
@@ -343,8 +343,8 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
             installed.TryGetValue(dkey, out var inst);
             if (i.Kind == "view")
             {
-                if (ExploreService.ViewName(i.Key) != i.Key || foreign.Contains(i.Key))
-                { status = "refused"; choices = []; note = $"{i.Key} isn't a user defined view name (ud_…), so it can't be installed."; }
+                if (ExploreService.KnownName(i.Key) != i.Key || foreign.Contains(i.Key))
+                { status = "refused"; choices = []; note = $"{i.Key} isn't a user defined view name (ud_… or det_…), so it can't be installed."; }
                 else if (!own.TryGetValue(i.Key, out var local))
                 { status = "new"; choices = ["install"]; note = "New view."; }
                 else (status, choices, note) = Compare(inst, m, PackageFile.Hash(local.Definition), isView: true, kindMatches: true);
@@ -430,7 +430,14 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
                     if (e.Settings is { } own) ViewSettings.Parse(own);
                     Exec(c, tx, "SAVEPOINT cv");
                     var bound = IntuiMetra.Server.Dashboards.DateRanges.Bind(body);   // any dates will do for a check (M59)
-                    try { Exec(c, tx, $"SELECT * FROM (\n{bound.Sql}\n) AS x{(e.DateColumn is null ? "" : $" WHERE x.\"{e.DateColumn.Replace("\"", "\"\"")}\" < current_date")} LIMIT 0", bound.UsesDates ? IntuiMetra.Server.Dashboards.DateRanges.Values(new(IntuiMetra.Server.Dashboards.DateRanges.Default)) : []); Exec(c, tx, "RELEASE SAVEPOINT cv"); }
+                    try { Exec(c, tx, $"SELECT * FROM (\n{bound.Sql}\n) AS x{(e.DateColumn is null ? "" : $" WHERE x.\"{e.DateColumn.Replace("\"", "\"\"")}\" < current_date")} LIMIT 0", bound.UsesDates ? IntuiMetra.Server.Dashboards.DateRanges.Values(new(IntuiMetra.Server.Dashboards.DateRanges.Default)) : []); 
+                        var parts = e.DetailList;
+                        foreach (var d in parts)
+                        {
+                            var link = IntuiMetra.Server.Dashboards.DateRanges.Bind(ExploreService.LinkSql(d.Parent is null ? body : parts.First(x => x.Id == d.Parent).Query, d.Query, d.Links));
+                            Exec(c, tx, link.Sql, link.UsesDates ? IntuiMetra.Server.Dashboards.DateRanges.Values(new(IntuiMetra.Server.Dashboards.DateRanges.Default)) : []);
+                        }
+                        Exec(c, tx, "RELEASE SAVEPOINT cv"); }
                     catch (PostgresException pg) { Exec(c, tx, "ROLLBACK TO SAVEPOINT cv"); problems.Add($"{i.Name}: {pg.MessageText}"); }
                 }
                 catch (Exception ex) when (ex is PackageException or JsonException or InvalidOperationException or ExploreService.Problem) { problems.Add($"{i.Name}: {ex.Message}"); }
@@ -618,7 +625,7 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
                 read_only = EXCLUDED.read_only, modified_by = EXCLUDED.modified_by, modified_local = localtimestamp(0)
             """, c, tx))
         {
-            up.Parameters.AddWithValue("show", i.ShowInDashboards ?? true);
+            up.Parameters.AddWithValue("show", i.ShowInDashboards ?? !ExploreService.IsDetail(i.Key));
             up.Parameters.AddWithValue("v", i.Key);
             up.Parameters.AddWithValue("s", body.Trim());
             up.Parameters.AddWithValue("d", (object?)i.Description ?? DBNull.Value);
@@ -658,7 +665,7 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
                 before = q.ExecuteScalar() is true;
             }
             using var up = new NpgsqlCommand("""
-                UPDATE metra.custom_view SET name = @n, folder = @f, kind = @k, dashboard_xml = @x, sql_text = @s, layout_json = @l, main_view = @v, date_column = @d, settings_xml = @set,
+                UPDATE metra.custom_view SET name = @n, folder = @f, kind = @k, dashboard_xml = @x, sql_text = @s, layout_json = @l, main_view = @v, date_column = @d, details_json = @e, settings_xml = @set,
                     refresh_mode = @rm, refresh_minutes = @rmin, read_only = @ro, modified_local = localtimestamp(0)
                 WHERE code = @c
                 """, c, tx);
@@ -671,8 +678,8 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
         {
             if (choice == "both") { code = store.MakeCode(i.Name); name = $"{i.Name} ({version})"; }
             using (var ins = new NpgsqlCommand("""
-                INSERT INTO metra.custom_view (code, name, folder, kind, dashboard_xml, sql_text, layout_json, main_view, date_column, settings_xml, refresh_mode, refresh_minutes, read_only)
-                VALUES (@c, @n, @f, @k, @x, @s, @l, @v, @d, @set, @rm, @rmin, @ro)
+                INSERT INTO metra.custom_view (code, name, folder, kind, dashboard_xml, sql_text, layout_json, main_view, date_column, details_json, settings_xml, refresh_mode, refresh_minutes, read_only)
+                VALUES (@c, @n, @f, @k, @x, @s, @l, @v, @d, @e, @set, @rm, @rmin, @ro)
                 """, c, tx))
             {
                 Params(ins);
