@@ -43,10 +43,11 @@ public sealed class DataSets(CustomViewStore store, ExploreService explore)
         var old = Load(v.Code);
         // Before the view changes, so a layout deleted meanwhile doesn't leave half a save.
         if (req.LayoutId is { } id) old.Layouts.Set(id, req.Layout);
+        CheckDates(req.Sql, req.DateColumn);
         var (view, sql, made) = Source(req.Sql, old.MainView, null, v.Name, null, true, v.Code, req.Confirmed, userId);
         Kept(made, userId, () =>
         {
-            var date = CheckDates(view, req.DateColumn);
+            var date = DateColumn(view, req.DateColumn);
             store.EditExplore(v.Code, now =>
             {
                 var layouts = now.Layouts;
@@ -67,9 +68,10 @@ public sealed class DataSets(CustomViewStore store, ExploreService explore)
         var from = string.IsNullOrEmpty(req.From) ? null : Load(Find(req.From).Code);
         var layouts = DataSetLayouts.Read(from?.Layout);
         layouts.Set(req.LayoutId ?? layouts.DefaultId, req.Layout);
+        CheckDates(req.Sql, req.DateColumn);
         var (view, sql, made) = Source(req.Sql, null, req.ViewName, req.Name, req.Description, req.ShowInDashboards, null, false, userId);
         return Kept(made, userId, () => store.CreateExplore(req.Name.Trim(), Folder(req.Folder),
-            new ExploreContent(sql, layouts.ToString(), from?.Settings, view, CheckDates(view, req.DateColumn)), owners));
+            new ExploreContent(sql, layouts.ToString(), from?.Settings, view, DateColumn(view, req.DateColumn)), owners));
     }
 
     /// <summary>Deletes a Data Set, and with <paramref name="withView"/> its view if it's the site's own and nothing else
@@ -138,14 +140,16 @@ public sealed class DataSets(CustomViewStore store, ExploreService explore)
         return (saved.ViewName, null, saved.ViewName);
     }
 
-    private static bool Same(string a, string b) => a.Replace("\r\n", "\n").Trim() == b.Replace("\r\n", "\n").Trim();
+    private static bool Same(string a, string b) => Plain(a) == Plain(b);
+    private static string Plain(string sql) => sql.Replace("\r\n", "\n").Trim().TrimEnd(';').TrimEnd();
 
-    private string? CheckDates(string? view, string? column)
+    /// <summary>Before anything is saved: a view that other things use must not change for a save that's then refused.</summary>
+    private void CheckDates(string? sql, string? column)
     {
-        if (view is null || string.IsNullOrWhiteSpace(column)) return null;
-        explore.Run(new ExploreContent(null, null, MainView: view).Query, 0, new(DateRanges.Default), dateColumn: column.Trim());
-        return column.Trim();
+        if (!string.IsNullOrWhiteSpace(column) && !DateRanges.Uses(sql)) explore.Run(sql, 0, new(DateRanges.Default), dateColumn: column.Trim());
     }
+
+    private static string? DateColumn(string? view, string? column) => view is null || string.IsNullOrWhiteSpace(column) ? null : column.Trim();
 
     /// <summary>A view just made for a save that then fails is taken away again.</summary>
     private T Kept<T>(string? made, string? userId, Func<T> save)

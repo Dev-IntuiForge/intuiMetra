@@ -270,7 +270,8 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
             try { Exec(c, tx, $"DROP VIEW report.{view}"); }
             catch (PostgresException dep) when (dep.SqlState == "2BP01")
             { throw new Problem($"Its columns changed, and other views use it: {dep.Detail ?? dep.MessageText}", 409); }
-            Exec(c, tx, $"CREATE VIEW report.{view} AS\n{body}");
+            try { Exec(c, tx, $"CREATE VIEW report.{view} AS\n{body}"); }
+            catch (PostgresException none) when (none.SqlState == "42P01") { throw ReadsItself(view); }
         }
         catch (PostgresException pg) when (pg.SqlState == "42501")
         {
@@ -278,7 +279,7 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
         }
         catch (Exception ex) { throw Translate(ex, $"CREATE OR REPLACE VIEW report.{view} AS\n".Length); }
         try { Exec(c, tx, $"SELECT * FROM report.{view} LIMIT 0"); }
-        catch (PostgresException pg) when (pg.SqlState == "42P17") { throw new Problem($"The SQL reads {view}, the view it would replace. Read from the views and tables that one was made from."); }
+        catch (PostgresException pg) when (pg.SqlState == "42P17") { throw ReadsItself(view); }
         var comment = string.IsNullOrWhiteSpace(description) ? "NULL" : "'" + description.Trim().Replace("'", "''") + "'";
         Exec(c, tx, $"COMMENT ON VIEW report.{view} IS {comment}");
         tx.Commit();
@@ -305,6 +306,8 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
         log.LogInformation("Explore: {User} saved view report.{View} ({MadeBy})", userId, view, madeBy);
         return UdViews().First(v => v.ViewName == view);
     }
+
+    private static Problem ReadsItself(string view) => new($"The SQL reads {view}, the view it would replace. Read from the views and tables that one was made from.");
 
     /// <summary>
     /// Save as for a view that isn't the site's own, e.g. one IntuiMetra ships (M49, §5.6a): it can't

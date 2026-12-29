@@ -319,13 +319,20 @@
         if (!layouts.some(l => l.id === layoutId)) layoutId = defaultLayout;
         showCurrent();
     }
+    // After a save, the SQL as it is kept: a view of our own shows what it's made from, to be changed here.
+    function takeSaved(r) {
+        take(r);
+        if (r.sql && r.sql.trim() !== editor.getValue().trim().replace(/;$/, '')) editor.setValue(r.sql + '\n', -1);
+        markClean();
+    }
     const read = code => call('GET', '/api/explore/cv/' + encodeURIComponent(code));
     const reload = async () => take(await read(current.code));
 
     // A layout and the dates it opens with are saved together.
     function takeLayout(text) {
         const { period: saved, ...layout } = text ? JSON.parse(text) : {};
-        period = saved || { ...FIRST_DATES };
+        // Saved before there was a date column, it keeps every row, as its automation tasks do.
+        period = saved || { ...FIRST_DATES, ...(dateColumn ? { range: 'Undefined Date Range' } : {}) };
         pendingLayout = Object.keys(layout).length ? layout : null;
         pendingSaved = !!pendingLayout;
     }
@@ -400,8 +407,7 @@
                 r = await put(true);
             }
             const sqlChanged = dirtySql;
-            take(r);
-            markClean();
+            takeSaved(r);
             if ($('note').textContent.startsWith('This layout uses')) note('');
             $('status').textContent = `Saved ${current.name}.`;
             if (sqlChanged) await refresh();
@@ -453,8 +459,7 @@
             },
         });
         if (!ok) return;
-        take(await read(code));
-        markClean();
+        takeSaved(await read(code));
         $('status').textContent = `Saved ${current.name}` + (main ? `, which reads report.${main.name}.` : '.');
         await refresh();
     }

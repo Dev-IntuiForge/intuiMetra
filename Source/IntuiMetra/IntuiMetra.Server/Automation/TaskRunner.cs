@@ -222,7 +222,7 @@ public sealed class TaskRunner(RunStore store, SentRows memory, CustomViewStore 
         {
             var saved = views.LoadExplore(view.Code) ?? throw new InvalidOperationException("The Data Set has been deleted.");
             var layout = TaskList.Layout(task, saved.Layouts) ?? throw new InvalidOperationException($"The Data Set has no layout called \u201C{task.LayoutName}\u201D any more. Edit the task and choose another.");
-            var data = explore.Run(saved.Query, period: ExploreFiles.Dates(layout.Layout), forFile: true, dateColumn: saved.DateColumn);
+            var data = explore.Run(saved.Query, period: ExploreFiles.Dates(layout.Layout, saved.DateColumn is not null), forFile: true, dateColumn: saved.DateColumn);
             if (data.Truncated) throw new InvalidOperationException($"The query returns more than {ExploreService.FileRows:N0} rows. Narrow it down: a file is never cut short.");
             var shaped = ExploreFiles.Shape(data, layout.Layout);
             if (task.When == "rows" && shaped.Count == 0) return Nothing(run);

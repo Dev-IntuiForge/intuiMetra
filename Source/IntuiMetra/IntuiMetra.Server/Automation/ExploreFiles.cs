@@ -57,11 +57,13 @@ public sealed class ExploreFiles
     public ExploreFiles Only(IReadOnlyList<object?[]> rows) => new() { Groups = Groups, Fields = Fields, Rows = rows, Columns = Columns, Document = Document };
 
     /// <summary>The dates a layout opens with, saved in its layout (M59).</summary>
-    public static Period Dates(string? layout)
+    public static Period Dates(string? layout, bool byColumn = false)
     {
+        // Saved before the Data Set had a date column (M68), a layout has no dates of its own: it keeps every row.
+        Period usual = new(byColumn ? "Undefined Date Range" : DateRanges.Default);
         if (!string.IsNullOrEmpty(layout) && JsonDocument.Parse(layout).RootElement.TryGetProperty("period", out var p) && p.ValueKind == JsonValueKind.Object)
-            return p.Deserialize<Period>(new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? new(DateRanges.Default);
-        return new(DateRanges.Default);
+            return p.Deserialize<Period>(new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? usual;
+        return usual;
     }
 
     public static ExploreFiles Shape(ExploreService.Result data, string? layout)
