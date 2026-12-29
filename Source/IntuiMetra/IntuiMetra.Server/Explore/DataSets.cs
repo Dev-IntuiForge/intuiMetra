@@ -30,24 +30,25 @@ public sealed class DataSets(CustomViewStore store, ExploreService explore)
         var views = explore.UdViews();
         var own = saved.MainView is null ? null : views.FirstOrDefault(x => x.ViewName == saved.MainView);
         var layouts = saved.Layouts;
+        string[] mine = [.. saved.DetailList.Select(d => d.View), saved.MainView ?? ""];
         return new
         {
             view = v, sql = own?.Sql ?? saved.Query, dateColumn = saved.DateColumn,
             main = saved.MainView is null ? null : new { name = saved.MainView, own = own is not null, readOnly = own?.ReadOnly ?? true, description = own?.Description,
-                usedBy = UsedBy(saved.MainView, v.Code) },
+                usedBy = UsedBy(saved.MainView, v.Code, mine) },
             layouts = layouts.All, defaultLayout = layouts.DefaultId,
             details = saved.DetailList.Select(d =>
             {
-                var mine = views.FirstOrDefault(x => x.ViewName == d.View);
-                return new { d.Id, d.Name, d.Parent, d.Links, sql = mine?.Sql ?? d.Query, view = new { name = d.View, own = mine is not null, readOnly = mine?.ReadOnly ?? true,
-                    usedBy = UsedBy(d.View, v.Code) } };
+                var kept = views.FirstOrDefault(x => x.ViewName == d.View);
+                return new { d.Id, d.Name, d.Parent, d.Links, sql = kept?.Sql ?? d.Query, view = new { name = d.View, own = kept is not null, readOnly = kept?.ReadOnly ?? true,
+                    usedBy = UsedBy(d.View, v.Code, mine) } };
             }),
         };
     }
 
-    /// <summary>What else reads a view: other Custom Views, and views such as flat ones.</summary>
-    private IEnumerable<string> UsedBy(string view, string but) =>
-        store.UsingReportView(view).Where(x => x.Code != but).Select(x => x.Name).Concat(explore.ReadersOf(view).Select(x => "the view " + x)).ToList();
+    /// <summary>What else reads a view: other Custom Views, and views such as flat ones, but not the Data Set's own.</summary>
+    private IEnumerable<string> UsedBy(string view, string but, string[] mine) =>
+        store.UsingReportView(view).Where(x => x.Code != but).Select(x => x.Name).Concat(explore.ReadersOf(view).Except(mine).Select(x => "the view " + x)).ToList();
 
     public void Save(string code, SaveRequest req, string? userId)
     {

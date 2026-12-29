@@ -403,10 +403,10 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **First row only:** a tick on each number from above the detail, on by itself for amounts but not for rates and prices. The other rows are empty, not zero. It is right by store, date or customer, and wrong once rows are filtered or grouped by a column of the detail; the form and the view's description say so.
 - **Speed:** the numbering is inside each document's rows, with the chosen main columns named there too, so PostgreSQL applies a date or store condition first. Measured on 250,000 documents with a million lines, one month: 57 ms, against 266 ms when all the lines were numbered first. Nothing is numbered when no such total is used.
 - **Main rows that share a link** (two rows with the same `document_id`) are refused, as each item would be counted twice. This is checked when the view is saved, not later.
-- **What is saved is an ordinary `ud_` view** that reads the Data Set's own views, so changed rows and conditions come through. The form can open it again while its SQL is still as the form wrote it. One changed by hand, or installed from a package, is changed through its SQL.
+- **What is saved is an ordinary `ud_` view** that reads the Data Set's own views, so changed rows and conditions come through. The form can open it again while its SQL is still as the form wrote it. One changed by hand, or installed from a package, is changed through its SQL. Changing the Data Set's links later doesn't change flat views already made.
 - **Changing a view that others read:** when its columns change, the site's own views that read it are made again as they were, in the same step. If one needs a column that has gone, or is read-only, nothing is saved and the message names it. The question before saving also covers dashboards that use the view through another.
 - **Deleting a Data Set** keeps the views that a flat view reads, and says so.
-- **Packages:** a flat view, or a dashboard that uses one, brings the views it reads. Exporting the Data Set doesn't bring its flat views unless they are ticked.
+- **Packages:** a flat view, or a dashboard that uses one, brings the views it reads. Exporting the Data Set doesn't bring its flat views unless they are ticked. An update that changes a view's columns is refused while a flat view of the site's own reads it, and the message names it.
 - **Database:** nothing new.
 
 ### 4.10 The field picker: results from a canned query (M54, Jeff 2026-12-22; first slice built the same day)

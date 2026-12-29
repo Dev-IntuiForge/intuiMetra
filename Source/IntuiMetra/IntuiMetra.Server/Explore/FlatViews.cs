@@ -28,12 +28,18 @@ public sealed class FlatViews(CustomViewStore store, ExploreService explore)
     /// <summary>The main rows and each detail with their columns, and the flat views made from them before.</summary>
     public object Get(string code)
     {
-        var (_, content) = Find(code);
+        var (info, content) = Find(code);
         var columns = Columns(content);
         var reading = explore.ReadersOf(content.MainView!);
         var views = explore.UdViews().Where(v => reading.Contains(v.ViewName) && !ExploreService.IsDetail(v.ViewName))
             .Select(v => (View: v, Made: Read(content, columns, v.Sql))).Where(x => x.Made is not null)
-            .Select(x => new { name = x.View.ViewName, x.View.Description, x.View.ReadOnly, x.View.ShowInDashboards, x.Made!.Detail, x.Made.Columns });
+            .Select(x => new
+            {
+                name = x.View.ViewName,
+                // One written here is left out, so that it's written again for the columns as they become.
+                Description = x.View.Description == Describe(info.Name, Chain(content, columns, x.Made!.Detail), x.Made.Columns!) ? null : x.View.Description,
+                x.View.ReadOnly, x.View.ShowInDashboards, x.Made.Detail, x.Made.Columns
+            });
         return new
         {
             dateColumn = content.DateColumn,
@@ -152,9 +158,10 @@ public sealed class FlatViews(CustomViewStore store, ExploreService explore)
         {
             var (above, below) = (chain[i], chain[i + 1]);
             var links = below.Links.Select(l => l.From).Distinct().ToList();
-            var by = string.Join(", ", links.Select(Name));
+            static string Quoted(string name) => "\"" + name.Replace("\"", "\"\"") + "\"";   // by itself, a name such as order would mean something else
+            var by = string.Join(", ", links.Select(Quoted));
             // Rows without a link have no details to repeat, but would share one first row.
-            var where = columns.Any(c => c.Once && (c.Level ?? "") == above.Id) ? "" : $" WHERE {string.Join(" AND ", links.Select(l => Name(l) + " IS NOT NULL"))}";
+            var where = columns.Any(c => c.Once && (c.Level ?? "") == above.Id) ? "" : $" WHERE {string.Join(" AND ", links.Select(l => Quoted(l) + " IS NOT NULL"))}";
             if (explore.Run($"SELECT 1 AS more FROM report.{above.View}{where} GROUP BY {by} HAVING count(*) > 1", 1).Rows.Count > 0)
                 throw new ExploreService.Problem($"{above.Name} has more than one row with the same {string.Join(" and ", links)}, so rows of {below.Name} would be counted more than once. Link {below.Name} by columns that are different on every row of {above.Name}.");
         }

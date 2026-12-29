@@ -322,7 +322,8 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
             var same = known.TryGetValue(view, out var was) && was.Sql.Trim() == body.Trim();
             foreach (var reader in exists && !same ? ReadersOf(view) : [])
             {
-                if (views.UsingReportView(reader) is not { Count: > 0 } through) continue;
+                var through = views.UsingReportView(reader).Where(v => !string.Equals(v.Code, forCode, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (through.Count == 0) continue;
                 asks.Add($"{Names(through)} use{(through.Count == 1 ? "s" : "")} the view {reader}, which reads {view}, and will change too.");
                 foreach (var v in through.Where(v => !v.IsExplore)) further.Add(v.Code);
             }
