@@ -284,11 +284,11 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
   - **Not filtered (master data):** `core.site`, and `customer`, `employee` and `site_identifier` although they carry a location; like the hierarchy lists, everyone sees them.
   - **Not built:** an AI agent in the page (§4.5's tooling isn't built), Explore views in automation, owners and settings after the first save (Save as chooses them), column captions (M37), and paging through more than 100,000 rows.
 
-### 4.9a Data Sets: Explore's successor (M68, Jeff 2026-12-29; steps 1 and 2 built the same day)
+### 4.9a Data Sets: Explore's successor (M68, Jeff 2026-12-29; steps 1 and 2 built the same day, step 3 on 2026-12-30)
 
 **Jeff:** Explore should use database views as its source, as dashboards do, with named layouts that can be loaded again. A saved view is then there for future dashboards. It should support master and detail, such as an invoice with its items and its tenders, which suits JSON and XML; the Custom View restores the whole setup. Detail views get their own prefix, `DET_` and not `UD_`, and don't repeat header fields that aren't needed. The query builder can link the parts into a more detailed, or simpler, flat view.
 
-**In Explore** *Save* kept SQL and one layout where dashboards couldn't see it, and *Save as view* made a `ud_` view with no layout. A Data Set replaces both. **What is built is under "Step 1 as built" and "Step 2 as built", at the end of this section;** the rest is still to come. Elsewhere in this document, *Explore* and *Explore view* mean *Data Sets* and *Data Set*.
+**In Explore** *Save* kept SQL and one layout where dashboards couldn't see it, and *Save as view* made a `ud_` view with no layout. A Data Set replaces both. **What is built is under "Step 1 as built", "Step 2 as built" and "Step 3 as built", at the end of this section;** the rest is still to come. Elsewhere in this document, *Explore* and *Explore view* mean *Data Sets* and *Data Set*.
 
 | Word | Means |
 |---|---|
@@ -352,7 +352,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 **Order to build:**
 1. Views and named layouts, dates, the new name, tasks that name a layout. *Built 2026-12-29.*
 2. Details on screen. *Built 2026-12-29.*
-3. Nested JSON and XML, with new rows.
+3. Nested JSON and XML, with new rows. *Built 2026-12-30.*
 4. Flat views.
 5. The query builder.
 
@@ -380,9 +380,21 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **Saving** checks every part first, then saves all the views together or none. One question covers everything else that uses them. Columns a detail repeats from the rows above it are pointed out.
 - **`det_` views** are named after the Data Set and the detail, such as `det_invoices_items`. They are listed with the views but not offered to dashboards. *Save as* shares a detail whose SQL is unchanged and makes a new view for one that was changed.
 - **Taking a detail out** leaves its view in the list. Deleting the Data Set offers to delete all of its views that nothing else uses.
-- **Not yet:** the pivot, the Excel export and automation tasks use the main rows only, and say so. Nested files are step 3.
+- **Main rows only:** the pivot and the Excel export, which say so. Tasks were too, until step 3.
 - **Packages** with details are format 3.
 - **Database:** `metra.custom_view.details_json`, added to `Database/data_sets.sql`, which is safe to run again.
+
+**Step 3 as built (2026-12-30)**
+- **On the task's file, not the Data Set:** each XML or JSON file has a tick for each detail, and the names it uses for the whole, each row, each list and each of a list's rows (`Invoices`, `Invoice`, `Items`, `Item`). Two receivers can then have one Data Set under different names. JSON has no name for a row.
+- **A feed changes only when someone changes it:** tasks made before this send the main rows as they did, a detail added to the Data Set later stays out until it is ticked, and renaming a detail leaves the file's names alone. A new XML or JSON file starts with every detail ticked.
+- **The layout** gives each detail its columns, order, sorting and filter. The link columns stay out unless they are shown. Without a sort of its own, a detail keeps its SQL's `ORDER BY`, or goes by `line_no` or `seq`.
+- **A row with nothing in a detail** has an empty list, not a missing one. The grid's grouping still makes nodes around the rows when *Nest* is ticked.
+- **One snapshot:** the main rows and every detail are read in one `REPEATABLE READ` transaction. Each detail is read once for all the rows above it, up to a million rows, past which the task fails.
+- **New rows:** the main row decides, only the rows that go have their details read, and each goes whole. *New or changed* also sees a changed line or tender, because the loader keeps one hash for the whole document. `document_id` on its own is treated as an id, so a document that leaves the dates and comes back isn't sent again.
+- **What stops a task, with a message:** a detail or a column it uses that has gone, a list named the same as a column beside it, and a name XML can't have. Saving a Data Set without a detail that a task sends asks first.
+- **Preview** on the task form shows the first three rows as the file would have them, and sends nothing.
+- **Excel, CSV and web pages** still hold the main rows only, and the form says so. A sheet or file for each level is recommended above, not built.
+- **Database:** nothing new. The names are in the Custom View's settings, so they go with it in packages.
 
 ### 4.10 The field picker: results from a canned query (M54, Jeff 2026-12-22; first slice built the same day)
 
@@ -2000,7 +2012,7 @@ Closed: O-M20 (data scope, M50) on 2026-12-21; O-M3 (the viewer product name) by
 9. **Output layers:** map designer, formats (XML, fixed format), delivery (folder, FTP), confirmation, custom steps, dry run. First targets: RP9 ECM, then Shopify and SAP-style files.
 10. **Custom View packages:** export and import in Central, server-side import for canned installs, versions and conflict handling (§5.6).
 11. **AI agent tooling** on top of the validator.
-11a. **Explore (§4.9), now Data Sets (§4.9a, step 1 built 2026-12-29):** *spike built 2026-12-20*: the reader's `core` grant and the author login (§7.1a), the SQL editor and grid, Explore Custom Views, Save as view. Next: Data Sets, its successor (M68, §4.9a), in the order given there; the AI agent in the page.
+11a. **Explore (§4.9), now Data Sets (§4.9a, steps 1 to 3 built 2026-12-30):** *spike built 2026-12-20*: the reader's `core` grant and the author login (§7.1a), the SQL editor and grid, Explore Custom Views, Save as view. Next: Data Sets, its successor (M68, §4.9a), in the order given there; the AI agent in the page.
 11b. **The field picker (§4.10):** first slice: `sales_daily` and `on_hand`, the two lists, a grid in the designer.
 12. **Licensing outside IntuiMetra:**
     - **SOLO:** create the IntuiMetra Central product option (floating).

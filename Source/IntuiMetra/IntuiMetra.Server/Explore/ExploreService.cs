@@ -40,6 +40,29 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
     }
 
     public sealed record Match(string? Column, string? Value);
+    public sealed record Among(string Column, IReadOnlyCollection<string> Values);
+
+    /// <summary>One view of the data for several queries, so a load that finishes in between can't give an invoice
+    /// without its new lines (M68). Reads only.</summary>
+    public sealed class Snapshot : IDisposable
+    {
+        internal NpgsqlConnection Connection { get; }
+        internal NpgsqlTransaction Transaction { get; }
+        internal Snapshot(string connection)
+        {
+            Connection = new NpgsqlConnection(connection);
+            try
+            {
+                Connection.Open();
+                Transaction = Connection.BeginTransaction(System.Data.IsolationLevel.RepeatableRead);
+                using var ro = new NpgsqlCommand("SET TRANSACTION READ ONLY", Connection, Transaction);
+                ro.ExecuteNonQuery();
+            }
+            catch { Connection.Dispose(); throw; }
+        }
+        public void Dispose() { Transaction.Dispose(); Connection.Dispose(); }
+    }
+    public Snapshot Begin() => new(scope.Reporting());
     public sealed record Column(string Name, string Type, string DataType);
     public sealed record Result(IReadOnlyList<Column> Columns, IReadOnlyList<object?[]> Rows, bool Truncated, long Milliseconds);
 
@@ -49,9 +72,11 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
     /// Runs one SELECT as the read-only dashboard login, inside a read-only transaction, wrapped as
     /// a subquery so only a query can run and the row count is capped. The time limit is a cancel
     /// from Npgsql, which the SQL itself can't turn off. DateColumn (M68): only rows dated in the period.
-    /// Matches: only a detail's rows for one row above it.
+    /// Matches: only a detail's rows for one row above it. Among: for many of them at once. Within: read as part of
+    /// something larger, from the data as it was when that began.
     /// </summary>
-    public Result Run(string? sql, int? maxRows = null, Period? period = null, bool forFile = false, string? dateColumn = null, IReadOnlyList<Match>? matches = null)
+    public Result Run(string? sql, int? maxRows = null, Period? period = null, bool forFile = false, string? dateColumn = null, IReadOnlyList<Match>? matches = null,
+        IReadOnlyList<Among>? among = null, Snapshot? within = null)
     {
         if (SqlText.CheckSingle(sql, out var body) is { } bad) throw new Problem(bad);
         var limit = forFile ? FileRows : Math.Clamp(maxRows ?? DefaultRows, 0, MaxRows);   // 0: check the query and its columns only
@@ -65,16 +90,19 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
         List<string> conditions = dated ? [$"{column} >= report.period_start($1, $2, $3, $4, $5) AND {column} < report.period_end($1, $2, $3, $4, $5) + 1"] : [];
         var after = bound.UsesDates || dated ? 5 : 0;
         conditions.AddRange((matches ?? []).Select((m, i) => $"explore.{Quoted(m.Column ?? "")} = ${after + i + 1}"));
+        after += matches?.Count ?? 0;
+        // One list for each column, not a join: the detail's own ORDER BY holds, and an index still helps.
+        conditions.AddRange((among ?? []).Select((m, i) => $"explore.{Quoted(m.Column)} = ANY (${after + i + 1})"));
+        var linked = (matches ?? []).Select(m => m.Column).Concat((among ?? []).Select(m => m.Column)).ToList();
         var where = conditions.Count == 0 ? "" : " WHERE " + string.Join(" AND ", conditions);
         var watch = Stopwatch.StartNew();
-        using var c = new NpgsqlConnection(scope.Reporting());
-        c.Open();
-        using var tx = c.BeginTransaction();
-        using (var ro = new NpgsqlCommand("SET TRANSACTION READ ONLY", c, tx)) ro.ExecuteNonQuery();
+        using var own = within is null ? Begin() : null;
+        var (c, tx) = ((within ?? own!).Connection, (within ?? own!).Transaction);
         using var cmd = new NpgsqlCommand($"{WrapStart}{bound.Sql}\n) AS explore{where} LIMIT {(limit == 0 ? 0 : limit + 1)}", c, tx) { CommandTimeout = TimeoutSeconds };
         if (bound.UsesDates || dated) foreach (var p in DateRanges.Values(period)) cmd.Parameters.Add(p);
         // Untyped, so PostgreSQL reads each value as its column's type and an index still helps.
         foreach (var m in matches ?? []) cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Unknown, Value = (object?)m.Value ?? DBNull.Value });
+        foreach (var m in among ?? []) cmd.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Unknown, Value = "{" + string.Join(',', m.Values.Select(v => "\"" + v.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"")) + "}" });
         try
         {
             using var r = cmd.ExecuteReader();
@@ -91,9 +119,9 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
             }
             return new Result(columns, rows, truncated, watch.ElapsedMilliseconds);
         }
-        catch (PostgresException pg) when (matches is { Count: > 0 } && (pg.Position > WrapStart.Length + bound.Sql.Length || pg.SqlState.StartsWith("22")))
+        catch (PostgresException pg) when (linked.Count > 0 && (pg.Position > WrapStart.Length + bound.Sql.Length || pg.SqlState.StartsWith("22")))
         {
-            throw new Problem($"The rows can't be found by {string.Join(" and ", matches.Select(m => m.Column))}: {pg.MessageText}. Check the columns that link them.");
+            throw new Problem($"The rows can't be found by {string.Join(" and ", linked)}: {pg.MessageText}. Check the columns that link them.");
         }
         catch (PostgresException pg) when (dated && pg.Position > WrapStart.Length + bound.Sql.Length)
         {
@@ -264,16 +292,16 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
     /// Saves the site's own views, all of them or none. Each one's SQL is checked by running it read-only first, so
     /// errors point into it. An existing view is replaced only when asked. When other Custom Views than
     /// <paramref name="forCode"/> use one, the person is told which, and which columns they'd lose, and has to
-    /// confirm, once for all of them. Another database view that uses it stops a change of columns, because it would
+    /// confirm, once for all of them and whatever <paramref name="also"/> asks. Another database view that uses it stops a change of columns, because it would
     /// have to go too.
     /// </summary>
-    public void SaveViews(IReadOnlyList<ViewChange> changes, string? userId, string? forCode, bool confirmed)
+    public void SaveViews(IReadOnlyList<ViewChange> changes, string? userId, string? forCode, bool confirmed, IReadOnlyList<string>? also = null)
     {
-        if (changes.Count == 0) return;
+        if (changes.Count == 0 && (confirmed || also is not { Count: > 0 })) return;
         var there = Catalog().Where(o => o.Schema == "report").Select(o => o.Name).ToHashSet();
         var known = UdViews().ToDictionary(v => v.ViewName);
         var ready = new List<(ViewChange Change, string Body, bool Exists, IReadOnlyList<CustomViewInfo> Users)>();
-        var asks = new List<string>();
+        var asks = new List<string>(also ?? []);
         foreach (var x in changes)
         {
             var view = x.View;

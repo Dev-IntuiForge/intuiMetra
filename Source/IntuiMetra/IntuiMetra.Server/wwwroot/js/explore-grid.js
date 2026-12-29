@@ -215,8 +215,9 @@ window.IntuiMetraExploreGrid = (function () {
                 for (const f of fields) if (!known.has(f.field)) p.fields.push({ dataField: f.field, area: null });
             }
             const each = list => { for (const x of list) { if (out.details?.[x.id]) fitGrid(out.details[x.id], fieldsOf(x.columns), showNew, missing, added, x.name); each(x.parts || []); } };
-            const stops = missing.size > 0;   // tasks use the main rows' columns only
+            let stops = missing.size ? ', or its automation tasks won’t run' : '';
             each(parts);
+            if (!stops && missing.size) stops = ', or automation tasks that send those details won’t run';
             return { stops, layout: out, missing: [...missing], added: [...added] };
         }
 

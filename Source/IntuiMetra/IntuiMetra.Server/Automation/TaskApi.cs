@@ -12,6 +12,7 @@ namespace IntuiMetra.Server.Automation;
 public static class TaskApi
 {
     public sealed record OrderRequest(int[] Ids);
+    public sealed record PreviewRequest(TaskOutput File, int? LayoutId);
     public sealed record CopyRequest(string From, int TaskId);
     public sealed record ArchiveRequest(string? Folder, int KeepDays);
 
@@ -95,11 +96,12 @@ public static class TaskApi
             var view = Find(views, code);
             var known = store.Known();
             var layouts = Layouts(views, view);
+            var details = Details(views, view);
             views.EditSettings(view.Code, (settings, dashboard) =>
             {
                 var elements = TaskList.Elements(dashboard);
-                if (TaskList.Problem(task, view.IsExplore, elements, known, layouts) is { } bad) throw new InvalidOperationException(bad);
-                TaskList.Save(settings, task, elements, layouts);
+                if (TaskList.Problem(task, view.IsExplore, elements, known, layouts, details) is { } bad) throw new InvalidOperationException(bad);
+                TaskList.Save(settings, task, elements, layouts, details);
             });
             return Describe(view, http);
         });
@@ -116,6 +118,26 @@ public static class TaskApi
             var sql = views.LoadExplore(Find(views, code).Code)?.Query ?? throw new InvalidOperationException("That isn't a Data Set.");
             try { return ExploreFiles.Shape(explore.Run(sql, maxRows: 0), null).Columns.Select(f => new { f.Name, f.Type }); }
             catch (ExploreService.Problem ex) { throw new InvalidOperationException($"The Data Set's SQL doesn't work: {ex.Message}"); }
+        });
+        // The first few rows of an XML or JSON file, as the task would write them (M68). Sends and keeps nothing.
+        api.MapPost("/views/{code}/preview", (string code, PreviewRequest req, CustomViewStore views, ExploreService explore) =>
+        {
+            var saved = views.LoadExplore(Find(views, code).Code) ?? throw new InvalidOperationException("That isn't a Data Set.");
+            if (!req.File.Shaped) throw new InvalidOperationException("Only XML and JSON files can be looked at here.");
+            if (TaskList.LevelProblem(req.File, saved.DetailList) is { } bad) throw new InvalidOperationException(bad);
+            var layout = (req.LayoutId is { } id ? saved.Layouts.Get(id) : null) ?? throw new InvalidOperationException("Choose a layout first.");
+            try
+            {
+                using var at = explore.Begin();
+                var all = DetailRows.Rows(explore, at, saved, layout.Layout, 1000);
+                var some = all.Only(all.Rows.Take(3).ToList());
+                DetailRows.Read(explore, at, some, saved.DetailList, [req.File], layout.Layout);
+                using var text = new MemoryStream();
+                some.Write(req.File, "", text);
+                var s = System.Text.Encoding.UTF8.GetString(text.GetBuffer(), 0, (int)text.Length);
+                return new { text = s.Length > 100_000 ? s[..100_000] : s, cut = s.Length > 100_000, rows = some.Count, more = all.Rows.Count > some.Rows.Count };
+            }
+            catch (ExploreService.Problem ex) { throw new InvalidOperationException(ex.Message); }
         });
         // What a task remembers having sent, and forgetting it, to send everything again.
         api.MapGet("/views/{code}/{id:int}/sent", (string code, int id, SentRows memory) => new { count = memory.Count(code, id) });
@@ -138,7 +160,8 @@ public static class TaskApi
             var same = from.Code == view.Code;
             var source = views.Settings(from.Code);
             var layouts = Layouts(views, view);
-            views.EditSettings(view.Code, (settings, dashboard) => TaskList.Copy(settings, source, req.TaskId, same, TaskList.Elements(dashboard), layouts));
+            var details = Details(views, view);
+            views.EditSettings(view.Code, (settings, dashboard) => TaskList.Copy(settings, source, req.TaskId, same, TaskList.Elements(dashboard), layouts, details));
             return Describe(view, http);
         });
         MapRuns(api);
@@ -211,6 +234,8 @@ public static class TaskApi
 
     private static DataSetLayouts? Layouts(CustomViewStore views, CustomViewInfo view) => view.IsExplore ? views.LoadExplore(view.Code)?.Layouts : null;
 
+    private static IReadOnlyList<DataSetDetail>? Details(CustomViewStore views, CustomViewInfo view) => view.IsExplore ? views.LoadExplore(view.Code)?.DetailList : null;
+
     private static object Describe(CustomViewInfo view, HttpContext http)
     {
         T Get<T>() where T : notnull => http.RequestServices.GetRequiredService<T>();
@@ -220,6 +245,7 @@ public static class TaskApi
         var elements = TaskList.Elements(dashboard);
         var known = store.Known();
         var layouts = Layouts(views, view);
+        var details = Details(views, view);
         var latest = runs.Latest(view.Code);
         var tasks = TaskList.Read(views.Settings(view.Code));
         var next = times.NextFor(view.Code, tasks.Select(t => t.Id!.Value));
@@ -228,15 +254,15 @@ public static class TaskApi
             view = new { view.Code, view.Name, view.IsExplore, view.IsEditable, view.IsUserDefined, designed = view.IsExplore || dashboard is not null },
             runs = true,   // Run now and Results can be offered
             layouts = layouts?.All.Select(l => new { l.Id, l.Name }), defaultLayout = layouts?.DefaultId,
-            details = view.IsExplore ? views.LoadExplore(view.Code)?.DetailList.Select(d => d.Name) : null,   // not in the files yet (M68)
+            details = details?.Select(d => new { d.Id, d.Name, d.Parent }),
             elements = elements.Select(e => new { e.Ref, e.Caption, e.HasData, e.HasKeys, formats = TaskList.Formats("element", e) }),
             wholeFormats = TaskList.Formats(view.IsExplore ? "explore" : "dashboard", null),
             tasks = tasks.Select(t => new
             {
-                // Elements by the name they have now.
-                task = t with { LayoutName = layouts is not null && TaskList.Layout(t, layouts) is { } l ? l.Name : t.LayoutName, Outputs = t.Outputs!.Select(o => o.Source == "element" && TaskList.Find(o, elements) is { } e ? o with { Ref = e.Ref, Caption = e.Caption } : o).ToList() },
-                problem = TaskList.Problem(t, view.IsExplore, elements, known, layouts),
-                notYet = TaskList.Problem(t, view.IsExplore, elements, known, layouts) is null ? runner.NotReady(t, me) : null,
+                // Elements and details by the name they have now.
+                task = t with { LayoutName = layouts is not null && TaskList.Layout(t, layouts) is { } l ? l.Name : t.LayoutName, Outputs = t.Outputs!.Select(o => o.Source == "element" && TaskList.Find(o, elements) is { } e ? o with { Ref = e.Ref, Caption = e.Caption } : o with { Levels = o.Levels?.Select(l => l with { Name = details?.FirstOrDefault(d => d.Id == l.Id)?.Name ?? l.Name }).ToList() }).ToList() },
+                problem = TaskList.Problem(t, view.IsExplore, elements, known, layouts, details),
+                notYet = TaskList.Problem(t, view.IsExplore, elements, known, layouts, details) is null ? runner.NotReady(t, me) : null,
                 last = latest.TryGetValue(t.Id!.Value, out var run) ? Show(run) : null,
                 next = next.TryGetValue(t.Id.Value, out var at) ? at : (DateTime?)null,
             }),

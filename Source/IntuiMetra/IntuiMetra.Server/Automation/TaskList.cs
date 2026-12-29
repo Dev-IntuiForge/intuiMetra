@@ -4,8 +4,18 @@ using IntuiMetra.Server.Explore;
 
 namespace IntuiMetra.Server.Automation;
 
-/// <summary>One file a task makes. Source: dashboard, element (Ref and Caption say which) or explore.</summary>
-public sealed record TaskOutput(int? Id, string? Source, string? Ref, string? Caption, string? Format, string? FileName, bool Nest = false);
+/// <summary>One file a task makes. Source: dashboard, element (Ref and Caption say which) or explore. For XML and JSON of
+/// a Data Set (M68), Root and Row: what the file calls the whole and each main row, or null for the usual; Levels: the
+/// details that go with each row. Others stay out, so a feed doesn't change because the Data Set was given another.</summary>
+public sealed record TaskOutput(int? Id, string? Source, string? Ref, string? Caption, string? Format, string? FileName, bool Nest = false,
+    string? Root = null, string? Row = null, IReadOnlyList<TaskLevel>? Levels = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore] public bool Shaped => Source == "explore" && Format is "xml" or "json";
+}
+
+/// <summary>A detail in a file: its id (null when this Data Set has none of its name), its name, and what the file calls
+/// the list and each of its rows, such as Items and Item. JSON has no name for a row.</summary>
+public sealed record TaskLevel(string? Id, string? Name, string? List, string? Row);
 
 /// <summary>One thing done with the files once they are made (M62). Kind: email, ftp, folder or printer; To: the
 /// name of the site's list, FTP site or folder, or Printer 1 to 3. OnFail: stop (the later steps don't run) or
@@ -67,7 +77,8 @@ public static class TaskList
         {
             if (t.Element("Outputs") is { } o) Number(o, "Output");
             var outputs = t.Element("Outputs")?.Elements("Output").Select(x => new TaskOutput(Id(x), (string?)x.Attribute("source"), (string?)x.Attribute("ref"),
-                (string?)x.Attribute("caption"), (string?)x.Attribute("format"), (string?)x.Attribute("fileName"), (string?)x.Attribute("nest") == "1")).ToList() ?? [];
+                (string?)x.Attribute("caption"), (string?)x.Attribute("format"), (string?)x.Attribute("fileName"), (string?)x.Attribute("nest") == "1",
+                (string?)x.Attribute("root"), (string?)x.Attribute("row"), x.Elements("Level").Select(l => new TaskLevel((string?)l.Attribute("detail"), (string?)l.Attribute("name"), (string?)l.Attribute("list"), (string?)l.Attribute("row"))).ToList())).ToList() ?? [];
             var test = outputs.FindIndex(x => x.Id is { } id && Number((string?)t.Attribute("test")) == id);
             if (t.Element("Steps") is { } s) Number(s, "Step");
             var steps = t.Element("Steps")?.Elements("Step").Select(x => new TaskStep(Id(x), (string?)x.Attribute("kind"), (string?)x.Attribute("to"),
@@ -107,7 +118,7 @@ public static class TaskList
 
     /// <summary>Why a task can't run as it is, or null: used before saving one, and to show one that has
     /// stopped working (an element deleted, a list this site hasn't set up).</summary>
-    public static string? Problem(TaskItem t, bool explore, IReadOnlyList<TaskElement> elements, Func<string, string, bool> known, DataSetLayouts? layouts = null)
+    public static string? Problem(TaskItem t, bool explore, IReadOnlyList<TaskElement> elements, Func<string, string, bool> known, DataSetLayouts? layouts = null, IReadOnlyList<DataSetDetail>? details = null)
     {
         if (string.IsNullOrWhiteSpace(t.Name)) return "Give the task a name.";
         if (t.Name.Trim().Length > 100) return "A task's name can be up to 100 characters.";
@@ -125,6 +136,7 @@ public static class TaskList
             else if (o.Source != (explore ? "explore" : "dashboard")) return "Choose what each file is made from.";
             if (!Formats(o.Source, e).Contains(o.Format)) return $"{(e is null ? explore ? "A Data Set" : "A whole dashboard" : $"\u201C{e.Caption}\u201D")} can't be made as {(string.IsNullOrEmpty(o.Format) ? "that" : o.Format.ToUpperInvariant())}.";
             if (FileName(o.FileName) is { } bad) return bad;
+            if (LevelProblem(o, details ?? []) is { } level) return level;
             if (!names.Add(o.FileName!.Trim() + "." + o.Format)) return $"Two files are called \u201C{o.FileName.Trim()}.{o.Format}\u201D: give each its own name.";
         }
         if (!Whens.Contains(t.When)) return "Choose when to run it.";
@@ -143,6 +155,34 @@ public static class TaskList
                 return s.Kind == "printer" ? "Printing takes PDF files, and this task makes none." : "A web page only goes in a folder, so this task has nothing to send by " + (s.Kind == "email" ? "email." : "FTP.");
         }
         return outputs.Any(o => o.Format == "html") && steps.All(s => s.Kind != "folder") ? "A web page goes in a folder, where it's replaced each time: add a folder step." : null;
+    }
+
+    /// <summary>What's wrong with the details a file holds, or with the names it gives things.</summary>
+    public static string? LevelProblem(TaskOutput o, IReadOnlyList<DataSetDetail> details)
+    {
+        if (!o.Shaped) return null;
+        string? Bad(string? name, string what) => name is null ? null
+            : name.Trim().Length > 60 ? $"The name for {what} can be up to 60 characters."
+            : o.Format == "xml" && !IsXmlName(name.Trim()) ? $"\u201C{name.Trim()}\u201D can't be a name in XML: use letters, digits, _ - and . without spaces, starting with a letter." : null;
+        if ((Bad(Given(o.Root), "the whole file") ?? Bad(Given(o.Row), "each row")) is { } wrong) return wrong;
+        var used = new HashSet<string>();
+        foreach (var l in o.Levels ?? [])
+        {
+            if (l.Id is null || details.FirstOrDefault(d => d.Id == l.Id) is not { } d) return $"The Data Set has no detail {(string.IsNullOrEmpty(l.Name) ? "that a file holds" : $"called \u201C{l.Name}\u201D")} any more. Edit the task and take it out of the file.";
+            if (o.Levels!.Count(x => x.Id == l.Id) > 1) return $"{d.Name} is in a file twice.";
+            if (d.Parent is { } p && o.Levels!.All(x => x.Id != p)) return $"{d.Name} is inside {details.FirstOrDefault(x => x.Id == p)?.Name}, so a file needs both.";
+            if (Given(l.List) is null || o.Format == "xml" && Given(l.Row) is null) return $"Give {d.Name} its name{(o.Format == "xml" ? "s" : "")} in the file.";
+            if ((Bad(l.List, $"{d.Name}") ?? (o.Format == "xml" ? Bad(l.Row, $"each row of {d.Name}") : null)) is { } no) return no;
+            if (!used.Add($"{d.Parent}|{l.List!.Trim()}")) return $"Two details in a file are called \u201C{l.List.Trim()}\u201D: give each its own name.";
+        }
+        return null;
+    }
+
+    public static string? Given(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+    private static bool IsXmlName(string s)
+    {
+        try { return !s.StartsWith("xml", StringComparison.OrdinalIgnoreCase) && System.Xml.XmlConvert.VerifyNCName(s) == s; }
+        catch (System.Xml.XmlException) { return false; }
     }
 
     private static string? StepProblem(TaskStep s, Func<string, string, bool> known)
@@ -189,7 +229,7 @@ public static class TaskList
     }
 
     /// <summary>Adds a task, or changes the one with its id. The request has passed <see cref="Problem"/>.</summary>
-    public static int Save(XElement settings, TaskItem t, IReadOnlyList<TaskElement> elements, DataSetLayouts? layouts = null)
+    public static int Save(XElement settings, TaskItem t, IReadOnlyList<TaskElement> elements, DataSetLayouts? layouts = null, IReadOnlyList<DataSetDetail>? details = null)
     {
         var root = Root(settings);
         var name = t.Name!.Trim();
@@ -214,6 +254,11 @@ public static class TaskList
             e.SetAttributeValue("format", o.Format);
             e.SetAttributeValue("fileName", o.FileName!.Trim());
             e.SetAttributeValue("nest", o.Nest && o.Source == "explore" && o.Format is "xml" or "json" ? "1" : null);
+            e.SetAttributeValue("root", o.Shaped ? Given(o.Root) : null);
+            e.SetAttributeValue("row", o.Shaped && o.Format == "xml" ? Given(o.Row) : null);
+            e.Elements("Level").Remove();
+            if (o.Shaped) e.Add((o.Levels ?? []).Select(l => new XElement("Level", new XAttribute("detail", l.Id!), new XAttribute("name", details?.FirstOrDefault(d => d.Id == l.Id)?.Name ?? l.Name ?? ""),
+                new XAttribute("list", l.List!.Trim()), o.Format == "xml" ? new XAttribute("row", l.Row!.Trim()) : null)));
             now.Add(e);
         }
         box.Elements("Output").Remove();
@@ -264,8 +309,8 @@ public static class TaskList
     }
 
     /// <summary>A copy of a task, from this view or another. From another view an element is matched by its
-    /// caption, and a layout by its name; one that isn't here shows as a problem to put right.</summary>
-    public static int Copy(XElement settings, XElement? from, int id, bool sameView, IReadOnlyList<TaskElement> elements, DataSetLayouts? layouts = null)
+    /// caption, and a layout or detail by its name; one that isn't here shows as a problem to put right.</summary>
+    public static int Copy(XElement settings, XElement? from, int id, bool sameView, IReadOnlyList<TaskElement> elements, DataSetLayouts? layouts = null, IReadOnlyList<DataSetDetail>? details = null)
     {
         var source = new XElement(from?.Element("Automation") ?? throw new KeyNotFoundException("That task has been deleted."));
         Number(source, "Task");
@@ -278,6 +323,9 @@ public static class TaskList
         x.SetAttributeValue("id", Next(root, "Task"));
         x.SetAttributeValue("name", free);
         if (!sameView && (string?)x.Attribute("layoutName") is { } wanted) x.SetAttributeValue("layout", layouts?.Named(wanted)?.Id);
+        if (!sameView)
+            foreach (var l in x.Element("Outputs")?.Elements("Output").Elements("Level") ?? [])
+                l.SetAttributeValue("detail", details?.FirstOrDefault(d => string.Equals(d.Name, (string?)l.Attribute("name"), StringComparison.OrdinalIgnoreCase))?.Id);
         if (!sameView)
             foreach (var o in x.Element("Outputs")?.Elements("Output").Where(o => (string?)o.Attribute("source") == "element") ?? [])
                 o.SetAttributeValue("ref", ByCaption((string?)o.Attribute("caption"), elements)?.Ref);

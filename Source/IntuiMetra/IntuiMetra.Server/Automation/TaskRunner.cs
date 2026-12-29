@@ -60,8 +60,9 @@ public sealed class TaskRunner(RunStore store, SentRows memory, CustomViewStore 
     public void Wake() => _ask.Release();
 
     /// <summary>Why a task can't run as it is for this user, or null.</summary>
-    public string? Cant(CustomViewInfo view, TaskItem task, AppUser? user) =>
-        TaskList.Problem(task, view.IsExplore, view.IsExplore ? [] : TaskList.Elements(views.Load(view.Code)), places.Known(), view.IsExplore ? views.LoadExplore(view.Code)?.Layouts : null) ?? NotReady(task, user);
+    public string? Cant(CustomViewInfo view, TaskItem task, AppUser? user) => Cant(view, task, user, view.IsExplore ? views.LoadExplore(view.Code) : null);
+    private string? Cant(CustomViewInfo view, TaskItem task, AppUser? user, ExploreContent? set) =>
+        TaskList.Problem(task, view.IsExplore, view.IsExplore ? [] : TaskList.Elements(views.Load(view.Code)), places.Known(), set?.Layouts, set?.DetailList) ?? NotReady(task, user);
 
     /// <summary>Why a task that is set up properly can't run here, for this user, yet.</summary>
     public string? NotReady(TaskItem task, AppUser? user) => sending.NotReady(task) ?? (user is null ? null : printers.NotReady(task, new(user.Id, user.DisplayName)));
@@ -222,21 +223,21 @@ public sealed class TaskRunner(RunStore store, SentRows memory, CustomViewStore 
         {
             var saved = views.LoadExplore(view.Code) ?? throw new InvalidOperationException("The Data Set has been deleted.");
             var layout = TaskList.Layout(task, saved.Layouts) ?? throw new InvalidOperationException($"The Data Set has no layout called \u201C{task.LayoutName}\u201D any more. Edit the task and choose another.");
-            var data = explore.Run(saved.Query, period: ExploreFiles.Dates(layout.Layout, saved.DateColumn is not null), forFile: true, dateColumn: saved.DateColumn);
-            if (data.Truncated) throw new InvalidOperationException($"The query returns more than {ExploreService.FileRows:N0} rows. Narrow it down: a file is never cut short.");
-            var shaped = ExploreFiles.Shape(data, layout.Layout);
+            using var at = explore.Begin();
+            var shaped = DetailRows.Rows(explore, at, saved, layout.Layout);
             if (task.When == "rows" && shaped.Count == 0) return Nothing(run);
             if (task.OnlyNew)
             {
                 var changed = task.When == "changedRows";
                 // A real row's own id never comes back as another row; a store and an item in trouble again is news again.
-                var isNew = memory.Look(run, shaped.Keys(task.Keys!, changed), changed, forget: task.Keys is not ["row_id" or "id"]);
+                var isNew = memory.Look(run, shaped.Keys(task.Keys!, changed), changed, forget: task.Keys is not ["row_id" or "id" or "document_id"]);
                 if (run.NewRows == 0) return Nothing(run);
                 if (!task.AllRows) shaped = shaped.Only(shaped.Rows.Where((_, i) => isNew[i]).ToList());
             }
+            DetailRows.Read(explore, at, shaped, saved.DetailList, task.Outputs!, layout.Layout);   // only of the rows that go
             for (var i = 0; i < names.Count; i++)
             {
-                using (var file = File.Create(Path.Combine(work, names[i]))) shaped.Write(task.Outputs![i].Format!, view.Name, task.Outputs[i].Nest, file);
+                using (var file = File.Create(Path.Combine(work, names[i]))) shaped.Write(task.Outputs![i], view.Name, file);
                 Made(run, names[i], task.Outputs[i], shaped.Count);
             }
             return true;

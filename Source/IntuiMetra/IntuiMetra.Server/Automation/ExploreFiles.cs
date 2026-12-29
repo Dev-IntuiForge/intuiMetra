@@ -16,6 +16,7 @@ namespace IntuiMetra.Server.Automation;
 /// column is the other way, for a layout someone else has set: the document is the file, exactly as the SQL
 /// built it (json_build_object, json_agg, xmlelement, xmlagg). Anything saved in the layout that
 /// can't be followed here stops the task: a file must never hold rows the view leaves out.
+/// Each row can hold its details, such as an invoice's items, and theirs in turn (M68, <see cref="DetailRows"/>).
 /// </summary>
 public sealed class ExploreFiles
 {
@@ -31,6 +32,10 @@ public sealed class ExploreFiles
     /// <summary>How many rows there are to send. A document that came back empty (an aggregate of nothing) is none.</summary>
     public int Count => Document is null ? Rows.Count : Rows.Count(r => r[0] is not null);
     private IEnumerable<Field> All => Groups.Concat(Fields);
+
+    /// <summary>One detail: its columns, and its rows for each row above it, found by the row itself.</summary>
+    public sealed record Part(string Id, ExploreFiles Files, IReadOnlyDictionary<object?[], List<object?[]>> Of);
+    public IReadOnlyList<Part> Parts { get; set; } = [];
 
     /// <summary>When IntuiMetra last wrote a row (M67), the column that says whether it has changed.</summary>
     public const string Written = "loaded_local";
@@ -66,15 +71,20 @@ public sealed class ExploreFiles
         return usual;
     }
 
-    public static ExploreFiles Shape(ExploreService.Result data, string? layout)
+    private static List<Field> FieldsOf(ExploreService.Result data)
     {
         // Field names as explore-grid.js makes them: a repeated column gets a suffix.
         var seen = new Dictionary<string, int>();
-        var fields = data.Columns.Select((c, i) =>
+        return data.Columns.Select((c, i) =>
         {
             var n = seen[c.Name] = seen.GetValueOrDefault(c.Name) + 1;
             return new Field(n == 1 ? c.Name : $"{c.Name}_{n}", n == 1 ? c.Name : $"{c.Name}_{n}", c.DataType, i);
         }).ToList();
+    }
+
+    public static ExploreFiles Shape(ExploreService.Result data, string? layout)
+    {
+        var fields = FieldsOf(data);
         var document = data.Columns is [{ Type: "json" or "jsonb" or "xml" } only] ? only.Type : null;
         // The rows go as the grid has them, even when the view opens on its pivot; a filter set on the pivot itself has no place there.
         if (!string.IsNullOrEmpty(layout) && JsonDocument.Parse(layout).RootElement is var all && Text(all, "mode") == "pivot" && all.TryGetProperty("pivot", out var pivot) && pivot.ValueKind == JsonValueKind.Object
@@ -82,7 +92,21 @@ public sealed class ExploreFiles
             throw CantFilter("the pivot's own filters");
         var grid = string.IsNullOrEmpty(layout) ? default : JsonDocument.Parse(layout).RootElement.TryGetProperty("grid", out var g) && g.ValueKind == JsonValueKind.Object ? g : default;
         if (grid.ValueKind != JsonValueKind.Object) return new() { Groups = [], Fields = fields, Rows = data.Rows, Document = document, Columns = fields };
+        return Fit(fields, data.Rows, grid, document);
+    }
 
+    /// <summary>A detail's rows, by its part of the layout. The columns that link it start hidden, as on screen.</summary>
+    public static ExploreFiles ShapeDetail(ExploreService.Result data, string? layout, DataSetDetail detail)
+    {
+        var fields = FieldsOf(data);
+        var links = detail.Links.Select(l => l.To).ToHashSet();
+        return !string.IsNullOrEmpty(layout) && JsonDocument.Parse(layout).RootElement.TryGetProperty("details", out var all) && all.ValueKind == JsonValueKind.Object
+            && all.TryGetProperty(detail.Id, out var state) && state.ValueKind == JsonValueKind.Object
+            ? Fit(fields, data.Rows, state, null) : new() { Groups = [], Fields = fields.Where(f => !links.Contains(f.Name)).ToList(), Rows = data.Rows, Columns = fields };
+    }
+
+    private static ExploreFiles Fit(List<Field> fields, IReadOnlyList<object?[]> data, JsonElement grid, string? document)
+    {
         if (Text(grid, "searchText") is { Length: > 0 }) throw new InvalidOperationException("The layout was saved with something in its search box, which a task can't follow. Clear it or use a filter, and save the layout again.");
         var states = grid.TryGetProperty("columns", out var cs) && cs.ValueKind == JsonValueKind.Array
             ? cs.EnumerateArray().Where(c => Text(c, "dataField") is not null).GroupBy(c => Text(c, "dataField")!).ToDictionary(x => x.Key, x => x.First()) : [];
@@ -95,7 +119,7 @@ public sealed class ExploreFiles
         bool Hidden(Field f) => states.Count > 0 && !states.ContainsKey(f.Name) || states.TryGetValue(f.Name, out var s) && s.TryGetProperty("visible", out var v) && v.ValueKind == JsonValueKind.False;
         bool Down(Field f) => states.TryGetValue(f.Name, out var s) && Text(s, "sortOrder") == "desc";
 
-        IEnumerable<object?[]> rows = data.Rows;
+        IEnumerable<object?[]> rows = data;
         // The filter panel's tick box: unticked, the filter is kept but not used.
         var off = grid.TryGetProperty("filterPanel", out var panel) && panel.ValueKind == JsonValueKind.Object && panel.TryGetProperty("filterEnabled", out var on) && on.ValueKind == JsonValueKind.False;
         if (off) { }
@@ -222,24 +246,25 @@ public sealed class ExploreFiles
     // ---- writing ----
 
     /// <summary>A value as text, the same on any PC: dates as yyyy-MM-dd, a point in numbers.</summary>
-    private static string Plain(object? v) => v switch { null => "", bool b => b ? "true" : "false", IFormattable x => x.ToString(null, CultureInfo.InvariantCulture), _ => v.ToString() ?? "" };
+    public static string Plain(object? v) => v switch { null => "", bool b => b ? "true" : "false", IFormattable x => x.ToString(null, CultureInfo.InvariantCulture), _ => v.ToString() ?? "" };
 
-    /// <summary>Nest: in XML and JSON, the grid's grouping makes the nodes.</summary>
-    public void Write(string format, string title, bool nest, Stream to)
+    /// <summary>One of a task's files. With Nest, the grid's grouping makes the nodes in XML and JSON.</summary>
+    public void Write(TaskOutput o, string title, Stream to)
     {
+        var format = o.Format!;
         if (Document is not null && format is ("xml" or "json"))
         {
             if (Document.StartsWith("json") != (format == "json")) throw new InvalidOperationException($"The SQL builds {(format == "json" ? "XML" : "JSON")}, so it can't be saved as {format.ToUpperInvariant()}. Change the file's format.");
             Built(format, to);
             return;
         }
-        if (Groups.Count > 0 && !nest && format is ("xml" or "json")) { new ExploreFiles { Groups = [], Fields = All.ToList(), Rows = Rows, Columns = Columns }.Write(format, title, false, to); return; }
+        if (Groups.Count > 0 && !o.Nest && format is ("xml" or "json")) { new ExploreFiles { Groups = [], Fields = All.ToList(), Rows = Rows, Columns = Columns, Parts = Parts }.Write(o, title, to); return; }
         switch (format)
         {
             case "csv": Csv(to); break;
             case "xlsx": Excel(title, to); break;
-            case "xml": Xml(to); break;
-            case "json": Json(to); break;
+            case "xml": Xml(o, to); break;
+            case "json": Json(o, to); break;
             case "html":
                 using (var w = new StreamWriter(to, new UTF8Encoding(false), leaveOpen: true))
                     WebPage.Table(w, title, All.Select(f => f.Caption).ToList(), Rows.Select(r => All.Select(f => Plain(r[f.At])).ToList()), All.Select(f => f.Type == "number").ToList());
@@ -309,30 +334,50 @@ public sealed class ExploreFiles
         return s.Length == 0 ? "Data" : s.Length > 31 ? s[..31] : s;
     }
 
-    private void Xml(Stream to)
+    /// <summary>The details that go in this file, with what it calls each, in the Data Set's own order. A name that is
+    /// a column's too can't be told apart from it.</summary>
+    private List<(Part Part, TaskLevel Level)> Held(TaskOutput o, Func<Field, string> name)
     {
-        var names = Names();
+        var held = Parts.Select(p => (Part: p, Level: o.Levels?.FirstOrDefault(l => l.Id == p.Id)!)).Where(x => x.Level is not null).Select(x => (x.Part, x.Level with { List = x.Level.List!.Trim(), Row = x.Level.Row?.Trim() })).ToList();
+        foreach (var (_, l) in held)
+            if (Fields.Any(f => name(f) == l.List)) throw new InvalidOperationException($"\u201C{l.List}\u201D is the name of a column as well as of a detail in the file. Give {l.Name} another name there, or hide the column.");
+        return held;
+    }
+
+    private void Xml(TaskOutput o, Stream to)
+    {
+        var (root, each) = (TaskList.Given(o.Root) ?? "Data", TaskList.Given(o.Row) ?? "Row");
+        var names = Names([.. new[] { root, each }.Where(n => n is "Data" or "Row")]);
         using var w = XmlWriter.Create(to, new XmlWriterSettings { Indent = true, Encoding = new UTF8Encoding(false), CloseOutput = false });
-        w.WriteStartElement("Data");
+        Action<object?[]> Rower(ExploreFiles files, string element, Dictionary<Field, string> names)
+        {
+            var parts = files.Held(o, f => names[f]).Select(x => (x.Part, x.Level.List, Put: Rower(x.Part.Files, x.Level.Row!, x.Part.Files.Names([])))).ToList();
+            return r =>
+            {
+                w.WriteStartElement(element);
+                foreach (var f in files.Fields) if (r[f.At] is { } v) w.WriteElementString(names[f], Clean(Plain(v)));   // no element: no value
+                foreach (var (part, list, put) in parts)
+                {
+                    w.WriteStartElement(list!);
+                    foreach (var x in part.Of.GetValueOrDefault(r) ?? []) put(x);
+                    w.WriteEndElement();
+                }
+                w.WriteEndElement();
+            };
+        }
+        var row = Rower(this, each, names);
+        w.WriteStartElement(root);
         Level(Rows, 0, (g, key, inside) =>
         {
             w.WriteStartElement(names[g]);
             w.WriteAttributeString("value", Clean(Plain(key)));
             inside();
             w.WriteEndElement();
-        }, rows =>
-        {
-            foreach (var r in rows)
-            {
-                w.WriteStartElement("Row");
-                foreach (var f in Fields) if (r[f.At] is { } v) w.WriteElementString(names[f], Clean(Plain(v)));   // no element: no value
-                w.WriteEndElement();
-            }
-        });
+        }, rows => { foreach (var r in rows) row(r); });
         w.WriteEndElement();
     }
 
-    private void Json(Stream to)
+    private void Json(TaskOutput o, Stream to)
     {
         using var w = new Utf8JsonWriter(to, new JsonWriterOptions { Indented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
         void Put(object? v)
@@ -347,6 +392,23 @@ public sealed class ExploreFiles
                 default: w.WriteStringValue(Plain(v)); break;
             }
         }
+        Action<IReadOnlyList<object?[]>> Lister(ExploreFiles files)
+        {
+            var parts = files.Held(o, f => f.Caption).Select(x => (x.Part, x.Level.List, Put: Lister(x.Part.Files))).ToList();
+            return rows =>
+            {
+                w.WriteStartArray();
+                foreach (var r in rows)
+                {
+                    w.WriteStartObject();
+                    foreach (var f in files.Fields) { w.WritePropertyName(f.Caption); Put(r[f.At]); }
+                    foreach (var (part, name, put) in parts) { w.WritePropertyName(name!); put(part.Of.GetValueOrDefault(r) ?? []); }
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray();
+            };
+        }
+        var list = Lister(this);
         void Node(IReadOnlyList<object?[]> rows, int depth)
         {
             // Grouped: { "Brand": [ { "value": "…", "Store": [ … ] } ] }; the last level holds "Rows".
@@ -365,23 +427,22 @@ public sealed class ExploreFiles
                 return;
             }
             w.WritePropertyName("Rows");
-            List(rows);
+            list(rows);
         }
-        void List(IReadOnlyList<object?[]> rows)
+        var root = TaskList.Given(o.Root);
+        if (root is not null)
         {
-            w.WriteStartArray();
-            foreach (var r in rows)
-            {
-                w.WriteStartObject();
-                foreach (var f in Fields) { w.WritePropertyName(f.Caption); Put(r[f.At]); }
-                w.WriteEndObject();
-            }
-            w.WriteEndArray();
+            w.WriteStartObject();
+            w.WritePropertyName(root);
         }
-        if (Groups.Count == 0) { List(Rows); return; }
-        w.WriteStartObject();
-        Node(Rows, 0);
-        w.WriteEndObject();
+        if (Groups.Count == 0) list(Rows);
+        else
+        {
+            w.WriteStartObject();
+            Node(Rows, 0);
+            w.WriteEndObject();
+        }
+        if (root is not null) w.WriteEndObject();
     }
 
     private void Level(IReadOnlyList<object?[]> rows, int depth, Action<Field, object?, Action> group, Action<IReadOnlyList<object?[]>> leaf)
@@ -402,9 +463,9 @@ public sealed class ExploreFiles
     }
 
     /// <summary>Column names as XML element names: letters, digits, _ - and . only, each once.</summary>
-    private Dictionary<Field, string> Names()
+    private Dictionary<Field, string> Names(string[] taken)
     {
-        var used = new HashSet<string>(StringComparer.Ordinal) { "Row", "Data" };
+        var used = new HashSet<string>(taken, StringComparer.Ordinal);
         return All.ToDictionary(f => f, f =>
         {
             var n = string.Concat(f.Caption.Select(c => char.IsLetterOrDigit(c) || c is '_' or '-' or '.' ? c : '_'));

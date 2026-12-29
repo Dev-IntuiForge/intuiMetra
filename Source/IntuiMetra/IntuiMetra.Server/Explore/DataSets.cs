@@ -53,7 +53,7 @@ public sealed class DataSets(CustomViewStore store, ExploreService explore)
         // Before the view changes, so a layout deleted meanwhile doesn't leave half a save.
         if (req.LayoutId is { } id) old.Layouts.Set(id, req.Layout);
         CheckDates(req.Sql, req.DateColumn);
-        var (view, sql, details, made) = Sources(req.Sql, old.MainView, null, v.Name, null, true, req.Details, old.DetailList, true, v.Code, req.Confirmed, userId);
+        var (view, sql, details, made) = Sources(req.Sql, old.MainView, null, v.Name, null, true, req.Details, old.DetailList, true, v.Code, req.Confirmed, userId, req.Details is null ? [] : Missed(v.Code, old.DetailList.Where(d => !req.Details.Any(x => x.Id == d.Id))));
         Kept(made, userId, () =>
         {
             var date = DateColumn(view, req.DateColumn);
@@ -132,6 +132,14 @@ public sealed class DataSets(CustomViewStore store, ExploreService explore)
         store.EditExplore(v.Code, now => { var l = now.Layouts; l.Remove(id); return now with { Layout = l.ToString() }; });
     }
 
+    /// <summary>What to ask before these details go: the automation tasks that send them stop.</summary>
+    private List<string> Missed(string code, IEnumerable<DataSetDetail> gone)
+    {
+        var tasks = TaskList.Read(store.Settings(code));
+        return gone.Select(d => (d.Name, By: tasks.Where(t => t.Outputs!.Any(o => o.Levels?.Any(l => l.Id == d.Id) == true)).Select(t => $"\u201C{t.Name}\u201D").ToList())).Where(x => x.By.Count > 0)
+            .Select(x => $"The automation task{(x.By.Count == 1 ? "" : "s")} {string.Join(", ", x.By)} send{(x.By.Count == 1 ? "s" : "")} {x.Name}, which this takes out, and won't run until {(x.By.Count == 1 ? "it is" : "they are")} changed.").ToList();
+    }
+
     // ---- the SQL ----
 
     /// <summary>
@@ -139,7 +147,7 @@ public sealed class DataSets(CustomViewStore store, ExploreService explore)
     /// checked first, then all the views are saved together. Made: the views that are new.
     /// </summary>
     private (string? View, string? Sql, IReadOnlyList<DataSetDetail> Details, IReadOnlyList<string> Made) Sources(string? text, string? current, string? viewName, string name,
-        string? description, bool show, List<DetailRequest>? asked, IReadOnlyList<DataSetDetail> before, bool saving, string? code, bool confirmed, string? userId)
+        string? description, bool show, List<DetailRequest>? asked, IReadOnlyList<DataSetDetail> before, bool saving, string? code, bool confirmed, string? userId, IReadOnlyList<string>? also = null)
     {
         if (SqlText.CheckSingle(text, out var body) is { } bad) throw new ExploreService.Problem(bad);
         var own = explore.UdViews().ToDictionary(v => v.ViewName);
@@ -208,7 +216,7 @@ public sealed class DataSets(CustomViewStore store, ExploreService explore)
             explore.Run(body, 0);
             foreach (var d in before.Where(d => d.Parent is null)) explore.CheckLinks(body, d.Query, d.Links, d.Id, d.Name);   // the details stay, so the main rows must still fit them
         }
-        explore.SaveViews(changes, userId, code, confirmed);
+        explore.SaveViews(changes, userId, code, confirmed, also);
         return (view, kept, details, changes.Where(x => !x.Replace).Select(x => x.View).ToList());
     }
 

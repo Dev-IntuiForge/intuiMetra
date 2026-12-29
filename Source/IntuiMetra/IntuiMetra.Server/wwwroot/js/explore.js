@@ -162,7 +162,7 @@
             if (!partial) {
                 pendingLayout = null; pendingSaved = false;
                 if (fitted.missing.length) markLayout();
-                note([fitted.missing.length ? `This layout uses ${fitted.missing.join(', ')}, which ${fitted.missing.length === 1 ? 'is' : 'are'} no longer in the rows. Put the layout right and save it${fitted.stops ? ', or its automation tasks won’t run' : ''}.` : '',
+                note([fitted.missing.length ? `This layout uses ${fitted.missing.join(', ')}, which ${fitted.missing.length === 1 ? 'is' : 'are'} no longer in the rows. Put the layout right and save it${fitted.stops}.` : '',
                     ...refused.map(d => `${d.name} isn’t shown: ${d.error ? d.error.message : 'choose the columns that link it'}.`.replace(/\.\.$/, '.')),
                     saved && fitted.added.length ? `Not in this layout yet: ${fitted.added.join(', ')}. Tick ${fitted.added.length === 1 ? 'it' : 'them'} in the column chooser to show ${fitted.added.length === 1 ? 'it' : 'them'}.` : ''].filter(Boolean).join(' '));
             } else note(own ? `These are the rows of ${own.name} by themselves. Choose Main to see them inside the rows they belong to.` : 'These are the rows of the selected SQL only. Run it all to get back to the layout.');
@@ -660,7 +660,7 @@
             const fitted = results.show(last.result, pendingLayout, false, last.parts);
             pendingLayout = null; pendingSaved = false;
             showMode(plain ? 'grid' : results.mode);
-            note(fitted.missing.length ? `This layout uses ${fitted.missing.join(', ')}, which ${fitted.missing.length === 1 ? 'is' : 'are'} no longer in the rows. Put the layout right and save it${fitted.stops ? ', or its automation tasks won’t run' : ''}.`
+            note(fitted.missing.length ? `This layout uses ${fitted.missing.join(', ')}, which ${fitted.missing.length === 1 ? 'is' : 'are'} no longer in the rows. Put the layout right and save it${fitted.stops}.`
                 : fitted.added.length ? `Not in this layout yet: ${fitted.added.join(', ')}. Tick ${fitted.added.length === 1 ? 'it' : 'them'} in the column chooser to show ${fitted.added.length === 1 ? 'it' : 'them'}.` : '');
             if (fitted.missing.length) markLayout();
         } else { lastRun = null; await run(); dirtySql = sql; }
