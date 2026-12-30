@@ -1,0 +1,17 @@
+{
+  "format": "intuimetra-package",
+  "formatVersion": 3,
+  "id": "1222b744-9e3b-470e-a006-db79753e7dbd",
+  "name": "Invoices",
+  "version": "1.0.0",
+  "author": { "name": "IntuiForge", "kind": "intuiforge" },
+  "description": "A ready-made Data Set of sales and returns, each with its items and tenders, and a view of one row per item for dashboards. Use it as it is, or change it to suit.",
+  "created": "2026-12-30T00:00:00",
+  "items": [
+    { "kind": "view", "key": "ud_invoices", "name": "Invoices", "description": "One row for each sale and return, with its store, customer and totals. discount, fee, shipping and total include tax; subtotal does not. Reversed documents are here with their status.", "readOnly": false, "file": "views/ud_invoices.sql", "showInDashboards": true },
+    { "kind": "view", "key": "det_invoices_items", "name": "Invoices items", "description": "The items of each invoice, counted as report.sales_rows counts them: a package's items, not its heading. Linked by document_id.", "readOnly": false, "file": "views/det_invoices_items.sql", "showInDashboards": false },
+    { "kind": "view", "key": "det_invoices_tenders", "name": "Invoices tenders", "description": "How each invoice was paid. Linked by document_id.", "readOnly": false, "file": "views/det_invoices_tenders.sql", "showInDashboards": false },
+    { "kind": "view", "key": "ud_invoices_by_item", "name": "Invoices by item", "description": "One row for each item, with its invoice beside it, and one for each invoice without items. The invoice_ amounts are on an invoice's first row only: add them up by store, date or customer, not by item, category or vendor.", "readOnly": false, "file": "views/ud_invoices_by_item.sql", "showInDashboards": true },
+    { "kind": "explore", "key": "UD_INVOICES", "name": "Invoices", "folder": "Sales / Invoices", "readOnly": false, "refreshMode": "off", "file": "custom-views/UD_INVOICES.json" }
+  ]
+}

@@ -345,7 +345,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **The DevExpress query builder** is for more unusual links. The dashboard designer has it already; opening it from a Data Set, with its SQL put in the SQL box, has to be tried. It is for advanced users, so *Add element* stays simple (M54). It doesn't stop anyone joining two detail lists.
 - **Not data federation:** a federated join is flat too, and is done in the server's memory, while all our parts are in one database. It could be a later option for combining our data with something outside it, such as a budget spreadsheet.
 
-**Ready-made (recommended):** IntuiMetra supplies an Invoices Data Set, with separate invoice, items and tenders views, to start from. `report.sales_rows` and the other mixed document views (M51) stay as they are, for dashboards.
+**Ready-made (recommended):** IntuiMetra supplies an Invoices Data Set, with separate invoice, items and tenders views, to start from. `report.sales_rows` and the other mixed document views (M51) stay as they are, for dashboards. *Built 2026-12-30, as a package; see the end of this section.*
 
 **Existing Explore views:** the development site has none. Any elsewhere open as Data Sets with their layout called *Default*, and their SQL becomes a view the next time they are saved.
 
@@ -408,6 +408,18 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **Deleting a Data Set** keeps the views that a flat view reads, and says so.
 - **Packages:** a flat view, or a dashboard that uses one, brings the views it reads. Exporting the Data Set doesn't bring its flat views unless they are ticked. An update that changes a view's columns is refused while a flat view of the site's own reads it, and the message names it.
 - **Database:** nothing new.
+
+**The Invoices Data Set (built 2026-12-30)**
+- **It is an IntuiForge package,** `Source/IntuiMetra/Packages/Invoices 1.0.0.impkg`, and not part of the product, because IntuiMetra never ships a `ud_` name (M49). A site can change everything in it, and an update asks before replacing what the site has changed.
+- **What it holds:** `ud_invoices`, `det_invoices_items`, `det_invoices_tenders`, the flat view `ud_invoices_by_item`, and the Data Set *Invoices* in Sales / Invoices, with the layouts *Invoices* and *By store*. Both open with this month's dates.
+- **The same rows as `report.sales_rows`:** sales and returns, reversed ones included with their status, and a package's items but not its heading. The item and store columns keep its names.
+- **Read from `core`, not from `report.sales_rows`,** for speed: on 250,000 invoices, one month of a cut-down flat view took 15 ms, against 770 ms. The finished one takes about 80 ms through the server, and about 6 s for all ten years.
+- **`total` is the total with tax.** `core.sales_document.total` is empty for Retail Pro 9. `discount`, `fee` and `shipping` include tax too.
+- **Cost and margin are hidden in both layouts,** so a JSON or XML file made from them doesn't send them until someone shows the columns.
+- **In the flat view** the invoice's amounts are called `invoice_total` and so on, and are on its first row only.
+- **Installing:** Central → Packages → Install, or the Import folder (§5.6). The IntuiMetra installer should put it there on a new site, after `data_sets.sql` has run.
+- **A site that already has its own `ud_invoices`** and keeps it can't install the package: the flat view needs the package's columns, and nothing is installed.
+- **To change it:** edit the files in `Source/IntuiMetra/Packages/Invoices`, raise the version in `manifest.json`, and run `Tools/make-package.ps1 Invoices`. The flat view's SQL has to stay as the form writes it, or the form can't open it. An export from Central rewrites the SQL, so the package isn't made that way.
 
 ### 4.10 The field picker: results from a canned query (M54, Jeff 2026-12-22; first slice built the same day)
 
