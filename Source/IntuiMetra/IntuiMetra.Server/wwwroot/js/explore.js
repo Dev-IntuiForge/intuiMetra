@@ -86,7 +86,7 @@
         const { extra, ...chosen } = p;
         const changed = JSON.stringify(chosen) !== JSON.stringify(period);
         period = chosen;
-        if (extra) { openLevel(''); editor.insert(DATE_CONDITION); editor.focus(); }
+        if (extra) { showSql(true); openLevel(''); editor.insert(DATE_CONDITION); editor.focus(); }
         showDates();
         if (changed) markLayout();
         if (on) runMain();
@@ -111,6 +111,27 @@
     });
     $('cmdResetLayout').addEventListener('click', () => { if (lastRun) { results.show(lastRun.result, null, false, lastRun.parts); showMode('grid'); note(''); markLayout(); } });
 
+    // ---- the SQL, hidden until it's wanted ----
+    const sqlHidden = () => $('main').classList.contains('ex-sql-hidden');
+    function showSql(on) {
+        // Run takes the selected SQL, so none is left selected where it can't be seen.
+        if (!on) editor.clearSelection();
+        $('main').classList.toggle('ex-sql-hidden', !on);
+        $('cmdSql').textContent = on ? 'Hide SQL' : 'Show SQL';
+        $('cmdSql').title = on ? 'Hide the SQL, for more room for the rows' : 'Show the SQL, to see or change it';
+        $('cmdSql').setAttribute('aria-expanded', String(on));
+        if (on) editor.resize(true);
+        results.refresh();
+    }
+    $('cmdSql').addEventListener('click', () => { const on = sqlHidden(); showSql(on); if (on) editor.focus(); });
+    // The editor has these keys itself; this is for when it's hidden or the focus is elsewhere.
+    document.addEventListener('keydown', e => {
+        if (e.defaultPrevented || e.altKey || e.shiftKey || document.querySelector('.im-dlg-back, dialog[open]')) return;
+        const ctrl = e.ctrlKey || e.metaKey;
+        if (e.key === 'F5' && !ctrl || e.key === 'Enter' && ctrl) { e.preventDefault(); if (!$('cmdRun').disabled) run(); }
+        else if (e.key.toLowerCase() === 's' && ctrl) { e.preventDefault(); save(); }
+    });
+
     // ---- running ----
     const note = text => { $('note').textContent = text; $('note').hidden = !text; };
 
@@ -123,6 +144,7 @@
     function showError(e, offset) {
         const d = e.data || {};
         if (d.level && details.some(x => x.id === d.level)) { openLevel(d.level); offset = 0; }
+        if (d.position || d.level) showSql(true);
         const box = $('error');
         box.innerHTML = `<strong>${esc(e.message)}</strong>` + (d.detail ? `<div>${esc(d.detail)}</div>` : '') + (d.hint ? `<div class="ex-hint">${esc(d.hint)}</div>` : '');
         box.hidden = false;
@@ -246,7 +268,7 @@
     function showLevels() {
         const bar = $('levels'), d = details.find(x => x.id === level), locked = !!current && current.isEditable === false;
         const tab = x => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(x.id === level)); b.dataset.level = x.id;
-            b.textContent = x.name; b.title = x.id ? `${x.name}, inside ${levelOf(x.parent).name}` + (x.view ? `\nReads report.${x.view.name}` : '') : 'The main rows'; b.addEventListener('click', () => chooseLevel(x.id)); return b; };
+            b.textContent = x.name; b.title = x.id ? `${x.name}, inside ${levelOf(x.parent).name}` + (x.view ? `\nReads report.${x.view.name}` : '') : 'The main rows'; b.addEventListener('click', () => { showSql(true); chooseLevel(x.id); }); return b; };
         const inOrder = parent => children(parent).flatMap(x => [x, ...inOrder(x.id)]);
         const add = document.createElement('button');
         add.type = 'button'; add.className = 'ex-add-level'; add.textContent = '+ Add detail'; add.title = 'Rows each main row opens to, such as an invoice’s items'; add.disabled = locked;
@@ -295,6 +317,7 @@
             made = newDetail({ id: 'd' + Math.random().toString(36).slice(2, 10), name, parent, sql: view ? `SELECT * FROM report.${view}\n` : '' });
         })) return;
         details.push(made);
+        showSql(true);
         detailsChanged();
         await chooseLevel(made.id);
         $('status').textContent = view ? `Added ${made.name}. Choose Main to see it inside each row.` : 'Write its SQL: what links it, such as document_id, its line number and its own columns.';
@@ -380,7 +403,7 @@
             const li = e.target.closest('.dx-treeview-node');
             const key = li?.dataset.itemId;
             const item = key && find(catalog.option('items'), key);
-            if (item?.insert) { editor.insert(item.insert); editor.focus(); }
+            if (item?.insert) { showSql(true); editor.insert(item.insert); editor.focus(); }
         });
     }
     const find = (items, id) => { for (const i of items || []) { if (i.id === id) return i; const f = find(i.items, id); if (f) return f; } return null; };
@@ -441,6 +464,7 @@
         if (!ok || !saved) return;
         await refresh();
         await useView(saved.viewName);
+        showSql(true);   // copied to be changed
         $('status').textContent = `Copied ${item.text} to report.${saved.viewName}.`;
     }
 
@@ -506,6 +530,7 @@
         lastRun = null;
         takeLayout(r.layouts.find(l => l.id === layoutId)?.layout);
         level = ''; editor.setSession(mainLevel.session);
+        showSql(false);
         details = (r.details || []).map(d => newDetail({ ...d, parent: d.parent || '' }));
         mainLevel.columns = null;
         setMainSql((r.sql || '') + '\n');
@@ -523,6 +548,7 @@
         current = main = lastRun = null; layouts = []; layoutId = defaultLayout = null; dateColumn = '';
         pendingLayout = null; pendingSaved = false; period = { ...FIRST_DATES };
         level = ''; editor.setSession(mainLevel.session);
+        showSql(!sql);   // nothing to run yet: it has to be written
         details = []; mainLevel.columns = null;
         setMainSql(sql ? sql + '\n' : '');
         results.clear();
@@ -828,7 +854,7 @@ ${free.length ? `<label class="im-check"><input type="checkbox" checked> <span>D
         showCurrent();
         markClean();
         await refresh().catch(e => { $('status').textContent = e.message; });
-        if (window.intuiMetraExploreCode) await open(window.intuiMetraExploreCode).catch(e => showError(e, 0));
+        if (window.intuiMetraExploreCode) await open(window.intuiMetraExploreCode).catch(e => { showSql(true); showError(e, 0); });
         else { editor.focus(); editor.navigateFileEnd(); }
         markClean();
     })();

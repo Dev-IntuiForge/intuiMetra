@@ -31,6 +31,8 @@ html[data-im-tone="dark"] .ex-node .ex-own { color: #8fb4ff; }
 .ex-note[hidden] { display: none; }
 .ex-status { color: var(--im-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ex-editor { height: 220px; flex: none; border-top: 1px solid var(--im-line); border-bottom: 1px solid var(--im-line); }
+.ex-sql-hidden .ex-editor, .ex-sql-hidden .ex-split, .ex-sql-hidden .ex-detail-bar { display: none; }
+.ex-sql-hidden .ex-levels { border-bottom: 1px solid var(--im-line); }
 .ex-error { padding: 8px 12px; background: rgba(179, 38, 30, .08); color: var(--im-error); border-bottom: 1px solid var(--im-line); }
 .ex-error div { color: var(--im-fg); margin-top: 2px; }
 .ex-error .ex-hint { color: var(--im-muted); }

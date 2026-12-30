@@ -40,11 +40,12 @@
         <div id="catalog"></div>
         <p class="ex-side-hint">Double-click a name to put it in the SQL. Right-click a reporting view to use, copy or delete it.</p>
     </aside>
-    <main class="ex-main">
+    <main class="ex-main@(string.IsNullOrEmpty(Request.Query["code"]) ? "" : " ex-sql-hidden")" id="main">
         <div class="ex-editor-bar">
             <button type="button" class="ex-btn ex-primary" id="cmdRun" title="Run the selected SQL, or all of it (Ctrl+Enter or F5)">
                 <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg> Run
             </button>
+            <button type="button" class="ex-btn" id="cmdSql" aria-controls="editor" aria-expanded="true">Hide SQL</button>
             <select id="dateColumn" class="ex-pick" aria-label="Date column" title="The column the dates apply to" disabled></select>
             <button type="button" class="ex-btn" id="cmdDates" title="Choose the dates">Dates…</button>
             <label class="ex-rows">Up to

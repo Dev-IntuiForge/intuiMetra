@@ -409,6 +409,12 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **Packages:** a flat view, or a dashboard that uses one, brings the views it reads. Exporting the Data Set doesn't bring its flat views unless they are ticked. An update that changes a view's columns is refused while a flat view of the site's own reads it, and the message names it.
 - **Database:** nothing new.
 
+**The SQL is hidden until it is wanted (Jeff, built 2026-12-30)**
+- A saved Data Set, or a view chosen from the list, opens with its SQL hidden and its rows in the whole window. ***Show SQL*** brings it back. A new, empty one shows it, as there is nothing to run yet.
+- It also shows by itself when it is needed: a tab is chosen, a detail is added, a name is double-clicked on the left, a view is copied to be changed, or the SQL has a mistake.
+- Hiding it drops any selected text, because *Run* runs only the selection. F5, Ctrl+Enter and Ctrl+S work with it hidden.
+- It is not remembered: each Data Set opens with it hidden.
+
 **The Invoices Data Set (built 2026-12-30)**
 - **It is an IntuiForge package,** `Source/IntuiMetra/Packages/Invoices 1.0.0.impkg`, and not part of the product, because IntuiMetra never ships a `ud_` name (M49). A site can change everything in it, and an update asks before replacing what the site has changed.
 - **What it holds:** `ud_invoices`, `det_invoices_items`, `det_invoices_tenders`, the flat view `ud_invoices_by_item`, and the Data Set *Invoices* in Sales / Invoices, with the layouts *Invoices* and *By store*. Both open with this month's dates.
