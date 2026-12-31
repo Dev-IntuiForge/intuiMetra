@@ -1543,6 +1543,16 @@ The client is shown the result for each report before moving, such as "38 of 40 
 | For | Seeing totals quickly | Detail, analysis, automated files |
 
 - **DevExpress writes the grouped SQL itself (recommended: let it).** Its server mode wraps the query and sends PostgreSQL a `GROUP BY` of just the fields the widget uses, custom SQL included (tested 2026-12-22, §4.10). So the import doesn't write a grouped query: both forms use the same wide view, and only the fields differ. If the grouping were fixed in the SQL, averages would be averages of totals, and a filter on a field left out would be impossible.
+- **Attribute fields stay in (Jeff, 2027-01-01).** Fields that only describe a group (a style's description, vendor or category) need no summary, so they are included as ordinary columns rather than dropped. The data shows which are safe. Sample sales by store and style, 28 rows, the total the same every time:
+
+  | Fields added | Rows |
+  |---|---|
+  | Store code, description, category, vendor, brand | 28: they describe the group |
+  | Employee | 33: more than one for some styles |
+  | Size | 78 |
+  | Invoice number | 467 of 544 lines: hardly grouped any more |
+
+  The import counts the rows with and without each visible field. No extra rows: include it. Extra rows: say so, and let the person choose to include it (more rows) or leave it to the Data Set. This is a test on one client's data, so a field that is safe today can split a row later; the totals still hold.
 - **Percentages:** a calculated field of totals, margin divided by sales. To check: that server mode accepts it.
 - **Subtotals in a dashboard:** the standard grid has a grand total only. A pivot has group subtotals as standard. Extending the grid (next) is the last resort.
 - **PDF and Excel then need nothing special,** because the group fields are ordinary columns.
