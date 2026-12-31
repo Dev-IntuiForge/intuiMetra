@@ -137,11 +137,12 @@
     const plainSql = text => text.replace(/\r\n/g, '\n').trim().replace(/;$/, '').trim();
     $('cmdBuilder').addEventListener('click', async () => {
         const at = levelOf(level), now = plainSql(at.session.getValue()), all = now.match(/^select\s+\*\s+from\s+((?:report|core)\.[a-z_][a-z0-9_]*)$/i);
-        const from = built.has(now) ? { model: built.get(now) } : all ? { name: all[1].toLowerCase() } : null;
+        // A name that isn't listed can't be opened in it, so that starts empty too, with the warning.
+        const known = new Set(catalog.option('items').flatMap(s => s.items.map(o => o.id)));
+        const from = built.has(now) ? { model: built.get(now) } : all && known.has(all[1].toLowerCase()) ? { name: all[1].toLowerCase() } : null;
         const empty = !now.replace(/--.*$/gm, '').trim();
         $('cmdBuilder').disabled = true;
         try {
-            const known = new Set(catalog.option('items').flatMap(s => s.items.map(o => o.id)));
             const made = await intuiMetraQueryBuilder.open({ from, known, call, title: 'Query builder',
                 warn: from || empty ? '' : `it can’t read the SQL in ${at.name}, so it starts empty, and OK replaces that SQL` });
             editor.focus();
