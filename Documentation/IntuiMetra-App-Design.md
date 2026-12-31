@@ -1523,7 +1523,7 @@ The client is shown the result for each report before moving, such as "38 of 40 
 6. **Row grouping for viewers.** V5's grid groups rows; the dashboard grid doesn't, and Data Sets are for Central only (O-M32).
 
 **First step, before building:** work through the client's V5 data. Needed:
-- their `Users` folder, `Source\RP9` folder and `FlexQuery.ini`, with the V5 version. The database connections aren't needed;
+- their `Users` folder, `Source\RP9` folder and `FlexQuery.ini`, with the V5 version. The database connections aren't needed. **From every pool server, kept apart by server name,** unless `UserPath` in `FlexQuery.ini` points them all at one shared folder: custom views saved on one server may not be on the others (§8.3). The copies are then compared, and the client says which version of a view counts;
 - the Febooti or Task Scheduler jobs, with command lines and times;
 - a recent output file from each automated job, and what reads it. **This matters most**;
 - if they agree, their RP9 data for the same dates. Without it the columns can be matched, but not the figures;
@@ -2163,6 +2163,12 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 
 **Confirmed for this client (Jeff, 2027-01-01):** one fixed server holds PostgreSQL and IntuiMetra Server, so the pooled Unity servers that users are assigned are **pure clients**: no database, no server, no licence, no schedules and no data kept on them. The Licence Server, the RP9 data agent and the tray app for printing belong on the fixed server too, as in the table above. It needs a constant name, must be reachable from every pool server on the viewer port (and the admin port, for designers), and must reach the RP9 Oracle database.
 
+**What went wrong with V5 there (Jeff, 2027-01-01):** V5 is an app in its own right, designed for a single PC. The client uses Citrix Unity, which involves Citrix Workspace, and the server a user is assigned isn't necessarily the same one each time. So:
+1. **User licences weren't tracked properly,** the lesson above.
+2. **A new custom view isn't seen by everyone,** because it's saved on the server that user happened to have.
+
+IntuiMetra avoids both by design: seats are held by the fixed server's Licence Server, and Custom Views, Data Sets, captions, users and schedules are all in PostgreSQL. A saved view is there for everyone allowed to see it, whichever server they are given. **To prove at this client:** save a view from one pool server and open it from another.
+
 **How V5 does it** (its user guide; the client's own setup isn't checked yet): the Windows login is the V5 user, with no second sign-in, and is created the first time it's seen. A master filter limits a store to its own data. A user class decides which custom views it sees. Finance, area managers and others can have extra users, opened by their own shortcuts.
 
 **Recommended:**
@@ -2179,13 +2185,16 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 
 - **A new Windows login must not see everything.** V5 creates users by itself, and in IntuiMetra a user with no scope sees every location (§7.3c). So a Windows login that isn't set up gets **no access** until it, or an AD group it belongs to, has a scope. This differs from the blank scope of a user an administrator adds, which stays as decided.
 - **Browsers must sign in** is on at such a site, because the public PC session sees every location's data.
-- **All-store comparisons:** some V5 queries skip the master filter on purpose, so a store can compare itself with total sales. Our scope is enforced in the database, so a store can't see that today (O-M29).
+- **Own store by default, store summaries permitted (Jeff, 2027-01-01; settles O-M29).** V5 did this with queries that skip the master filter. Our scope is enforced in the database, so it needs a deliberate way through. Recommended:
+  - **Supplied summary views only:** one row per store and period (sales, units, margin if wanted), with no documents, customers or staff. They are the only views that ignore the scope.
+  - **Permitted, not automatic:** a store sees them only through a Custom View its group owns, so an administrator decides who gets them.
+  - A dashboard says when it shows stores beyond the user's own.
 - **Viewer seats:** a seat is a browser's cookie plus the user (§8.2). Where Citrix doesn't keep profiles, each session looks like a new device: its seat is released a few minutes after it closes, but the list of devices keeps growing. Where several PCs share one store login and profile, they may count as one. The page can't read `CLIENTNAME`. The rule must be settled first (O-M30).
 - **The PC name** shown for a session is the Citrix server's, not the store's.
 - **Files and printing** go through the Citrix session: downloads need a folder the store can reach, and printing uses the printers Citrix maps.
 - **The certificate:** the Citrix servers must trust the fixed server's HTTPS certificate, ours or one the client issues.
 
-**To find out from the client:** what "Citrix Unity" is exactly; how stores open V5 (its own icon, a desktop, or from inside Retail Pro); whether each store has its own Windows login or shares one; whether profiles are kept; which browser is available; how many stores are on at once; and whether a test domain login is possible.
+**To find out from the client:** how stores open V5 in Citrix Workspace (its own icon, a desktop, or from inside Retail Pro); whether each store has its own Windows login or shares one; whether profiles are kept; which browser is available; how many stores are on at once; and whether a test domain login is possible.
 
 ### 8.4 Installer packages (decided)
 
@@ -2241,7 +2250,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M21 | Field picker (M54): whether default captions are for the whole site (as built) or each user's own; whether one caption for a field suits every view (*Units short* for negative stock also becomes the default in Stock on hand); whether field descriptions are translated as captions are |
 | O-M22 | Dates (built, M59, §5.12). Still open: a site setting for the first day of the week (Monday now), and fiscal periods. FQ360's hidden *Custom1* and *Custom2* were for a site's own ranges; left out for now (Jeff, 2026-12-26) |
 | O-M28 | The AI assistant (M69, §5.13): the provider's terms for reselling, privacy terms, price and allowance after a pilot, whether own keys stay, which columns are customer details, calendar month or licence date |
-| O-M29 | V5 stores can run queries that skip their master filter, to compare with all stores. Should a store see totals beyond its scope (M50), and how: supplied summary views with no store detail (recommended), or not at all? (§8.3) |
+| O-M29 | Settled 2027-01-01: a store sees its own data by default; store summaries may be permitted (§8.3). Still to choose: which figures the summaries hold (margin, for example) |
 | O-M30 | Viewer seats on Citrix: device cookie plus user, or the user alone, or something Citrix passes in? Depends on shared logins and kept profiles (§8.2, §8.3) |
 | O-M31 | V5 import (M70): a small V5 update that exports everything (layouts, filters, captions, groups), or work from a copy of the V5 folders? |
 | O-M32 | V5 viewers group rows in the grid. Is a run-only Data Set in the viewer allowed, although Data Sets are for Central only? |
