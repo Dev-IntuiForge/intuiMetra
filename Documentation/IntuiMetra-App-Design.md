@@ -1,6 +1,6 @@
 # IntuiMetra — application design note
 
-**Status:** draft for review. First written 2026-12-13, revised 2026-12-29.
+**Status:** draft for review. First written 2026-12-13, revised 2027-01-01.
 **Scope:** the IntuiMetra application layer on the `intuiforge` PostgreSQL datastore: designing dashboards, Custom Views, data agents, automation, the web viewer, security and licensing.
 **Companion documents:**
 - `RP8Datastore-NET8-Conversion-Analysis.md`: the datastore and its decisions D1–D82.
@@ -244,6 +244,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
   - The caption table is the source for those aliases. Central's SQL editor offers a column's caption as its alias, and AI agents use it the same way.
 - **AI agents** read the captions as well as `COMMENT ON` (§4.2), so the items they make are captioned like a person's, and alias the columns in the SQL they write from it.
 - **The user's language:** from the user's setting, else the site default. The spike can start with the default language only.
+- **FlexQuery V5's captions (Jeff, 2027-01-01)** are these translations: its global captions import into this table (§5.14).
 - **Related:** D80 already has `metra.custom_field_label` for custom field captions. Whether that merges into this table is open (O-M14).
 - **Languages (Jeff, 2026-12-23):** Spanish comes first for IntuiMetra's own wording. German and Japanese are the other two, as in FQ360, which used DevExpress's own translations only. DevExpress supplies all three for the dashboard's server side (`DevExpress.Dashboard.Core.es`, `.de`, `.ja`) and for DevExtreme; the browser side of the dashboard needs its own message files. Not built.
 - **Date and number formats (built 2026-12-23):** dashboards follow the browser's language, as Explore and Automation did; before, they were always US. Exports made by the server use the server's own Windows format. Once a user has a language setting, both should take it from there.
@@ -1459,6 +1460,79 @@ The key is write-only and encrypted with the server's own keys, as FTP passwords
 
 **Settle before selling it (O-M28):** the provider's terms for reselling; the privacy terms; the price, allowance and what a credit is worth, after the pilot; whether own keys stay available once our service runs (recommended: yes, for large customers with an AI contract of their own); which columns count as customer details; and whether a month is the calendar month or runs from the licence's date.
 
+### 5.14 Importing FlexQuery V5 custom views (M70, Jeff 2027-01-01; proposal, not built)
+
+**Jeff:**
+- Many customers still use FlexQuery V5. Study bringing their custom views into IntuiMetra before starting the AI assistant (§5.13).
+- **RP9 only.** RP8 use was very limited and long ago; Prism was an interim support measure.
+- **What matters is the output: the columns and data seen, not how V5 produced them.**
+- Names are preserved. V5 is all grid. The minimum is a fixed import of a custom view.
+- V5's captions are IntuiMetra's translations (§4.8).
+- The Flexecute settings on a custom view are needed for automation in Data Sets. Outside tools such as Febooti carry on from the file.
+- The first client is the most automated one, and quite corporate. A copy of their V5 data is expected in the week of 2027-01-04. IntuiMetra is to be set up on their "Citrix Unity setup", reached the same way as their stores get V5 reporting now (§8.3).
+
+Everything else in this section is recommended, not decided. V5's code isn't reused; its behaviour is described here from its source and user guide.
+
+**The rule: match the output, not the query.** A report has come across when these match:
+
+| Part | Why |
+|---|---|
+| Column names, captions and order | People recognise the report, and outside programs may depend on the headings |
+| What one row stands for | An invoice, an item, or an item per store: the same columns with other rows is another report |
+| Which rows are included | Dates, filters, returns, reversals, kits |
+| The figures | With or without tax, discounts, signs |
+| The file, for an automated report | Format, separators, encoding, file name |
+
+**V5's Oracle SQL isn't converted.** It reads Retail Pro's own tables, and redoes work our data agent has already done: one assembled query has 152 SELECTs and returns about 330 columns. It is assembled from snippets at run time, and V5's XML export holds no SQL at all, only the id of the source query. The SQL is used as a reference when a column's meaning isn't clear.
+
+**About ten wide `report` views instead,** with V5's column names: sales, documents and tenders, stock movement summary, on hand, stock by date, purchase orders, vouchers and ASNs, transfers, adjustments and counts, customers. V5 5.1.1 lists 331 supplied queries, but many are one query grouped differently. How many the views cover was judged from the query names, not tested.
+
+**Each column a client uses** (shown, filtered, sorted or grouped on) is one of:
+1. **We have it:** it gets V5's name and caption.
+2. **We can work it out:** it is added to the wide view.
+3. **We don't load it:** it goes on the RP9 agent's list, with the number of reports that need it.
+4. Columns nobody uses are left out.
+
+The client is shown the result for each report before moving, such as "38 of 40 columns, 2 missing".
+
+**What V5 has, and where it goes:**
+
+| V5 | IntuiMetra |
+|---|---|
+| Custom view | A Custom View with one grid, for viewers; a Data Set, for designers and automation |
+| Visible fields in the layout | The columns selected for the grid |
+| Saved filter, and the pre-filter in a wrapped query | The Data Set's or grid's filter, or the WHERE in its SQL |
+| Dates on the custom view or its group | Date ranges (§5.12). No match yet: *Last Run To Now*, *Same Day X Months From Now* |
+| Global caption of a field | `metra.column_caption`, any view |
+| Caption on one custom view | Stays with that Custom View, since many V5 custom views would share one database view |
+| Flexecute settings | A Data Set's task list (§5.2) |
+| A group run | A schedule. Ours names one Custom View; a group needs several in one run |
+| Windows login, master filter, user class | §8.3 |
+
+- **An automated file's headings are fixed at import.** Its captions are written into the Data Set, so a later change to the caption table can't change a file another program reads (the same rule as data feeds, §5.11). Only what people see on screen follows the table.
+- **Captions can differ by V5 user class,** because a class has its own column names. The caption table has no class: one class supplies the defaults, and where another differs, its captions stay on its own Custom Views.
+- **Dates inside a total** (stock as at a date, for example) can't be a plain view; those stay as SQL with date parameters.
+- **Freshness:** V5 reads Retail Pro live. IntuiMetra is as current as its last load, and people must be told.
+
+**Gaps to close, in order:**
+1. **RP9 data:** retail prices, MISC and AUX fields, daily stock; then sales orders, price adjustments and loyalty, if used.
+2. **The wide views.**
+3. **Captions applied when a dashboard loads** (§4.8, not built), and in Data Sets.
+4. **The import:** names, columns, captions, filters, dates. V5's XML export also lacks layouts, saved filter contents, captions, group dates, email lists and FTP sites, so it isn't enough by itself (O-M31).
+5. **Automation:** V5's file formats (it also writes text, PDF and XLS), CSV separator, delimiter and encoding, its file name and date codes, running a group, and no file when there are no rows.
+6. **Row grouping for viewers.** V5's grid groups rows; the dashboard grid doesn't, and Data Sets are for Central only (O-M32).
+
+**First step, before building:** work through the client's V5 data. Needed:
+- their `Users` folder, `Source\RP9` folder and `FlexQuery.ini`, with the V5 version. The database connections aren't needed;
+- the Febooti or Task Scheduler jobs, with command lines and times;
+- a recent output file from each automated job, and what reads it. **This matters most**;
+- if they agree, their RP9 data for the same dates. Without it the columns can be matched, but not the figures;
+- how the stores reach V5 (§8.3).
+
+It is confidential (customer details, saved logins) and stays out of the repositories. The first result is a list of their automated jobs, the columns each sends, and which we have. Then one common report is proved, row by row, against V5's own output from the same RP9 database.
+
+**When it isn't worth it:** if most of a client's views turn out to be their own SQL. Then only the wide views are built, the important reports are made by hand, and V5 runs alongside. Full V5 compatibility isn't promised.
+
 ## 6. Data agents, maps and pipelines
 
 ### 6.1 Data agents (M26, decided)
@@ -1830,6 +1904,7 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
   - **Windows sign-in (Negotiate/Kerberos)** signs domain users in without a prompt, in Central's WebView2 and in browsers that trust the site. Each AD account maps to a user (`login_name` = `DOMAIN\user`), or an AD group gives the access level.
   - The other route is to check the user name and password against AD (LDAP) on the same sign-in screen.
   - Either needs a NuGet package outside the DevExpress offline set, and a site with a domain to test on (the dev PC isn't on one).
+  - **The first V5 client needs the Windows route (2027-01-01, §8.3):** its stores open V5 from Citrix with no second sign-in.
 
 ### 7.3b User management in Options (M46, built 2026-12-20)
 
@@ -2069,7 +2144,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | Where | What runs there |
 |---|---|
 | **Fixed server** | PostgreSQL, IntuiMetra Server (web viewer, backend, exports for automation, data agents), the RIQ LicenceServer holding **both** licences (one activation each), IFAgent |
-| **Citrix servers** (assigned by load) | IntuiMetra Central only |
+| **Citrix servers** (assigned by load) | IntuiMetra Central only. Stores use the web viewer from a published browser, with nothing installed (below) |
 
 - **Session tracking is central, never local.** Central users on any Citrix server get their seat from the fixed server's LicenceServer. Citrix servers hold no LicenceServer and no activation.
 - **Remote LicenceServer use has precedent:** HermesServer's `LicenseServerUrl` setting, edited on IFMonitor's licence form (`Hermes.Monitor/Forms/frmLicense.cs`). It predates offline-first operation, so it must be **re-tested end to end** (Jeff, 2026-12-13). Connections use HTTPS with the IntuiForge certificate.
@@ -2083,6 +2158,34 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
   - **The seat is the user name**, held on the fixed server (§8.2), so moving servers between sessions never takes a second seat.
   - **Files:** interactive exports are saved where the user chooses, e.g. a mapped drive or their redirected folders, never assumed local paths.
   - **Test** by signing the same user in on two different pool servers, one after the other and at the same time.
+
+**Stores on Citrix (Jeff, 2027-01-01; not built):** the first V5 client (§5.14) is to have IntuiMetra on their "Citrix Unity setup", accessible the same way as their stores get V5 reporting now. That is the **web viewer** for stores, beside IntuiMetra Central for designers.
+
+**Confirmed for this client (Jeff, 2027-01-01):** one fixed server holds PostgreSQL and IntuiMetra Server, so the pooled Unity servers that users are assigned are **pure clients**: no database, no server, no licence, no schedules and no data kept on them. The Licence Server, the RP9 data agent and the tray app for printing belong on the fixed server too, as in the table above. It needs a constant name, must be reachable from every pool server on the viewer port (and the admin port, for designers), and must reach the RP9 Oracle database.
+
+**How V5 does it** (its user guide; the client's own setup isn't checked yet): the Windows login is the V5 user, with no second sign-in, and is created the first time it's seen. A master filter limits a store to its own data. A user class decides which custom views it sees. Finance, area managers and others can have extra users, opened by their own shortcuts.
+
+**Recommended:**
+
+| V5 on Citrix | IntuiMetra |
+|---|---|
+| The published V5 icon | A published browser shortcut to the viewer on the fixed server. Nothing of IntuiMetra is installed on the Citrix servers for stores |
+| Windows login | **Windows sign-in (§7.3a, O-M17). Needed for this client,** or stores must type a password they don't type today |
+| Master filter | Data scope (§7.3c) |
+| User class | A group that owns the Custom Views |
+| Standard, Professional | Viewer; Designer (Central) |
+| Finance, AreaManager… shortcuts | AD groups, or users of their own |
+| Flexecute | Schedules on the fixed server. The account its service runs as must reach the export folders by network path |
+
+- **A new Windows login must not see everything.** V5 creates users by itself, and in IntuiMetra a user with no scope sees every location (§7.3c). So a Windows login that isn't set up gets **no access** until it, or an AD group it belongs to, has a scope. This differs from the blank scope of a user an administrator adds, which stays as decided.
+- **Browsers must sign in** is on at such a site, because the public PC session sees every location's data.
+- **All-store comparisons:** some V5 queries skip the master filter on purpose, so a store can compare itself with total sales. Our scope is enforced in the database, so a store can't see that today (O-M29).
+- **Viewer seats:** a seat is a browser's cookie plus the user (§8.2). Where Citrix doesn't keep profiles, each session looks like a new device: its seat is released a few minutes after it closes, but the list of devices keeps growing. Where several PCs share one store login and profile, they may count as one. The page can't read `CLIENTNAME`. The rule must be settled first (O-M30).
+- **The PC name** shown for a session is the Citrix server's, not the store's.
+- **Files and printing** go through the Citrix session: downloads need a folder the store can reach, and printing uses the printers Citrix maps.
+- **The certificate:** the Citrix servers must trust the fixed server's HTTPS certificate, ours or one the client issues.
+
+**To find out from the client:** what "Citrix Unity" is exactly; how stores open V5 (its own icon, a desktop, or from inside Retail Pro); whether each store has its own Windows login or shares one; whether profiles are kept; which browser is available; how many stores are on at once; and whether a test domain login is possible.
 
 ### 8.4 Installer packages (decided)
 
@@ -2138,12 +2241,16 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M21 | Field picker (M54): whether default captions are for the whole site (as built) or each user's own; whether one caption for a field suits every view (*Units short* for negative stock also becomes the default in Stock on hand); whether field descriptions are translated as captions are |
 | O-M22 | Dates (built, M59, §5.12). Still open: a site setting for the first day of the week (Monday now), and fiscal periods. FQ360's hidden *Custom1* and *Custom2* were for a site's own ranges; left out for now (Jeff, 2026-12-26) |
 | O-M28 | The AI assistant (M69, §5.13): the provider's terms for reselling, privacy terms, price and allowance after a pilot, whether own keys stay, which columns are customer details, calendar month or licence date |
+| O-M29 | V5 stores can run queries that skip their master filter, to compare with all stores. Should a store see totals beyond its scope (M50), and how: supplied summary views with no store detail (recommended), or not at all? (§8.3) |
+| O-M30 | Viewer seats on Citrix: device cookie plus user, or the user alone, or something Citrix passes in? Depends on shared logins and kept profiles (§8.2, §8.3) |
+| O-M31 | V5 import (M70): a small V5 update that exports everything (layouts, filters, captions, groups), or work from a copy of the V5 folders? |
+| O-M32 | V5 viewers group rows in the grid. Is a run-only Data Set in the viewer allowed, although Data Sets are for Central only? |
 | O-M27 | Office in the tray app: what should a step do that the server's own email, Excel files and folders don't (for example run a workbook's macro, or fill a customer's template)? Needs Office on the server's PC |
 | O-M26 | Settled 2026-12-26: an Explore view keeps its task list in its own column, as the same XML node a dashboard has (§5.2) |
 | O-M24 | Data feeds (M55): which feeds run today and for whom; where the marketing opt-in is held in RP8 and RP9. Who delivers is settled: the server sends email and FTP (M61) |
 | O-M25 | On hold (Jeff, 2026-12-27): the client's own mail first. Sending through IntuiPortal and Postmark, and its price, is a future possibility (§5.11) |
 | O-M15 | Automation settings in a Custom View's Settings (M39): which settings, and how *Auto* shows progress and errors while it runs |
-| O-M17 | Active Directory sign-in (§7.3a): Windows (Negotiate) or LDAP, mapping by `DOMAIN\user` or by AD group; needs a domain to test |
+| O-M17 | Active Directory sign-in (§7.3a), **needed for the first V5 client (§8.3)**: Windows (Negotiate, recommended) or LDAP, mapping by `DOMAIN\user` or by AD group; needs a domain to test |
 | O-M16 | The tray app (M65, M66): for printing only, since M61: can it work on a PC nobody is signed in to? (Task Scheduler's "run whether signed in or not" loses the desktop, printers and Office.) |
 
 Closed: O-M20 (data scope, M50) on 2026-12-21; O-M3 (the viewer product name) by M24 and M32; WinForms design by M25 (web only); O-M18 (packaged view names: kept, `ud_` prefix, §5.6) and O-M19 (fixed obfuscated passwords for every login, §7.1) on 2026-12-20.
@@ -2160,6 +2267,7 @@ Closed: O-M20 (data scope, M50) on 2026-12-21; O-M3 (the viewer product name) by
 8. **Automation (§5.2, M61):** task lists in Central (built 2026-12-26), files then steps, the event log, running to folders and the archive (M62, built 2026-12-27), email and FTP (M63, built 2026-12-27); alerts to IntuiPortal (M64) and the schedule with its tray app (M65), both built 2026-12-27; printing in the tray app (M66) and only new rows (M67), both built 2026-12-27; then steps. Office waits for O-M27.
 9. **Output layers:** map designer, formats (XML, fixed format), delivery (folder, FTP), confirmation, custom steps, dry run. First targets: RP9 ECM, then Shopify and SAP-style files.
 10. **Custom View packages:** export and import in Central, server-side import for canned installs, versions and conflict handling (§5.6).
+10a. **FlexQuery V5 import (§5.14, M70, proposed 2027-01-01), RP9 only:** first the study of one client's V5 data (Jeff: before the AI assistant); what is built after that depends on it. Windows sign-in and store access through Citrix (§8.3) go with that client.
 11. **The AI assistant (§5.13, M69, proposed 2027-01-01):** an *Ask* panel in Data Sets with a provided key, then our own service with a monthly allowance, then dashboard items on top of the validator (§4.5).
 11a. **Explore (§4.9), now Data Sets (§4.9a, steps 1 to 4 built 2026-12-30, step 5 on 2027-01-01):** *spike built 2026-12-20*: the reader's `core` grant and the author login (§7.1a), the SQL editor and grid, Explore Custom Views, Save as view. Next: Data Sets, its successor (M68, §4.9a), in the order given there; the AI agent in the page.
 11b. **The field picker (§4.10):** first slice: `sales_daily` and `on_hand`, the two lists, a grid in the designer.
