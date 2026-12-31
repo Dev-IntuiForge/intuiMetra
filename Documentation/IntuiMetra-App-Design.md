@@ -1517,6 +1517,22 @@ The client is shown the result for each report before moving, such as "38 of 40 
 - **Dates inside a total** (stock as at a date, for example) can't be a plain view; those stay as SQL with date parameters.
 - **Freshness:** V5 reads Retail Pro live. IntuiMetra is as current as its last load, and people must be told.
 
+**Layouts and filters follow DevExpress's own rules (Jeff, 2027-01-01),** so they can be read by rule. A layout is the settings DevExpress's VCL grid saves. A filter that isn't a pre-filter in the SQL only filters what the grid shows, not the data behind it. Checked in 2,513 sample layout files (910 different ones):
+
+| In the layout | In IntuiMetra |
+|---|---|
+| `Visible`, `Index`, `Width` | The columns, their order and width |
+| `SortOrder`, `SortIndex` | The sort |
+| `GroupIndex` (used in 797 files, about a third) | Row grouping: in a Data Set, yes; in a dashboard grid, no (gap 6) |
+| Summaries: sum, average, count, minimum, maximum, in the footer or group | Totals |
+| Number formats, such as `$,0.00;-$,0.00` | Our formats, from a short list of patterns |
+| Conditional formatting (17 files) | By hand |
+
+- **Hidden columns are left out.** About four in five columns in the samples are hidden: a layout lists every column of the query. A hidden column still counts if a filter, sort or group uses it.
+- **Grid filters become a condition around the finished query,** never inside it: the same rows and totals, with less data sent. Check blanks and upper or lower case, which a grid and PostgreSQL can treat differently.
+- **A filter stored in the layout isn't the one to use.** V5 saves one there, but the code found that loads a layout asks for the summaries only. The chosen filter is the separate one named on the custom view.
+- **No file when no rows are left after filtering:** V5 counts the filtered rows.
+
 **Gaps to close, in order:**
 1. **RP9 data:** retail prices, MISC and AUX fields, daily stock; then sales orders, price adjustments and loyalty, if used.
 2. **The wide views.**
