@@ -1523,7 +1523,7 @@ The client is shown the result for each report before moving, such as "38 of 40 
 |---|---|
 | `Visible`, `Index`, `Width` | The columns, their order and width |
 | `SortOrder`, `SortIndex` | The sort |
-| `GroupIndex` (used in 797 files, about a third) | Row grouping: standard in a Data Set; in a dashboard grid through the grid underneath (below) |
+| `GroupIndex` (used in 797 files, about a third) | Row grouping in a Data Set; ordinary first columns in a dashboard grid (below) |
 | Summaries: sum, average, count, minimum, maximum, in the footer or group | Totals |
 | Number formats, such as `$,0.00;-$,0.00` | Our formats, from a short list of patterns |
 | Conditional formatting (17 files) | By hand |
@@ -1533,7 +1533,21 @@ The client is shown the result for each report before moving, such as "38 of 40 
 - **A filter stored in the layout isn't the one to use.** V5 saves one there, but the code found that loads a layout asks for the summaries only. The chosen filter is the separate one named on the custom view.
 - **No file when no rows are left after filtering:** V5 counts the filtered rows.
 
-**Grouping in a dashboard grid (Jeff, 2027-01-01).** It isn't standard behaviour of the widget, but the full grid it is based on (DevExtreme's data grid) can do it, and can recalculate fields such as margin %. **Tried the same day** on *Sales by Store* in the running viewer, from the page only, nothing saved: grouped by brand, with the group panel, subtotals per brand, a grand total and a recalculated percentage. All worked. Nothing is built.
+**A grouped V5 view: two forms, one source (Jeff, 2027-01-01).** In a dashboard the grouping is done in line, in the SQL, by the group fields. A Data Set groups in the grid, as V5 did. Dashboards are a different class, and use DevExpress's own code for efficiency.
+
+| | Dashboard | Data Set |
+|---|---|---|
+| Rows | One per combination of the group fields and other fields shown | Every row of the query |
+| Grouping | In PostgreSQL | In the grid: group rows that open and close, and can be changed |
+| Group fields | Ordinary columns, first in the grid, repeated on each row | Group rows |
+| For | Seeing totals quickly | Detail, analysis, automated files |
+
+- **DevExpress writes the grouped SQL itself (recommended: let it).** Its server mode wraps the query and sends PostgreSQL a `GROUP BY` of just the fields the widget uses, custom SQL included (tested 2026-12-22, §4.10). So the import doesn't write a grouped query: both forms use the same wide view, and only the fields differ. If the grouping were fixed in the SQL, averages would be averages of totals, and a filter on a field left out would be impossible.
+- **Percentages:** a calculated field of totals, margin divided by sales. To check: that server mode accepts it.
+- **Subtotals in a dashboard:** the standard grid has a grand total only. A pivot has group subtotals as standard. Extending the grid (next) is the last resort.
+- **PDF and Excel then need nothing special,** because the group fields are ordinary columns.
+
+**Extending the dashboard grid instead: possible, kept in reserve.** Row grouping isn't standard behaviour of the widget, but the full grid it is based on (DevExtreme's data grid) can do it, and can recalculate fields such as margin %. **Tried the same day** on *Sales by Store* in the running viewer, from the page only, nothing saved: grouped by brand, with the group panel, subtotals per brand, a grand total and a recalculated percentage. All worked. Nothing is built.
 - **Field order (Jeff):** the group fields come first, in V5's `GroupIndex` order, then the other visible fields, then the values.
 - **A widget's figures are already totals** for its combination of fields, so subtotals add those up. That is right for sums. It is wrong for averages, percentages and distinct counts, which must be recalculated from their parts. In the test, one brand's percentage was 11.01 recalculated and 11.07 as an average of its two stores.
 - **So the parts travel with the grid:** margin % needs margin and sales in the grid's data, hidden if the report doesn't show them. The import marks such columns as *recalculate*, never *sum*.
@@ -1548,7 +1562,7 @@ The client is shown the result for each report before moving, such as "38 of 40 
 3. **Captions applied when a dashboard loads** (§4.8, not built), and in Data Sets.
 4. **The import:** names, columns, captions, filters, dates. V5's XML export also lacks layouts, saved filter contents, captions, group dates, email lists and FTP sites, so it isn't enough by itself (O-M31).
 5. **Automation:** V5's file formats (it also writes text, PDF and XLS), CSV separator, delimiter and encoding, its file name and date codes, running a group, and no file when there are no rows.
-6. **Row grouping for viewers,** by extending the dashboard grid (below). A run-only Data Set in the viewer is then only a fallback (O-M32).
+6. **Row grouping for viewers,** with the group fields in line in a dashboard grid, or a pivot where subtotals matter (below, O-M32).
 
 **First step, before building:** work through the client's V5 data. Needed:
 - their `Users` folder, `Source\RP9` folder and `FlexQuery.ini`, with the V5 version. The database connections aren't needed. **Two installs (Jeff, 2027-01-01):** the one on the production server runs the automation, and its list of custom views is close to the stores' list on Citrix.
@@ -2284,7 +2298,7 @@ IntuiMetra avoids both by design: seats are held by the fixed server's Licence S
 | O-M29 | Settled 2027-01-01: a store sees its own data by default; store summaries may be permitted (§8.3). Still to choose: which figures the summaries hold (margin, for example) |
 | O-M30 | Viewer seats on Citrix: device cookie plus user, or the user alone, or something Citrix passes in? Depends on shared logins and kept profiles (§8.2, §8.3) |
 | O-M31 | V5 import (M70): a small V5 update that exports everything (layouts, filters, captions, groups), or work from a copy of the V5 folders? |
-| O-M32 | V5 viewers group rows. The dashboard grid can be extended to do it (tried 2027-01-01, §5.14). Is that enough without grouping in PDF and Excel, or is a run-only Data Set in the viewer wanted too? |
+| O-M32 | V5 viewers open and close group rows. In a dashboard the group fields are in line instead (Jeff, 2027-01-01, §5.14). Do any stores still need groups that open? If so: a pivot, the extended grid (tried, works), or a run-only Data Set in the viewer |
 | O-M27 | Office in the tray app: what should a step do that the server's own email, Excel files and folders don't (for example run a workbook's macro, or fill a customer's template)? Needs Office on the server's PC |
 | O-M26 | Settled 2026-12-26: an Explore view keeps its task list in its own column, as the same XML node a dashboard has (§5.2) |
 | O-M24 | Data feeds (M55): which feeds run today and for whom; where the marketing opt-in is held in RP8 and RP9. Who delivers is settled: the server sends email and FTP (M61) |
