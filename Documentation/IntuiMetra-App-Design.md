@@ -1483,6 +1483,15 @@ Everything else in this section is recommended, not decided. V5's code isn't reu
 | The figures | With or without tax, discounts, signs |
 | The file, for an automated report | Format, separators, encoding, file name |
 
+**How exact it has to be depends on the use (Jeff, 2027-01-01).** The conversion is there to assist:
+- **A dashboard is a starting point.** The converted widget might not be quite right, but it can be edited in the designer like any other.
+- **Integration is a direct translation:** the fields, and any grouping, carry over exactly as they are, because another program reads the result.
+
+Recommended, from that:
+- **For a dashboard, the import makes its best choice and lists what to look at** (an attribute that adds rows, a format or filter it couldn't translate). It doesn't stop to ask.
+- **For a Data Set used in automation, nothing is guessed.** If a field, filter, grouping or file setting can't be carried over exactly, the import says so, and its schedule stays off until someone has compared a file with V5's.
+- **A second import never overwrites edits.** It makes a new copy.
+
 **V5's Oracle SQL isn't converted.** It reads Retail Pro's own tables, and redoes work our data agent has already done: one assembled query has 152 SELECTs and returns about 330 columns. It is assembled from snippets at run time, and V5's XML export holds no SQL at all, only the id of the source query. The SQL is used as a reference when a column's meaning isn't clear.
 
 **About ten wide `report` views instead,** with V5's column names: sales, documents and tenders, stock movement summary, on hand, stock by date, purchase orders, vouchers and ASNs, transfers, adjustments and counts, customers. V5 5.1.1 lists 331 supplied queries, but many are one query grouped differently. How many the views cover was judged from the query names, not tested.
@@ -1552,7 +1561,7 @@ The client is shown the result for each report before moving, such as "38 of 40 
   | Size | 78 |
   | Invoice number | 467 of 544 lines: hardly grouped any more |
 
-  The import counts the rows with and without each visible field. No extra rows: include it. Extra rows: say so, and let the person choose to include it (more rows) or leave it to the Data Set. This is a test on one client's data, so a field that is safe today can split a row later; the totals still hold.
+  The import counts the rows with and without each visible field. No extra rows: include it. Extra rows: leave it out of the dashboard and list it, so the person can add it in the designer. A Data Set always keeps it. This is a test on one client's data, so a field that is safe today can split a row later; the totals still hold.
 - **Percentages:** a calculated field of totals, margin divided by sales. To check: that server mode accepts it.
 - **Subtotals in a dashboard:** the standard grid has a grand total only. A pivot has group subtotals as standard. Extending the grid (next) is the last resort.
 - **PDF and Excel then need nothing special,** because the group fields are ordinary columns.
