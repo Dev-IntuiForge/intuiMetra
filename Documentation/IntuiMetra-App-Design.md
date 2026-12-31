@@ -161,7 +161,7 @@ Dashboards that fail aren't published to the web. The same validator produces a 
 
 ### 4.5 AI agents
 
-An AI agent is **optional**, one of the three ways in M10. It can write the SQL, apply it to the current design, and add dashboard items (grids, charts, pies, cards, gauges, pivots, maps) with their bindings and layout.
+An AI agent is **optional**, one of the three ways in M10. It can write the SQL, apply it to the current design, and add dashboard items (grids, charts, pies, cards, gauges, pivots, maps) with their bindings and layout. **The plan for building and selling it is in §5.13 (M69).**
 
 - **SQL:** the AI agent prefers **`SelectQuery` data sources over the views**, which a person can open and edit afterwards in the visual query builder. Custom SQL (SELECT over the views) is allowed where the query builder can't express it. It reads the views, their `COMMENT ON` text and `metra.metric` (D80) to choose tables and columns.
 - **Items:** the AI agent writes a short **dashboard spec** (items, bindings, layout). Our own C# code applies it through the DevExpress dashboard object model and saves the XML. Editing XML directly is the fallback, through the same server route as the designer's Edit XML (§4.7).
@@ -1352,6 +1352,113 @@ WHERE business_date BETWEEN report.period_start(@DateRange, @X, @Y, @CustomStart
 
 **Not built:** fiscal periods and administrators' own ranges (§4.2), the first day of the week as a setting, and range names in other languages.
 
+### 5.13 The AI assistant (M69, Jeff 2027-01-01; proposal, not built)
+
+**Jeff:** for designers in Central first. A licensed add-on with a monthly allowance, packaged like a managed service. It works with a provided API key first, and is designed so that ours can replace it, charged monthly by queries or by token usage.
+
+Everything else in this section is recommended, not decided. §4.5 has the wider idea and its limits; this is the plan for building and selling it.
+
+**First version: an *Ask* panel in Data Sets**
+- The designer asks in plain words. The assistant finds the views, writes the SQL, runs it, corrects its own mistakes and puts the SQL in the box of the open tab, where Ctrl+Z undoes it, as with the query builder (§4.9a, step 5).
+- It can also explain the SQL that is there, or an error, and say what the rows show.
+- A person reads the result and saves it. **The assistant never saves, deletes, emails or schedules anything.**
+- It shows the SQL behind every figure it gives.
+- Without the add-on, or with no connection, the panel isn't there and everything else works as before. Scheduled runs never depend on it (§4.5).
+
+**How it fits together**
+- **The IntuiMetra server does the work, not the page.** The page sends the question. The server runs the conversation, answers the assistant's requests with its own code, and streams the reply back. The key and the provider's address never reach a browser.
+- **We run the conversation ourselves** rather than use a provider's hosted agent, because the tools need the site's database and the same code has to work with a provided key or with our service.
+- **What it can ask for** (a fixed list, each request checked by the server before it is carried out):
+
+  | Request | What it does | Runs as |
+  |---|---|---|
+  | Find views | Searches view names and descriptions | the signed-in user |
+  | Describe a view | Columns, types, captions, comments | the signed-in user |
+  | Check SQL | Column names and types, or the error; no rows | `intuimetra_reader`, the user's stores (M50) |
+  | Run SQL | The number of rows, and the first few if the site allows it | the same |
+  | Propose SQL | Puts it in the open tab | the page |
+
+- The SQL goes through the routes Data Sets already uses: one statement, read-only, time limit, row limit, the user's own stores. The assistant gets no login of its own and can't see more than the person asking.
+- **Text in the data is data, not instructions.** A product description could say "ignore your rules"; the short list of requests, none of which changes anything, is what makes that harmless.
+
+**The connection: a provided key now, our service later**
+
+One setting, *Connection*, in Options → AI assistant (administrators only):
+
+| | Own key (first) | IntuiForge service (later) |
+|---|---|---|
+| Requests go to | the AI provider | an IntuiForge address, which passes them on |
+| Signs in with | the key entered here | the licence, with an `AiKey` made as the `AlertsKey` is |
+| Who pays the provider | whoever owns the key | IntuiForge |
+| Model and instructions | supplied with the product; the model can be changed here | chosen by the service, improved without an update |
+| Limit | a monthly limit the site sets | the allowance on the licence |
+| Usage that counts | the site's own record, for information | the service's record, which is the bill |
+
+What makes the change a setting and not a rewrite:
+1. **All requests leave through one class** (`AiConnection`): an address, a way of signing in, and nothing else that differs. No other code knows which is in use.
+2. **Our service accepts the same messages as the provider,** streaming included, so the server sends the same request to either.
+3. **The product asks for a purpose, not a model:** *write SQL*, *explain*, *design a dashboard*. A small table turns that into a model and settings: in the product for an own key, in the service for ours.
+4. **Usage is recorded the same way from the first day,** in both modes, so the figures from the pilot can set the price.
+5. **A conversation stays with the connection it started on.** The provider ties parts of a conversation to the account that made them, so changing the connection starts new conversations.
+
+The key is write-only and encrypted with the server's own keys, as FTP passwords are (§5.2). *Test* sends one tiny request and shows the result. The key is never logged, exported in a package or included in a support file.
+
+**Recording usage** (`metra.ai_usage`, one row for each question)
+- When, who, the purpose, the model, the connection, how many calls it took, and how it ended (answered, stopped, failed, over the limit).
+- Tokens in four counts, because each has its own price: input, written to cache, read from cache, output. The provider reports them with every reply; we never estimate them.
+- An identifier for the question, sent with each call. One question may take several calls, and a retry must not be counted twice.
+- **Not the question, the SQL or any rows.**
+- Options shows this month's questions, tokens and approximate cost, by user.
+
+**The IntuiForge service and the monthly charge**
+- **A small service of its own, apart from IntuiPortal,** so heavy AI use can't slow the portal. It checks the licence, applies the allowance, adds the provider's key, passes the request on and records the usage. It keeps no questions or answers.
+- **Charging by queries or by tokens: record both, sell credits.** Tokens are what we pay for, but a customer can't predict them. A query is easy to understand, but one may cost many times another. A credit is a fixed amount of our cost: an ordinary question uses about one, a dashboard several. Either simpler method can still be charged from the same records.
+- **The allowance** is for the whole site and starts again each month. The panel shows what is left and warns at 80%. At 100% the assistant stops until the next month or a top-up; there is never a charge nobody agreed to. A question that has started is allowed to finish.
+- **Not charged:** questions that failed through our fault or the provider's.
+- **Billing:** at the end of the month the service gives IntuiPortal one total for each licence, for the add-on and any top-ups. Sending the same month twice changes nothing. Our totals are compared with the provider's own usage report before invoices go out.
+- **If the service can't be reached,** the panel says so. It doesn't quietly fall back to an own key.
+- **The licence:** the add-on is a setting on the Central licence, with the allowance and the `AiKey` in its Custom Data (§8.5). It is needed with an own key too, as the customer is paying for the assistant and not only for the AI.
+
+**What could be sold**
+
+| | What the customer gets |
+|---|---|
+| **AI Assistant** | The *Ask* panel for designers, with a monthly allowance. Build this first |
+| **AI Assistant Plus** | A larger allowance, dashboard items, and later questions from store managers |
+| **Managed Reporting** | IntuiForge's people build and check an agreed number of dashboards, Data Sets or feeds each month, using the assistant. It needs little extra software, so it could be offered early |
+
+**Privacy**
+- **What may leave the site,** set by an administrator:
+  - *Names and descriptions only* (the default): view and column names, comments, captions, the question, and SQL errors with any values removed. *Run SQL* tells the assistant how many rows there were and nothing in them. Enough to write SQL.
+  - *Results too:* totals and up to 50 rows, so that it can say what they show. Columns marked as customer details are left out by the server, whatever the SQL calls them.
+- What a person types is sent as typed; the panel says so.
+- The provider may keep requests for a time under its own terms (30 days for the recommended model). Those terms, and ours once requests pass through us, go to the customer before the add-on is turned on.
+- The server needs to reach one address on the internet, and only when the add-on is on.
+
+**Keeping the cost down**
+- The instructions and the list of views come first and never change within a conversation, so the provider's cache is used for them; cached input costs a small fraction of the normal price. No dates, user names or counts in that part.
+- Views are searched, not all sent: names and one line each, with the columns only for the views it chooses.
+- Totals are worked out by PostgreSQL. The assistant never adds up rows.
+- Each question has a limit on calls and tokens, and a *Stop* button.
+- Good answers are saved as views and Data Sets, which cost nothing to run again.
+
+**Provider and model (recommended):** Claude, through Anthropic's own C# library, starting with Claude Opus 5.6 (`claude-opus-5-6`). One provider first: supporting several well means testing every one of them. The connection class and the purposes table are where another would go in. A cheaper model is tried for *explain* once there is a set of test questions to compare them with.
+
+**Rough cost, to be measured and not used for a price:** a question that takes four calls, with 15,000 tokens of instructions and views and 3,000 tokens written, comes to about US$0.15 at the prices of December 2026, and less while the cache is warm.
+
+**How we'll know it is good:** 30 to 50 real questions with known answers from the sample data, such as sales by store last month or stock with no sales. They are run again whenever the model, the instructions or the views change, comparing the rows and not the SQL.
+
+**Order to build:**
+1. The connection with an own key, *Test*, the usage record and the limits. No panel yet.
+2. The *Ask* panel in Data Sets, names and descriptions only, and the test questions.
+3. *Results too*, with customer details left out.
+4. A pilot, with IntuiForge's own key, measuring real use.
+5. The IntuiForge service, the licence settings and the monthly totals to IntuiPortal.
+6. Dashboard items (§4.5).
+7. Questions from store managers in the viewer. They can't check SQL, so they get answers only from supplied views and saved Data Sets.
+
+**Settle before selling it (O-M28):** the provider's terms for reselling; the privacy terms; the price, allowance and what a credit is worth, after the pilot; whether own keys stay available once our service runs (recommended: yes, for large customers with an AI contract of their own); which columns count as customer details; and whether a month is the calendar month or runs from the licence's date.
+
 ## 6. Data agents, maps and pipelines
 
 ### 6.1 Data agents (M26, decided)
@@ -2030,6 +2137,7 @@ The LicenceServer allocates an unallocated seat automatically from a **ClientID*
 | O-M23 | Captions and translations: the picker saves captions in the dashboard (§4.10), but §4.8 translates only fields without one. Likely answer: a saved caption that equals a default is still translated, a typed one isn't. Also whether §4.8's load-time defaults are still wanted for fields added by hand |
 | O-M21 | Field picker (M54): whether default captions are for the whole site (as built) or each user's own; whether one caption for a field suits every view (*Units short* for negative stock also becomes the default in Stock on hand); whether field descriptions are translated as captions are |
 | O-M22 | Dates (built, M59, §5.12). Still open: a site setting for the first day of the week (Monday now), and fiscal periods. FQ360's hidden *Custom1* and *Custom2* were for a site's own ranges; left out for now (Jeff, 2026-12-26) |
+| O-M28 | The AI assistant (M69, §5.13): the provider's terms for reselling, privacy terms, price and allowance after a pilot, whether own keys stay, which columns are customer details, calendar month or licence date |
 | O-M27 | Office in the tray app: what should a step do that the server's own email, Excel files and folders don't (for example run a workbook's macro, or fill a customer's template)? Needs Office on the server's PC |
 | O-M26 | Settled 2026-12-26: an Explore view keeps its task list in its own column, as the same XML node a dashboard has (§5.2) |
 | O-M24 | Data feeds (M55): which feeds run today and for whom; where the marketing opt-in is held in RP8 and RP9. Who delivers is settled: the server sends email and FTP (M61) |
@@ -2052,7 +2160,7 @@ Closed: O-M20 (data scope, M50) on 2026-12-21; O-M3 (the viewer product name) by
 8. **Automation (§5.2, M61):** task lists in Central (built 2026-12-26), files then steps, the event log, running to folders and the archive (M62, built 2026-12-27), email and FTP (M63, built 2026-12-27); alerts to IntuiPortal (M64) and the schedule with its tray app (M65), both built 2026-12-27; printing in the tray app (M66) and only new rows (M67), both built 2026-12-27; then steps. Office waits for O-M27.
 9. **Output layers:** map designer, formats (XML, fixed format), delivery (folder, FTP), confirmation, custom steps, dry run. First targets: RP9 ECM, then Shopify and SAP-style files.
 10. **Custom View packages:** export and import in Central, server-side import for canned installs, versions and conflict handling (§5.6).
-11. **AI agent tooling** on top of the validator.
+11. **The AI assistant (§5.13, M69, proposed 2027-01-01):** an *Ask* panel in Data Sets with a provided key, then our own service with a monthly allowance, then dashboard items on top of the validator (§4.5).
 11a. **Explore (§4.9), now Data Sets (§4.9a, steps 1 to 4 built 2026-12-30, step 5 on 2027-01-01):** *spike built 2026-12-20*: the reader's `core` grant and the author login (§7.1a), the SQL editor and grid, Explore Custom Views, Save as view. Next: Data Sets, its successor (M68, §4.9a), in the order given there; the AI agent in the page.
 11b. **The field picker (§4.10):** first slice: `sales_daily` and `on_hand`, the two lists, a grid in the designer.
 12. **Licensing outside IntuiMetra:**
