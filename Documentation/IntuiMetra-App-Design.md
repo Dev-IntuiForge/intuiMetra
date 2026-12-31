@@ -1506,10 +1506,13 @@ The client is shown the result for each report before moving, such as "38 of 40 
 | Global caption of a field | `metra.column_caption`, any view |
 | Caption on one custom view | Stays with that Custom View, since many V5 custom views would share one database view |
 | Flexecute settings | A Data Set's task list (§5.2) |
+| Automation user that owns the automated custom views, so stores don't see them (Jeff) | An *Automation* group that owns them. Data Sets are for Central only, so stores can't see those in any case |
 | A group run | A schedule. Ours names one Custom View; a group needs several in one run |
 | Windows login, master filter, user class | §8.3 |
 
 - **An automated file's headings are fixed at import.** Its captions are written into the Data Set, so a later change to the caption table can't change a file another program reads (the same rule as data feeds, §5.11). Only what people see on screen follows the table.
+- **One install replaces both.** Production and Citrix V5 become one IntuiMetra on the fixed server. A custom view found in both comes across once if the two are the same. If they differ, the automated one is kept as its own Data Set, so a change made for stores can't alter a file.
+- **Automation needs a user that sees all stores.** A schedule runs with the data scope of whoever last saved it (§7.3c), so one saved by someone limited to some stores would send a short file without an error. The import saves them under an unrestricted user.
 - **Captions can differ by V5 user class,** because a class has its own column names. The caption table has no class: one class supplies the defaults, and where another differs, its captions stay on its own Custom Views.
 - **Dates inside a total** (stock as at a date, for example) can't be a plain view; those stay as SQL with date parameters.
 - **Freshness:** V5 reads Retail Pro live. IntuiMetra is as current as its last load, and people must be told.
@@ -1523,7 +1526,10 @@ The client is shown the result for each report before moving, such as "38 of 40 
 6. **Row grouping for viewers.** V5's grid groups rows; the dashboard grid doesn't, and Data Sets are for Central only (O-M32).
 
 **First step, before building:** work through the client's V5 data. Needed:
-- their `Users` folder, `Source\RP9` folder and `FlexQuery.ini`, with the V5 version. The database connections aren't needed. **From every pool server, kept apart by server name,** unless `UserPath` in `FlexQuery.ini` points them all at one shared folder: custom views saved on one server may not be on the others (§8.3). The copies are then compared, and the client says which version of a view counts;
+- their `Users` folder, `Source\RP9` folder and `FlexQuery.ini`, with the V5 version. The database connections aren't needed. **Two installs (Jeff, 2027-01-01):** the one on the production server runs the automation, and its list of custom views is close to the stores' list on Citrix.
+  - **Production server first.** It is one fixed install and holds the automation, so it is the starting point.
+  - **Then the Citrix install, kept apart,** for what stores have that production doesn't. One copy is enough if `UserPath` in `FlexQuery.ini` points every pool server at one shared folder; otherwise views saved on one server may be missing from the others (§8.3), and a copy from each is needed.
+  - The lists are then compared, and the client says which version of a view counts where they differ;
 - the Febooti or Task Scheduler jobs, with command lines and times;
 - a recent output file from each automated job, and what reads it. **This matters most**;
 - if they agree, their RP9 data for the same dates. Without it the columns can be matched, but not the figures;
