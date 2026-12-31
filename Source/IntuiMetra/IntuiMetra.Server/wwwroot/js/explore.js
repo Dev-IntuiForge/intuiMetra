@@ -126,10 +126,34 @@
     $('cmdSql').addEventListener('click', () => { const on = sqlHidden(); showSql(on); if (on) editor.focus(); });
     // The editor has these keys itself; this is for when it's hidden or the focus is elsewhere.
     document.addEventListener('keydown', e => {
-        if (e.defaultPrevented || e.altKey || e.shiftKey || document.querySelector('.im-dlg-back, dialog[open]')) return;
+        if (e.defaultPrevented || e.altKey || e.shiftKey || document.querySelector('.im-dlg-back, dialog[open], .qb-host')) return;
         const ctrl = e.ctrlKey || e.metaKey;
         if (e.key === 'F5' && !ctrl || e.key === 'Enter' && ctrl) { e.preventDefault(); if (!$('cmdRun').disabled) run(); }
         else if (e.key.toLowerCase() === 's' && ctrl) { e.preventDefault(); save(); }
+    });
+
+    // ---- the query builder: it writes the SQL of the open tab ----
+    const built = new Map();   // SQL it wrote here, and the query it was made from: the builder can't read SQL
+    const plainSql = text => text.replace(/\r\n/g, '\n').trim().replace(/;$/, '').trim();
+    $('cmdBuilder').addEventListener('click', async () => {
+        const at = levelOf(level), now = plainSql(at.session.getValue()), all = now.match(/^select\s+\*\s+from\s+((?:report|core)\.[a-z_][a-z0-9_]*)$/i);
+        const from = built.has(now) ? { model: built.get(now) } : all ? { name: all[1].toLowerCase() } : null;
+        const empty = !now.replace(/--.*$/gm, '').trim();
+        $('cmdBuilder').disabled = true;
+        try {
+            const known = new Set(catalog.option('items').flatMap(s => s.items.map(o => o.id)));
+            const made = await intuiMetraQueryBuilder.open({ from, known, call, title: 'Query builder',
+                warn: from || empty ? '' : `it can’t read the SQL in ${at.name}, so it starts empty, and OK replaces that SQL` });
+            editor.focus();
+            if (!made) return;
+            built.set(made.sql, made.model);
+            if (made.sql === now) return;
+            if (!level && dateColumn && !made.columns.includes(dateColumn)) dateColumn = '';
+            showSql(true);
+            editor.setValue(made.sql + '\n', -1);   // undone with Ctrl+Z, as any change
+            await run();
+        } catch (e) { $('status').textContent = e.message; }
+        finally { $('cmdBuilder').disabled = false; }
     });
 
     // ---- running ----
@@ -362,6 +386,7 @@
         if (dates) completions.push({ caption: 'dates condition', value: DATE_CONDITION, meta: 'date range', score: 900 },
             ...DATE_ARGS.split(', ').map(n => ({ caption: n, value: n, meta: 'date range', score: 400 })));
         completions = completions.filter(c => { const k = c.value + '|' + c.meta; if (seen.has(k)) return false; seen.add(k); return true; });
+        $('cmdBuilder').disabled = false;
         if (catalog) { catalog.option('items', items); return; }
         catalog = new DevExpress.ui.dxTreeView($('catalog'), {
             items, searchEnabled: true, searchEditorOptions: { placeholder: 'Find a view, table or column' },

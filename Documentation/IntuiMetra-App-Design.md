@@ -284,11 +284,11 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
   - **Not filtered (master data):** `core.site`, and `customer`, `employee` and `site_identifier` although they carry a location; like the hierarchy lists, everyone sees them.
   - **Not built:** an AI agent in the page (§4.5's tooling isn't built), Explore views in automation, owners and settings after the first save (Save as chooses them), column captions (M37), and paging through more than 100,000 rows.
 
-### 4.9a Data Sets: Explore's successor (M68, Jeff 2026-12-29; steps 1 and 2 built the same day, steps 3 and 4 on 2026-12-30)
+### 4.9a Data Sets: Explore's successor (M68, Jeff 2026-12-29; steps 1 and 2 built the same day, steps 3 and 4 on 2026-12-30, step 5 on 2027-01-01)
 
 **Jeff:** Explore should use database views as its source, as dashboards do, with named layouts that can be loaded again. A saved view is then there for future dashboards. It should support master and detail, such as an invoice with its items and its tenders, which suits JSON and XML; the Custom View restores the whole setup. Detail views get their own prefix, `DET_` and not `UD_`, and don't repeat header fields that aren't needed. The query builder can link the parts into a more detailed, or simpler, flat view.
 
-**In Explore** *Save* kept SQL and one layout where dashboards couldn't see it, and *Save as view* made a `ud_` view with no layout. A Data Set replaces both. **What is built is under "Step 1 as built" to "Step 4 as built", at the end of this section;** the rest is still to come. Elsewhere in this document, *Explore* and *Explore view* mean *Data Sets* and *Data Set*.
+**In Explore** *Save* kept SQL and one layout where dashboards couldn't see it, and *Save as view* made a `ud_` view with no layout. A Data Set replaces both. **What is built is under "Step 1 as built" to "Step 5 as built", at the end of this section;** the rest is still to come. Elsewhere in this document, *Explore* and *Explore view* mean *Data Sets* and *Data Set*.
 
 | Word | Means |
 |---|---|
@@ -342,7 +342,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **Made from the Data Set:** it knows the links, so the user picks one detail, or none, and ticks the columns; IntuiMetra writes the join and saves it as a `ud_` view.
 - **One detail list at a time.** Invoice with items and tenders joined together multiplies the rows: three items and two tenders become six.
 - **Invoice totals repeat on every item row,** and adding them up counts them more than once. **Recommended:** offer to put them on the first row only.
-- **The DevExpress query builder** is for more unusual links. The dashboard designer has it already; opening it from a Data Set, with its SQL put in the SQL box, has to be tried. It is for advanced users, so *Add element* stays simple (M54). It doesn't stop anyone joining two detail lists.
+- **The DevExpress query builder** is for more unusual links. The dashboard designer has it already. It opens from a Data Set and puts its SQL in the SQL box. It is for advanced users, so *Add element* stays simple (M54). It doesn't stop anyone joining two detail lists.
 - **Not data federation:** a federated join is flat too, and is done in the server's memory, while all our parts are in one database. It could be a later option for combining our data with something outside it, such as a budget spreadsheet.
 
 **Ready-made (recommended):** IntuiMetra supplies an Invoices Data Set, with separate invoice, items and tenders views, to start from. `report.sales_rows` and the other mixed document views (M51) stay as they are, for dashboards. *Built 2026-12-30, as a package; see the end of this section.*
@@ -354,7 +354,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 2. Details on screen. *Built 2026-12-29.*
 3. Nested JSON and XML, with new rows. *Built 2026-12-30.*
 4. Flat views. *Built 2026-12-30.*
-5. The query builder.
+5. The query builder. *Built 2027-01-01.*
 
 **Step 1 as built (2026-12-29)**
 - **Saving:** new or changed SQL is saved as a `ud_` view, named after the Data Set unless someone types another name. The SQL is kept once, with the view.
@@ -408,6 +408,16 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **Deleting a Data Set** keeps the views that a flat view reads, and says so.
 - **Packages:** a flat view, or a dashboard that uses one, brings the views it reads. Exporting the Data Set doesn't bring its flat views unless they are ticked. An update that changes a view's columns is refused while a flat view of the site's own reads it, and the message names it.
 - **Database:** nothing new.
+
+**Step 5 as built (2027-01-01)**
+- ***Query builder…*** above the grid opens DevExpress's own window, the one in the dashboard designer, for the open tab: the main rows or a detail. *OK* puts the SQL in the SQL box and runs it; Ctrl+Z brings the old SQL back. *Cancel* changes nothing.
+- **What it lists:** the same views and tables as the list on the left, reporting views first. It reads with the reporting login and the user's own stores, as the page does.
+- **Joining:** tables in `core` are joined by themselves, from their keys. Views have no keys, so a line is drawn from a column of one to the matching column of the other. *OK* stays off until every table is joined.
+- **It can't read SQL.** A tab with all of one view starts with that view. A query it made opens again as it was built, while the page is open and the SQL is unchanged. Otherwise it starts empty, and its title says that *OK* replaces the SQL in that tab. Keeping the diagram with the Data Set, so that it opens later too, is possible but not built.
+- **Its SQL is tidied:** no needless quotes, a line to each column, and all of one view becomes `SELECT * FROM report.x`. The rows were compared before and after on joins, totals, filters, sorting and odd names.
+- **Refused, with the reason, and the window stays open:** two columns with one name; an expression without a name; and conditions such as *Is this month*, because DevExpress writes them as that day's date and a saved view would keep it for good. The Data Set's own dates are used instead. `Today()` and `Now()` are fine.
+- **At every DevExpress update:** the window is an internal DevExpress class (`QueryBuilderPopup`), so open it, join two views and press *OK*.
+- **Database and packages:** nothing new.
 
 **The SQL is hidden until it is wanted (Jeff, built 2026-12-30)**
 - A saved Data Set, or a view chosen from the list, opens with its SQL hidden and its rows in the whole window. ***Show SQL*** brings it back. A new, empty one shows it, as there is nothing to run yet.
@@ -2043,7 +2053,7 @@ Closed: O-M20 (data scope, M50) on 2026-12-21; O-M3 (the viewer product name) by
 9. **Output layers:** map designer, formats (XML, fixed format), delivery (folder, FTP), confirmation, custom steps, dry run. First targets: RP9 ECM, then Shopify and SAP-style files.
 10. **Custom View packages:** export and import in Central, server-side import for canned installs, versions and conflict handling (§5.6).
 11. **AI agent tooling** on top of the validator.
-11a. **Explore (§4.9), now Data Sets (§4.9a, steps 1 to 4 built 2026-12-30):** *spike built 2026-12-20*: the reader's `core` grant and the author login (§7.1a), the SQL editor and grid, Explore Custom Views, Save as view. Next: Data Sets, its successor (M68, §4.9a), in the order given there; the AI agent in the page.
+11a. **Explore (§4.9), now Data Sets (§4.9a, steps 1 to 4 built 2026-12-30, step 5 on 2027-01-01):** *spike built 2026-12-20*: the reader's `core` grant and the author login (§7.1a), the SQL editor and grid, Explore Custom Views, Save as view. Next: Data Sets, its successor (M68, §4.9a), in the order given there; the AI agent in the page.
 11b. **The field picker (§4.10):** first slice: `sales_daily` and `on_hand`, the two lists, a grid in the designer.
 12. **Licensing outside IntuiMetra:**
     - **SOLO:** create the IntuiMetra Central product option (floating).
