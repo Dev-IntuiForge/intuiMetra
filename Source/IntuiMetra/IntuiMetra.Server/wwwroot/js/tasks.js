@@ -69,6 +69,44 @@ window.intuiMetraTasks = (function () {
         await imDialog({ title: `Results: ${task.name}`, body, wide: true, buttons: [{ text: 'Close', value: null }] });
     }
 
+    // ---- a test ----
+    // Makes the files as a run would, to look at. No step is done, and nothing is remembered.
+    async function test(code, task) {
+        const body = document.createElement('div');
+        body.className = 'im-tasks';
+        body.innerHTML = '<p class="im-form-note" role="status">Making the files…</p>';
+        const does = { email: 'Email', ftp: 'Send by FTP to', folder: 'Copy to', printer: 'Print on' };
+        send('POST', `/api/tasks/views/${encodeURIComponent(code)}/${task.id}/test`).then(r => {
+            const rows = n => n == null ? '' : `${n.toLocaleString()} ${n === 1 ? 'row' : 'rows'}, `;
+            body.innerHTML = `<p class="im-form-note">These are the files a run would make now, with the data you can see. A scheduled run uses the data of whoever last saved its schedule. Nothing has been sent, and the task doesn’t count this as a run.</p>
+                ${r.nothing ? `<p class="im-test-nothing"><strong>A run would send nothing now.</strong> ${esc(r.nothing.replace(', so nothing was sent', ''))} The files below were made only for you to look at${r.seenRows ? ', with every row' : ''}.</p>`
+                    : r.newRows != null ? `<p>${r.newRows.toLocaleString()} of ${rows(r.seenRows).replace(', ', '')} ${r.newRows === 1 ? 'is' : 'are'} ${task.when === 'changedRows' ? 'new or changed' : 'new'}${task.allRows || task.outputs[0].source !== 'explore' ? '. The files have every row' : ''}.</p>` : ''}
+                <div class="im-form-label">Files</div>
+                <div class="im-test-files">${r.files.map((f, i) => `<div><span>${esc(f.name)}</span><i>${rows(f.rows)}${size(f.bytes)}</i><button type="button" data-save="${i}" aria-label="Save ${esc(f.name)}">Save</button></div>`).join('')}</div>
+                <div class="im-form-label">A run would then</div>
+                <ol class="im-test-steps">${r.steps.map(s => `<li>${esc(does[s.kind] || s.kind)} ${esc(s.to)}: ${s.files.map(esc).join(', ') || 'none of these files'}</li>`).join('')}</ol>
+                ${r.notYet ? `<p class="im-task-problem">It can’t run yet. ${esc(r.notYet)}</p>` : ''}
+                <div class="im-dlg-error im-task-error" role="alert"></div>`;
+            body.addEventListener('click', async e => {
+                const b = e.target.closest('button[data-save]'), error = body.querySelector('.im-task-error');
+                if (!b) return;
+                b.disabled = true;
+                error.textContent = '';
+                try {
+                    const got = await fetch(`/api/tasks/tests/${r.id}/${b.dataset.save}`);
+                    if (!got.ok) throw new Error((await got.json().catch(() => null))?.error || `The server answered ${got.status}.`);
+                    const a = document.createElement('a');
+                    a.href = URL.createObjectURL(await got.blob());
+                    a.download = r.files[b.dataset.save].name;
+                    a.click();
+                    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+                } catch (x) { error.textContent = x.message; }
+                b.disabled = false;
+            });
+        }).catch(e => { body.innerHTML = `<p class="im-dlg-error" role="alert">${esc(e.message)}</p>`; });
+        await imDialog({ title: `Test: ${task.name}`, body, wide: true, buttons: [{ text: 'Close', value: null }] });
+    }
+
     // ---- the list ----
     async function open(code) {
         const url = `/api/tasks/views/${encodeURIComponent(code)}`;
@@ -83,7 +121,7 @@ window.intuiMetraTasks = (function () {
         const locked = !v.isEditable;
         body.innerHTML = `<p class="im-form-note">The files IntuiMetra makes from “${esc(v.name)}” by itself, and what it does with them. Each change is saved straight away.</p>
             ${locked ? `<p class="im-form-note im-tasks-locked">${v.isUserDefined ? 'This view is set read-only, so its tasks can’t be changed. Set it back first, or use Save as to make a copy.' : 'This view comes with IntuiMetra, so its tasks can’t be changed. Use Save as to make your own copy, then add tasks to that.'}</p>` : ''}
-            <p class="im-form-note im-tasks-soon">Tasks run when you choose Run now, or at the times given to them in the automation schedule: open it from IntuiMetra’s icon beside the clock on the server’s PC.</p>
+            <p class="im-form-note im-tasks-soon">Test makes a task’s files for you to look at, and sends nothing. Tasks run for real when you choose Run now, or at the times given to them in the automation schedule: open it from IntuiMetra’s icon beside the clock on the server’s PC.</p>
             <div class="im-task-list"></div>
             <div class="im-task-add"><button type="button" data-act="add">Add task…</button><button type="button" data-act="from">Copy from another view…</button></div>
             <div class="im-dlg-error im-task-error" role="alert"></div>`;
@@ -94,7 +132,7 @@ window.intuiMetraTasks = (function () {
             const n = info.tasks.length;
             list.innerHTML = info.tasks.map(({ task: t, problem, notYet, last, next }, i) => `<div class="im-task${problem ? ' im-task-bad' : ''}" data-id="${t.id}">
                 <div class="im-task-what"><strong>${esc(t.name)}</strong><span>${esc(summary(t, info))}</span>${problem ? `<span class="im-task-problem">${esc(problem)}</span>` : ''}${notYet ? `<span>${esc(notYet)}</span>` : ''}${last ? `<span class="im-task-last${last.status === 'failed' || last.status === 'missed' ? ' im-task-problem' : ''}">${esc(lastRun(last))}</span>` : ''}${next ? `<span>Next run ${esc(when(next))}</span>` : ''}</div>
-                <div class="im-task-act">${info.runs ? `<button type="button" data-act="run"${problem || notYet || busy(last) ? ' disabled' : ''}>Run now</button><button type="button" data-act="results"${last ? '' : ' disabled'}>Results…</button>` : ''}
+                <div class="im-task-act">${info.runs ? `<button type="button" data-act="test" title="Makes the files for you to look at. Sends nothing."${problem ? ' disabled' : ''}>Test…</button><button type="button" data-act="run" title="Makes the files and does every step, for real"${problem || notYet || busy(last) ? ' disabled' : ''}>Run now</button><button type="button" data-act="results"${last ? '' : ' disabled'}>Results…</button>` : ''}
                 ${locked ? '</div>' : `
                     <button type="button" data-act="up" title="Move up" aria-label="Move ${esc(t.name)} up"${i ? '' : ' disabled'}>↑</button>
                     <button type="button" data-act="down" title="Move down" aria-label="Move ${esc(t.name)} down"${i < n - 1 ? '' : ' disabled'}>↓</button>
@@ -134,6 +172,7 @@ window.intuiMetraTasks = (function () {
                     try { await send('POST', `${url}/${id}/run`); info = await send('GET', url); draw(); watch(); }
                     catch (x) { error.textContent = x.message; b.disabled = false; }
                     break;
+                case 'test': await test(v.code, t); break;
                 case 'results': await results(v.code, t); info = await send('GET', url).catch(() => info); draw(); watch(); break;
                 case 'add': await edit(info, null, save); break;
                 case 'edit': await edit(info, t, save); break;

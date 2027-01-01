@@ -16,7 +16,7 @@ namespace IntuiMetra.Server.Automation;
 /// the data its user may see (M50). A step only a signed-in Windows user can do, such as printing, parks the run until
 /// the tray app has done it (M66), and other runs go on meanwhile.
 /// </summary>
-public sealed class TaskRunner(RunStore store, SentRows memory, CustomViewStore views, DestinationStore places, Sending sending, PrinterStore printers, ExploreService explore, ScopeService scope, UserStore users,
+public sealed partial class TaskRunner(RunStore store, SentRows memory, CustomViewStore views, DestinationStore places, Sending sending, PrinterStore printers, ExploreService explore, ScopeService scope, UserStore users,
     Captions captions, ServerSettings settings, LicenceService licences, IConfiguration config, ILogger<TaskRunner> log) : BackgroundService
 {
     private readonly SemaphoreSlim _ask = new(0);
@@ -104,6 +104,7 @@ public sealed class TaskRunner(RunStore store, SentRows memory, CustomViewStore 
             {
                 if (!started)
                 {
+                    ClearTests(all: true);
                     foreach (var run in store.Interrupted())
                     {
                         for (var i = 0; i < run.Steps.Count; i++)
@@ -116,6 +117,7 @@ public sealed class TaskRunner(RunStore store, SentRows memory, CustomViewStore 
                 // Just started: a run that is waiting mustn't fail because the licence hasn't been looked at yet.
                 while (licences.Unknown(Product.Central)) await Task.Delay(TimeSpan.FromSeconds(1), stop);
                 GiveUp();
+                ClearTests(all: false);
                 while (!stop.IsCancellationRequested && store.Next() is { } run) await Run(run, stop);
                 if (DateTime.Now - cleaned > TimeSpan.FromHours(6)) { Clean(); cleaned = DateTime.Now; }
             }
@@ -146,7 +148,7 @@ public sealed class TaskRunner(RunStore store, SentRows memory, CustomViewStore 
                 run.Steps.AddRange(run.Definition.Steps!.Select(s => new StepState(s.Id!.Value, s.Kind!, s.To!)));
                 if (!Make(run, view))
                 {
-                    var none = run.SeenRows is > 0 and var there ? $"No {(run.Definition.When == "changedRows" ? "new or changed" : "new")} rows: the {there:N0} there {(there == 1 ? "has" : "have")} been sent before." : "There were no rows, so nothing was sent.";
+                    var none = Nothing(run.Definition, run.SeenRows);
                     store.Finish(run, "nothing", none);
                     store.Event("info", "TASK_NOTHING", $"{what}: {none}", run);
                     Recovered(run, what);
@@ -213,66 +215,71 @@ public sealed class TaskRunner(RunStore store, SentRows memory, CustomViewStore 
         run.Files.Clear();
         store.Progress(run);
 
+        if (MakeFiles(task, view, id, work, run.Files, (rows, changed, forget) => memory.Look(run, rows, changed, forget), test: false)) return true;
+        Directory.Delete(work, true);
+        run.KeptIn = null;
+        run.Steps.Clear();
+        return false;
+    }
+
+    private static string Nothing(TaskItem task, int? seen) =>
+        seen is > 0 and var there ? $"No {(task.When == "changedRows" ? "new or changed" : "new")} rows: the {there:N0} there {(there == 1 ? "has" : "have")} been sent before." : "There were no rows, so nothing was sent.";
+
+    /// <summary>The files themselves, holding what this user may see. False when there is nothing to send: a run stops
+    /// there, and a test makes them all the same, with every row, to be looked at.</summary>
+    /// <param name="look">Which rows are new: the rows, whether changed ones count, and whether rows that have gone are forgotten.</param>
+    private bool MakeFiles(TaskItem task, CustomViewInfo view, string userId, string work, List<RunFile> files, Func<IReadOnlyList<SeenRow>, bool, bool, bool[]> look, bool test)
+    {
+        void Made(string name, TaskOutput o, int? rows) => files.Add(new RunFile(name, o.Format!, new FileInfo(Path.Combine(work, name)).Length, rows));
+        var any = true;
         var now = DateTime.Now;
         var names = task.Outputs!.Select(o => FileName(o, view.Name, now)).ToList();
         if (names.GroupBy(n => n, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice)
             throw new InvalidOperationException($"Two files would be called \u201C{twice.Key}\u201D: give each its own name.");
 
-        using var _ = scope.WorkFor(id);
+        using var _ = scope.WorkFor(userId);
         if (view.IsExplore)
         {
             var saved = views.LoadExplore(view.Code) ?? throw new InvalidOperationException("The Data Set has been deleted.");
             var layout = TaskList.Layout(task, saved.Layouts) ?? throw new InvalidOperationException($"The Data Set has no layout called \u201C{task.LayoutName}\u201D any more. Edit the task and choose another.");
             using var at = explore.Begin();
             var shaped = DetailRows.Rows(explore, at, saved, layout.Layout);
-            if (task.When == "rows" && shaped.Count == 0) return Nothing(run);
+            if (task.When == "rows" && shaped.Count == 0) { if (!test) return false; any = false; }
             if (task.OnlyNew)
             {
                 var changed = task.When == "changedRows";
                 // A real row's own id never comes back as another row; a store and an item in trouble again is news again.
-                var isNew = memory.Look(run, shaped.Keys(task.Keys!, changed), changed, forget: task.Keys is not ["row_id" or "id" or "document_id"]);
-                if (run.NewRows == 0) return Nothing(run);
-                if (!task.AllRows) shaped = shaped.Only(shaped.Rows.Where((_, i) => isNew[i]).ToList());
+                var isNew = look(shaped.Keys(task.Keys!, changed), changed, task.Keys is not ["row_id" or "id" or "document_id"]);
+                if (!isNew.Contains(true)) { if (!test) return false; any = false; }
+                else if (!task.AllRows) shaped = shaped.Only(shaped.Rows.Where((_, i) => isNew[i]).ToList());
             }
             DetailRows.Read(explore, at, shaped, saved.DetailList, task.Outputs!, layout.Layout);   // only of the rows that go
             for (var i = 0; i < names.Count; i++)
             {
                 using (var file = File.Create(Path.Combine(work, names[i]))) shaped.Write(task.Outputs![i], view.Name, file);
-                Made(run, names[i], task.Outputs[i], shaped.Count);
+                Made(names[i], task.Outputs[i], shaped.Count);
             }
-            return true;
+            return any;
         }
         var design = views.Load(view.Code) ?? throw new InvalidOperationException("The view has no saved design.");
         ViewSettings.Take(design);
         var elements = TaskList.Elements(design);
         using var make = new DashboardFiles(design, view.Name, settings, scope, captions.All());
         TaskElement? Element(TaskOutput o) => o.Source == "element" ? TaskList.Find(o, elements) ?? throw new InvalidOperationException($"\u201C{o.Caption}\u201D is no longer in the dashboard.") : null;
-        if (task.When == "rows" && make.Rows(Element(task.Outputs![task.TestIndex!.Value])!) == 0) return Nothing(run);
+        if (task.When == "rows" && make.Rows(Element(task.Outputs![task.TestIndex!.Value])!) == 0) { if (!test) return false; any = false; }
         // Before the files are made: a row that arrives in between is sent twice, not missed.
         if (task.OnlyNew)
         {
-            memory.Look(run, make.Keys(Element(task.Outputs![task.TestIndex!.Value])!), changed: false, forget: true);
-            if (run.NewRows == 0) return Nothing(run);
+            if (!look(make.Keys(Element(task.Outputs![task.TestIndex!.Value])!), false, true).Contains(true)) { if (!test) return false; any = false; }
         }
         for (var i = 0; i < names.Count; i++)
         {
             var element = Element(task.Outputs![i]);
             File.WriteAllBytes(Path.Combine(work, names[i]), make.Make(task.Outputs[i].Format!, element));
-            Made(run, names[i], task.Outputs[i], element is { Type: "Grid" } ? make.Rows(element) : null);
+            Made(names[i], task.Outputs[i], element is { Type: "Grid" } ? make.Rows(element) : null);
         }
-        return true;
+        return any;
     }
-
-    private bool Nothing(TaskRun run)
-    {
-        Directory.Delete(run.KeptIn!, true);
-        run.KeptIn = null;
-        run.Steps.Clear();
-        return false;
-    }
-
-    private static void Made(TaskRun run, string name, TaskOutput o, int? rows) =>
-        run.Files.Add(new RunFile(name, o.Format!, new FileInfo(Path.Combine(run.KeptIn!, name)).Length, rows));
 
     private static string FileName(TaskOutput o, string view, DateTime now)
     {

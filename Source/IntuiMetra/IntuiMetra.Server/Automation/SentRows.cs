@@ -51,28 +51,12 @@ public sealed class SentRows(ServerSettings settings)
             cmd.Parameters.AddWithValue("c", changed);
             return cmd.ExecuteNonQuery();
         }
-        Do("CREATE TEMP TABLE look (at integer, row_key uuid, written timestamp) ON COMMIT DROP");
-        using (var w = c.BeginBinaryImport("COPY look FROM STDIN (FORMAT binary)"))
-        {
-            for (var i = 0; i < rows.Count; i++)
-            {
-                w.StartRow();
-                w.Write(i, NpgsqlDbType.Integer);
-                w.Write(rows[i].Key, NpgsqlDbType.Uuid);
-                if (rows[i].Written is { } d) w.Write(DateTime.SpecifyKind(d, DateTimeKind.Unspecified), NpgsqlDbType.Timestamp); else w.WriteNull();
-            }
-            w.Complete();
-        }
-        Do("ANALYZE look");
+        Fill(c, t, rows);
         // This run looks again at whatever the task's earlier runs failed to send.
         Do("DELETE FROM metra.task_row_run x USING metra.task_run r WHERE r.id = x.run_id AND r.view_code = @v AND r.task_id = @t");
         if (forget) Do("DELETE FROM metra.task_row_sent s WHERE s.view_code = @v AND s.task_id = @t AND s.seen_by IS NOT DISTINCT FROM @u AND NOT EXISTS (SELECT 1 FROM look l WHERE l.row_key = s.row_key)");
         Do("UPDATE metra.task_row_sent s SET seen_by = @u FROM look l WHERE s.view_code = @v AND s.task_id = @t AND s.row_key = l.row_key AND s.seen_by IS DISTINCT FROM @u");
-        Do("""
-            INSERT INTO metra.task_row_run (run_id, row_key, written_local)
-            SELECT @r, l.row_key, l.written FROM look l LEFT JOIN metra.task_row_sent s ON s.view_code = @v AND s.task_id = @t AND s.row_key = l.row_key
-            WHERE s.row_key IS NULL OR @c AND s.written_local IS DISTINCT FROM l.written
-            """);
+        Do("INSERT INTO metra.task_row_run (run_id, row_key, written_local) SELECT @r, l.row_key, l.written " + NewOnes);
         var isNew = new bool[rows.Count];
         using (var cmd = new NpgsqlCommand("SELECT l.at FROM look l JOIN metra.task_row_run x ON x.run_id = @r AND x.row_key = l.row_key", c, t))
         {
@@ -84,6 +68,44 @@ public sealed class SentRows(ServerSettings settings)
         run.SeenRows = rows.Count;
         Do($"UPDATE metra.task_run SET new_rows = {run.NewRows}, seen_rows = {run.SeenRows} WHERE id = @r");
         t.Commit();
+        return isNew;
+    }
+
+    private const string NewOnes = """
+        FROM look l LEFT JOIN metra.task_row_sent s ON s.view_code = @v AND s.task_id = @t AND s.row_key = l.row_key
+        WHERE s.row_key IS NULL OR @c AND s.written_local IS DISTINCT FROM l.written
+        """;
+
+    private static void Fill(NpgsqlConnection c, NpgsqlTransaction t, IReadOnlyList<SeenRow> rows)
+    {
+        using (var cmd = new NpgsqlCommand("CREATE TEMP TABLE look (at integer, row_key uuid, written timestamp) ON COMMIT DROP", c, t)) cmd.ExecuteNonQuery();
+        using (var w = c.BeginBinaryImport("COPY look FROM STDIN (FORMAT binary)"))
+        {
+            for (var i = 0; i < rows.Count; i++)
+            {
+                w.StartRow();
+                w.Write(i, NpgsqlDbType.Integer);
+                w.Write(rows[i].Key, NpgsqlDbType.Uuid);
+                if (rows[i].Written is { } d) w.Write(DateTime.SpecifyKind(d, DateTimeKind.Unspecified), NpgsqlDbType.Timestamp); else w.WriteNull();
+            }
+            w.Complete();
+        }
+        using (var cmd = new NpgsqlCommand("ANALYZE look", c, t)) cmd.ExecuteNonQuery();
+    }
+
+    /// <summary>The same answer for a test (M74), which changes nothing: not what was sent, nor what a failed run has yet to send.</summary>
+    public bool[] Peek(string view, int task, IReadOnlyList<SeenRow> rows, bool changed)
+    {
+        using var c = Open();
+        using var t = c.BeginTransaction();   // never committed
+        Fill(c, t, rows);
+        var isNew = new bool[rows.Count];
+        using var cmd = new NpgsqlCommand("SELECT l.at " + NewOnes, c, t) { CommandTimeout = 300 };
+        cmd.Parameters.AddWithValue("v", view);
+        cmd.Parameters.AddWithValue("t", task);
+        cmd.Parameters.AddWithValue("c", changed);
+        using var r = cmd.ExecuteReader();
+        while (r.Read()) isNew[r.GetInt32(0)] = true;
         return isNew;
     }
 

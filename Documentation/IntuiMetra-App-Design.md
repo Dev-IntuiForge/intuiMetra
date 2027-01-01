@@ -913,6 +913,13 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
 - **Folder step:** three attempts, 2 and 8 seconds apart. A file of the same name is replaced. If one file arrives and a later one doesn't, *Try again* copies only the ones still missing (the same for FTP).
 - **If the server stops during a run,** or loses the database, the run is marked failed when it recovers, not repeated by itself.
 - ***Try again*,** on a task's latest failed run, uses the same files and does only the steps that haven't worked. If the files were never made, they are made again with the data of whoever pressed it. If they are gone and a step was already done, it is refused: *Run now* does the whole task.
+- **Testing a task (M74, Jeff 2027-01-01; built):** *Test…* beside *Run now* makes the task's real files for the person to save and look at, and lists what each step would do with them. It sends nothing and does no step.
+  - **Nothing is recorded:** no run, event or alert, and no rows marked as sent. An open alert, *Try again* and the next real run are unaffected.
+  - **It shows the files even when a run would send nothing** (no rows, or none new), and says so. With none new, the files hold every row.
+  - **A step that isn't ready doesn't stop it:** with no mail server, or a printer not chosen, the files are made and the reason is shown.
+  - **The data is that of whoever tests,** as for *Run now*. A scheduled run uses that of whoever last saved the schedule.
+  - **The files** are in the automation folder under *Test*, for that user only, always as a download. They go after an hour, or when the server starts. One test is made at a time.
+  - **How:** `Automation/TaskTests.cs`. `TaskRunner.MakeFiles` makes the files for both, so a test can't differ from a run; `SentRows.Peek` finds the new rows without changing anything.
 - **If a step fails, the run has failed,** even when a later step carried on. Its files go to *Failed*.
 - **Archive:** Options → *Where to send*. Left blank, it is `C:\ProgramData\IF\IntuiMetra\Automation\Archive`, open to the PC's administrators only. Clean-up takes only the files a run recorded, never anything else in the folder. If the files can't be archived, the run still counts as done, with a warning.
 - **Files take the server account's rights:** a shared folder has to let that account write to it (§7.4).

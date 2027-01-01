@@ -211,6 +211,14 @@ public static class TaskApi
             var me = Session.User(http, users) ?? throw new InvalidOperationException("Sign in first.");
             return new { id = runner.Ask(view, id, me) };
         });
+        // Makes the files to look at, and does none of the steps (M74).
+        api.MapPost("/views/{code}/{id:int}/test", (string code, int id, HttpContext http, UserStore users, CustomViewStore views, TaskRunner runner) =>
+            runner.Test(Find(views, code), id, Session.User(http, users) ?? throw new InvalidOperationException("Sign in first.")));
+        api.MapGet("/tests/{id}/{at:int}", (string id, int at, HttpContext http, UserStore users, TaskRunner runner) =>
+        {
+            var (path, name) = runner.TestFile(id, at, Session.User(http, users) ?? throw new InvalidOperationException("Sign in first."));
+            return Results.File(path, "application/octet-stream", name);   // always a download: a web page must not open as one of Central's own
+        });
         api.MapGet("/views/{code}/runs", (string code, int? task, int? limit, RunStore runs) => runs.Runs(code, task, Math.Clamp(limit ?? 20, 1, 200)).Select(Show));
         api.MapPost("/runs/{id:long}/retry", (long id, HttpContext http, UserStore users, TaskRunner runner) =>
         {
