@@ -466,7 +466,8 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 
 **Export types (M75, Jeff 2027-01-01; built).** *Export* on the page makes Excel, CSV, XML or JSON, and the Data Set has a default type.
 - **Excel** is made by the page, as before: the grid or pivot as shown, with captions and totals.
-- **CSV, XML and JSON** are made on the server by the code that makes a task's files, so the page shows what another program will be sent: every main row, not just the number shown, without totals, headed by the field names unless the layout has captions of its own. Details and nesting are chosen in a task, so they are left out here and the page says so.
+- **CSV, XML and JSON** are made on the server by the code that makes a task's files, so the page shows what another program will be sent: every main row, not just the number shown, without totals, headed by the field names unless the layout has captions of its own. In XML and JSON each row holds its details, as the page ran them, saved or not, under the names a new task starts with (Jeff, 2027-01-02). Other names, leaving a detail out, and nesting by the grouping are chosen in a task. CSV has the main rows only, and the page says so.
+- **A column that holds JSON** (`json` or `jsonb`, such as from `json_agg`) is a node in a JSON file, under the column's name, beside the other columns; one that holds `xml` is the same in an XML file (Jeff, 2027-01-02). In any other type of file it is text, and a JSON column in XML is too. This is for tasks as well. A PostgreSQL array (`text[]`) is a list in text; `to_json()` makes it a node.
 - **Default type:** what the button makes, and what a new automation task's file starts as. Saved with the Data Set at once, for all its layouts, and kept by *Save as* and packages. Tasks already made don't change.
 - **Kept in** `layout_json` as `exportType`, only when it isn't Excel. No database change.
 

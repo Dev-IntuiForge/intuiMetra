@@ -20,7 +20,8 @@ namespace IntuiMetra.Server.Automation;
 /// </summary>
 public sealed class ExploreFiles
 {
-    public sealed record Field(string Name, string Caption, string Type, int At);
+    /// <summary>Holds: json or xml when the column's values are that, and so go in a file of the same kind as nodes, not as text.</summary>
+    public sealed record Field(string Name, string Caption, string Type, int At, string? Holds = null);
 
     public required IReadOnlyList<Field> Groups { get; init; }
     public required IReadOnlyList<Field> Fields { get; init; }   // without the grouped ones
@@ -84,7 +85,7 @@ public sealed class ExploreFiles
         {
             var n = seen[c.Name] = seen.GetValueOrDefault(c.Name) + 1;
             var name = n == 1 ? c.Name : $"{c.Name}_{n}";
-            return new Field(name, captions.ValueKind == JsonValueKind.Object && Text(captions, name) is { Length: > 0 } own ? own : name, c.DataType, i);
+            return new Field(name, captions.ValueKind == JsonValueKind.Object && Text(captions, name) is { Length: > 0 } own ? own : name, c.DataType, i, c.Type switch { "json" or "jsonb" => "json", "xml" => "xml", _ => null });
         }).ToList();
     }
 
@@ -282,6 +283,9 @@ public sealed class ExploreFiles
         }
     }
 
+    /// <summary>XML without its first line, to go inside other XML.</summary>
+    private static string Body(string x) => System.Text.RegularExpressions.Regex.Replace(x, @"^\s*<\?xml[^>]*\?>\s*", "");
+
     /// <summary>The document the SQL built. One row is the file as it is; several go in a JSON array, or in one
     /// Data element, because a file holds one document.</summary>
     private void Built(string format, Stream to)
@@ -289,7 +293,6 @@ public sealed class ExploreFiles
         var parts = Rows.Where(r => r[0] is not null).Select(r => (string)r[0]!).ToList();
         using var w = new StreamWriter(to, new UTF8Encoding(false), leaveOpen: true);
         if (format == "json") { w.Write(parts is [var one] ? one : $"[{string.Join(",\n", parts)}]"); return; }
-        static string Body(string x) => System.Text.RegularExpressions.Regex.Replace(x, @"^\s*<\?xml[^>]*\?>\s*", "");
         var xml = parts is [var single] ? Body(single) : $"<Data>{string.Join("\n", parts.Select(Body))}</Data>";
         // PostgreSQL's xml may be several elements side by side, which isn't a file anyone can read.
         try { using var r = XmlReader.Create(new StringReader(xml), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit }); while (r.Read()) { } }
@@ -364,7 +367,18 @@ public sealed class ExploreFiles
             return r =>
             {
                 w.WriteStartElement(element);
-                foreach (var f in files.Fields) if (r[f.At] is { } v) w.WriteElementString(names[f], Clean(Plain(v)));   // no element: no value
+                foreach (var f in files.Fields)
+                {
+                    if (r[f.At] is not { } v) continue;   // no element: no value
+                    if (f.Holds != "xml") { w.WriteElementString(names[f], Clean(Plain(v))); continue; }
+                    w.WriteStartElement(names[f]);
+                    using (var x = XmlReader.Create(new StringReader(Body(Plain(v))), new XmlReaderSettings { ConformanceLevel = ConformanceLevel.Fragment, DtdProcessing = DtdProcessing.Prohibit, IgnoreWhitespace = true }))
+                    {
+                        x.Read();
+                        while (!x.EOF) w.WriteNode(x, false);
+                    }
+                    w.WriteEndElement();
+                }
                 foreach (var (part, list, put) in parts)
                 {
                     w.WriteStartElement(list!);
@@ -410,7 +424,13 @@ public sealed class ExploreFiles
                 foreach (var r in rows)
                 {
                     w.WriteStartObject();
-                    foreach (var f in files.Fields) { w.WritePropertyName(f.Caption); Put(r[f.At]); }
+                    foreach (var f in files.Fields) 
+                    {
+                        w.WritePropertyName(f.Caption);
+                        if (f.Holds != "json" || r[f.At] is not { } v) { Put(r[f.At]); continue; }
+                        using var inner = JsonDocument.Parse(Plain(v), new JsonDocumentOptions { MaxDepth = 900 });
+                        inner.RootElement.WriteTo(w);
+                    }
                     foreach (var (part, name, put) in parts) { w.WritePropertyName(name!); put(part.Of.GetValueOrDefault(r) ?? []); }
                     w.WriteEndObject();
                 }

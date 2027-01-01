@@ -8,6 +8,10 @@ window.intuiMetraTasks = (function () {
     const kinds = { email: 'Email', ftp: 'Send to FTP', folder: 'Copy to a folder', printer: 'Print' };
     // As the server's rule: printing takes the PDFs, a web page goes only to folders.
     const takes = (kind, format) => kind === 'printer' ? format === 'pdf' : kind === 'folder' || format !== 'html';
+    // What a file calls a detail and its rows, until someone gives it other names: Items and Item.
+    const inXml = s => { const n = String(s).trim().replace(/[^\p{L}\p{N}_.-]+/gu, '_'); return /^[\p{L}_]/u.test(n) && !/^xml/i.test(n) ? n : '_' + n; };
+    const one = s => /ies$/i.test(s) ? s.replace(/ies$/i, m => m === 'IES' ? 'Y' : 'y') : /[^s]s$/i.test(s) ? s.slice(0, -1) : 'Row';
+    const level = d => ({ id: d.id, name: d.name, list: inXml(d.name), row: one(inXml(d.name)) });
     const whens = { always: 'Every time', rows: 'Only when there are rows', newRows: 'Only when there are new rows', changedRows: 'Only when there are new or changed rows' };
     const onlyNew = w => w === 'newRows' || w === 'changedRows';
     const safe = s => String(s || '').replace(/[\\/:*?"<>|{}]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
@@ -242,9 +246,6 @@ window.intuiMetraTasks = (function () {
         let outputs = t ? t.outputs.map(o => ({ ...o, auto: !o.fileName })) : [];
         // XML and JSON can hold each row's details (M68), under the names whoever reads the file expects.
         const shaped = o => o.source === 'explore' && ['xml', 'json'].includes(o.format);
-        const inXml = s => { const n = String(s).trim().replace(/[^\p{L}\p{N}_.-]+/gu, '_'); return /^[\p{L}_]/u.test(n) && !/^xml/i.test(n) ? n : '_' + n; };
-        const one = s => /ies$/i.test(s) ? s.replace(/ies$/i, m => m === 'IES' ? 'Y' : 'y') : /[^s]s$/i.test(s) ? s.slice(0, -1) : 'Row';
-        const level = d => ({ id: d.id, name: d.name, list: inXml(d.name), row: one(inXml(d.name)) });
         const below = (o, id) => { const gone = [id]; for (const x of gone) gone.push(...info.details.filter(d => d.parent === x).map(d => d.id)); return (o.levels || []).filter(l => !gone.includes(l.id)); };
         const first = () => { const o = { id: null, source: explore ? 'explore' : 'dashboard', ref: null, caption: null, format: explore ? info.exportType || 'xlsx' : 'pdf', nest: false, root: null, row: null, levels: [], auto: true }; o.fileName = usual(o); return o; };
         if (!outputs.length) outputs.push(first());
@@ -511,5 +512,5 @@ window.intuiMetraTasks = (function () {
         });
     }
 
-    return { open };
+    return { open, level };
 })();

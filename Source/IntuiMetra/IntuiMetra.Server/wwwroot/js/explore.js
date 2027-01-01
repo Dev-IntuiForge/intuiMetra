@@ -112,7 +112,7 @@
     // every row, without totals, and headed by the field names unless the layout has captions of its own.
     const exportTypes = { xlsx: 'Excel', csv: 'CSV', xml: 'XML', json: 'JSON' };
     const exportLabel = t => t === 'xlsx' ? 'Export to Excel' : `Export as ${exportTypes[t]}`;
-    const exportTip = t => t === 'xlsx' ? 'Export the main rows, or the pivot, as shown to Excel' : `Export every main row as ${exportTypes[t]}, as an automation task would`;
+    const exportTip = t => t === 'xlsx' ? 'Export the main rows, or the pivot, as shown to Excel' : t === 'csv' ? 'Export every main row as CSV, as an automation task would' : `Export every row, with its details inside it, as ${exportTypes[t]}`;
     $('status').addEventListener('mouseenter', e => { e.target.title = e.target.textContent; });   // often cut short
     let exporting = false;
     async function exportAs(type) {
@@ -125,11 +125,14 @@
         say(`Making the ${exportTypes[type]} file…`);
         try {
             const sql = mainLevel.sql, own = /@(DateRange|X|Y|CustomStartDate|CustomEndDate)\b/i.test(sql);
-            const r = await fetch('/api/explore/export', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ format: type, sql, dateColumn: own ? null : dateColumn || null, layout: layoutText() }) });
+            const run = (parts, parent = null) => parts.flatMap(p => [{ id: p.id, name: p.name, parent, links: p.links, sql: p.sql, ...names(p) }, ...run(p.parts, p.id)]);
+            const names = p => { const { list, row } = intuiMetraTasks.level(p); return { list, row }; };
+            const all = run(lastRun.parts), held = type === 'csv' ? [] : all;
+            const r = await fetch('/api/explore/export', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ format: type, sql, dateColumn: own ? null : dateColumn || null, layout: layoutText(), details: held }) });
             if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || `The server answered ${r.status}.`);
             const n = Number(r.headers.get('X-Rows')), name = `${(current?.name || 'Data Set').replace(/[\\/:*?"<>|]+/g, ' ').trim()}.${type}`;
             window.saveAs(await r.blob(), name);
-            say(`Exported ${name}: ${n.toLocaleString()} ${n === 1 ? 'row' : 'rows'}${results.mode === 'pivot' ? ' of the grid, not the pivot' : ''}${lastRun?.parts?.length ? ', without their details' : ''}.`);
+            say(`Exported ${name}: ${n.toLocaleString()} ${n === 1 ? 'row' : 'rows'}${results.mode === 'pivot' ? ' of the grid, not the pivot' : ''}${held.length ? `, with ${held.map(d => d.name).join(', ')}` : all.length ? ', without their details' : ''}.`);
         } catch (e) { say(`It couldn’t be exported as ${exportTypes[type]}. ${e.message}`); }
         exporting = false;
     }
@@ -298,7 +301,7 @@
     // What the grid opens each row to, with the SQL as it was run. One that isn't ready is left out, and those inside it.
     const partsOf = parent => children(parent).filter(d => d.columns && linked(d)).map(d => {
         const sql = d.sql, links = structuredClone(d.links);
-        return { id: d.id, name: d.name, view: d.view?.name, links, columns: d.columns, parts: partsOf(d.id),
+        return { id: d.id, name: d.name, view: d.view?.name, links, sql, columns: d.columns, parts: partsOf(d.id),
             load: values => call('POST', '/api/explore/run', { sql, maxRows: 1000, matches: links.map((l, i) => ({ column: l.to, value: String(values[i]) })) }) };
     });
 

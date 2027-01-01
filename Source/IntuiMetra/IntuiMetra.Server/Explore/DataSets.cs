@@ -112,18 +112,27 @@ public sealed class DataSets(CustomViewStore store, ExploreService explore)
     // ---- exporting (M75) ----
 
     /// <summary>What is on the page, as a CSV, XML or JSON file: made as an automation task makes one, so what another program
-    /// will be sent can be checked. The main rows, every one of them. Excel is made by the page itself, as shown.</summary>
-    public sealed record ExportRequest(string? Format, string? Sql, string? DateColumn, string? Layout);
+    /// will be sent can be checked. Every main row, with its details inside it in XML and JSON. Excel is made by the page itself, as shown.</summary>
+    public sealed record ExportRequest(string? Format, string? Sql, string? DateColumn, string? Layout, List<ExportDetail>? Details = null);
+    /// <summary>A detail as the page ran it, and what the file calls its list and each row.</summary>
+    public sealed record ExportDetail(string? Id, string? Name, string? Parent, List<DetailLink>? Links, string? Sql, string? List, string? Row);
 
     public (Stream File, int Rows) Export(ExportRequest req)
     {
         if (req.Format is not ("csv" or "xml" or "json")) throw new ExploreService.Problem("Choose CSV, XML or JSON.");
+        var held = req.Format == "csv" ? [] : req.Details ?? [];
+        if (held.Any(d => string.IsNullOrEmpty(d.Id) || d.Links is not { Count: > 0 } || string.IsNullOrWhiteSpace(d.Sql)) || held.DistinctBy(d => d.Id).Count() != held.Count)
+            throw new ExploreService.Problem("The details aren't complete. Run the Data Set again.");
+        var details = held.Select(d => new DataSetDetail(d.Id!, d.Name ?? "", "", string.IsNullOrEmpty(d.Parent) ? null : d.Parent, d.Links!)).ToList();
+        var output = new TaskOutput(null, "explore", null, null, req.Format, null, Levels: held.Select(d => new TaskLevel(d.Id, d.Name, d.List, d.Row)).ToList());
+        if (TaskList.LevelProblem(output, details) is { } bad) throw new ExploreService.Problem(bad);
         var file = new FileStream(Path.Combine(Path.GetTempPath(), $"intuimetra-{Guid.NewGuid():N}.tmp"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 65536, FileOptions.DeleteOnClose);
         try
         {
             using var at = explore.Begin();
             var rows = DetailRows.Rows(explore, at, new ExploreContent(req.Sql, null, DateColumn: string.IsNullOrWhiteSpace(req.DateColumn) ? null : req.DateColumn.Trim()), req.Layout);
-            rows.Write(new TaskOutput(null, "explore", null, null, req.Format, null), "", file);
+            DetailRows.Read(explore, at, rows, details, [output], req.Layout, held.ToDictionary(d => d.Id!, d => d.Sql!));
+            rows.Write(output, "", file);
             file.Position = 0;
             return (file, rows.Count);
         }

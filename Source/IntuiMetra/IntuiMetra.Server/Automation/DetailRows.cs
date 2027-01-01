@@ -22,17 +22,18 @@ public static class DetailRows
 
     private static InvalidOperationException TooMany(string what) => new($"{what} more than {ExploreService.FileRows:N0} rows. Narrow it down: a file is never cut short.");
 
-    /// <summary>Puts with the main rows whichever details the files hold.</summary>
-    public static void Read(ExploreService explore, ExploreService.Snapshot at, ExploreFiles main, IReadOnlyList<DataSetDetail> details, IReadOnlyList<TaskOutput> files, string? layout)
+    /// <summary>Puts with the main rows whichever details the files hold. Sql: what the page ran for each detail, by its id, which
+    /// may not be saved yet (M75); without it each is read from its view.</summary>
+    public static void Read(ExploreService explore, ExploreService.Snapshot at, ExploreFiles main, IReadOnlyList<DataSetDetail> details, IReadOnlyList<TaskOutput> files, string? layout, IReadOnlyDictionary<string, string>? sql = null)
     {
         var wanted = files.Where(o => o.Shaped).SelectMany(o => o.Levels ?? []).Select(l => l.Id).ToHashSet();
         var here = details.Where(d => wanted.Contains(d.Id)).ToList();
         if (here.Count == 0) return;
-        var own = explore.UdViews().ToDictionary(v => v.ViewName, v => v.Sql);
+        var own = sql is null ? explore.UdViews().ToDictionary(v => v.ViewName, v => v.Sql) : [];
         void Below(ExploreFiles above, string? parent) => above.Parts = here.Where(d => d.Parent == parent).Select(d =>
         {
             ExploreFiles.Part part;
-            try { part = One(explore, at, above, d, layout, own.GetValueOrDefault(d.View)); }
+            try { part = sql is null ? One(explore, at, above, d, layout, d.Query, own.GetValueOrDefault(d.View)) : One(explore, at, above, d, layout, sql[d.Id], sql[d.Id]); }
             catch (ExploreService.Problem ex) { throw new InvalidOperationException($"{d.Name}: {ex.Message}"); }
             catch (InvalidOperationException ex) { throw new InvalidOperationException($"{d.Name}: {ex.Message}"); }
             Below(part.Files, d.Id);
@@ -41,12 +42,12 @@ public static class DetailRows
         Below(main, null);
     }
 
-    private static ExploreFiles.Part One(ExploreService explore, ExploreService.Snapshot at, ExploreFiles above, DataSetDetail d, string? layout, string? sql)
+    private static ExploreFiles.Part One(ExploreService explore, ExploreService.Snapshot at, ExploreFiles above, DataSetDetail d, string? layout, string query, string? sql)
     {
         var from = d.Links.Select(l => above.Columns.FirstOrDefault(f => f.Name == l.From) ?? throw new InvalidOperationException($"it's linked by {l.From}, which the rows above it no longer have.")).ToList();
         var parents = above.Rows.Where(r => from.All(f => r[f.At] is not null)).ToList();   // nothing belongs to nothing
         var among = d.Links.Select((l, i) => new ExploreService.Among(l.To, parents.Select(r => Number(ExploreFiles.Plain(r[from[i].At]), from[i].Type)).ToHashSet())).ToList();
-        var data = parents.Count == 0 ? explore.Run(d.Query, 0, within: at) : explore.Run(d.Query, forFile: true, among: among, within: at);
+        var data = parents.Count == 0 ? explore.Run(query, 0, within: at) : explore.Run(query, forFile: true, among: among, within: at);
         if (data.Truncated) throw TooMany("it has");
         var to = d.Links.Select(l => data.Columns.ToList().FindIndex(c => c.Name == l.To) is >= 0 and var i ? i : throw new InvalidOperationException($"it's linked by {l.To}, which it no longer has.")).ToList();
 
