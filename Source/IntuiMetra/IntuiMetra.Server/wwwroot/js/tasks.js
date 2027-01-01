@@ -246,7 +246,7 @@ window.intuiMetraTasks = (function () {
         const one = s => /ies$/i.test(s) ? s.replace(/ies$/i, m => m === 'IES' ? 'Y' : 'y') : /[^s]s$/i.test(s) ? s.slice(0, -1) : 'Row';
         const level = d => ({ id: d.id, name: d.name, list: inXml(d.name), row: one(inXml(d.name)) });
         const below = (o, id) => { const gone = [id]; for (const x of gone) gone.push(...info.details.filter(d => d.parent === x).map(d => d.id)); return (o.levels || []).filter(l => !gone.includes(l.id)); };
-        const first = () => { const o = { id: null, source: explore ? 'explore' : 'dashboard', ref: null, caption: null, format: explore ? 'xlsx' : 'pdf', nest: false, root: null, row: null, levels: [], auto: true }; o.fileName = usual(o); return o; };
+        const first = () => { const o = { id: null, source: explore ? 'explore' : 'dashboard', ref: null, caption: null, format: explore ? info.exportType || 'xlsx' : 'pdf', nest: false, root: null, row: null, levels: [], auto: true }; o.fileName = usual(o); return o; };
         if (!outputs.length) outputs.push(first());
 
         let steps = t ? t.steps.map(s => ({ ...s })) : [];

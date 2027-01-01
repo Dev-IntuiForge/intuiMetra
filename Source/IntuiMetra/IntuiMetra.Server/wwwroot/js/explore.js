@@ -12,6 +12,7 @@
     let current = null;          // the open Data Set, as a Custom View: { code, name, folder, owners }
     let main = null;             // its view: { name, own, readOnly, description, usedBy }; null when the SQL stays in the Data Set
     let layouts = [], layoutId = null, defaultLayout = null;
+    let exportType = 'xlsx';     // what Export makes, and a new task's file starts as (M75)
     let dateColumn = '';         // what the dates apply to
     let lastRun = null;          // { result, partial }: partial when only the selected SQL was run
     let details = [];            // { id, name, parent ('' = the main rows), links: [{ from, to }], view, session, columns, sql }
@@ -107,9 +108,55 @@
     }
     $('modeGrid').addEventListener('click', () => showMode('grid'));
     $('modePivot').addEventListener('click', () => { showMode('pivot'); if (lastRun?.parts?.length) $('status').textContent = 'The pivot uses the main rows only, without their details.'; });
-    $('cmdExport').addEventListener('click', () => { if (!lastRun) return;
-        results.exportExcel(current?.name || 'Data Set');
+    // Excel is the grid or pivot as shown. The others are made on the server, as an automation task makes them (M75):
+    // every row, without totals, and headed by the field names unless the layout has captions of its own.
+    const exportTypes = { xlsx: 'Excel', csv: 'CSV', xml: 'XML', json: 'JSON' };
+    const exportLabel = t => t === 'xlsx' ? 'Export to Excel' : `Export as ${exportTypes[t]}`;
+    const exportTip = t => t === 'xlsx' ? 'Export the main rows, or the pivot, as shown to Excel' : `Export every main row as ${exportTypes[t]}, as an automation task would`;
+    $('status').addEventListener('mouseenter', e => { e.target.title = e.target.textContent; });   // often cut short
+    let exporting = false;
+    async function exportAs(type) {
+        const say = text => { $('status').textContent = text; };
+        if (!lastRun) { say('Run it first, then export its rows.'); return; }
+        if (type === 'xlsx') { results.exportExcel(current?.name || 'Data Set'); return; }
+        if (lastRun.partial) { say(`Only part of the SQL was run. Run all of it, then export as ${exportTypes[type]}.`); return; }
+        if (exporting) return;
+        exporting = true;
+        say(`Making the ${exportTypes[type]} file…`);
+        try {
+            const sql = mainLevel.sql, own = /@(DateRange|X|Y|CustomStartDate|CustomEndDate)\b/i.test(sql);
+            const r = await fetch('/api/explore/export', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ format: type, sql, dateColumn: own ? null : dateColumn || null, layout: layoutText() }) });
+            if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || `The server answered ${r.status}.`);
+            const n = Number(r.headers.get('X-Rows')), name = `${(current?.name || 'Data Set').replace(/[\\/:*?"<>|]+/g, ' ').trim()}.${type}`;
+            window.saveAs(await r.blob(), name);
+            say(`Exported ${name}: ${n.toLocaleString()} ${n === 1 ? 'row' : 'rows'}${results.mode === 'pivot' ? ' of the grid, not the pivot' : ''}${lastRun?.parts?.length ? ', without their details' : ''}.`);
+        } catch (e) { say(`It couldn’t be exported as ${exportTypes[type]}. ${e.message}`); }
+        exporting = false;
+    }
+    $('cmdExport').addEventListener('click', () => exportAs(exportType));
+    const exportMenuEl = document.createElement('div');
+    document.body.append(exportMenuEl);
+    const exportMenu = new DevExpress.ui.dxContextMenu(exportMenuEl, { items: [], onItemClick: e => e.itemData.action?.() });
+    $('cmdExportAs').addEventListener('click', () => {
+        const locked = !current || current.isEditable === false;
+        exportMenu.option('items', [
+            ...Object.keys(exportTypes).map(t => ({ text: exportLabel(t), disabled: !lastRun, action: () => exportAs(t) })),
+            { text: !current ? 'Default type (save the Data Set first)' : locked ? 'Default type (this Data Set is read-only)' : 'Default type', beginGroup: true, disabled: locked,
+                items: Object.keys(exportTypes).map(t => ({ text: exportTypes[t], icon: t === exportType ? 'check' : 'blank', action: async () => {
+                    try {
+                        await call('PUT', `/api/explore/cv/${encodeURIComponent(current.code)}/export-type`, { type: t });
+                        exportType = t;
+                        showExport();
+                        $('status').textContent = `${current.name}: ${exportTypes[t]} is now its default export type, and what a new automation task starts with.`;
+                    } catch (e) { $('status').textContent = e.message; }
+                } })) },
+        ]);
+        exportMenu.option('target', $('cmdExportAs'));
+        exportMenu.option('position', { my: 'left top', at: 'left bottom', of: $('cmdExport') });
+        exportMenu.show();
     });
+    const showExport = () => { $('cmdExport').textContent = exportLabel(exportType); $('cmdExport').title = exportTip(exportType); };
+    showExport();
     $('cmdResetLayout').addEventListener('click', () => { if (lastRun) { results.show(lastRun.result, null, false, lastRun.parts); showMode('grid'); note(''); markLayout(); } });
 
     // ---- the SQL, hidden until it's wanted ----
@@ -522,13 +569,14 @@
         pick.value = layoutId ?? '';
         pick.disabled = layouts.length < 2;
         $('cmdLayouts').disabled = !current || locked;
+        showExport();
         showDates();
         showLevels();
     }
 
     // What was saved, without touching the editor or the results.
     function take(r) {
-        current = r.view; main = r.main; layouts = r.layouts; defaultLayout = r.defaultLayout;
+        current = r.view; main = r.main; layouts = r.layouts; defaultLayout = r.defaultLayout; exportType = r.exportType || 'xlsx';
         if (!layouts.some(l => l.id === layoutId)) layoutId = defaultLayout;
         for (const x of r.details || []) { const d = details.find(y => y.id === x.id); if (d) d.view = x.view; }
         showCurrent();
@@ -575,7 +623,7 @@
     }
 
     function startNew(sql) {
-        current = main = lastRun = null; layouts = []; layoutId = defaultLayout = null; dateColumn = '';
+        current = main = lastRun = null; layouts = []; layoutId = defaultLayout = null; dateColumn = ''; exportType = 'xlsx';
         pendingLayout = null; pendingSaved = false; period = { ...FIRST_DATES };
         level = ''; editor.setSession(mainLevel.session);
         showSql(!sql);   // nothing to run yet: it has to be written

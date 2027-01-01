@@ -114,7 +114,7 @@ public sealed class ExploreFiles
 
     private static ExploreFiles Fit(List<Field> fields, IReadOnlyList<object?[]> data, JsonElement grid, string? document)
     {
-        if (Text(grid, "searchText") is { Length: > 0 }) throw new InvalidOperationException("The layout was saved with something in its search box, which a task can't follow. Clear it or use a filter, and save the layout again.");
+        if (Text(grid, "searchText") is { Length: > 0 }) throw new InvalidOperationException("The layout has something in its search box, which only Excel exported from the page can follow. Clear it or use a filter. For a task, then save the layout.");
         var states = grid.TryGetProperty("columns", out var cs) && cs.ValueKind == JsonValueKind.Array
             ? cs.EnumerateArray().Where(c => Text(c, "dataField") is not null).GroupBy(c => Text(c, "dataField")!).ToDictionary(x => x.Key, x => x.First()) : [];
         int? Number(Field f, string name) => states.TryGetValue(f.Name, out var s) && s.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : null;
@@ -178,7 +178,7 @@ public sealed class ExploreFiles
     }
 
     private static Exception CantFilter(string what) =>
-        new InvalidOperationException($"The layout's saved filter uses {what}, which a task can't follow yet. Change the filter, or put it in the SQL, and save it again.");
+        new InvalidOperationException($"The layout's filter uses {what}, which only Excel exported from the page can follow. Change the filter, or put it in the SQL. For a task, then save the layout.");
 
     private static Func<object?[], bool> Filter(JsonElement e, Dictionary<string, Field> fields)
     {

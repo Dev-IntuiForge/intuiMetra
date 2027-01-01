@@ -464,6 +464,12 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **Excel from the page includes the totals.** Scheduled files hold rows only, as before. V5 could add grand totals to an export, so the import may need that (§5.14).
 - **Tested** on 544 sample sale lines against PostgreSQL: margin 56.51% in all (a plain average gives 57.69%), and the same for each brand; filters, the round trip through a saved layout, a lost column, and 19 formulas, good and bad. Not tested: inside Central's own window. Pivots and details keep the totals they had.
 
+**Export types (M75, Jeff 2027-01-01; built).** *Export* on the page makes Excel, CSV, XML or JSON, and the Data Set has a default type.
+- **Excel** is made by the page, as before: the grid or pivot as shown, with captions and totals.
+- **CSV, XML and JSON** are made on the server by the code that makes a task's files, so the page shows what another program will be sent: every main row, not just the number shown, without totals, headed by the field names unless the layout has captions of its own. Details and nesting are chosen in a task, so they are left out here and the page says so.
+- **Default type:** what the button makes, and what a new automation task's file starts as. Saved with the Data Set at once, for all its layouts, and kept by *Save as* and packages. Tasks already made don't change.
+- **Kept in** `layout_json` as `exportType`, only when it isn't Excel. No database change.
+
 ### 4.10 The field picker: results from a canned query (M54, Jeff 2026-12-22; first slice built the same day)
 
 **Built so far, as *Build your own…* (Jeff: BYO) on the designer's top bar:** Daily sales, Stock on hand and Negative stock, plus any `ud_` view; two lists with captions, summaries, visible, reordering and drill-down; result a grid. Pivots and charts followed the same day (§5.1b). **Not built:** the document views, Explore, dates and translations. The tables and their contents are in `Database/field_picker.sql`, which can be run by itself on an existing database.

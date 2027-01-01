@@ -42,6 +42,9 @@ html[data-im-tone="dark"] .ex-node .ex-own { color: #8fb4ff; }
 .ex-toggle { display: inline-flex; border: 1px solid var(--im-border); border-radius: 4px; overflow: hidden; }
 .ex-toggle button { height: 26px; padding: 0 12px; border: 0; background: var(--im-input-bg); color: var(--im-fg); font: inherit; cursor: pointer; }
 .ex-toggle button[aria-pressed="true"] { background: var(--im-primary); color: var(--im-primary-fg); }
+.ex-two { display: inline-flex; }
+.ex-two .ex-btn:first-child { border-radius: 4px 0 0 4px; }
+.ex-two .ex-btn:last-child { border-radius: 0 4px 4px 0; border-left: 0; padding: 0 8px; }
 .ex-results { flex: 1; min-height: 0; padding: 0 10px 10px; }
 .ex-empty { position: absolute; left: 0; right: 0; bottom: 40%; text-align: center; color: var(--im-muted); pointer-events: none; }
 .ex-empty[hidden] { display: none; }

@@ -9,7 +9,7 @@ public sealed record DataSetLayout(int Id, string Name, string? Layout);
 
 /// <summary>
 /// A Data Set's named layouts (M68, §4.9a), kept together in layout_json. An id is never used again, so a task
-/// keeps pointing at the right one. What was saved before there were names is the one layout, called Default.
+/// keeps pointing at the right one. Beside them, the type it is usually exported as (M75). What was saved before there were names is the one layout, called Default.
 /// </summary>
 public sealed class DataSetLayouts
 {
@@ -18,6 +18,10 @@ public sealed class DataSetLayouts
     private readonly List<DataSetLayout> _all = [];
     public IReadOnlyList<DataSetLayout> All => _all;
     public int DefaultId { get; private set; } = 1;
+    /// <summary>What the page can export.</summary>
+    public static readonly string[] ExportTypes = ["xlsx", "csv", "xml", "json"];
+    /// <summary>What Export on the page makes, and what a new task's file starts as. Shared by all the layouts.</summary>
+    public string ExportType { get; private set; } = ExportTypes[0];
     public DataSetLayout Default => _all.First(l => l.Id == DefaultId);
     public DataSetLayout? Get(int id) => _all.FirstOrDefault(l => l.Id == id);
     public DataSetLayout? Named(string? name) => _all.FirstOrDefault(l => string.Equals(l.Name, name?.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -35,6 +39,7 @@ public sealed class DataSetLayouts
             if (d._all.Count > 0)
             {
                 d._next = Math.Max((int?)o["nextId"] ?? 1, d._all.Max(l => l.Id) + 1);
+                if (o["exportType"]?.ToString() is { } type && ExportTypes.Contains(type)) d.ExportType = type;
                 d.DefaultId = (int?)o["default"] is { } def && d.Get(def) is not null ? def : d._all[0].Id;
                 return d;
             }
@@ -44,11 +49,13 @@ public sealed class DataSetLayouts
         return d;
     }
 
-    public override string ToString() => new JsonObject
+    public override string ToString()
     {
-        ["nextId"] = _next, ["default"] = DefaultId,
-        ["layouts"] = new JsonArray([.. _all.Select(l => (JsonNode)new JsonObject { ["id"] = l.Id, ["name"] = l.Name, ["layout"] = Parse(l.Layout) })]),
-    }.ToJsonString();
+        var o = new JsonObject { ["nextId"] = _next, ["default"] = DefaultId };
+        if (ExportType != ExportTypes[0]) o["exportType"] = ExportType;   // only when chosen, so a package's contents don't look changed
+        o["layouts"] = new JsonArray([.. _all.Select(l => (JsonNode)new JsonObject { ["id"] = l.Id, ["name"] = l.Name, ["layout"] = Parse(l.Layout) })]);
+        return o.ToJsonString();
+    }
 
     private static JsonNode? Parse(string? layout)
     {
@@ -80,6 +87,8 @@ public sealed class DataSetLayouts
         if (at < 0) throw Gone;
         _all[at] = _all[at] with { Name = Free(name, id) };
     }
+
+    public void SetExportType(string? type) => ExportType = ExportTypes.Contains(type) ? type! : throw new ExploreService.Problem("A Data Set can be exported as Excel, CSV, XML or JSON.");
 
     public void MakeDefault(int id) => DefaultId = Get(id)?.Id ?? throw Gone;
 

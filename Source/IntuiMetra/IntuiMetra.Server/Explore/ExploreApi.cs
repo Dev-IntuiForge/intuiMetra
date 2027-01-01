@@ -17,6 +17,8 @@ public static class ExploreApi
     public sealed record ShowRequest(bool Show);
     public sealed record LayoutRequest(string? Name, string? Layout, bool MakeDefault = false);
 
+    public sealed record ExportTypeRequest(string? Type);
+
     public static void Map(WebApplication app)
     {
         var g = app.MapGroup("/api/explore");   // PortGate admits Central designers only
@@ -38,6 +40,20 @@ public static class ExploreApi
         }
 
         g.MapPost("/run", (RunRequest req, ExploreService x) => Do(() => x.Run(req.Sql, req.MaxRows, req.Period, dateColumn: req.DateColumn, matches: req.Matches)));
+        // The rows on the page as a CSV, XML or JSON file (M75). X-Rows: how many.
+        g.MapPost("/export", (DataSets.ExportRequest req, HttpContext http, DataSets sets) =>
+        {
+            IResult? file = null;
+            var refused = Do(() =>
+            {
+                var (made, rows) = sets.Export(req);
+                http.Response.Headers["X-Rows"] = rows.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                file = Results.File(made, "application/octet-stream");
+                return null;
+            });
+            return file ?? refused;
+        });
+        g.MapPut("/cv/{code}/export-type", (string code, ExportTypeRequest req, DataSets sets) => Do(() => { sets.SetExportType(code, req.Type); return null; }));
         g.MapGet("/catalog", (ExploreService x) => Results.Ok(x.Catalog()));
 
         // The site's own views, report.ud_* (names without the prefix) and report.det_*.

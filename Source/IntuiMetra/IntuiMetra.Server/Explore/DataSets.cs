@@ -36,7 +36,7 @@ public sealed class DataSets(CustomViewStore store, ExploreService explore)
             view = v, sql = own?.Sql ?? saved.Query, dateColumn = saved.DateColumn,
             main = saved.MainView is null ? null : new { name = saved.MainView, own = own is not null, readOnly = own?.ReadOnly ?? true, description = own?.Description,
                 usedBy = UsedBy(saved.MainView, v.Code, mine) },
-            layouts = layouts.All, defaultLayout = layouts.DefaultId,
+            layouts = layouts.All, defaultLayout = layouts.DefaultId, exportType = layouts.ExportType,
             details = saved.DetailList.Select(d =>
             {
                 var kept = views.FirstOrDefault(x => x.ViewName == d.View);
@@ -108,6 +108,35 @@ public sealed class DataSets(CustomViewStore store, ExploreService explore)
         if (gone.Count + kept.Count == 0) return null;
         return string.Join(" ", (gone.Count == 0 ? [] : new[] { $"Its view{(gone.Count == 1 ? "" : "s")} {string.Join(", ", gone)} {(gone.Count == 1 ? "was" : "were")} deleted too." }).Concat(kept));
     }
+
+    // ---- exporting (M75) ----
+
+    /// <summary>What is on the page, as a CSV, XML or JSON file: made as an automation task makes one, so what another program
+    /// will be sent can be checked. The main rows, every one of them. Excel is made by the page itself, as shown.</summary>
+    public sealed record ExportRequest(string? Format, string? Sql, string? DateColumn, string? Layout);
+
+    public (Stream File, int Rows) Export(ExportRequest req)
+    {
+        if (req.Format is not ("csv" or "xml" or "json")) throw new ExploreService.Problem("Choose CSV, XML or JSON.");
+        var file = new FileStream(Path.Combine(Path.GetTempPath(), $"intuimetra-{Guid.NewGuid():N}.tmp"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 65536, FileOptions.DeleteOnClose);
+        try
+        {
+            using var at = explore.Begin();
+            var rows = DetailRows.Rows(explore, at, new ExploreContent(req.Sql, null, DateColumn: string.IsNullOrWhiteSpace(req.DateColumn) ? null : req.DateColumn.Trim()), req.Layout);
+            rows.Write(new TaskOutput(null, "explore", null, null, req.Format, null), "", file);
+            file.Position = 0;
+            return (file, rows.Count);
+        }
+        catch (Exception ex)
+        {
+            file.Dispose();
+            if (ex is InvalidOperationException) throw new ExploreService.Problem(ex.Message);
+            throw;
+        }
+    }
+
+    public void SetExportType(string code, string? type) =>
+        store.EditExplore(Find(code).Code, now => { var l = now.Layouts; l.SetExportType(type); return now with { Layout = l.ToString() }; });
 
     // ---- layouts ----
 
