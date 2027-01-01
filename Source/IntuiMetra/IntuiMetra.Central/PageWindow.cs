@@ -4,7 +4,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 namespace IntuiMetra.Central;
 
-/// <summary>A server page in a Central window: Options (M39), Data Sets (M48) and Packages (M34). The page's
+/// <summary>A server page in a Central window: Options (M39), Data Sets (M48), Packages (M34) and Translations (M73). The page's
 /// Close button closes the window.</summary>
 public sealed class PageWindow : Form
 {
@@ -40,6 +40,9 @@ public sealed class PageWindow : Form
 
     /// <summary>Packages (M34): install, export and the installed list.</summary>
     public static PageWindow Packages(CentralApi api) => new(api, "Packages", "packages");
+
+    /// <summary>Translations (M73): column captions and the site's other words.</summary>
+    public static PageWindow Translations(CentralApi api) => new(api, "Translations", "translations");
 
     private async Task StartAsync()
     {

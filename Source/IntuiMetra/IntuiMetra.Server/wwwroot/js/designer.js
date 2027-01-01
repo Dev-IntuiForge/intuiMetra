@@ -176,6 +176,11 @@ window.intuiMetraDesigner = (function () {
 
     function build(control, toolbox) {
         const f = window.intuiMetraFile, undo = control.findExtension('undoRedo');
+        // Right-click an element: its fields' captions (M73).
+        control.findExtension('viewerApi')?.on('itemWidgetCreated', e => {
+            const el = e.getWidget?.()?.element?.(), node = el?.get ? el.get(0) : el;
+            node?.addEventListener('contextmenu', x => { if (window.intuiMetraElement.captionMenu(control, e.itemName, x)) { x.preventDefault(); x.stopPropagation(); } }, true);   // before the grid's own menu
+        });
         const selected = () => control._actualLayoutController()?.selectedDashboardItem() || null;
         const panel = id => () => {
             const item = toolbox.menuItems().find(m => m.id === id);

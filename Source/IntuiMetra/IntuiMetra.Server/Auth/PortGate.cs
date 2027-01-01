@@ -15,9 +15,9 @@ public static class PortGate
 {
     /// <summary>Central's pages and APIs: on the admin port only.</summary>
     private static readonly string[] AdminOnly =
-        ["/design", "/api/designer", "/explore", "/api/explore", "/api/picker", "/options", "/automation", "/packages", "/api/packages", "/api/tasks", "/api/manage", "/api/automation", "/api/admin"];
+        ["/design", "/api/designer", "/explore", "/api/explore", "/api/picker", "/translations", "/api/translations", "/options", "/automation", "/packages", "/api/packages", "/api/tasks", "/api/manage", "/api/automation", "/api/admin"];
     /// <summary>Of those, the ones a person uses in Central's windows: a signed-in designer too.</summary>
-    private static readonly string[] Designers = ["/design", "/api/designer", "/explore", "/api/explore", "/api/picker", "/options", "/automation", "/packages", "/api/packages", "/api/tasks"];
+    private static readonly string[] Designers = ["/design", "/api/designer", "/explore", "/api/explore", "/api/picker", "/translations", "/api/translations", "/options", "/automation", "/packages", "/api/packages", "/api/tasks"];
     /// <summary>The schedule window is a program of its own, so its page has the sign-in form when nobody is signed in.</summary>
     private const string SchedulePage = "/automation";
     private const string LocalKeyPath = "/api/admin/localkey";

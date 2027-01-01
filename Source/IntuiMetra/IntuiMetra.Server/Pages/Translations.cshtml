@@ -1,0 +1,25 @@
+@page "/translations"
+@* Translations (M73, §4.8): the site's words for things, one type at a time. In an IntuiMetra Central window. *@
+@{ ViewData["ImSurface"] = IntuiMetra.Server.Appearance.Surface.Designer; }
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>Translations — IntuiMetra Central</title>
+    <partial name="_DashboardHead" />
+    <link rel="stylesheet" href="/css/packages.css" asp-append-version="true" />
+    <link rel="stylesheet" href="/css/translations.css" asp-append-version="true" />
+</head>
+<body>
+<div class="pk">
+    <header class="pk-bar">
+        <h1>Translations</h1>
+        <label class="tr-type">Type <select id="type"><option value="column">Column captions</option><option value="">General</option></select></label>
+        <span class="pk-hint" id="hint"></span>
+        <button type="button" class="pk-button" id="close">Close</button>
+    </header>
+    <main class="tr-main"><div id="grid"></div></main>
+</div>
+<script src="/js/translations.js" asp-append-version="true"></script>
+</body>
+</html>

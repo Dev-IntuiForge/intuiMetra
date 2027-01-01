@@ -45,9 +45,10 @@
 .im-pick-row.im-on { background: var(--im-hover); }
 .im-pick-row > input[type=checkbox] { margin: 0; }
 .im-pick-grip { cursor: grab; color: var(--im-muted); touch-action: none; }
-.im-pick-default { grid-column: 3 / -1; display: flex; align-items: center; gap: 6px; color: var(--im-label); font-size: 12px; }
-.im-pick-default input { margin: 0; }
-.im-pick-default[hidden] { display: none; }
+.im-pick-cap { display: flex; min-width: 0; }
+.im-pick-cap input { flex: 1; min-width: 0; }
+.im-pick-caps { width: 22px; padding: 0; border: 0; background: none; color: var(--im-muted); cursor: pointer; }
+.im-pick-caps:hover { color: var(--im-fg); }
 .im-pick-drill { display: flex; align-items: baseline; gap: 6px; color: var(--im-label); }
 .im-pick .im-pick-none { margin: 0; padding: 14px; color: var(--im-muted); text-align: center; }
 .im-pick-drill[hidden] { display: none; }

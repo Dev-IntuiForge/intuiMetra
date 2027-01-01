@@ -6,11 +6,11 @@ namespace IntuiMetra.Server.Picker;
 
 /// <summary>
 /// The field picker (M54, §4.10): the canned queries an unskilled user chooses from, their fields in
-/// plain words, and the default captions a user saves. The page builds the data source and grid; this
+/// plain words. The page builds the data source and grid; this
 /// only describes what there is. Canned queries are rows in metra.canned_query over a report view; the
 /// site's own ud_ views are offered too, described from their columns.
 /// </summary>
-public sealed class PickerService(ServerSettings settings, ScopeService scope)
+public sealed class PickerService(ServerSettings settings, ScopeService scope, Storage.Captions defaults)
 {
     public const string OwnFolder = "My views";
 
@@ -18,7 +18,6 @@ public sealed class PickerService(ServerSettings settings, ScopeService scope)
     /// <summary>Caption is null when no default is set: the page falls back to the field name.</summary>
     public sealed record Field(string Name, string? Caption, string? Description, string? Group, string Role, string Type, string? Format, string Summary);
     public sealed record Query(string Code, string Name, string? Folder, string? Description, string View, Condition? Filter, IReadOnlyList<Field> Fields);
-    public sealed record NewCaption(string? Column, string? Caption);
 
     private sealed record ViewColumn(string Name, string Type, string? Comment);
     private sealed record FieldInfo(string? Group, string Role, string? Format, string Summary, int Order);
@@ -44,10 +43,7 @@ public sealed class PickerService(ServerSettings settings, ScopeService scope)
                     details[(r.GetString(0), r.GetString(1))] = new FieldInfo(Text(r, 2), r.GetString(3), Text(r, 4), r.GetString(5), r.GetInt32(6));
 
             // The default language only, so far. A caption for this view wins over one for every view.
-            var captions = new Dictionary<(string View, string Column), string>();
-            using (var cmd = new NpgsqlCommand("SELECT coalesce(view_name, ''), column_name, caption FROM metra.column_caption WHERE language_code IS NULL", c))
-            using (var r = cmd.ExecuteReader())
-                while (r.Read()) captions[(r.GetString(0), r.GetString(1))] = r.GetString(2);
+            var captions = defaults.All().ToDictionary(x => (View: x.View ?? "", x.Column), x => x.Text);
 
             IReadOnlyList<Field> Fields(string view) => views[view].Columns
                 .Select((col, i) =>
@@ -89,35 +85,6 @@ public sealed class PickerService(ServerSettings settings, ScopeService scope)
             throw new ExploreService.Problem("The field picker's tables aren't in this database yet. Run Database/field_picker.sql, then try again.", 503);
         }
         return list;
-    }
-
-    /// <summary>Saves default captions by field name, for every view (Jeff: against the field name).
-    /// They fill a caption in the next time the field is picked, and the viewer and Data Sets use them wherever a field has none of its own (M37); nothing saved changes.</summary>
-    public void SaveCaptions(IReadOnlyList<NewCaption>? captions, string? by)
-    {
-        if (captions is not { Count: > 0 }) return;
-        var known = Views().Values.SelectMany(v => v.Columns).Select(x => x.Name).ToHashSet();
-        foreach (var x in captions)
-        {
-            if (string.IsNullOrWhiteSpace(x.Column) || !known.Contains(x.Column)) throw new ExploreService.Problem($"There is no field called “{x.Column}”.");
-            if (string.IsNullOrWhiteSpace(x.Caption)) throw new ExploreService.Problem($"Enter a caption for “{x.Column}”.");
-            if (x.Caption.Trim().Length > 100) throw new ExploreService.Problem("A caption can be up to 100 characters.");
-        }
-        using var c = Metadata();
-        using var tx = c.BeginTransaction();
-        foreach (var x in captions)
-        {
-            using var cmd = new NpgsqlCommand("""
-                INSERT INTO metra.column_caption (column_name, caption, modified_by) VALUES ($1, $2, $3)
-                ON CONFLICT (column_name, view_name, language_code)
-                DO UPDATE SET caption = EXCLUDED.caption, modified_by = EXCLUDED.modified_by, modified_local = localtimestamp(0)
-                """, c, tx);
-            cmd.Parameters.AddWithValue(x.Column!);
-            cmd.Parameters.AddWithValue(x.Caption!.Trim());
-            cmd.Parameters.AddWithValue((object?)by ?? DBNull.Value);
-            cmd.ExecuteNonQuery();
-        }
-        tx.Commit();
     }
 
     /// <summary>The report views the dashboard login can read.</summary>

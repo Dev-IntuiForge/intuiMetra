@@ -84,6 +84,7 @@ builder.Services.AddRazorPages(o => o.Conventions.AddPageRoute("/Index", "view/{
 builder.Services.AddSingleton<ServerSettings>(DatabasePasswords.Apply(ServerSettings.From(builder.Configuration), builder.Configuration, startupLog.CreateLogger("IntuiMetra.Server.Hosting.DatabasePasswords")));
 builder.Services.AddSingleton<CustomViewStore>();
 builder.Services.AddSingleton<Captions>();
+builder.Services.AddSingleton<IntuiMetra.Server.Translations.TranslationStore>();
 // Appearance (M38): themes found in wwwroot/lib, the site's theme and custom CSS.
 builder.Services.AddSingleton<IntuiMetra.Server.Appearance.ThemeCatalog>();
 builder.Services.AddSingleton<IntuiMetra.Server.Appearance.AppearanceStore>();
@@ -171,6 +172,7 @@ IntuiMetra.Server.Auth.SessionApi.Map(app);
 IntuiMetra.Server.Auth.UserAdminApi.Map(app);
 IntuiMetra.Server.Explore.ExploreApi.Map(app);
 IntuiMetra.Server.Picker.PickerApi.Map(app);
+IntuiMetra.Server.Translations.TranslationApi.Map(app);
 IntuiMetra.Server.Packages.PackageApi.Map(app);
 IntuiMetra.Server.Licensing.LicenceApi.Map(app);
 

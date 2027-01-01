@@ -215,18 +215,19 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 ### 4.8 Default field captions from a translation table (M37, idea 2026-12-19)
 
 **Jeff:** a translation table for columns, so a default translation is applied as the field caption in a dashboard. Today a field dropped onto an item is captioned with its column name (`net_sales`), and every designer retypes the same captions in every Custom View. **Recommended:**
-- **A table, `metra.column_caption`:**
-  - `column_name`: the column as a data source returns it (a view column or an alias);
-  - `view_name`: optional. Blank means the caption applies to that column in any view; a view-specific row wins;
-  - `language_code`: blank is the default caption; other rows are translations;
-  - `caption`.
-  - Unique on (view, column, language). Calculated fields can have captions too, by their name.
+- **A table, `metra.translation` (M73, replaces `metra.column_caption`),** with one row per translation:
+  - `type`: blank for general translations, `column` for column captions (Jeff);
+  - `source`: the words translated. For a caption, the column as a data source returns it (a view column, an alias or a calculated field);
+  - `view_name`: captions only, optional. Blank means any view; a view's own default wins;
+  - `text`: the translation or caption;
+  - `is_default`: **a column can have several captions, and at most one is its default (Jeff).** The database enforces this, per column and view.
+  - **Other languages** have no place yet. The likely form is a second table with each row's text in other languages, so every alternative caption has its own Spanish.
 - **Which caption a field gets,** first match wins:
   1. A caption typed in the designer. It is saved in the dashboard XML (the dimension's or measure's `Name`) and always wins.
   2. The view's column in the user's language.
   3. The column, any view, in the user's language.
   4. The same two in the default language.
-  5. The column name, as DevExpress shows it today.
+  5. The column name (Jeff: an undefined caption is the field name).
 - **Applied when the dashboard is loaded, not stored in it.** The server's dashboard storage fills in `Name` for every binding that has none, from the table, before DevExpress sees the XML. So:
   - changing a caption in the table changes it in every Custom View at once;
   - each user sees captions in their own language;
@@ -234,8 +235,8 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **The designer could show the default captions too,** so the design looks like the result. When it saves, the server would remove any `Name` that still equals the default it filled in, so default captions don't become typed captions. **Not built:** the designer shows field names for now. *Edit element* treats any caption it finds as typed, so filled-in defaults would end up saved; it has to tell the two apart first.
 - **Where the captions come from:**
   - IntuiForge ships default captions, with translations, for the standard reporting views. Like IntuiPay's translations, an update adds missing rows and never changes a site's own edits.
-  - The field picker saves them as people work (*Set as default caption*, §4.10).
-  - Central gets a *Captions* screen to edit them and add translations.
+  - People add them as they work, from the caption menu (below).
+  - Central's *Translations* screen (below).
   - A Custom View package (§5.6) can carry captions for the views and custom columns it brings.
 - **Translations in SQL are written in, not resolved at run time (Jeff, 2026-12-19).** When SQL is written, by a person, the query builder or an AI agent, the caption table supplies the alias, and the SQL says it plainly: `SELECT location AS store`, where *Store* is the site's translation of *Location*. There is no marker and no rewriting of the dashboard XML before it runs: FQ360 resolved its SQL macros that way, and it is not repeated here. The SQL in a dashboard is exactly what runs.
   - The benefit: data source fields, calculated columns and exported or output file headers (§6.6) carry the site's own words with no extra step.
@@ -248,13 +249,22 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **Related:** D80 already has `metra.custom_field_label` for custom field captions. Whether that merges into this table is open (O-M14).
 - **Languages (Jeff, 2026-12-23):** Spanish comes first for IntuiMetra's own wording. German and Japanese are the other two, as in FQ360, which used DevExpress's own translations only. DevExpress supplies all three for the dashboard's server side (`DevExpress.Dashboard.Core.es`, `.de`, `.ja`) and for DevExtreme; the browser side of the dashboard needs its own message files. Not built.
 - **Date and number formats (built 2026-12-23):** dashboards follow the browser's language, as Explore and Automation did; before, they were always US. Exports made by the server use the server's own Windows format. Once a user has a language setting, both should take it from there.
-- **Built (2026-12-22):** the table, IntuiMetra's default captions for `sales_daily` and `on_hand`, and saving a default from the field picker (§4.10). Translations and the *Captions* screen aren't built.
+- **Built (2026-12-22):** the table, IntuiMetra's default captions for `sales_daily` and `on_hand`, and saving a default from the field picker (§4.10). Other languages aren't built.
 - **Captions applied (M72, built 2027-01-01):**
   - **Dashboards in the viewer:** a field without a caption gets the default as the dashboard loads. Nothing is saved in it. A value not simply added up says how: *Margin (average)*. The same date shown twice says by what: *Date (year)*, *Date (month year)*. A caption for one view wins when the element's query reads that view alone.
-  - **Data Sets:** columns show the layout's caption, then the default, then their name, in the grid, pivot, details and the page's Excel export. Right-click a column header, *Caption…*, to change it in the layout, or, with the box ticked, to set the default for every view. Two columns can't be given the same caption. Changes are kept when the layout is saved.
+  - **Data Sets:** columns show the layout's caption, then the default, then their name, in the grid, pivot, details and the page's Excel export. Right-click a column header, *Caption…*, to change it in the layout (M73, below). Two columns can't be given the same caption. Changes are kept when the layout is saved.
   - **Files from a Data Set** (every format) use the layout's own captions and otherwise the column names, never the defaults. So a caption typed the same as the default is still kept in the layout: it is then the file's heading too. Two columns with one heading stop the task.
   - **Files from a dashboard:** PDF, pictures and web pages are captioned as on screen. Excel and CSV are not, and neither are the columns that tell new rows apart (M67).
   - **Tested** in a copy of the database: files the same with and without defaults; captions in CSV, JSON, XML and nested details; rename, save, reopen, run again and reset in the page, details and pivot included; the viewer, with the stored dashboard unchanged.
+- **The caption menu and the Translations screen (M73, built 2027-01-01; Jeff's design):**
+  - **The menu** lists every caption the field has, the default marked and the one in use ticked, with a box at the bottom for a new one. A new caption is kept for the field and used here at once. It becomes the default only if *Make it the default* is ticked. *Back to the default* (or to the field name, without one) drops the caption chosen here.
+  - **A chosen caption's words are copied** into the layout or dashboard. Editing or deleting the entry later doesn't change what was saved, so a file's headings stay as they were. Choosing the default is a choice too: it is then the file's heading.
+  - **Data Sets:** *Caption…* in the header menu of the grid and details, and on the pivot's fields and field list. Grid and pivot share one caption per column. A date's year, quarter and month in the pivot are named after its caption.
+  - **Designer:** right-click a grid, pivot or chart. The menu starts on the heading clicked and has a list of the element's other fields. One undo step. In *Add/Edit element*, the arrow beside each caption, or a right-click on it, opens the same menu. It replaces the *Set as default caption* tick.
+  - **A summary other than the usual one** is listed with its wording, *Margin (average)*. A caption typed new is used exactly as typed, and can't be made the default: it would head every total.
+  - **The Translations screen** is a Central window, opened from the status bar. It shows one type at a time, never all together: *Column captions* or *General*. Rows are added, edited and deleted in place. Ticking *Default* takes it from the field's other caption.
+  - **General translations** can be entered, but nothing in IntuiMetra uses them yet.
+  - **Database:** `Database/translations.sql`, run after `data_sets.sql` and before the newer server starts. It moves the captions over as defaults and removes the old table. An older server can't run after it.
 
 ### 4.9 Explore: SQL analysis without a dashboard (M48, decided 2026-12-20, spike built)
 
@@ -485,7 +495,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **The canned queries are our views,** classified by the need they fill, with plain English names, e.g. *Sales, line by line*, *Stock on hand now*. **They have a category and subcategory (Jeff), as Custom Views do:** negative stock is under *Alerts › Inventory*. It is the stock on hand view with one fixed condition, on hand below zero.
 - **Two lists.** Left: the view's fields, grouped, without checkboxes. Right: the chosen fields, which can be reordered. Each has a **visible** checkbox and a **summary** dropdown. A dimension can only be counted; a measure has the full range of summary types.
 - **A table carries the field information:** dimension or measure, plus what helps the user choose.
-- **Captions can be typed and kept (Jeff):** each chosen field has a caption, which can be changed, with a **Set as default caption** option that saves it against the field name in the caption table (§4.8). The same table carries the translations.
+- **Captions can be typed and kept (Jeff):** each chosen field has a caption, which can be changed, and can be kept for the field, as its default or as another choice (the caption menu, §4.8).
 - **In the designer,** every chosen field goes into the SQL data source. The visible ones appear in a new widget, in the chosen order with the chosen summaries. It is added to the open dashboard, so the user sees the result at once. The data source is then there for other widgets.
 - **In Explore** the same picker writes SQL that does the summarising itself, because nothing after it does.
 
@@ -513,7 +523,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **How captions behave:**
   - The caption box starts with the field's default caption. **With no default set, it falls back to the field name (Jeff),** e.g. `net_sales`. The left list shows the same names.
   - **The default only fills in the caption when a field is picked (Jeff, 2026-12-22).** The widget's caption, filled in or typed, is then saved in the dashboard. Changing a default later doesn't change existing dashboards.
-  - **Set as default** saves the caption to `metra.column_caption` for the column in every view, in the language being worked in. A caption for one view only is set on the *Captions* screen.
+  - **The caption menu** (M73, §4.8) offers the field's captions and adds new ones, for the column in every view. A caption for one view only is set on the *Translations* screen.
   - A site's own default is never replaced by an update (§4.8).
   - **A summary that isn't the field's default** gets its own wording, e.g. *Net sales (average)*, and can't be set as the default; otherwise it would head every total.
   - In Explore the caption is written into the SQL as the column's alias (§4.8).
@@ -521,7 +531,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **Count and *Number of different*:** counting SKU on sales lines gives lines, not items.
 - **Dates** also offer day, week, month, quarter and year.
 - **Header and line amounts (§4.6a):** an item field such as Category leaves header totals on a blank row. A canned query shows one or the other, e.g. *Sales by document* and *Sales, line by line*, both over `report.sales_rows` with a fixed `row_kind`.
-- **The tables** (built): `metra.canned_query` (name, category/subcategory, view, an optional fixed condition) and `metra.view_field` (view, field, group, dimension or measure, format, usual summary, order). Names come from `metra.column_caption` and descriptions from `COMMENT ON`, so each is kept in one place. A user's own `ud_` view gets a first guess from the column types. Most of the work is writing the captions and descriptions: only `on_hand` and `sales_daily` have column descriptions so far.
+- **The tables** (built): `metra.canned_query` (name, category/subcategory, view, an optional fixed condition) and `metra.view_field` (view, field, group, dimension or measure, format, usual summary, order). Names come from `metra.translation` and descriptions from `COMMENT ON`, so each is kept in one place. A user's own `ud_` view gets a first guess from the column types. Most of the work is writing the captions and descriptions: only `on_hand` and `sales_daily` have column descriptions so far.
 - **Applying to the dashboard (built):** the page adds the data source and grid through DevExpress's own client model, as one undo step. Nothing reloads, and the rest of the layout keeps its order and proportions. The usual save checks apply when the view is saved.
 - **Picking again** from the same canned query uses the data source already there if it has the fields; otherwise it adds another. Adding fields to the existing one is possible later.
 - **Numbers are plain, not money** (14,119.16), because stores can trade in different currencies and DevExpress would show every number in the page's.
@@ -812,7 +822,7 @@ Tabs like DevExpress's desktop designer, in place of the single row of icons. De
   - Both keep the query in the open dashboard; saving the Custom View makes it permanent. *Save as* asks for the name and has the tick box *Offer it in other dashboards too*.
 - **Choosing another query while editing** keeps the chosen fields the new query also has, and lists the ones it would drop before going ahead.
 - **No data source prompt for now (Jeff, 2026-12-23):** everything is in the one PostgreSQL database, so the form makes or reuses the data source without mentioning it. A *Data source* drop-down above *Query* can come later if there is ever a second one; until then each query is taken to be on the `IntuiMetra` connection, so nothing saved now needs changing.
-- **Simple first, Advanced when ready (Jeff):** Simple has the query, the kind of element, fields, captions and the usual summary. *Advanced* opens in the same dialog: other summaries, hidden fields, drill-down, more conditions, *Set as default caption*. Skilled users save time with it too, and still have the other tabs.
+- **Simple first, Advanced when ready (Jeff):** Simple has the query, the kind of element, fields, captions and the usual summary. *Advanced* opens in the same dialog: other summaries, hidden fields, drill-down, more conditions. Skilled users save time with it too, and still have the other tabs.
 - **Recommended rules for Edit:**
   - It changes only what the dialog shows. Colours, conditional formats, sorting and anything else done in the designer are kept.
   - An element the dialog can't show properly (a gauge, a map, custom SQL) says so and offers DevExpress's own options, rather than opening half of it.
@@ -1524,11 +1534,11 @@ The client is shown the result for each report before moving, such as "38 of 40 
 
 | V5 | IntuiMetra |
 |---|---|
-| Custom view | A Custom View with one grid, for viewers; a Data Set, for designers and automation |
+| Custom view | A Custom View with one grid, and a summary chart above it where one fits (below), for viewers; a Data Set, for designers and automation |
 | Visible fields in the layout | The columns selected for the grid |
 | Saved filter, and the pre-filter in a wrapped query | The Data Set's or grid's filter, or the WHERE in its SQL |
 | Dates on the custom view or its group | Date ranges (§5.12). No match yet: *Last Run To Now*, *Same Day X Months From Now* |
-| Global caption of a field | `metra.column_caption`, any view |
+| Global caption of a field | `metra.translation`, type `column`, any view, as the default. A second V5 wording for the same field can go in as another choice |
 | Caption on one custom view | Stays with that Custom View, since many V5 custom views would share one database view |
 | Flexecute settings | A Data Set's task list (§5.2) |
 | Automation user that owns the automated custom views, so stores don't see them (Jeff) | An *Automation* group that owns them. Data Sets are for Central only, so stores can't see those in any case |
@@ -1583,6 +1593,13 @@ The client is shown the result for each report before moving, such as "38 of 40 
 - **Percentages:** a calculated field of totals, margin divided by sales. To check: that server mode accepts it.
 - **Subtotals in a dashboard:** the standard grid has a grand total only. A pivot has group subtotals as standard. Extending the grid (next) is the last resort.
 - **PDF and Excel then need nothing special,** because the group fields are ordinary columns.
+
+**A summary chart above the grid (Jeff, 2027-01-01),** as in the sample *Brand Sales with store chart*. V5 had only the grid, so this is an extra. Jeff wants imported dashboards to have it; the details are recommended:
+- **Columns, by the first group field, showing the report's main figure:** net sales if it is there, otherwise the first value that is added up. With no group field, the store; with no store, the date by month.
+- **Same query as the grid,** so its dates and filters apply to both. Clicking a column can filter the grid, which is standard in DevExpress dashboards (to try: whether that suits people used to V5).
+- **Too many columns to read** (styles, customers): the ten largest, and the title says so.
+- **Left out when it wouldn't help:** no figure to add up, only one group, or a plain list. The import has a tick to leave charts out, and a chart can be deleted in the designer like any element.
+- **Dashboards only.** Data Sets and their automated files stay as V5 had them.
 
 **Extending the dashboard grid instead: possible, kept in reserve.** Row grouping isn't standard behaviour of the widget, but the full grid it is based on (DevExtreme's data grid) can do it, and can recalculate fields such as margin %. **Tried the same day** on *Sales by Store* in the running viewer, from the page only, nothing saved: grouped by brand, with the group panel, subtotals per brand, a grand total and a recalculated percentage. All worked. Nothing is built.
 - **Field order (Jeff):** the group fields come first, in V5's `GroupIndex` order, then the other visible fields, then the values.
@@ -2327,9 +2344,9 @@ IntuiMetra avoids both by design: seats are held by the fixed server's Licence S
 | O-M10 | Cross-reference table and matching rules per target (e.g. Shopify customer → RP9 customer) |
 | O-M11 | `sync` additions: per-entity run counts, output runs, sent log |
 | O-M12 | Custom View packages: file format, signing, and whether a site may re-export a partner's content (partners can't lock it at the site, M49) |
-| O-M14 | Field captions (M37): merge `metra.custom_field_label` (D80) into `metra.column_caption`? Where a user's language is set, and the language for automated runs. |
+| O-M14 | Field captions (M37): merge `metra.custom_field_label` (D80) into `metra.translation`? Where a user's language is set, the language for automated runs, and the table for other languages (M73). What *general* translations will be used for. |
 | O-M23 | Captions and translations: the picker saves captions in the dashboard (§4.10), but §4.8 translates only fields without one. Likely answer: a saved caption that equals a default is still translated, a typed one isn't. Also whether §4.8's load-time defaults are still wanted for fields added by hand |
-| O-M21 | Field picker (M54): whether default captions are for the whole site (as built) or each user's own; whether one caption for a field suits every view (*Units short* for negative stock also becomes the default in Stock on hand); whether field descriptions are translated as captions are |
+| O-M21 | Field picker (M54): whether default captions are for the whole site (as built) or each user's own; whether one default caption for a field suits every view (several captions per field help, M73); whether field descriptions are translated as captions are |
 | O-M22 | Dates (built, M59, §5.12). Still open: a site setting for the first day of the week (Monday now), and fiscal periods. FQ360's hidden *Custom1* and *Custom2* were for a site's own ranges; left out for now (Jeff, 2026-12-26) |
 | O-M28 | The AI assistant (M69, §5.13): the provider's terms for reselling, privacy terms, price and allowance after a pilot, whether own keys stay, which columns are customer details, calendar month or licence date |
 | O-M29 | Settled 2027-01-01: a store sees its own data by default; store summaries may be permitted (§8.3). Still to choose: which figures the summaries hold (margin, for example) |

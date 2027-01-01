@@ -92,18 +92,11 @@
         if (on) runMain();
     });
 
-    // ---- captions (M37): the site's own words for a column, when a layout doesn't have one ----
-    let named = new Map();
-    const readCaptions = async () => { named = new Map((await call('GET', '/api/explore/captions')).map(c => [`${c.view || ''}\n${c.column}`, c.text])); };
-    const captionsRead = readCaptions().catch(() => { });   // without them, columns go by their names
-
     // ---- results ----
     const results = IntuiMetraExploreGrid.create($('results'), {
         onChange: () => { if (lastRun && !lastRun.partial) markLayout(); },
         name: () => current?.name || 'Data Set',
         view: () => main?.name,
-        caption: (column, view) => named.get(`${view || ''}\n${column}`) || named.get(`\n${column}`),
-        saveCaption: async (column, caption) => { await call('PUT', '/api/picker/captions', [{ column, caption }]); await readCaptions(); },
         onExported: () => { if (lastRun?.parts?.length) $('status').textContent = 'The Excel file has the main rows only, without their details.'; },
     });
 
@@ -203,7 +196,7 @@
         $('status').textContent = 'Running…';
         $('cmdRun').disabled = true;
         try {
-            await captionsRead;
+            await intuiMetraCaptions.ready;
             const [result] = await Promise.all([call('POST', '/api/explore/run', { sql, maxRows: Number($('maxRows').value), period, dateColumn: partial || usesDates() ? null : dateColumn || null }),
                 ...(partial ? [] : details.map(describe))]);
             const refused = partial ? [] : details.filter(d => d.error || !linked(d));

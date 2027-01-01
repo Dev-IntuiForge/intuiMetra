@@ -1,8 +1,8 @@
 -- =============================================================================
 -- The field picker (M54, design note §4.10, §4.11): canned queries, what their fields are, and
--- default captions (M37, §4.8). Included by spike_setup.sql; re-runnable, and can be run by itself
+-- their groups and formats. Captions are in translations.sql (M73). Included by spike_setup.sql; re-runnable, and can be run by itself
 -- on a database that has been set up. A re-run refreshes the canned queries and field details
--- IntuiMetra supplies, and never changes a caption that is already there.
+-- IntuiMetra supplies.
 -- =============================================================================
 
 -- A canned query is a report view, sometimes with one fixed condition (sales lines only; stock below zero).
@@ -34,23 +34,9 @@ CREATE TABLE IF NOT EXISTS metra.view_field (
     PRIMARY KEY (view_name, column_name)
 );
 COMMENT ON TABLE metra.view_field IS
-    'What each field of a report view is, for the field picker (M54): dimension or measure, its group, format and usual summary. Descriptions are the columns'' COMMENT ON; names are in metra.column_caption.';
-
--- Captions (M37). No view: the field in every view. No language: the default.
-CREATE TABLE IF NOT EXISTS metra.column_caption (
-    column_name     varchar(63)  NOT NULL,
-    view_name       varchar(63),
-    language_code   varchar(10),
-    caption         varchar(100) NOT NULL CHECK (btrim(caption) <> ''),
-    modified_local  core.local_ts NOT NULL DEFAULT localtimestamp(0),
-    modified_by     varchar(100),
-    UNIQUE NULLS NOT DISTINCT (column_name, view_name, language_code)
-);
-COMMENT ON TABLE metra.column_caption IS
-    'Default captions by field name (M37, M54). The field picker fills a caption in from here, else the field name. view_name null = every view; language_code null = the default language. A site''s caption is never replaced by an update.';
+    'What each field of a report view is, for the field picker (M54): dimension or measure, its group, format and usual summary. Descriptions are the columns'' COMMENT ON; names are in metra.translation.';
 
 GRANT SELECT ON metra.canned_query, metra.view_field TO intuimetra_app;
-GRANT SELECT, INSERT, UPDATE ON metra.column_caption TO intuimetra_app;
 
 INSERT INTO metra.canned_query (code, name, folder, description, view_name, filter_column, filter_operator, filter_value, sort_order) VALUES
     ('DAILY_SALES',    'Daily sales',    'Sales',            'Units, sales, cost and margin by trading day, store, brand and category.', 'sales_daily', NULL, NULL, NULL, 10),
@@ -81,10 +67,3 @@ INSERT INTO metra.view_field (view_name, column_name, field_group, role, format,
     ('on_hand',     'on_hand_qty',       'Amounts', 'measure',   'qty',   30),
     ('on_hand',     'on_hand_cost',      'Amounts', 'measure',   'money', 31)
 ON CONFLICT (view_name, column_name) DO UPDATE SET field_group = EXCLUDED.field_group, role = EXCLUDED.role, format = EXCLUDED.format, sort_order = EXCLUDED.sort_order;
-
-INSERT INTO metra.column_caption (column_name, caption) VALUES
-    ('business_date', 'Date'), ('site_name', 'Store'), ('site_code', 'Store code'), ('brand_name', 'Brand'), ('category', 'Category'),
-    ('units', 'Units'), ('net_sales', 'Net sales'), ('gross_sales', 'Sales incl. tax'), ('cost', 'Cost'), ('margin', 'Margin'),
-    ('style_code', 'Style'), ('style_description', 'Description'), ('size', 'Size'), ('attribute', 'Colour'), ('sku', 'SKU'), ('upc', 'Barcode'),
-    ('on_hand_qty', 'On hand'), ('on_hand_cost', 'Stock value at cost')
-ON CONFLICT DO NOTHING;

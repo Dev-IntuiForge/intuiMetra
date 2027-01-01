@@ -1,4 +1,3 @@
-using IntuiMetra.Server.Auth;
 using IntuiMetra.Server.Explore;
 
 namespace IntuiMetra.Server.Picker;
@@ -16,10 +15,5 @@ public static class PickerApi
         }
 
         g.MapGet("/queries", (PickerService picker) => Do(picker.Queries));
-        g.MapPut("/captions", (PickerService.NewCaption[] captions, HttpContext http, PickerService picker, UserStore users) => Do(() =>
-        {
-            picker.SaveCaptions(captions, Session.User(http, users)?.Login);
-            return null;
-        }));
     }
 }

@@ -4,7 +4,7 @@ using Npgsql;
 namespace IntuiMetra.Server.Storage;
 
 /// <summary>
-/// The captions columns have when nobody has given them one (M37, §4.8), from metra.column_caption. They are put
+/// The captions columns have when nobody has given them one (M37, §4.8), the default ones in metra.translation. They are put
 /// in as a dashboard is shown and never saved in it. A scheduled Excel or CSV file doesn't get them: another
 /// program may read it, and changing a caption here must not change that file (§5.14).
 /// The default language only, so far.
@@ -19,13 +19,13 @@ public sealed class Captions(ServerSettings settings)
         {
             using var c = new NpgsqlConnection(settings.MetadataConnection);
             c.Open();
-            using var cmd = new NpgsqlCommand("SELECT view_name, column_name, caption FROM metra.column_caption WHERE language_code IS NULL ORDER BY column_name, view_name", c);
+            using var cmd = new NpgsqlCommand("SELECT view_name, source, text FROM metra.translation WHERE type = 'column' AND is_default ORDER BY source, view_name", c);
             using var r = cmd.ExecuteReader();
             var list = new List<Caption>();
             while (r.Read()) list.Add(new(r.IsDBNull(0) ? null : r.GetString(0), r.GetString(1), r.GetString(2)));
             return list;
         }
-        // field_picker.sql hasn't been run here: columns keep their own names.
+        // translations.sql hasn't been run here: columns keep their own names.
         catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.InsufficientPrivilege) { return []; }
     }
 

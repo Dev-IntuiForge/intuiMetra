@@ -70,7 +70,7 @@ window.intuiMetraElementForm = (function () {
 
         // The query in use: { saved, name, fields (all the view's), was: Set of its saved fields, ready | at }
         let query = null;
-        let chosen = [];        // the element's rows: { id, field, visible, caption, typed, summary, asDefault, fixed }
+        let chosen = [];        // the element's rows: { id, field, visible, caption, typed, summary, fixed, had, plain: put back to the default, so nothing is saved }
         let left = null, right = null;   // the selected rows
         let nameMatch = true, clean = '';
         let type = element?.type || 'Grid', kind = element?.kind || 'Bar';
@@ -207,7 +207,6 @@ window.intuiMetraElementForm = (function () {
         }
 
         const summaryText = c => (summaries(c.field).find(s => s[0] === c.summary) || ['', c.summary])[1];
-        const offered = c => c.summary === usual(c.field) && c.caption.trim() && c.caption.trim() !== named(c.field) && c.caption !== c.had?.shown && !c.field.calculated;
         const place = (c, name) => c.field.role === 'measure' || c.fixed && c.summary ? '<span class="im-pick-sum im-pick-where">Values</span>'
             : `<select class="im-pick-where" data-set="where" title="Where this field goes" aria-label="Where ${name} goes">${[...WHERE[type], ...(c.fixed ? [] : ['Values'])].map((t, i) => `<option value="${i}"${i === (c.summary ? 2 : c.across ? 1 : 0) ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
         function drawRight() {
@@ -216,12 +215,11 @@ window.intuiMetraElementForm = (function () {
                 return `<div class="im-pick-row${c === right ? ' im-on' : ''}${c.visible ? '' : ' im-hid'}" data-i="${i}">
                     <span class="im-pick-grip" title="Drag to reorder" aria-hidden="true">⠿</span>
                     <input type="checkbox" data-set="visible" title="Visible: this element shows it. Unticked fields stay in the query for other elements." aria-label="${name} visible"${c.visible ? ' checked' : ''}>
-                    <input type="text" data-set="caption" maxlength="100" value="${esc(c.caption)}" title="${esc('Caption. Field: ' + c.field.name)}" aria-label="Caption for ${name}">
+                    <span class="im-pick-cap"><input type="text" data-set="caption" maxlength="100" value="${esc(c.caption)}" title="${esc('Caption. Field: ' + c.field.name)}" aria-label="Caption for ${name}"><button type="button" class="im-pick-caps" data-caps title="This field’s captions, or a new one" aria-label="Captions for ${name}">▾</button></span>
                     ${type === 'Grid' ? '' : place(c, name)}
                     ${advanced && can && !c.fixed ? `<select data-set="summary" title="How it is summarised" aria-label="Summary for ${name}">${summaries(c.field).map(([v, t]) => `<option value="${v}"${v === c.summary ? ' selected' : ''}>${t}</option>`).join('')}</select>`
                         : `<span class="im-pick-sum">${esc(c.fixed ? 'Calculated' : summaryText(c))}</span>`}
-                    <button type="button" class="im-pick-dup" data-dup title="Show this field again, e.g. as an average" aria-label="Show ${name} again">⧉</button>
-                    <label class="im-pick-default"${advanced && offered(c) ? '' : ' hidden'}><input type="checkbox" data-set="asDefault"${c.asDefault ? ' checked' : ''}> Set as default caption</label></div>`;
+                    <button type="button" class="im-pick-dup" data-dup title="Show this field again, e.g. as an average" aria-label="Show ${name} again">⧉</button></div>`;
             }).join('') || `<p class="im-pick-none">${query ? 'Double-click a field to add it here.' : ''}</p>`;
         }
         const draw = () => { drawLeft(); drawRight(); drawState(); };
@@ -232,7 +230,7 @@ window.intuiMetraElementForm = (function () {
 
         // ---- Rows ----
 
-        const fresh = (f, visible = true) => ({ id: null, field: f, visible, caption: named(f), typed: false, summary: usual(f), asDefault: false });
+        const fresh = (f, visible = true) => ({ id: null, field: f, visible, caption: named(f), typed: false, summary: usual(f) });
         function add(f) {
             if (!f) return;
             const free = [...from.querySelectorAll('.im-pick-field')].map(e => e.dataset.field);
@@ -385,26 +383,41 @@ window.intuiMetraElementForm = (function () {
             to.querySelectorAll('.im-pick-row').forEach((r, i) => r.classList.toggle('im-on', chosen[i] === c));
         });
         to.addEventListener('focusin', e => { right = rowOf(e) || right; });
-        const offerDefault = (c, row) => { row.querySelector('.im-pick-default').hidden = !(advanced && offered(c)); };
+        // The field's captions, from the arrow or a right-click on the caption.
+        const captionsOf = e => {
+            const c = rowOf(e);
+            if (!c) return;
+            e.preventDefault();
+            const suffix = c.summary === usual(c.field) ? '' : captionFor({ ...c.field, caption: 'x' }, c.summary).slice(1);
+            window.intuiMetraCaptions.pick({ column: c.field.name, view: query?.view, own: c.typed ? c.caption : '', suffix,
+                at: e.type === 'click' ? e.target.getBoundingClientRect() : null, choose: text => {
+                    const now = window.intuiMetraCaptions.usual(c.field.name, query?.view);
+                    for (const x of chosen) if (x.field.name === c.field.name && !x.field.calculated) { x.field.caption = now; if (!x.typed && !x.had && x !== c) x.caption = captionFor(x.field, x.summary); }
+                    c.typed = !!text;
+                    c.plain = !text && !!c.had;
+                    c.caption = text || captionFor(c.field, c.summary);
+                    draw();
+                } });
+        };
+        to.addEventListener('contextmenu', e => { if (e.target.dataset.set === 'caption') captionsOf(e); });
+        to.addEventListener('click', e => { if (e.target.closest('[data-caps]')) captionsOf(e); });
         to.addEventListener('input', e => {
             const c = rowOf(e);
             if (e.target.dataset.set !== 'caption' || !c) return;
-            c.caption = e.target.value; c.typed = true;
-            offerDefault(c, e.target.closest('.im-pick-row'));
+            c.caption = e.target.value; c.typed = true; c.plain = false;
         });
         to.addEventListener('change', e => {
             const c = rowOf(e), what = e.target.dataset.set;
             if (!c) return;
             if (what === 'visible') c.visible = e.target.checked;
-            if (what === 'asDefault') c.asDefault = e.target.checked;
             if (what === 'summary') { c.summary = e.target.value; if (!c.typed) c.caption = captionFor(c.field, c.summary); }
             if (what === 'where') {   // text among the values is counted
                 c.across = e.target.value === '1';
                 const summary = e.target.value === '2' ? 'Count' : '';
                 if (summary !== c.summary) { c.summary = summary; if (!c.typed) c.caption = captionFor(c.field, summary); }
             }
-            if (what === 'caption' && !c.caption.trim()) { c.typed = false; c.caption = captionFor(c.field, c.summary); }   // emptied: back to the default
-            if (what !== 'asDefault') setTimeout(() => { drawRight(); drawState(); });
+            if (what === 'caption' && !c.caption.trim()) { c.typed = false; c.plain = !!c.had; c.caption = captionFor(c.field, c.summary); }   // emptied: back to the default
+            setTimeout(() => { drawRight(); drawState(); });
         });
         body.querySelector('.im-pick-move').addEventListener('click', e => {
             const what = e.target.closest('button')?.dataset.move;
@@ -459,7 +472,7 @@ window.intuiMetraElementForm = (function () {
                 use(next, element.rows.map(r => {
                     const field = same(r.name, next.fields) || { name: r.name, role: r.summary ? 'measure' : 'dimension', type: 'text', summary: r.summary, calculated: true };
                     const shown = r.caption || r.heading;   // with no caption, what DevExpress heads the column with
-                    return { ...r, field, visible: true, caption: shown, typed: !!r.caption, asDefault: false, had: { shown, caption: r.caption } };
+                    return { ...r, field, visible: true, caption: shown, typed: !!r.caption, had: { shown, caption: r.caption } };
                 }));
             }
             drillBox.checked = element.drillDown;
@@ -507,7 +520,7 @@ window.intuiMetraElementForm = (function () {
                     if (!chosen.length) return 'Choose at least one field.';
                     if (!chosen.some(c => c.visible)) return 'Tick at least one field to show.';
                     if (type !== 'Grid' && !chosen.some(c => c.visible && c.summary)) return `A ${type.toLowerCase()} needs at least one number under Values. A text field can go there too: it’s counted.`;
-                    const r = { type, kind, rows: chosen.map(c => ({ ...c, caption: c.had && c.caption === c.had.shown ? c.had.caption : c.caption.trim() })), drillDown: drillDown(), at: query.at };
+                    const r = { type, kind, rows: chosen.map(c => ({ ...c, caption: c.plain ? '' : c.had && c.caption === c.had.shown ? c.had.caption : c.caption.trim() })), drillDown: drillDown(), at: query.at };
                     if (!blank && !queryChanged() && !elementChanged()) { result = null; return null; }
                     if (queryChanged()) {
                         const as = async () => {
@@ -533,11 +546,6 @@ window.intuiMetraElementForm = (function () {
                                 r.save = { fields: real(), period: query.period };
                             }
                         }
-                    }
-                    const defaults = chosen.filter(c => c.asDefault && offered(c));
-                    if (defaults.length) {
-                        try { await call('PUT', '/captions', defaults.map(c => ({ column: c.field.name, caption: c.caption }))); }
-                        catch (e) { return e.message; }
                     }
                     result = r;
                     return null;

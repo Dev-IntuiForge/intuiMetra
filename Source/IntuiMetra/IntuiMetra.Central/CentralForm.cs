@@ -20,6 +20,7 @@ public sealed class CentralForm : Form
     private readonly string? _startCode;
     private ManageViewsForm? _manage;
     private PageWindow? _packages;
+    private PageWindow? _translations;
     private PageWindow? _explore;
     private string? _exploreCode;
 
@@ -116,6 +117,12 @@ public sealed class CentralForm : Form
                 _exploreCode = code;
                 _explore.FormClosed += (_, _) => _web.CoreWebView2.Reload();   // Data Sets may have changed
                 _explore.Show(this);
+                break;
+            case "translations":
+                if (_translations is { IsDisposed: false }) { _translations.Activate(); return; }
+                _translations = PageWindow.Translations(_api);
+                _translations.FormClosed += (_, _) => _web.CoreWebView2.Reload();   // dashboards show the default captions
+                _translations.Show(this);
                 break;
             case "packages":
                 if (_packages is { IsDisposed: false }) { _packages.Activate(); return; }

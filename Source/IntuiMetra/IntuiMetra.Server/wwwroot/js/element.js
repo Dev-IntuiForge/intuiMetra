@@ -479,5 +479,35 @@ window.intuiMetraElement = (function () {
         if (r.type === 'Chart' && !(before?.type === 'Chart' && layout(r.rows) === layout(before.rows))) warnTooMany(control, item, { rows: idsOf(item, r) });
     }
 
-    return { add: control => run(control, null), edit: (control, item) => item && run(control, item) };
+    // ---- A field's caption, by right-clicking the element (M73) ----
+
+    // The heading clicked on is the field to begin with; anywhere else, the first. The list has them all.
+    function captionMenu(control, name, e) {
+        const dashboard = control.dashboard(), json = dashboard.getJSON();
+        const item = dashboard.items().find(i => i.componentName() === name), i = values(json.Items).find(x => x['@ComponentName'] === name);
+        if (!item || !i || !['Grid', 'Pivot', 'Chart'].includes(i['@ItemType'])) return false;
+        const data = Object.fromEntries(values(i.DataItems).map(d => [d['@DefaultId'], d])), q = queries(json).find(x => uses(i, x, json));
+        const WORDS = { Min: 'lowest', Max: 'highest', CountDistinct: 'number of different' };
+        // What can carry the caption: a grid's column or a chart's series when it has one already, else the field itself.
+        const holders = [...(item.columns?.() || []), ...(item.panes?.() || []).flatMap(p => p.series())];
+        const fields = bindings(i).filter(b => data[b.id]?.['@DataMember']).map(b => {
+            const d = data[b.id], how = d['@ItemType'] === 'Measure' ? d['@SummaryType'] || 'Sum' : '', own = b.holder['@Name'] || d['@Name'] || '';
+            const suffix = how && how !== 'Sum' ? ` (${WORDS[how] || how.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()})` : '';
+            return {
+                column: d['@DataMember'], own, suffix, title: own || d['@DataMember'] + suffix,
+                heads: [own, d['@DataMember'], `${d['@DataMember']} (${how})`].filter(Boolean),
+                choose: text => step(control, () => {
+                    const holder = holders.find(h => h.name?.() && (h.actualDataItem || h.value?.() || h.dataItems?.()[0])?.uniqueName?.() === b.id);
+                    if (holder) holder.name(text || undefined);
+                    if (!holder || !text) item.dataItems().find(x => x.uniqueName() === b.id).name(text || undefined);
+                })
+            };
+        });
+        if (!fields.length) return false;
+        const clicked = e.target.closest('td, .dx-area-field-content')?.textContent.trim();
+        window.intuiMetraCaptions.pick({ fields, view: q?.view, start: ((i => i >= 0 ? i : fields.findIndex(f => clicked?.startsWith(f.column + ' (')))(fields.findIndex(f => f.heads.includes(clicked)))) });
+        return true;
+    }
+
+    return { captionMenu, add: control => run(control, null), edit: (control, item) => item && run(control, item) };
 })();

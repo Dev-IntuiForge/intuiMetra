@@ -1,9 +1,8 @@
 // A Data Set's results (M48, M68): a DevExtreme grid or pivot over the rows a query returned. Explore
 // and the viewer both use it. The layout (columns, grouping, filters, sorting, pivot fields) is
 // DevExtreme's own state, saved as one of a Data Set's layouts.
-//   const g = IntuiMetraExploreGrid.create(host, { onChange, onExported, view, caption, saveCaption });
-//       view(): the main rows' database view; caption(column, view): a column's default caption, if it has one;
-//       saveCaption(column, text): makes text the default, for every view
+//   const g = IntuiMetraExploreGrid.create(host, { onChange, onExported, view });
+//       view(): the main rows' database view, for the captions it has of its own (captions.js)
 //   g.show(result, layout?, showNew?, parts?)   result = { columns: [{ name, dataType }], rows: [[...]] }
 //       parts: the details each row opens to, [{ id, name, view, links: [{ from, to }], columns, load(values), parts }]
 //       -> { missing, added, lostTotals }: columns the layout uses that aren't there, those it doesn't know, and
@@ -84,7 +83,7 @@ window.IntuiMetraExploreGrid = (function () {
                 summary: IntuiMetraTotals.summary(fields, totals),
                 onContextMenuPreparing: e => {
                     // A total's own menu, the same from the bottom row or a group's: one choice for both.
-                    if (e.target === 'header') return captionItem(e, fields, recaption);
+                    if (e.target === 'header') return captionItem(e, e.column?.dataField, fields, opts.view?.(), recaption);
                     const el = e.targetElement?.get ? e.targetElement.get(0) : e.targetElement;
                     const group = e.row?.rowType === 'group' || !!el?.closest?.('.dx-group-row');   // the grid doesn't always say
                     if (e.target !== 'footer' && !group || !e.column?.dataField || group && e.column.groupIndex >= 0) return;
@@ -106,39 +105,24 @@ window.IntuiMetraExploreGrid = (function () {
         }
 
         // ---- captions: in the layout, over the default ----
-        const usualIn = view => name => opts.caption?.(name, view);
+        const usualIn = view => name => intuiMetraCaptions.usual(name, view);
 
-        function captionItem(e, own, change) {
-            const f = own.find(x => x.field === e.column?.dataField);
-            if (f) (e.items ||= []).push({ text: 'Caption…', beginGroup: e.items.length > 0, onItemClick: () => askCaption(f, own, change) });
+        // Every caption the field has, or a new one. A file needs to tell its columns apart, by what each is
+        // called here or by its own name.
+        function captionItem(e, field, own, view, change) {
+            const f = own.find(x => x.field === field);
+            if (!f) return;
+            const check = text => {
+                const same = text && own.find(x => x !== f && [x.caption, x.own || x.field].some(n => n.toLowerCase() === text.toLowerCase()));
+                return same ? `${same.field} is already called that. Choose another caption.` : null;
+            };
+            (e.items ||= []).push({ text: 'Caption…', beginGroup: e.items.length > 0, onItemClick: () => setTimeout(() => intuiMetraCaptions.pick({
+                column: f.name, view, own: f.own, check, note: 'Files that automation tasks send use a caption chosen here, once the layout is saved. Otherwise they use the field name.',
+                choose: text => check(text) || (change(f, text), null)
+            })) });
         }
 
-        async function askCaption(f, own, change) {
-            const body = document.createElement('div');
-            body.className = 'im-form';
-            body.innerHTML = `<label>Caption<input maxlength="100" autocomplete="off" autofocus></label>
-                <label class="im-check"${opts.saveCaption ? '' : ' hidden'}><input type="checkbox"> Use it for this column in every view</label>
-                <p class="im-form-note"></p>`;
-            const input = body.querySelector('input'), every = body.querySelector('[type=checkbox]'), note = body.querySelector('p');
-            input.value = f.own;   // the layout's own: a file gets this one, never the usual caption
-            input.placeholder = f.usual;
-            const say = () => { note.textContent = every.checked ? `Sets the usual caption of ${f.name}, on screen only: files that automation tasks send keep their headings${f.own ? ', except from this layout' : ''}.`
-                : `Empty: ${f.usual} on screen, and ${f.field} in files that automation tasks send. A caption typed here is used in both, once the layout is saved.`; };
-            every.addEventListener('change', say); say();
-            await imDialog({ title: `Caption: ${f.field}`, body, buttons: [{ text: 'Cancel', value: null }, { text: 'OK', value: true, primary: true }],
-                validate: async () => {
-                    const text = input.value.trim();
-                    if (every.checked && !text) return 'Enter a caption.';
-                    // A file needs to tell its columns apart, by what each is called here or by its own name.
-                    const same = own.find(x => x !== f && [x.caption, x.own || x.field].some(n => n.toLowerCase() === text.toLowerCase()));
-                    if (same) return `${same.field} is already called that. Choose another caption.`;
-                    if (every.checked) { try { await opts.saveCaption(f.name, text); } catch (err) { return err.message; } }
-                    change(f, every.checked && !f.own ? null : text || null);
-                    return null;
-                } });
-        }
-
-        // null: back to the default, which may just have been changed.
+        // '': back to the default, which may just have been changed.
         function recaption(f, text) {
             if (text) captions[f.field] = text; else delete captions[f.field];
             let again = false;
@@ -149,8 +133,7 @@ window.IntuiMetraExploreGrid = (function () {
                 if (now === x.caption) continue;
                 x.caption = now;
                 grid.columnOption(x.field, 'caption', now);
-                // A date has more fields under it, its year and month; only its own carries the column's caption.
-                pivotSource.fields().forEach((p, i) => { if (p.dataField === x.field && p.groupIndex === undefined) pivotSource.field(i, { caption: now }); });
+                pivotSource.fields().forEach((p, i) => { if (p.dataField === x.field) pivotSource.field(i, { caption: pivotName(p) }); });
                 again = true;
             }
             if (again) pivotSource.load();
@@ -198,7 +181,7 @@ window.IntuiMetraExploreGrid = (function () {
                 scrolling: { mode: 'standard' }, paging: { enabled: false },
                 toolbar: { items: [{ location: 'before', text: `${part.name} (${result.truncated ? 'first ' : ''}${count})` }, 'columnChooserButton'] },
                 masterDetail: detailsOf(part.parts || []),
-                onContextMenuPreparing: e => { if (e.target === 'header') captionItem(e, own, (f, text) => recaptionDetail(mine, f, text)); },
+                onContextMenuPreparing: e => { if (e.target === 'header') captionItem(e, e.column?.dataField, own, part.view, (f, text) => recaptionDetail(mine, f, text)); },
                 onOptionChanged: e => { if (!mine.quiet && /^(columns|filterValue|sorting)/.test(e.fullName)) { clearTimeout(mine.timer); mine.timer = setTimeout(() => keep(mine), 0); } },
                 onDisposing: () => { clearTimeout(mine.timer); live.delete(mine); },
             });
@@ -233,6 +216,15 @@ window.IntuiMetraExploreGrid = (function () {
             keep(mine);
         }
 
+        // A field's own menu, on the pivot or in its list; a date's year and month go by the date.
+        const pivotCaption = e => { if (e.field?.dataField) captionItem(e, e.field.dataField, fields, opts.view?.(), recaption); };
+
+        // A date has more fields under it, its year and month, named after it.
+        const pivotName = p => {
+            const f = fields.find(x => x.field === p.dataField), part = p.groupIndex !== undefined && p.groupInterval;
+            return f && part ? `${f.caption} ${String(part)[0].toUpperCase()}${String(part).slice(1)}` : f?.caption ?? p.caption;
+        };
+
         function makePivot() {
             // A plain start: the first text column as rows, the numbers as values. Users rearrange it.
             const firstText = fields.find(f => f.dataType === 'string');
@@ -242,6 +234,7 @@ window.IntuiMetraExploreGrid = (function () {
                     : { dataField: f.field, caption: f.caption, dataType: f.dataType === 'datetime' ? 'date' : f.dataType,
                         area: f === firstText ? 'row' : undefined }),
                 store: data,
+                onFieldsPrepared: all => all.forEach(p => { if (p.groupIndex !== undefined && p.groupInterval) p.caption = pivotName(p); }),
                 onChanged: changed,
             });
             pivot = new DevExpress.ui.dxPivotGrid(pivotEl.querySelector('.xg-pivot-grid'), {
@@ -252,13 +245,14 @@ window.IntuiMetraExploreGrid = (function () {
                 allowFiltering: true,
                 allowSortingBySummary: true,
                 allowExpandAll: true,
+                onContextMenuPreparing: pivotCaption,
                 fieldPanel: { visible: true, showDataFields: true, showRowFields: true, showColumnFields: true, showFilterFields: true },
                 fieldChooser: { enabled: true, applyChangesMode: 'instantly' },
                 export: { enabled: true },
                 onExporting: e => { e.cancel = true; exportExcel(opts.name?.() || 'Data Set'); },
             });
             new DevExpress.ui.dxPivotGridFieldChooser(pivotEl.querySelector('.xg-chooser'), {
-                dataSource: pivotSource, height: '100%', layout: 2, applyChangesMode: 'instantly',
+                dataSource: pivotSource, height: '100%', layout: 2, applyChangesMode: 'instantly', onContextMenuPreparing: pivotCaption,
                 texts: { allFields: 'Fields', columnFields: 'Columns', rowFields: 'Rows', dataFields: 'Values', filterFields: 'Filters' },
             });
         }
