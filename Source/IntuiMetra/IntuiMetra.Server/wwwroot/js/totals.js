@@ -110,7 +110,7 @@ window.IntuiMetraTotals = (function () {
         const input = body.querySelector('input'), pick = body.querySelector('select'), percent = body.querySelector('[type=checkbox]');
         input.value = now.formula || '';
         percent.checked = !!now.percent;
-        for (const x of fields) if (x.dataType === 'number') pick.append(new Option(x.caption, x.field));
+        for (const x of fields) if (x.dataType === 'number') pick.append(new Option(x.caption === x.field ? x.field : `${x.caption} (${x.field})`, x.field));
         pick.addEventListener('change', () => {
             if (pick.value) input.setRangeText(`[${pick.value}]`, input.selectionStart, input.selectionEnd, 'end');
             pick.value = '';

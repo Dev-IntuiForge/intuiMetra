@@ -5,6 +5,7 @@ using System.Xml.Linq;
 using DevExpress.DashboardCommon;
 using IntuiMetra.Server.Dashboards;
 using IntuiMetra.Server.Scope;
+using IntuiMetra.Server.Storage;
 
 namespace IntuiMetra.Server.Automation;
 
@@ -18,16 +19,18 @@ public sealed class DashboardFiles : IDisposable
     private static readonly Size Screen = new(1280, 800);
     private readonly XDocument _design;
     private readonly string _name;
-    private readonly Dashboard _dashboard = new();
+    private readonly Dashboard _dashboard = new();   // what Excel and CSV are made from: field names stay as they were saved
+    private readonly Dashboard _shown = new();       // what a PDF or picture is made from, captioned as on screen (M37)
     private Dashboard? _counting;
     private readonly DashboardExporter _exporter = new();
     private readonly List<string> _problems = [];
 
-    public DashboardFiles(XDocument design, string name, ServerSettings settings, ScopeService scope)
+    public DashboardFiles(XDocument design, string name, ServerSettings settings, ScopeService scope, IReadOnlyList<Captions.Caption> captions)
     {
         _design = DateRanges.UsedBy(design) ? DateRanges.Complete(new XDocument(design)) : new XDocument(design);
         _name = name;
         _dashboard.LoadFromXDocument(_design);
+        _shown.LoadFromXDocument(Captions.Put(new XDocument(_design), captions));
         var provider = new IntuiMetraConnectionProvider(settings, scope);
         var dates = DateRanges.Printed(_design, DateRanges.Starts(_design), settings.ReportingConnection);
         _exporter.ConfigureDataConnection += (_, e) =>
@@ -58,15 +61,15 @@ public sealed class DashboardFiles : IDisposable
     {
         if (format == "html") return Html(element);
         if (format == "pdf" && element is null && PdfOutput.OnlyTable(_design) is { } table)   // as the viewer prints it
-            return Export(to => _exporter.ExportDashboardItemToPdf(_dashboard, table.Item, to, Screen, new DashboardState(), table.Options));
+            return Export(to => _exporter.ExportDashboardItemToPdf(_shown, table.Item, to, Screen, new DashboardState(), table.Options));
         return Export(to =>
         {
             switch (format, element)
             {
-                case ("pdf", null): _exporter.ExportToPdf(_dashboard, to, Screen, new DashboardState(), PdfOutput.WholeDashboard()); break;
-                case ("pdf", { } e): _exporter.ExportDashboardItemToPdf(_dashboard, e.Ref, to, Screen, new DashboardState(), PdfOutput.Element(Item(e))); break;
-                case ("png", null): _exporter.ExportToImage(_dashboard, to, Screen, new DashboardState(), Image()); break;
-                case ("png", { } e): _exporter.ExportDashboardItemToImage(_dashboard, e.Ref, to, Screen, new DashboardState(), Image()); break;
+                case ("pdf", null): _exporter.ExportToPdf(_shown, to, Screen, new DashboardState(), PdfOutput.WholeDashboard()); break;
+                case ("pdf", { } e): _exporter.ExportDashboardItemToPdf(_shown, e.Ref, to, Screen, new DashboardState(), PdfOutput.Element(Item(e))); break;
+                case ("png", null): _exporter.ExportToImage(_shown, to, Screen, new DashboardState(), Image()); break;
+                case ("png", { } e): _exporter.ExportDashboardItemToImage(_shown, e.Ref, to, Screen, new DashboardState(), Image()); break;
                 case ("xlsx" or "csv", { } e): _exporter.ExportDashboardItemToExcel(_dashboard, e.Ref, to, new DashboardState(), Data(format)); break;
                 default: throw new InvalidOperationException($"{element?.Caption ?? "A whole dashboard"} can't be made as {format.ToUpperInvariant()}.");
             }
@@ -112,7 +115,8 @@ public sealed class DashboardFiles : IDisposable
 
     private static string Text(byte[] csv) => Encoding.UTF8.GetString(csv).TrimStart('\uFEFF');
 
-    private List<List<string>> Table(TaskElement element) => Csv(Text(Make("csv", element)));
+    /// <summary>A grid's rows for a web page, which people read: captioned as on screen.</summary>
+    private List<List<string>> Table(TaskElement element) => Csv(Text(Export(to => _exporter.ExportDashboardItemToExcel(_shown, element.Ref, to, new DashboardState(), Data("csv")))));
 
     private XElement Item(TaskElement e) => _design.Root!.Element("Items")!.Elements().First(i => (string?)i.Attribute("ComponentName") == e.Ref);
 
@@ -174,5 +178,5 @@ public sealed class DashboardFiles : IDisposable
         return rows;
     }
 
-    public void Dispose() { _dashboard.Dispose(); _counting?.Dispose(); }
+    public void Dispose() { _dashboard.Dispose(); _shown.Dispose(); _counting?.Dispose(); }
 }

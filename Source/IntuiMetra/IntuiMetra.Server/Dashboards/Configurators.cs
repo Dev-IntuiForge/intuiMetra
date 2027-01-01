@@ -31,7 +31,7 @@ public sealed class DesignerConfigurator : DashboardConfigurator
 public sealed class ViewerConfigurator : DashboardConfigurator
 {
     public ViewerConfigurator(CustomViewStore store, ServerSettings settings, IntuiMetra.Server.Refresh.DataVersions versions,
-        IHttpContextAccessor http, IntuiMetra.Server.Auth.UserStore users, IntuiMetra.Server.Scope.ScopeService scope)
+        IHttpContextAccessor http, IntuiMetra.Server.Auth.UserStore users, IntuiMetra.Server.Scope.ScopeService scope, Captions captions)
     {
         // The view's data version is part of the cache key (M36): after an agent changes its
         // data, the next request makes a new cache record; other views' caches are untouched.
@@ -42,7 +42,7 @@ public sealed class ViewerConfigurator : DashboardConfigurator
             e.Key.CustomData["intuimetra-day"] = DateTime.Today.ToString("yyyyMMdd");   // M59: "Today" is other data tomorrow
         };
         // Each request sees only the views its user may see (M45); the public PC session sees published ones.
-        SetDashboardStorage(new ViewerStorage(store, () => http.HttpContext is { } c ? IntuiMetra.Server.Auth.Session.User(c, users) : null));
+        SetDashboardStorage(new ViewerStorage(store, captions, () => http.HttpContext is { } c ? IntuiMetra.Server.Auth.Session.User(c, users) : null));
         SetConnectionStringsProvider(new IntuiMetraConnectionProvider(settings, scope));
         AllowExecutingCustomSql = true;
         LockDown.Apply(this, settings, scope);
@@ -77,7 +77,7 @@ internal sealed class DesignerStorage(CustomViewStore store) : IEditableDashboar
     }
 }
 
-internal sealed class ViewerStorage(CustomViewStore store, Func<IntuiMetra.Server.Auth.AppUser?> user) : IDashboardStorage
+internal sealed class ViewerStorage(CustomViewStore store, Captions captions, Func<IntuiMetra.Server.Auth.AppUser?> user) : IDashboardStorage
 {
     public IEnumerable<DashboardInfo> GetAvailableDashboardsInfo() =>
         store.VisibleTo(user()).Where(v => !v.IsExplore).Select(v => new DashboardInfo { ID = v.Code, Name = v.Name });
@@ -89,7 +89,7 @@ internal sealed class ViewerStorage(CustomViewStore store, Func<IntuiMetra.Serve
         var d = store.Load(dashboardID) ?? throw new KeyNotFoundException($"'{dashboardID}' has no saved design");
         ViewSettings.Take(d);   // tasks aren't the viewer's business (M60)
         DashboardPolicy.EnsureAllowed(d, dashboardID);
-        return DateRanges.UsedBy(d) ? DateRanges.Complete(d) : d;
+        return captions.Show(DateRanges.UsedBy(d) ? DateRanges.Complete(d) : d);   // what is saved keeps its field names (M37)
     }
 
     public void SaveDashboard(string dashboardID, XDocument dashboard) =>

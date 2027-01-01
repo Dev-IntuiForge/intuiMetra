@@ -73,20 +73,24 @@ public sealed class ExploreFiles
         return usual;
     }
 
-    private static List<Field> FieldsOf(ExploreService.Result data)
+    /// <summary>The columns, with the captions this part of the layout gives them. The site's default captions aren't
+    /// used: a file's headings change only when its own layout does (§5.14).</summary>
+    private static List<Field> FieldsOf(ExploreService.Result data, JsonElement part)
     {
+        var captions = part.ValueKind == JsonValueKind.Object && part.TryGetProperty("captions", out var c0) && c0.ValueKind == JsonValueKind.Object ? c0 : default;
         // Field names as explore-grid.js makes them: a repeated column gets a suffix.
         var seen = new Dictionary<string, int>();
         return data.Columns.Select((c, i) =>
         {
             var n = seen[c.Name] = seen.GetValueOrDefault(c.Name) + 1;
-            return new Field(n == 1 ? c.Name : $"{c.Name}_{n}", n == 1 ? c.Name : $"{c.Name}_{n}", c.DataType, i);
+            var name = n == 1 ? c.Name : $"{c.Name}_{n}";
+            return new Field(name, captions.ValueKind == JsonValueKind.Object && Text(captions, name) is { Length: > 0 } own ? own : name, c.DataType, i);
         }).ToList();
     }
 
     public static ExploreFiles Shape(ExploreService.Result data, string? layout)
     {
-        var fields = FieldsOf(data);
+        var fields = FieldsOf(data, string.IsNullOrEmpty(layout) ? default : JsonDocument.Parse(layout).RootElement);
         var document = data.Columns is [{ Type: "json" or "jsonb" or "xml" } only] ? only.Type : null;
         // The rows go as the grid has them, even when the view opens on its pivot; a filter set on the pivot itself has no place there.
         if (!string.IsNullOrEmpty(layout) && JsonDocument.Parse(layout).RootElement is var all && Text(all, "mode") == "pivot" && all.TryGetProperty("pivot", out var pivot) && pivot.ValueKind == JsonValueKind.Object
@@ -100,10 +104,11 @@ public sealed class ExploreFiles
     /// <summary>A detail's rows, by its part of the layout. The columns that link it start hidden, as on screen.</summary>
     public static ExploreFiles ShapeDetail(ExploreService.Result data, string? layout, DataSetDetail detail)
     {
-        var fields = FieldsOf(data);
+        var state = !string.IsNullOrEmpty(layout) && JsonDocument.Parse(layout).RootElement.TryGetProperty("details", out var all) && all.ValueKind == JsonValueKind.Object
+            && all.TryGetProperty(detail.Id, out var found) && found.ValueKind == JsonValueKind.Object ? found : default;
+        var fields = FieldsOf(data, state);
         var links = detail.Links.Select(l => l.To).ToHashSet();
-        return !string.IsNullOrEmpty(layout) && JsonDocument.Parse(layout).RootElement.TryGetProperty("details", out var all) && all.ValueKind == JsonValueKind.Object
-            && all.TryGetProperty(detail.Id, out var state) && state.ValueKind == JsonValueKind.Object
+        return state.ValueKind == JsonValueKind.Object && state.TryGetProperty("columns", out _)
             ? Fit(fields, data.Rows, state, null) : new() { Groups = [], Fields = fields.Where(f => !links.Contains(f.Name)).ToList(), Rows = data.Rows, Columns = fields };
     }
 
@@ -144,6 +149,8 @@ public sealed class ExploreFiles
         }
         var shown = fields.Except(groups).Where(f => !Hidden(f)).OrderBy(f => Number(f, "visibleIndex") ?? int.MaxValue).ThenBy(f => f.At).ToList();
         if (shown.Count + groups.Count == 0) throw new InvalidOperationException("The layout was saved with every column hidden, so there's nothing to send.");
+        if (groups.Concat(shown).GroupBy(f => f.Caption, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } same && same.Any(f => f.Caption != f.Name))
+            throw new InvalidOperationException($"Two columns of the file would both be called \u201C{same.Key}\u201D ({string.Join(" and ", same.Select(f => f.Name))}). Change one's caption in the Data Set and save the layout.");
         return new() { Groups = groups, Fields = shown, Rows = rows.ToList(), Document = document, Columns = fields };
     }
 

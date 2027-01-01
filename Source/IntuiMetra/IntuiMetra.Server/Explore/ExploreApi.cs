@@ -42,6 +42,7 @@ public static class ExploreApi
 
         // The site's own views, report.ud_* (names without the prefix) and report.det_*.
         g.MapGet("/views", (ExploreService x) => Results.Ok(x.UdViews()));
+        g.MapGet("/captions", (Captions x) => Results.Ok(x.All()));   // what a column is called when its layout doesn't say (M37)
         g.MapPut("/views", (ViewRequest req, HttpContext http, ExploreService x) => Do(() =>
             x.SaveView(req.Name, req.Sql, req.Description, req.Replace, req.MadeBy == "ai" ? "ai" : "user", Me(http), confirmed: req.Confirmed)));
         // Save as for a view IntuiMetra ships (M49): copied to a ud_ view, never saved over.

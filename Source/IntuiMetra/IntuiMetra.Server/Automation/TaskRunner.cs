@@ -17,7 +17,7 @@ namespace IntuiMetra.Server.Automation;
 /// the tray app has done it (M66), and other runs go on meanwhile.
 /// </summary>
 public sealed class TaskRunner(RunStore store, SentRows memory, CustomViewStore views, DestinationStore places, Sending sending, PrinterStore printers, ExploreService explore, ScopeService scope, UserStore users,
-    ServerSettings settings, LicenceService licences, IConfiguration config, ILogger<TaskRunner> log) : BackgroundService
+    Captions captions, ServerSettings settings, LicenceService licences, IConfiguration config, ILogger<TaskRunner> log) : BackgroundService
 {
     private readonly SemaphoreSlim _ask = new(0);
     private static readonly TimeSpan[] Waits = [TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(8)];
@@ -245,7 +245,7 @@ public sealed class TaskRunner(RunStore store, SentRows memory, CustomViewStore 
         var design = views.Load(view.Code) ?? throw new InvalidOperationException("The view has no saved design.");
         ViewSettings.Take(design);
         var elements = TaskList.Elements(design);
-        using var make = new DashboardFiles(design, view.Name, settings, scope);
+        using var make = new DashboardFiles(design, view.Name, settings, scope, captions.All());
         TaskElement? Element(TaskOutput o) => o.Source == "element" ? TaskList.Find(o, elements) ?? throw new InvalidOperationException($"\u201C{o.Caption}\u201D is no longer in the dashboard.") : null;
         if (task.When == "rows" && make.Rows(Element(task.Outputs![task.TestIndex!.Value])!) == 0) return Nothing(run);
         // Before the files are made: a row that arrives in between is sent twice, not missed.

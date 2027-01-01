@@ -92,7 +92,7 @@ public sealed class PickerService(ServerSettings settings, ScopeService scope)
     }
 
     /// <summary>Saves default captions by field name, for every view (Jeff: against the field name).
-    /// They fill a caption in the next time the field is picked; saved dashboards don't change.</summary>
+    /// They fill a caption in the next time the field is picked, and the viewer and Data Sets use them wherever a field has none of its own (M37); nothing saved changes.</summary>
     public void SaveCaptions(IReadOnlyList<NewCaption>? captions, string? by)
     {
         if (captions is not { Count: > 0 }) return;

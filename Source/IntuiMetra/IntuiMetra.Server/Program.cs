@@ -83,6 +83,7 @@ builder.Services.AddRazorPages(o => o.Conventions.AddPageRoute("/Index", "view/{
 
 builder.Services.AddSingleton<ServerSettings>(DatabasePasswords.Apply(ServerSettings.From(builder.Configuration), builder.Configuration, startupLog.CreateLogger("IntuiMetra.Server.Hosting.DatabasePasswords")));
 builder.Services.AddSingleton<CustomViewStore>();
+builder.Services.AddSingleton<Captions>();
 // Appearance (M38): themes found in wwwroot/lib, the site's theme and custom CSS.
 builder.Services.AddSingleton<IntuiMetra.Server.Appearance.ThemeCatalog>();
 builder.Services.AddSingleton<IntuiMetra.Server.Appearance.AppearanceStore>();

@@ -230,8 +230,8 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **Applied when the dashboard is loaded, not stored in it.** The server's dashboard storage fills in `Name` for every binding that has none, from the table, before DevExpress sees the XML. So:
   - changing a caption in the table changes it in every Custom View at once;
   - each user sees captions in their own language;
-  - exports, printing and automated runs load the same way, so they get the same captions.
-- **The designer shows the default captions too,** so the design looks like the result. When it saves, the server removes any `Name` that still equals the default it filled in, so default captions don't become typed captions. A caption the designer changed is kept.
+  - printing, the viewer's own exports, and scheduled PDFs, pictures and web pages load the same way, so they get the same captions. **Scheduled Excel and CSV files don't** (M72): another program may read them.
+- **The designer could show the default captions too,** so the design looks like the result. When it saves, the server would remove any `Name` that still equals the default it filled in, so default captions don't become typed captions. **Not built:** the designer shows field names for now. *Edit element* treats any caption it finds as typed, so filled-in defaults would end up saved; it has to tell the two apart first.
 - **Where the captions come from:**
   - IntuiForge ships default captions, with translations, for the standard reporting views. Like IntuiPay's translations, an update adds missing rows and never changes a site's own edits.
   - The field picker saves them as people work (*Set as default caption*, §4.10).
@@ -248,7 +248,13 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **Related:** D80 already has `metra.custom_field_label` for custom field captions. Whether that merges into this table is open (O-M14).
 - **Languages (Jeff, 2026-12-23):** Spanish comes first for IntuiMetra's own wording. German and Japanese are the other two, as in FQ360, which used DevExpress's own translations only. DevExpress supplies all three for the dashboard's server side (`DevExpress.Dashboard.Core.es`, `.de`, `.ja`) and for DevExtreme; the browser side of the dashboard needs its own message files. Not built.
 - **Date and number formats (built 2026-12-23):** dashboards follow the browser's language, as Explore and Automation did; before, they were always US. Exports made by the server use the server's own Windows format. Once a user has a language setting, both should take it from there.
-- **Built (2026-12-22):** the table, IntuiMetra's default captions for `sales_daily` and `on_hand`, and saving a default from the field picker (§4.10). Applying captions at load, translations and the *Captions* screen aren't built.
+- **Built (2026-12-22):** the table, IntuiMetra's default captions for `sales_daily` and `on_hand`, and saving a default from the field picker (§4.10). Translations and the *Captions* screen aren't built.
+- **Captions applied (M72, built 2027-01-01):**
+  - **Dashboards in the viewer:** a field without a caption gets the default as the dashboard loads. Nothing is saved in it. A value not simply added up says how: *Margin (average)*. The same date shown twice says by what: *Date (year)*, *Date (month year)*. A caption for one view wins when the element's query reads that view alone.
+  - **Data Sets:** columns show the layout's caption, then the default, then their name, in the grid, pivot, details and the page's Excel export. Right-click a column header, *Caption…*, to change it in the layout, or, with the box ticked, to set the default for every view. Two columns can't be given the same caption. Changes are kept when the layout is saved.
+  - **Files from a Data Set** (every format) use the layout's own captions and otherwise the column names, never the defaults. So a caption typed the same as the default is still kept in the layout: it is then the file's heading too. Two columns with one heading stop the task.
+  - **Files from a dashboard:** PDF, pictures and web pages are captioned as on screen. Excel and CSV are not, and neither are the columns that tell new rows apart (M67).
+  - **Tested** in a copy of the database: files the same with and without defaults; captions in CSV, JSON, XML and nested details; rename, save, reopen, run again and reset in the page, details and pivot included; the viewer, with the stored dashboard unchanged.
 
 ### 4.9 Explore: SQL analysis without a dashboard (M48, decided 2026-12-20, spike built)
 
@@ -283,7 +289,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
   - **Signing out ends everything (Jeff 2026-12-21: "once signed out, any active connections should be terminated"):** each sign-in is a `metra.app_session` row named in the auth cookie. Signing out (or signing in again in the same browser) closes the row, so that cookie and any copy of it stop working at once, and terminates the session's database connections, running queries included (they carry `IntuiMetra s:<session>` as their application name; `metra.end_session_connections`, owned by `intuimetra_signal`, ends only reader and author connections with that name). In Central the session's other windows (designers, Explore, Options, Packages, Automation) close. The signed-out page follows the site's sign-in setting as before. Jeff: a true public session is unaffected, since a site that uses logins requires sign-in, and where both are used a refresh gives the public session; logins are about controlling what users see. Cookies from before this change have no session and need one sign-in.
   - **Connections:** Npgsql pools per connection string, so each scope has its own pool; scoped pools are capped at 10 connections and idle ones close after a minute. Many store logins at once still use more PostgreSQL connections than one pool did: watch `max_connections` (100 by default) on a large chain.
   - **Not filtered (master data):** `core.site`, and `customer`, `employee` and `site_identifier` although they carry a location; like the hierarchy lists, everyone sees them.
-  - **Not built:** an AI agent in the page (§4.5's tooling isn't built), Explore views in automation, owners and settings after the first save (Save as chooses them), column captions (M37), and paging through more than 100,000 rows.
+  - **Not built:** an AI agent in the page (§4.5's tooling isn't built), Explore views in automation, owners and settings after the first save (Save as chooses them), and paging through more than 100,000 rows.
 
 ### 4.9a Data Sets: Explore's successor (M68, Jeff 2026-12-29; steps 1 and 2 built the same day, steps 3 and 4 on 2026-12-30, step 5 on 2027-01-01)
 
@@ -1533,7 +1539,7 @@ The client is shown the result for each report before moving, such as "38 of 40 
 - **One install replaces both.** Production and Citrix V5 become one IntuiMetra on the fixed server. A custom view found in both comes across once if the two are the same. If they differ, the automated one is kept as its own Data Set, so a change made for stores can't alter a file.
 - **Automation needs a user that sees all stores.** A schedule runs with the data scope of whoever last saved it (§7.3c), so one saved by someone limited to some stores would send a short file without an error. The import saves them under an unrestricted user.
 - **The imported layout is called *Default* (Jeff).** *Save as a new layout…* keeps a changed one beside it, so the imported one is always there to go back to. That is how Data Set layouts already work (§4.9a): the first is *Default*.
-- **A layout can override any caption (Jeff).** A Data Set's layout holds what has been done to the grid, so a layout made by the import can give every column its V5 caption, over the translated default. The order is: the layout's caption, then the translation table, then the column name. To build: a saved layout doesn't hold captions yet.
+- **A layout can override any caption (Jeff).** A Data Set's layout holds what has been done to the grid, so a layout made by the import can give every column its V5 caption, over the translated default. The order is: the layout's caption, then the translation table, then the column name (built, M72, §4.8).
 - **Captions can differ by V5 user class,** because a class has its own column names. The caption table has no class: one class supplies the defaults, and where another differs, its captions stay on its own Custom Views.
 - **Dates inside a total** (stock as at a date, for example) can't be a plain view; those stay as SQL with date parameters.
 - **Freshness:** V5 reads Retail Pro live. IntuiMetra is as current as its last load, and people must be told.
@@ -1590,7 +1596,7 @@ The client is shown the result for each report before moving, such as "38 of 40 
 **Gaps to close, in order:**
 1. **RP9 data:** retail prices, MISC and AUX fields, daily stock; then sales orders, price adjustments and loyalty, if used.
 2. **The wide views.**
-3. **Captions applied when a dashboard loads** (§4.8, not built), and in Data Sets.
+3. **Captions applied when a dashboard loads** (§4.8), and in Data Sets. **Built 2027-01-01** (M72), except in the designer.
 4. **The import:** names, columns, captions, filters, dates. V5's XML export also lacks layouts, saved filter contents, captions, group dates, email lists and FTP sites, so it isn't enough by itself (O-M31).
 5. **Automation:** V5's file formats (it also writes text, PDF and XLS), CSV separator, delimiter and encoding, its file name and date codes, running a group, and no file when there are no rows.
 6. **Row grouping for viewers,** with the group fields in line in a dashboard grid, or a pivot where subtotals matter (below, O-M32).

@@ -1,23 +1,27 @@
 // A Data Set's results (M48, M68): a DevExtreme grid or pivot over the rows a query returned. Explore
 // and the viewer both use it. The layout (columns, grouping, filters, sorting, pivot fields) is
 // DevExtreme's own state, saved as one of a Data Set's layouts.
-//   const g = IntuiMetraExploreGrid.create(host, { onChange, onExported });
+//   const g = IntuiMetraExploreGrid.create(host, { onChange, onExported, view, caption, saveCaption });
+//       view(): the main rows' database view; caption(column, view): a column's default caption, if it has one;
+//       saveCaption(column, text): makes text the default, for every view
 //   g.show(result, layout?, showNew?, parts?)   result = { columns: [{ name, dataType }], rows: [[...]] }
-//       parts: the details each row opens to, [{ id, name, links: [{ from, to }], columns, load(values), parts }]
+//       parts: the details each row opens to, [{ id, name, view, links: [{ from, to }], columns, load(values), parts }]
 //       -> { missing, added, lostTotals }: columns the layout uses that aren't there, those it doesn't know, and
 //          the columns whose calculated total no longer works
-//   g.layout()                -> { mode, grid, pivot, totals, details: { id: state } }
+//   g.layout()                -> { mode, grid, pivot, totals, captions, details: { id: state } }
 //   g.setMode('grid' | 'pivot'); g.exportExcel(name)
 window.IntuiMetraExploreGrid = (function () {
     'use strict';
 
-    // Column names become field names; a repeated name gets a suffix so every column shows.
-    function fieldsOf(columns) {
+    // Column names become field names; a repeated name gets a suffix so every column shows. The caption is the
+    // layout's own, or the default one for the column (usual), or its name.
+    function fieldsOf(columns, usual, own) {
         const seen = new Map();
         return columns.map(c => {
             const n = (seen.get(c.name) || 0) + 1;
             seen.set(c.name, n);
-            return { field: n === 1 ? c.name : `${c.name}_${n}`, caption: c.name, dataType: c.dataType };
+            const field = n === 1 ? c.name : `${c.name}_${n}`, plain = usual?.(c.name) || c.name;
+            return { field, name: c.name, usual: plain, caption: own && Object.hasOwn(own, field) ? own[field] : plain, own: own && Object.hasOwn(own, field) ? own[field] : '', dataType: c.dataType };
         });
     }
 
@@ -50,6 +54,7 @@ window.IntuiMetraExploreGrid = (function () {
         let raw = new WeakMap();                // a row as it came: its links are looked up with that, not with dates made of it
         let read = new WeakMap();               // a row's details once read, as scrolling away and back builds them again
         const live = new Set();                 // the detail grids open now
+        let captions = {};                      // the captions this layout gives the main columns
         let totals = {};                        // the totals someone has changed, by column (totals.js)
         const changed = () => { if (!restoring) opts.onChange?.(); };
 
@@ -79,6 +84,7 @@ window.IntuiMetraExploreGrid = (function () {
                 summary: IntuiMetraTotals.summary(fields, totals),
                 onContextMenuPreparing: e => {
                     // A total's own menu, the same from the bottom row or a group's: one choice for both.
+                    if (e.target === 'header') return captionItem(e, fields, recaption);
                     const el = e.targetElement?.get ? e.targetElement.get(0) : e.targetElement;
                     const group = e.row?.rowType === 'group' || !!el?.closest?.('.dx-group-row');   // the grid doesn't always say
                     if (e.target !== 'footer' && !group || !e.column?.dataField || group && e.column.groupIndex >= 0) return;
@@ -97,6 +103,58 @@ window.IntuiMetraExploreGrid = (function () {
                     exportExcel(opts.name?.() || 'Data Set');
                 },
             });
+        }
+
+        // ---- captions: in the layout, over the default ----
+        const usualIn = view => name => opts.caption?.(name, view);
+
+        function captionItem(e, own, change) {
+            const f = own.find(x => x.field === e.column?.dataField);
+            if (f) (e.items ||= []).push({ text: 'Caption…', beginGroup: e.items.length > 0, onItemClick: () => askCaption(f, own, change) });
+        }
+
+        async function askCaption(f, own, change) {
+            const body = document.createElement('div');
+            body.className = 'im-form';
+            body.innerHTML = `<label>Caption<input maxlength="100" autocomplete="off" autofocus></label>
+                <label class="im-check"${opts.saveCaption ? '' : ' hidden'}><input type="checkbox"> Use it for this column in every view</label>
+                <p class="im-form-note"></p>`;
+            const input = body.querySelector('input'), every = body.querySelector('[type=checkbox]'), note = body.querySelector('p');
+            input.value = f.own;   // the layout's own: a file gets this one, never the usual caption
+            input.placeholder = f.usual;
+            const say = () => { note.textContent = every.checked ? `Sets the usual caption of ${f.name}, on screen only: files that automation tasks send keep their headings${f.own ? ', except from this layout' : ''}.`
+                : `Empty: ${f.usual} on screen, and ${f.field} in files that automation tasks send. A caption typed here is used in both, once the layout is saved.`; };
+            every.addEventListener('change', say); say();
+            await imDialog({ title: `Caption: ${f.field}`, body, buttons: [{ text: 'Cancel', value: null }, { text: 'OK', value: true, primary: true }],
+                validate: async () => {
+                    const text = input.value.trim();
+                    if (every.checked && !text) return 'Enter a caption.';
+                    // A file needs to tell its columns apart, by what each is called here or by its own name.
+                    const same = own.find(x => x !== f && [x.caption, x.own || x.field].some(n => n.toLowerCase() === text.toLowerCase()));
+                    if (same) return `${same.field} is already called that. Choose another caption.`;
+                    if (every.checked) { try { await opts.saveCaption(f.name, text); } catch (err) { return err.message; } }
+                    change(f, every.checked && !f.own ? null : text || null);
+                    return null;
+                } });
+        }
+
+        // null: back to the default, which may just have been changed.
+        function recaption(f, text) {
+            if (text) captions[f.field] = text; else delete captions[f.field];
+            let again = false;
+            for (const x of fields) {
+                x.usual = usualIn(opts.view?.())(x.name) || x.name;
+                x.own = captions[x.field] || '';
+                const now = Object.hasOwn(captions, x.field) ? captions[x.field] : x.usual;
+                if (now === x.caption) continue;
+                x.caption = now;
+                grid.columnOption(x.field, 'caption', now);
+                // A date has more fields under it, its year and month; only its own carries the column's caption.
+                pivotSource.fields().forEach((p, i) => { if (p.dataField === x.field && p.groupIndex === undefined) pivotSource.field(i, { caption: now }); });
+                again = true;
+            }
+            if (again) pivotSource.load();
+            changed();
         }
 
         // ---- details: each row opens to its own, and theirs in turn ----
@@ -126,8 +184,8 @@ window.IntuiMetraExploreGrid = (function () {
         }
 
         function makeDetail(el, part, result) {
-            const own = fieldsOf(result.columns), links = new Set(part.links.map(l => l.to));
-            const mine = { id: part.id, quiet: true, grid: null };
+            const own = fieldsOf(result.columns, usualIn(part.view), states[part.id]?.captions), links = new Set(part.links.map(l => l.to));
+            const mine = { id: part.id, quiet: true, grid: null, own, usual: usualIn(part.view) };
             const count = result.rows.length.toLocaleString();
             mine.grid = new DevExpress.ui.dxDataGrid(el, {
                 dataSource: rowsOf(own, result.rows, raw),
@@ -140,6 +198,7 @@ window.IntuiMetraExploreGrid = (function () {
                 scrolling: { mode: 'standard' }, paging: { enabled: false },
                 toolbar: { items: [{ location: 'before', text: `${part.name} (${result.truncated ? 'first ' : ''}${count})` }, 'columnChooserButton'] },
                 masterDetail: detailsOf(part.parts || []),
+                onContextMenuPreparing: e => { if (e.target === 'header') captionItem(e, own, (f, text) => recaptionDetail(mine, f, text)); },
                 onOptionChanged: e => { if (!mine.quiet && /^(columns|filterValue|sorting)/.test(e.fullName)) { clearTimeout(mine.timer); mine.timer = setTimeout(() => keep(mine), 0); } },
                 onDisposing: () => { clearTimeout(mine.timer); live.delete(mine); },
             });
@@ -152,9 +211,26 @@ window.IntuiMetraExploreGrid = (function () {
         // One detail's columns are the same in every row: a change in one goes to the others that are open.
         function keep(mine) {
             const { columns, filterValue } = mine.grid.state();
-            states[mine.id] = { columns, filterValue: filterValue ?? null };
+            const named = states[mine.id]?.captions;
+            states[mine.id] = { columns, filterValue: filterValue ?? null, ...(named && Object.keys(named).length ? { captions: named } : {}) };
             for (const other of live) if (other !== mine && other.id === mine.id) { settle(other); other.grid.state(structuredClone(states[mine.id])); }
             changed();
+        }
+
+        function recaptionDetail(mine, f, text) {
+            const named = { ...states[mine.id]?.captions };
+            if (text) named[f.field] = text; else delete named[f.field];
+            (states[mine.id] ||= {}).captions = named;
+            for (const other of live) if (other.id === mine.id) {
+                settle(other);
+                for (const x of other.own) {
+                    x.usual = other.usual(x.name) || x.name;
+                    x.own = named[x.field] || '';
+                    const now = Object.hasOwn(named, x.field) ? named[x.field] : x.usual;
+                    if (now !== x.caption) { x.caption = now; other.grid.columnOption(x.field, 'caption', now); }
+                }
+            }
+            keep(mine);
         }
 
         function makePivot() {
@@ -224,7 +300,9 @@ window.IntuiMetraExploreGrid = (function () {
                 const known = new Set(p.fields.map(f => f.dataField));
                 for (const f of fields) if (!known.has(f.field)) p.fields.push({ dataField: f.field, area: null });
             }
-            const each = list => { for (const x of list) { if (out.details?.[x.id]) fitGrid(out.details[x.id], fieldsOf(x.columns), showNew, missing, added, x.name); each(x.parts || []); } };
+            const here = (named, have) => Object.fromEntries(Object.entries(named || {}).filter(([n]) => have.has(n)));
+            out.captions = here(out.captions, have);
+            const each = list => { for (const x of list) { if (out.details?.[x.id]?.captions) out.details[x.id].captions = here(out.details[x.id].captions, new Set(fieldsOf(x.columns).map(f => f.field))); if (out.details?.[x.id]) fitGrid(out.details[x.id], fieldsOf(x.columns), showNew, missing, added, x.name); each(x.parts || []); } };
             let stops = missing.size ? ', or its automation tasks won’t run' : '';
             each(parts);
             if (!stops && missing.size) stops = ', or automation tasks that send those details won’t run';
@@ -235,10 +313,11 @@ window.IntuiMetraExploreGrid = (function () {
             restoring = true;
             dispose();
             parts = details || []; raw = new WeakMap(); read = new WeakMap();
-            fields = fieldsOf(result.columns);
+            fields = fieldsOf(result.columns, usualIn(opts.view?.()), layout?.captions);
             data = rowsOf(fields, result.rows, raw);
             const fitted = layout ? fit(layout, showNew) : { missing: [], added: [] };
             ({ totals, lost: fitted.lostTotals } = IntuiMetraTotals.fit(fitted.layout?.totals, fields));
+            captions = fitted.layout?.captions || {};
             makeGrid();
             makePivot();
             states = fitted.layout?.details || {};
@@ -266,7 +345,7 @@ window.IntuiMetraExploreGrid = (function () {
         }
 
         function layout() {
-            return { mode, grid: grid?.state() ?? null, pivot: pivotSource?.state() ?? null, ...(Object.keys(totals).length ? { totals: structuredClone(totals) } : {}), ...(Object.keys(states).length ? { details: structuredClone(states) } : {}) };
+            return { mode, grid: grid?.state() ?? null, pivot: pivotSource?.state() ?? null, ...(Object.keys(totals).length ? { totals: structuredClone(totals) } : {}), ...(Object.keys(captions).length ? { captions: { ...captions } } : {}), ...(Object.keys(states).length ? { details: structuredClone(states) } : {}) };
         }
 
         async function exportExcel(name) {
@@ -284,7 +363,7 @@ window.IntuiMetraExploreGrid = (function () {
             show, apply, layout, setMode, exportExcel,
             get mode() { return mode; },
             get rowCount() { return data.length; },
-            clear() { dispose(); fields = []; data = []; parts = []; states = {}; totals = {}; },
+            clear() { dispose(); fields = []; data = []; parts = []; states = {}; totals = {}; captions = {}; },
             refresh() { (mode === 'grid' ? grid : pivot)?.updateDimensions?.(); },
         };
     }
