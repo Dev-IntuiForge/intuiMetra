@@ -107,7 +107,7 @@
             const all = lastRun?.parts?.length;
             $('status').textContent = error ? `It couldn’t be exported to Excel. ${error.message}`
                 : rows == null ? `Exported ${name}: the pivot${all ? ', which uses the main rows only' : ''}.`
-                : `Exported ${name}: ${rows.toLocaleString()} ${rows === 1 ? 'row' : 'rows'}${held.length ? `, with a sheet ${held.length > 1 ? 'each ' : ''}for ${listed(held)}` : all ? ', without their details' : ''}.`;
+                : `Exported ${name}: ${rows.toLocaleString()} ${rows === 1 ? 'row' : 'rows'}${held.length ? `, with a sheet ${held.length > 1 ? 'each ' : ''}for ${listed(held)}` : all ? ', without their details' : ''}.${lastRun?.result?.truncated ? ' These are only the rows on the grid, which stopped at the limit: raise it to export more.' : ''}`;
         },
     });
 
