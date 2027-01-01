@@ -34,8 +34,8 @@ public sealed class ExploreFiles
     public int Count => Document is null ? Rows.Count : Rows.Count(r => r[0] is not null);
     private IEnumerable<Field> All => Groups.Concat(Fields);
 
-    /// <summary>One detail: its columns, and its rows for each row above it, found by the row itself.</summary>
-    public sealed record Part(string Id, ExploreFiles Files, IReadOnlyDictionary<object?[], List<object?[]>> Of);
+    /// <summary>One detail: its columns, its rows for each row above it, found by the row itself, and the columns that link the two.</summary>
+    public sealed record Part(string Id, ExploreFiles Files, IReadOnlyDictionary<object?[], List<object?[]>> Of, IReadOnlyList<Field> From, IReadOnlyList<Field> To);
     public IReadOnlyList<Part> Parts { get; set; } = [];
     /// <summary>Only the first of its rows were read, for a preview.</summary>
     public bool Partly { get; set; }
@@ -258,7 +258,41 @@ public sealed class ExploreFiles
     /// <summary>A value as text, the same on any PC: dates as yyyy-MM-dd, a point in numbers.</summary>
     public static string Plain(object? v) => v switch { null => "", bool b => b ? "true" : "false", IFormattable x => x.ToString(null, CultureInfo.InvariantCulture), _ => v.ToString() ?? "" };
 
-    /// <summary>One of a task's files. With Nest, the grid's grouping makes the nodes in XML and JSON.</summary>
+    /// <summary>The main rows, or one detail's, as a table of their own (M75). Detail: its id, null for the main rows.</summary>
+    public sealed record Table(string? Detail, string? Name, IReadOnlyList<Field> Fields, IReadOnlyList<object?[]> Rows, IReadOnlySet<Field> Links);
+
+    /// <summary>
+    /// The main rows, then each detail the file holds, a table each. The columns that link one to the next are in
+    /// both, even when the layout hides them, or nobody could tell which rows belong together. A detail's rows go in the
+    /// order of the rows they belong to, and once, though two rows above may share them.
+    /// </summary>
+    public List<Table> Tables(TaskOutput o)
+    {
+        var tables = new List<Table>();
+        void Add(string? id, string? name, ExploreFiles files, IReadOnlyList<object?[]> rows, IReadOnlyList<Field> to)
+        {
+            var held = files.Parts.Select(p => (Part: p, Level: o.Levels?.FirstOrDefault(l => l.Id == p.Id))).Where(x => x.Level is not null).ToList();
+            var shown = files.All.ToList();
+            var from = held.SelectMany(x => x.Part.From).Distinct().ToList();
+            List<Field> fields = [.. to.Distinct().Except(shown), .. shown, .. from.Except(shown).Except(to)];
+            if (fields.Count > shown.Count && fields.GroupBy(f => f.Caption, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } same && same.Any(f => f.Caption != f.Name))
+                throw new InvalidOperationException($"Two columns of {name ?? "the main rows"} would both be called \u201C{same.Key}\u201D ({string.Join(" and ", same.Select(f => f.Name))}), because the columns that link the details are always there. Change one's caption in the Data Set and save the layout.");
+            tables.Add(new(id, name, fields, rows, to.Concat(from).ToHashSet()));
+            foreach (var (part, level) in held)
+            {
+                var once = new HashSet<object>(ReferenceEqualityComparer.Instance);
+                Add(part.Id, level!.List?.Trim(), part.Files, rows.Select(r => part.Of.GetValueOrDefault(r)).Where(x => x is not null && once.Add(x)).SelectMany(x => x!).ToList(), part.To);
+            }
+        }
+        Add(null, null, this, Rows, []);
+        return tables;
+    }
+
+    /// <summary>What an output makes: one file, and with CSV another for each detail it holds.</summary>
+    public IEnumerable<(string? Detail, int Rows, Action<Stream> Write)> Files(TaskOutput o, string title) =>
+        o.Format == "csv" ? Tables(o).Select(t => (t.Detail, t.Detail is null ? Count : t.Rows.Count, (Action<Stream>)(to => Csv(t, to)))) : [(null, Count, to => Write(o, title, to))];
+
+    /// <summary>One file. CSV: the main rows only, as its details are files of their own. With Nest, the grid's grouping makes the nodes in XML and JSON.</summary>
     public void Write(TaskOutput o, string title, Stream to)
     {
         var format = o.Format!;
@@ -271,8 +305,8 @@ public sealed class ExploreFiles
         if (Groups.Count > 0 && !o.Nest && format is ("xml" or "json")) { new ExploreFiles { Groups = [], Fields = All.ToList(), Rows = Rows, Columns = Columns, Parts = Parts }.Write(o, title, to); return; }
         switch (format)
         {
-            case "csv": Csv(to); break;
-            case "xlsx": Excel(title, to); break;
+            case "csv": Csv(Tables(o)[0], to); break;
+            case "xlsx": Excel(Tables(o), title, to); break;
             case "xml": Xml(o, to); break;
             case "json": Json(o, to); break;
             case "html":
@@ -300,31 +334,41 @@ public sealed class ExploreFiles
         w.Write("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" + xml);
     }
 
-    private void Csv(Stream to)
+    private static void Csv(Table t, Stream to)
     {
         using var w = new StreamWriter(to, new UTF8Encoding(true), leaveOpen: true) { NewLine = "\r\n" };   // with a mark, so Excel reads it as UTF-8
         static string Cell(string s) => s.AsSpan().IndexOfAny(",\"\r\n") >= 0 ? $"\"{s.Replace("\"", "\"\"")}\"" : s;
-        w.WriteLine(string.Join(',', All.Select(f => Cell(f.Caption))));
-        foreach (var r in Rows) w.WriteLine(string.Join(',', All.Select(f => Cell(Plain(r[f.At])))));
+        w.WriteLine(string.Join(',', t.Fields.Select(f => Cell(f.Caption))));
+        foreach (var r in t.Rows) w.WriteLine(string.Join(',', t.Fields.Select(f => Cell(Plain(r[f.At])))));
     }
 
-    private void Excel(string title, Stream to)
+    /// <summary>A sheet for each table. The details keep the names they were given, and the main rows' sheet gives way.</summary>
+    private static void Excel(List<Table> tables, string title, Stream to)
     {
-        if (Rows.Count > 1_048_575) throw new InvalidOperationException($"{Rows.Count:N0} rows is more than an Excel sheet holds.");
+        foreach (var t in tables)
+            if (t.Rows.Count > 1_048_575) throw new InvalidOperationException($"{(t.Name is null ? "" : $"{t.Name}: ")}{t.Rows.Count:N0} rows is more than an Excel sheet holds.");
         using var doc = XlExport.CreateExporter(XlDocumentFormat.Xlsx).CreateDocument(to);
         doc.Options.Culture = CultureInfo.InvariantCulture;
+        var taken = tables.Skip(1).Select(t => t.Name!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var main = SheetName(title);
+        for (var n = 2; taken.Contains(main); n++) main = SheetName(title) is var s && $" ({n})" is var end ? s[..Math.Min(s.Length, 31 - end.Length)] + end : s;
+        foreach (var t in tables) Sheet(doc, t, t.Name ?? main);
+    }
+
+    private static void Sheet(IXlDocument doc, Table t, string name)
+    {
         using var sheet = doc.CreateSheet();
-        sheet.Name = SheetName(title);
+        sheet.Name = name;
         sheet.SplitPosition = new XlCellPosition(0, 1);   // the headings stay in view
         var bold = new XlCellFormatting { Font = new XlFont { Bold = true } };
         var date = new XlCellFormatting { NumberFormat = "yyyy-mm-dd" };
         var time = new XlCellFormatting { NumberFormat = "yyyy-mm-dd hh:mm:ss" };
-        foreach (var f in All) { using var col = sheet.CreateColumn(); col.WidthInCharacters = f.Type == "string" ? 24 : f.Type == "datetime" ? 20 : 14; }
-        using (var head = sheet.CreateRow()) foreach (var f in All) { using var cell = head.CreateCell(); cell.Value = f.Caption; cell.ApplyFormatting(bold); }
-        foreach (var r in Rows)
+        foreach (var f in t.Fields) { using var col = sheet.CreateColumn(); col.WidthInCharacters = f.Type == "string" ? 24 : f.Type == "datetime" ? 20 : 14; }
+        using (var head = sheet.CreateRow()) foreach (var f in t.Fields) { using var cell = head.CreateCell(); cell.Value = f.Caption; cell.ApplyFormatting(bold); }
+        foreach (var r in t.Rows)
         {
             using var row = sheet.CreateRow();
-            foreach (var f in All)
+            foreach (var f in t.Fields)
             {
                 using var cell = row.CreateCell();
                 switch (r[f.At])
@@ -333,6 +377,8 @@ public sealed class ExploreFiles
                     case bool b: cell.Value = b; break;
                     case string s when f.Type is "date" or "datetime" && DateTime.TryParse(s, CultureInfo.InvariantCulture, out var d) && d.Year >= 1900:
                         cell.Value = d; cell.ApplyFormatting(f.Type == "date" ? date : time); break;
+                    // Excel keeps 15 digits of a number. A longer one that links two sheets is text on both, or it would match others.
+                    case var v when IsNumber(v) && t.Links.Contains(f) && Plain(v) is { } exact && exact.Count(char.IsDigit) > 15: cell.Value = exact; break;
                     case var v when IsNumber(v): cell.Value = Convert.ToDouble(v, CultureInfo.InvariantCulture); break;
                     case var v: cell.Value = Plain(v) is { Length: > 32767 } l ? l[..32767] : Plain(v); break;
                 }

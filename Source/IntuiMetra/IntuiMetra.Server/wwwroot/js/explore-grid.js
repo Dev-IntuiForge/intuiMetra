@@ -1,8 +1,11 @@
 // A Data Set's results (M48, M68): a DevExtreme grid or pivot over the rows a query returned. Explore
 // and the viewer both use it. The layout (columns, grouping, filters, sorting, pivot fields) is
 // DevExtreme's own state, saved as one of a Data Set's layouts.
-//   const g = IntuiMetraExploreGrid.create(host, { onChange, onExported, view });
+//   const g = IntuiMetraExploreGrid.create(host, { onChange, onExported, view, readDetails, mainOnly });
 //       view(): the main rows' database view, for the captions it has of its own (captions.js)
+//       readDetails({ columns, rows, parts, layout }) -> [{ id, columns: [{ name }], rows }]: every detail of these main
+//           rows, for Excel; mainOnly(): whether to leave them out
+//       onExported({ name, rows, details, error }): what an Excel file holds, or why there isn't one
 //   g.show(result, layout?, showNew?, parts?)   result = { columns: [{ name, dataType }], rows: [[...]] }
 //       parts: the details each row opens to, [{ id, name, view, links: [{ from, to }], columns, load(values), parts }]
 //       -> { missing, added, lostTotals }: columns the layout uses that aren't there, those it doesn't know, and
@@ -342,16 +345,83 @@ window.IntuiMetraExploreGrid = (function () {
             return { mode, grid: grid?.state() ?? null, pivot: pivotSource?.state() ?? null, ...(Object.keys(totals).length ? { totals: structuredClone(totals) } : {}), ...(Object.keys(captions).length ? { captions: { ...captions } } : {}), ...(Object.keys(states).length ? { details: structuredClone(states) } : {}) };
         }
 
+        // The pivot, or the rows on the grid with a sheet for each detail (M75): of these rows, as they are filtered and searched.
+        let exporting = false;
         async function exportExcel(name) {
             if (!window.ExcelJS || !window.saveAs) { alert('Excel export is not available (ExcelJS missing).'); return; }
-            const workbook = new ExcelJS.Workbook();
-            const sheet = workbook.addWorksheet((name || 'Data Set').replace(/[\\/?*[\]:]/g, ' ').slice(0, 31));
-            if (mode === 'pivot') await DevExpress.excelExporter.exportPivotGrid({ component: pivot, worksheet: sheet });
-            else await DevExpress.excelExporter.exportDataGrid({ component: grid, worksheet: sheet, autoFilterEnabled: true });
-            const buffer = await workbook.xlsx.writeBuffer();
-            saveAs(new Blob([buffer], { type: 'application/octet-stream' }), (name || 'Data Set') + '.xlsx');
-            opts.onExported?.();
+            if (exporting) return;
+            exporting = true;
+            const file = (name || 'Data Set') + '.xlsx', list = mode === 'pivot' || !opts.readDetails || opts.mainOnly?.() ? [] : flat(parts);
+            try {
+                const workbook = new ExcelJS.Workbook(), taken = new Set();
+                const sheetName = text => {
+                    const clean = String(text).replace(/[\\/?*[\]:]/g, ' ').replace(/^'+|'+$/g, '').trim() || 'Data';
+                    let n = clean.slice(0, 31).trim();
+                    for (let i = 2; taken.has(n.toLowerCase()); i++) n = clean.slice(0, 31 - ` (${i})`.length).trim() + ` (${i})`;
+                    taken.add(n.toLowerCase());
+                    return n;
+                };
+                const sheets = list.map(p => sheetName(p.name));   // the details keep their names, as in a task's file
+                const sheet = workbook.addWorksheet(sheetName(name || 'Data Set'));
+                let rows = null;
+                if (mode === 'pivot') await DevExpress.excelExporter.exportPivotGrid({ component: pivot, worksheet: sheet });
+                else {
+                    const at = new Map();   // the sheet's row, and the grid's row that is in it
+                    let head = 0;
+                    await DevExpress.excelExporter.exportDataGrid({ component: grid, worksheet: sheet, autoFilterEnabled: true, customizeCell: ({ gridCell, excelCell }) => {
+                        if (gridCell.rowType === 'data') at.set(Number(excelCell.row), gridCell.data);
+                        else if (gridCell.rowType === 'header') head = Number(excelCell.row);
+                    } });
+                    rows = at.size;
+                    if (list.length) await addDetails(workbook, sheet, sheets, list, at, head);
+                }
+                const buffer = await workbook.xlsx.writeBuffer();
+                saveAs(new Blob([buffer], { type: 'application/octet-stream' }), file);
+                opts.onExported?.({ name: file, rows, details: list.map(p => p.name) });
+            } catch (e) { opts.onExported?.({ name: file, error: e }); }
+            finally { exporting = false; }
         }
+
+        const flat = list => list.flatMap(p => [p, ...flat(p.parts || [])]);
+
+        // A sheet for each detail, under the captions on screen. The columns that link them are on both sheets, though hidden here.
+        async function addDetails(workbook, sheet, sheets, list, at, head) {
+            const from = [...new Set(parts.flatMap(p => p.links.map(l => l.from)))].map(n => fields.find(f => f.field === n)).filter(Boolean);
+            const main = [...at.values()].map(r => from.map(f => raw.get(r)?.[f.field] ?? null));
+            // A browser can't hold a whole number this long exactly, so it would find no details and say nothing.
+            const long = from.find((f, i) => main.some(r => typeof r[i] === 'number' && Math.abs(r[i]) > Number.MAX_SAFE_INTEGER));
+            if (long) throw new Error(`${long.field} links the details and holds numbers too long for this page. Make it text in the SQL of both, with ::text.`);
+            const read = await opts.readDetails({ columns: from.map(f => ({ name: f.field, type: f.dataType, dataType: f.dataType })), rows: main, parts, layout: layout() });
+            const hidden = from.filter(f => !grid.columnOption(f.field, 'visible') || grid.columnOption(f.field, 'groupIndex') >= 0);
+            let next = sheet.columnCount;
+            for (const f of hidden) {
+                const title = sheet.getCell(head, ++next), like = sheet.getCell(head, 1);
+                title.value = f.caption;
+                title.style = like.style;
+                sheet.getColumn(next).width = 18;
+                for (const [n, r] of at) sheet.getCell(n, next).value = linkValue(raw.get(r)?.[f.field]);
+            }
+            for (const [i, part] of list.entries()) {
+                const got = read.find(x => x.id === part.id), own = fieldsOf(part.columns, usualIn(part.view), states[part.id]?.captions);
+                const shown = got.columns.map(c => own.find(f => f.field === c.name)), links = new Set(part.links.map(l => l.to));
+                for (const inner of part.parts || []) inner.links.forEach(l => links.add(l.from));
+                const host = document.createElement('div');
+                let made;
+                try {
+                    await new Promise((ready, failed) => {
+                        made = new DevExpress.ui.dxDataGrid(host, {
+                            dataSource: rowsOf(shown, got.rows), columns: columnsOf(shown), height: 100, scrolling: { mode: 'virtual' }, paging: { enabled: false },
+                            sorting: { mode: 'none' }, onContentReady: () => ready(), onDataErrorOccurred: e => failed(e.error),
+                        });
+                    });
+                    await DevExpress.excelExporter.exportDataGrid({ component: made, worksheet: workbook.addWorksheet(sheets[i]), autoFilterEnabled: true, customizeCell: ({ gridCell, excelCell }) => {
+                        if (gridCell.rowType === 'data' && links.has(gridCell.column.dataField)) excelCell.value = linkValue(gridCell.value, excelCell.value);
+                    } });
+                } finally { made?.dispose(); }
+            }
+        }
+        // Excel keeps 15 digits of a number: a longer one is text on both sheets, so it still finds its rows.
+        const linkValue = (v, usual = v) => typeof v === 'number' && String(v).replace(/\D/g, '').length > 15 ? String(v) : usual ?? null;
 
         return {
             show, apply, layout, setMode, exportExcel,

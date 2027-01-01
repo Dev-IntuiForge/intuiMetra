@@ -26,7 +26,7 @@ public static class DetailRows
     /// may not be saved yet (M75); without it each is read from its view.</summary>
     public static void Read(ExploreService explore, ExploreService.Snapshot at, ExploreFiles main, IReadOnlyList<DataSetDetail> details, IReadOnlyList<TaskOutput> files, string? layout, IReadOnlyDictionary<string, string>? sql = null)
     {
-        var wanted = files.Where(o => o.Shaped).SelectMany(o => o.Levels ?? []).Select(l => l.Id).ToHashSet();
+        var wanted = files.Where(o => o.Holds).SelectMany(o => o.Levels ?? []).Select(l => l.Id).ToHashSet();
         var here = details.Where(d => wanted.Contains(d.Id)).ToList();
         if (here.Count == 0) return;
         var own = sql is null ? explore.UdViews().ToDictionary(v => v.ViewName, v => v.Sql) : [];
@@ -67,7 +67,7 @@ public static class DetailRows
         var of = new Dictionary<object?[], List<object?[]>>(ReferenceEqualityComparer.Instance);
         foreach (var r in parents)
             if (byKey.TryGetValue(string.Join('\0', from.Select((f, i) => Same(ExploreFiles.Plain(r[f.At]), data.Columns[to[i]]))), out var mine)) of[r] = mine;
-        return new(d.Id, shaped, of);
+        return new(d.Id, shaped, of, from, to.Select(i => shaped.Columns[i]).ToList());
     }
 
     /// <summary>5 and 5.00 are one number, and a fixed-length code's spaces at the end don't count.</summary>

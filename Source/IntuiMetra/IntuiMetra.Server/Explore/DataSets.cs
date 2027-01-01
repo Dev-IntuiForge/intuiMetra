@@ -113,17 +113,55 @@ public sealed class DataSets(CustomViewStore store, ExploreService explore)
 
     /// <summary>What is on the page, as a CSV, XML or JSON file: made as an automation task makes one, so what another program
     /// will be sent can be checked. Every main row, with its details inside it in XML and JSON. Excel is made by the page itself, as shown.</summary>
-    public sealed record ExportRequest(string? Format, string? Sql, string? DateColumn, string? Layout, List<ExportDetail>? Details = null);
+    public sealed record ExportRequest(string? Format, string? Sql, string? DateColumn, string? Layout, List<ExportDetail>? Details = null, string? Name = null);
     /// <summary>A detail as the page ran it, and what the file calls its list and each row.</summary>
     public sealed record ExportDetail(string? Id, string? Name, string? Parent, List<DetailLink>? Links, string? Sql, string? List, string? Row);
 
+    /// <summary>The main rows on the page's Excel sheet, by the columns that link details to them.</summary>
+    public sealed record DetailsRequest(List<ExploreService.Column>? Columns, List<System.Text.Json.JsonElement[]>? Rows, List<ExportDetail>? Details, string? Layout);
+    public sealed record SheetColumn(string Name, string Type);
+    public sealed record DetailSheet(string Id, IReadOnlyList<SheetColumn> Columns, IEnumerable<object?[]> Rows);
+    /// <summary>The most rows of one detail the page puts in Excel: it builds the file itself.</summary>
+    public const int SheetRows = 250_000;
+
+    /// <summary>The details of the main rows the page is exporting to Excel (M75), a table for each.</summary>
+    public List<DetailSheet> Sheets(DetailsRequest req)
+    {
+        var (held, details) = Asked(req.Details);
+        if (held.Count == 0 || req.Columns is not { Count: > 0 } columns || req.Rows is not { } given || given.Any(r => r is null || r.Length != columns.Count))
+            throw new ExploreService.Problem("The details aren't complete. Run the Data Set again.");
+        static object? Value(System.Text.Json.JsonElement v) => v.ValueKind switch
+        {
+            System.Text.Json.JsonValueKind.String => v.GetString(), System.Text.Json.JsonValueKind.Number => v.TryGetDecimal(out var n) ? n : v.GetDouble(),
+            System.Text.Json.JsonValueKind.True => true, System.Text.Json.JsonValueKind.False => false, _ => null,
+        };
+        var fields = columns.Select((c, i) => new ExploreFiles.Field(c.Name, c.Name, c.DataType, i)).ToList();
+        var main = new ExploreFiles { Groups = [], Fields = fields, Columns = fields, Rows = given.Select(r => r.Select(Value).ToArray()).ToList() };
+        var output = new TaskOutput(null, "explore", null, null, "xlsx", null, Levels: held.Select(d => new TaskLevel(d.Id, d.Name, d.Name, null)).ToList());
+        try
+        {
+            using var at = explore.Begin();
+            DetailRows.Read(explore, at, main, details, [output], req.Layout, held.ToDictionary(d => d.Id!, d => d.Sql!));
+            return main.Tables(output).Skip(1).Select(t => t.Rows.Count > SheetRows
+                ? throw new ExploreService.Problem($"{t.Name} has {t.Rows.Count:N0} rows, more than the {SheetRows:N0} this page can put in Excel. Choose fewer main rows or Main rows only, or make the file with an automation task.")
+                : new DetailSheet(t.Detail!, t.Fields.Select(f => new SheetColumn(f.Name, f.Type)).ToList(), t.Rows.Select(r => t.Fields.Select(f => r[f.At]).ToArray()))).ToList();
+        }
+        catch (InvalidOperationException ex) { throw new ExploreService.Problem(ex.Message); }
+    }
+
+    private static (List<ExportDetail> Held, List<DataSetDetail> Details) Asked(List<ExportDetail>? asked)
+    {
+        var held = asked ?? [];
+        if (held.Any(d => string.IsNullOrEmpty(d.Id) || d.Links is not { Count: > 0 } || string.IsNullOrWhiteSpace(d.Sql)) || held.DistinctBy(d => d.Id).Count() != held.Count)
+            throw new ExploreService.Problem("The details aren't complete. Run the Data Set again.");
+        return (held, held.Select(d => new DataSetDetail(d.Id!, d.Name ?? "", "", string.IsNullOrEmpty(d.Parent) ? null : d.Parent, d.Links!)).ToList());
+    }
+
+    /// <summary>The rows as a file. CSV with details is a zip, holding a file for each.</summary>
     public (Stream File, int Rows) Export(ExportRequest req)
     {
         if (req.Format is not ("csv" or "xml" or "json")) throw new ExploreService.Problem("Choose CSV, XML or JSON.");
-        var held = req.Format == "csv" ? [] : req.Details ?? [];
-        if (held.Any(d => string.IsNullOrEmpty(d.Id) || d.Links is not { Count: > 0 } || string.IsNullOrWhiteSpace(d.Sql)) || held.DistinctBy(d => d.Id).Count() != held.Count)
-            throw new ExploreService.Problem("The details aren't complete. Run the Data Set again.");
-        var details = held.Select(d => new DataSetDetail(d.Id!, d.Name ?? "", "", string.IsNullOrEmpty(d.Parent) ? null : d.Parent, d.Links!)).ToList();
+        var (held, details) = Asked(req.Details);
         var output = new TaskOutput(null, "explore", null, null, req.Format, null, Levels: held.Select(d => new TaskLevel(d.Id, d.Name, d.List, d.Row)).ToList());
         if (TaskList.LevelProblem(output, details) is { } bad) throw new ExploreService.Problem(bad);
         var file = new FileStream(Path.Combine(Path.GetTempPath(), $"intuimetra-{Guid.NewGuid():N}.tmp"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 65536, FileOptions.DeleteOnClose);
@@ -132,7 +170,15 @@ public sealed class DataSets(CustomViewStore store, ExploreService explore)
             using var at = explore.Begin();
             var rows = DetailRows.Rows(explore, at, new ExploreContent(req.Sql, null, DateColumn: string.IsNullOrWhiteSpace(req.DateColumn) ? null : req.DateColumn.Trim()), req.Layout);
             DetailRows.Read(explore, at, rows, details, [output], req.Layout, held.ToDictionary(d => d.Id!, d => d.Sql!));
-            rows.Write(output, "", file);
+            if (req.Format == "csv" && held.Count > 0)
+            {
+                var name = string.Concat((req.Name ?? "").Select(c => Path.GetInvalidFileNameChars().Contains(c) ? ' ' : c)).Trim();
+                var names = output.Files(name.Length == 0 ? "Data Set" : name.Length > 100 ? name[..100].Trim() : name).ToDictionary(f => f.Detail ?? "", f => f.Name);
+                using var zip = new System.IO.Compression.ZipArchive(file, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true);
+                foreach (var part in rows.Files(output, ""))
+                    using (var entry = zip.CreateEntry(names[part.Detail ?? ""]).Open()) part.Write(entry);
+            }
+            else rows.Write(output, "", file);
             file.Position = 0;
             return (file, rows.Count);
         }

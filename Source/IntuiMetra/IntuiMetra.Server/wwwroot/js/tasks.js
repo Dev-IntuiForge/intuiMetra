@@ -11,14 +11,16 @@ window.intuiMetraTasks = (function () {
     // What a file calls a detail and its rows, until someone gives it other names: Items and Item.
     const inXml = s => { const n = String(s).trim().replace(/[^\p{L}\p{N}_.-]+/gu, '_'); return /^[\p{L}_]/u.test(n) && !/^xml/i.test(n) ? n : '_' + n; };
     const one = s => /ies$/i.test(s) ? s.replace(/ies$/i, m => m === 'IES' ? 'Y' : 'y') : /[^s]s$/i.test(s) ? s.slice(0, -1) : 'Row';
-    const level = d => ({ id: d.id, name: d.name, list: inXml(d.name), row: one(inXml(d.name)) });
+    const level = (d, format) => ({ id: d.id, name: d.name, list: ['xlsx', 'csv'].includes(format) ? onSheet(d.name, format) : inXml(d.name), row: one(inXml(d.name)) });
+    // In Excel it's a sheet's name, and in CSV the end of a file's.
+    const onSheet = (s, format) => String(s).replace(/[\\/:*?"<>|{}[\]]+/g, ' ').replace(/\s+/g, ' ').replace(/^['\s]+|['\s]+$/g, '').slice(0, format === 'xlsx' ? 31 : 60).trim() || 'Details';
     const whens = { always: 'Every time', rows: 'Only when there are rows', newRows: 'Only when there are new rows', changedRows: 'Only when there are new or changed rows' };
     const onlyNew = w => w === 'newRows' || w === 'changedRows';
     const safe = s => String(s || '').replace(/[\\/:*?"<>|{}]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
 
     const sourceName = (o, info) => o.source === 'dashboard' ? 'Whole dashboard' : o.source === 'explore' ? 'Its rows' : o.caption || o.ref || '(nothing chosen)';
     const summary = (t, info) => {
-        const files = t.outputs.map(o => `${sourceName(o, info)}${o.source === 'explore' && t.layoutName && info.layouts?.length > 1 ? ` (${t.layoutName})` : ''} as ${formatNames[o.format] || o.format || '?'}`).join(', ');
+        const files = t.outputs.map(o => `${sourceName(o, info)}${o.source === 'explore' && t.layoutName && info.layouts?.length > 1 ? ` (${t.layoutName})` : ''} as ${formatNames[o.format] || o.format || '?'}${o.levels?.length ? ` with ${o.levels.map(l => l.name || '?').join(' and ')}` : ''}`).join(', ');
         const steps = t.steps.map(s => s.kind === 'printer' ? `print on ${s.to}` : s.kind === 'email' ? `email ${s.to}` : s.kind === 'ftp' ? `FTP to ${s.to}` : s.kind === 'folder' ? `copy to ${s.to}` : s.kind || '?').join(', then ');
         return `${files} → ${steps || 'no steps yet'}${t.when !== 'always' ? `. ${whens[t.when] || t.when}` : ''}`;
     };
@@ -244,10 +246,12 @@ window.intuiMetraTasks = (function () {
         const usual = o => { const what = safe(o.source === 'element' ? elementOf(o)?.caption : v.name) || 'Report'; return o.format === 'html' ? what : `${what} {date}`; };
         // auto: still the name we suggested, so it follows the choices until someone types one.
         let outputs = t ? t.outputs.map(o => ({ ...o, auto: !o.fileName })) : [];
-        // XML and JSON can hold each row's details (M68), under the names whoever reads the file expects.
+        // XML and JSON can hold each row's details (M68), under the names whoever reads the file expects. Excel has a sheet
+        // for each and CSV a file (M75).
         const shaped = o => o.source === 'explore' && ['xml', 'json'].includes(o.format);
+        const holds = o => shaped(o) || o.source === 'explore' && ['xlsx', 'csv'].includes(o.format);
         const below = (o, id) => { const gone = [id]; for (const x of gone) gone.push(...info.details.filter(d => d.parent === x).map(d => d.id)); return (o.levels || []).filter(l => !gone.includes(l.id)); };
-        const first = () => { const o = { id: null, source: explore ? 'explore' : 'dashboard', ref: null, caption: null, format: explore ? info.exportType || 'xlsx' : 'pdf', nest: false, root: null, row: null, levels: [], auto: true }; o.fileName = usual(o); return o; };
+        const first = () => { const o = { id: null, source: explore ? 'explore' : 'dashboard', ref: null, caption: null, format: explore ? info.exportType || 'xlsx' : 'pdf', nest: false, root: null, row: null, levels: [], auto: true }; if (holds(o)) o.levels = info.details.map(d => level(d, o.format)); o.fileName = usual(o); return o; };
         if (!outputs.length) outputs.push(first());
 
         let steps = t ? t.steps.map(s => ({ ...s })) : [];
@@ -306,7 +310,7 @@ window.intuiMetraTasks = (function () {
 
         // Which files a step takes, when it isn't all of them.
         function drawTakes() {
-            const name = o => `${o.fileName || '(no name)'}.${o.format}`;
+            const name = o => `${o.fileName || '(no name)'}.${o.format}${o.format === 'csv' && o.levels?.length ? ' and its details' : ''}`;
             [...stepBox.children].forEach((row, i) => {
                 const mine = outputs.filter(o => takes(steps[i].kind, o.format)), kind = steps[i].kind;
                 row.querySelector('.im-task-takes').textContent = !kinds[kind] || mine.length === outputs.length ? ''
@@ -320,11 +324,13 @@ window.intuiMetraTasks = (function () {
             const depth = d => d.parent ? 1 + depth(info.details.find(p => p.id === d.parent)) : 0;
             const kids = p => info.details.filter(d => (d.parent || null) === p).flatMap(d => [d, ...kids(d.id)]);
             const here = id => info.details.some(d => d.id === id);
+            const flat = !shaped(o), label = !flat ? 'Name of the list' : o.format === 'csv' ? 'End of the file’s name' : 'Name of the sheet';
+            if (flat && !info.details.length && !o.levels?.length) return '';
             return `<div class="im-task-shape">
-                <div class="im-task-level"><span>${esc(v.name)}</span>${name('Name of the whole', 'root', o.root, xml ? 'Data' : 'None: a plain list')}${xml ? name('Each row', 'row', o.row, 'Row') : ''}</div>
-                ${kids(null).map(d => { const l = o.levels?.find(l => l.id === d.id); return `<div class="im-task-level"><label class="im-check" style="padding-left:${depth(d) * 18}px"><input type="checkbox" data-detail="${esc(d.id)}"${l ? ' checked' : ''}> <span>${esc(d.name)}</span></label>${l ? name('Name of the list', 'list', l.list, '', d.id) + (xml ? name('Each row', 'row', l.row, '', d.id) : '') : ''}</div>`; }).join('')}
+                ${flat ? `<p class="im-form-note">${o.format === 'csv' ? 'A file for each detail ticked, named after this one.' : 'A sheet for each detail ticked, after the main rows.'} The columns that link them are in both.</p>` : `<div class="im-task-level"><span>${esc(v.name)}</span>${name('Name of the whole', 'root', o.root, xml ? 'Data' : 'None: a plain list')}${xml ? name('Each row', 'row', o.row, 'Row') : ''}</div>`}
+                ${kids(null).map(d => { const l = o.levels?.find(l => l.id === d.id); return `<div class="im-task-level"><label class="im-check" style="padding-left:${depth(d) * 18}px"><input type="checkbox" data-detail="${esc(d.id)}"${l ? ' checked' : ''}> <span>${esc(d.name)}</span></label>${l ? name(label, 'list', l.list, '', d.id) + (xml ? name('Each row', 'row', l.row, '', d.id) : '') : ''}</div>`; }).join('')}
                 ${(o.levels || []).map((l, n) => here(l.id) ? '' : `<div class="im-task-level"><label class="im-check"><input type="checkbox" data-detail="gone${n}" checked> <span>${esc(l.name || 'A detail')} (no longer in the Data Set)</span></label></div>`).join('')}
-                <div><button type="button" class="im-link" data-act="preview">Preview…</button></div></div>`;
+                ${flat ? '' : '<div><button type="button" class="im-link" data-act="preview">Preview…</button></div>'}</div>`;
         }
 
         // The first few rows as the file would have them. Sends and saves nothing.
@@ -353,7 +359,7 @@ window.intuiMetraTasks = (function () {
                     <select aria-label="Format">${formats.map(f => `<option value="${f}">${formatNames[f]}</option>`).join('')}</select>
                     <span class="im-task-name"><input aria-label="File name" autocomplete="off" spellcheck="false" value="${esc(o.fileName)}"><i>.${esc(o.format)}</i></span>
                     <button type="button" aria-label="Remove this file" title="Remove"${outputs.length > 1 ? '' : ' disabled'}>×</button>
-                    ${explore && ['xml', 'json'].includes(o.format) ? `<label class="im-check"><input type="checkbox"${o.nest ? ' checked' : ''}> <span>Nest the rows by the grid’s grouping</span></label>${shape(o)}` : ''}`;
+                    ${shaped(o) ? `<label class="im-check"><input type="checkbox" data-nest${o.nest ? ' checked' : ''}> <span>Nest the rows by the grid’s grouping</span></label>` : ''}${holds(o) ? shape(o) : ''}`;
                 const [what, format] = row.querySelectorAll('select');
                 what.value = gone ? 'gone' : o.source === 'element' ? 'e:' + o.ref : o.source;
                 format.value = o.format;
@@ -365,17 +371,23 @@ window.intuiMetraTasks = (function () {
                     drawAll(i, 0);
                 });
                 format.addEventListener('change', () => {
-                    const was = shaped(o);
+                    const was = holds(o), had = o.format;
                     o.format = format.value;
-                    // Newly XML or JSON: with its details, which can be unticked. A saved file keeps what it had.
-                    if (shaped(o) && !was && !o.levels?.length) o.levels = info.details.map(level);
-                    o.levels?.forEach(l => { l.row ||= one(inXml(l.list || l.name)); });
+                    // New to details: with all of them, which can be unticked. So is a saved file with none that becomes XML or JSON.
+                    if (holds(o) && !o.levels?.length && (!was || shaped(o) && !['xml', 'json'].includes(had))) o.levels = info.details.map(d => level(d, o.format));
+                    // A name someone typed stays, if the new type can have it.
+                    o.levels?.forEach(l => {
+                        const d = info.details.find(d => d.id === l.id);
+                        if (holds(o) && d && l.list === level(d, had).list) l.list = level(d, o.format).list;
+                        else if (l.list && holds(o)) l.list = o.format === 'xml' ? inXml(l.list) : o.format === 'json' ? l.list : onSheet(l.list, o.format);
+                        l.row ||= one(inXml(l.list || l.name));
+                    });
                     if (o.auto) o.fileName = usual(o);
                     drawAll(i, 1);
                 });
                 const name = row.querySelector('.im-task-name input');
                 name.addEventListener('input', () => { o.fileName = name.value; o.auto = !name.value; drawTest(); drawTakes(); });
-                row.querySelector('.im-check input')?.addEventListener('change', e => { o.nest = e.target.checked; });
+                row.querySelector('[data-nest]')?.addEventListener('change', e => { o.nest = e.target.checked; });
                 row.querySelectorAll('[data-name]').forEach(x => x.addEventListener('input', () => {
                     const l = x.dataset.level ? o.levels.find(l => l.id === x.dataset.level) : o;
                     l[x.dataset.name] = x.value || null;
@@ -384,7 +396,7 @@ window.intuiMetraTasks = (function () {
                     const id = x.dataset.detail, d = info.details.find(d => d.id === id);
                     if (x.checked) {
                         // One inside another needs that too.
-                        for (let at = d; at; at = info.details.find(p => p.id === at.parent)) if (!o.levels.some(l => l.id === at.id)) o.levels.push(level(at));
+                        for (let at = d; at; at = info.details.find(p => p.id === at.parent)) if (!o.levels?.some(l => l.id === at.id)) (o.levels ||= []).push(level(at, o.format));
                     }
                     else o.levels = d ? below(o, id) : o.levels.filter((l, n) => 'gone' + n !== id);
                     drawAll();
@@ -400,10 +412,10 @@ window.intuiMetraTasks = (function () {
             }));
             body.querySelector('.im-task-page').hidden = !outputs.some(o => o.format === 'html');
             body.querySelector('.im-task-set').hidden = !outputs.some(shaped);
-            const flat = [...new Set(outputs.filter(o => !shaped(o)).map(o => formatNames[o.format]))], note = body.querySelector('.im-task-details');
+            const flat = [...new Set(outputs.filter(o => !holds(o) || !shaped(o) && !o.levels?.length).map(o => formatNames[o.format]))], note = body.querySelector('.im-task-details');
             if (note) {
                 note.hidden = !info.details.length || !flat.length;
-                note.textContent = `${flat.join(', ')}: the main rows only, without ${info.details.map(d => d.name).join(', ')}. XML and JSON can hold them.`;
+                note.textContent = `${flat.join(', ')}: the main rows only, without ${info.details.map(d => d.name).join(', ')}.${outputs.some(o => o.format === 'html') ? ' A web page can’t hold them.' : ' Tick them under the file to send them too.'}`;
             }
         }
 

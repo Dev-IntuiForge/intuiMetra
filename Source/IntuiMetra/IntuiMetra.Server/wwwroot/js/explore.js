@@ -98,7 +98,17 @@
         onChange: () => { if (lastRun && !lastRun.partial) markLayout(); },
         name: () => current?.name || 'Data Set',
         view: () => main?.name,
-        onExported: () => { if (lastRun?.parts?.length) $('status').textContent = 'The Excel file has the main rows only, without their details.'; },
+        mainOnly: () => mainOnly,
+        readDetails: async ({ columns, rows, parts, layout }) => {
+            $('status').textContent = 'Making the Excel file…';
+            return call('POST', '/api/explore/export/details', { columns, rows, details: detailsOf(parts), layout: JSON.stringify(layout) });
+        },
+        onExported: ({ name, rows, details: held, error }) => {
+            const all = lastRun?.parts?.length;
+            $('status').textContent = error ? `It couldn’t be exported to Excel. ${error.message}`
+                : rows == null ? `Exported ${name}: the pivot${all ? ', which uses the main rows only' : ''}.`
+                : `Exported ${name}: ${rows.toLocaleString()} ${rows === 1 ? 'row' : 'rows'}${held.length ? `, with a sheet ${held.length > 1 ? 'each ' : ''}for ${listed(held)}` : all ? ', without their details' : ''}.`;
+        },
     });
 
     function showMode(m) {
@@ -110,9 +120,19 @@
     $('modePivot').addEventListener('click', () => { showMode('pivot'); if (lastRun?.parts?.length) $('status').textContent = 'The pivot uses the main rows only, without their details.'; });
     // Excel is the grid or pivot as shown. The others are made on the server, as an automation task makes them (M75):
     // every row, without totals, and headed by the field names unless the layout has captions of its own.
+    const listed = names => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names.join('');
+    const detailsOf = (parts, type) => {
+        const run = (list, parent = null) => list.flatMap(p => { const { list: name, row } = intuiMetraTasks.level(p, type); return [{ id: p.id, name: p.name, parent, links: p.links, sql: p.sql, list: name, row }, ...run(p.parts, p.id)]; });
+        return run(parts);
+    };
+    let mainOnly = false;        // leave the details out of what's exported, until another Data Set is opened
     const exportTypes = { xlsx: 'Excel', csv: 'CSV', xml: 'XML', json: 'JSON' };
     const exportLabel = t => t === 'xlsx' ? 'Export to Excel' : `Export as ${exportTypes[t]}`;
-    const exportTip = t => t === 'xlsx' ? 'Export the main rows, or the pivot, as shown to Excel' : t === 'csv' ? 'Export every main row as CSV, as an automation task would' : `Export every row, with its details inside it, as ${exportTypes[t]}`;
+    const exportTip = t => {
+        const held = !mainOnly && lastRun?.parts?.length;
+        return t === 'xlsx' ? `Export the rows, or the pivot, as shown to Excel${held ? ', with a sheet for each detail' : ''}`
+            : `Export every row as ${exportTypes[t]}, as an automation task would${!held ? '' : t === 'csv' ? ': a zip with a file for each detail' : ', with its details inside it'}`;
+    };
     $('status').addEventListener('mouseenter', e => { e.target.title = e.target.textContent; });   // often cut short
     let exporting = false;
     async function exportAs(type) {
@@ -125,14 +145,12 @@
         say(`Making the ${exportTypes[type]} file…`);
         try {
             const sql = mainLevel.sql, own = /@(DateRange|X|Y|CustomStartDate|CustomEndDate)\b/i.test(sql);
-            const run = (parts, parent = null) => parts.flatMap(p => [{ id: p.id, name: p.name, parent, links: p.links, sql: p.sql, ...names(p) }, ...run(p.parts, p.id)]);
-            const names = p => { const { list, row } = intuiMetraTasks.level(p); return { list, row }; };
-            const all = run(lastRun.parts), held = type === 'csv' ? [] : all;
-            const r = await fetch('/api/explore/export', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ format: type, sql, dateColumn: own ? null : dateColumn || null, layout: layoutText(), details: held }) });
+            const all = lastRun.parts, held = mainOnly ? [] : detailsOf(all, type), title = (current?.name || 'Data Set').replace(/[\\/:*?"<>|]+/g, ' ').trim();
+            const r = await fetch('/api/explore/export', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ format: type, sql, dateColumn: own ? null : dateColumn || null, layout: layoutText(), details: held, name: title }) });
             if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || `The server answered ${r.status}.`);
-            const n = Number(r.headers.get('X-Rows')), name = `${(current?.name || 'Data Set').replace(/[\\/:*?"<>|]+/g, ' ').trim()}.${type}`;
+            const n = Number(r.headers.get('X-Rows')), name = `${title}.${type === 'csv' && held.length ? 'zip' : type}`;
             window.saveAs(await r.blob(), name);
-            say(`Exported ${name}: ${n.toLocaleString()} ${n === 1 ? 'row' : 'rows'}${results.mode === 'pivot' ? ' of the grid, not the pivot' : ''}${held.length ? `, with ${held.map(d => d.name).join(', ')}` : all.length ? ', without their details' : ''}.`);
+            say(`Exported ${name}: ${n.toLocaleString()} ${n === 1 ? 'row' : 'rows'}${results.mode === 'pivot' ? ' of the grid, not the pivot' : ''}${held.length ? `, with ${type === 'csv' ? `a file ${held.length > 1 ? 'each ' : ''}for ` : ''}${listed(held.map(d => d.name))}` : all.length ? ', without their details' : ''}.`);
         } catch (e) { say(`It couldn’t be exported as ${exportTypes[type]}. ${e.message}`); }
         exporting = false;
     }
@@ -144,6 +162,7 @@
         const locked = !current || current.isEditable === false;
         exportMenu.option('items', [
             ...Object.keys(exportTypes).map(t => ({ text: exportLabel(t), disabled: !lastRun, action: () => exportAs(t) })),
+            ...(lastRun?.parts?.length ? [{ text: 'Main rows only, without details', icon: mainOnly ? 'check' : 'blank', beginGroup: true, action: () => { mainOnly = !mainOnly; showExport(); } }] : []),
             { text: !current ? 'Default type (save the Data Set first)' : locked ? 'Default type (this Data Set is read-only)' : 'Default type', beginGroup: true, disabled: locked,
                 items: Object.keys(exportTypes).map(t => ({ text: exportTypes[t], icon: t === exportType ? 'check' : 'blank', action: async () => {
                     try {
@@ -257,6 +276,7 @@
             const parts = partial ? [] : partsOf('');
             if (!partial) { mainLevel.columns = result.columns; mainLevel.sql = sql.trim(); }
             lastRun = { result, partial, parts };
+            showExport();
             $('empty').hidden = true;
             const fitted = results.show(result, partial ? null : pendingLayout, !saved, parts);
             if (!partial) {
@@ -608,7 +628,7 @@
         const r = await read(code);
         layoutId = r.defaultLayout;
         dateColumn = r.dateColumn || '';
-        lastRun = null;
+        lastRun = null; mainOnly = false;
         takeLayout(r.layouts.find(l => l.id === layoutId)?.layout);
         level = ''; editor.setSession(mainLevel.session);
         showSql(false);
@@ -626,7 +646,7 @@
     }
 
     function startNew(sql) {
-        current = main = lastRun = null; layouts = []; layoutId = defaultLayout = null; dateColumn = ''; exportType = 'xlsx';
+        current = main = lastRun = null; mainOnly = false; layouts = []; layoutId = defaultLayout = null; dateColumn = ''; exportType = 'xlsx';
         pendingLayout = null; pendingSaved = false; period = { ...FIRST_DATES };
         level = ''; editor.setSession(mainLevel.session);
         showSql(!sql);   // nothing to run yet: it has to be written

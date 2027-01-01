@@ -54,7 +54,10 @@ public sealed partial class TaskRunner(RunStore store, SentRows memory, CustomVi
     /// <summary>Something has already gone out, so making the files again could send it twice.</summary>
     private static bool Begun(TaskRun run) => run.Steps.Any(s => s.Status == "done" || s.Sent is { Count: > 0 });
 
-    private static bool Ready(TaskRun run) => run.KeptIn is not null && run.Files.Count == run.Definition.Outputs!.Count && run.Files.All(f => File.Exists(Path.Combine(run.KeptIn, f.Name)));
+    /// <summary>How many files the task makes: a CSV file's details each have their own.</summary>
+    private static int Expected(TaskItem task) => task.Outputs!.Sum(o => o.Files("").Count());
+
+    private static bool Ready(TaskRun run) => run.KeptIn is not null && run.Files.Count == Expected(run.Definition) && run.Files.All(f => File.Exists(Path.Combine(run.KeptIn, f.Name)));
 
     /// <summary>Something is waiting: the schedule has asked.</summary>
     public void Wake() => _ask.Release();
@@ -233,8 +236,9 @@ public sealed partial class TaskRunner(RunStore store, SentRows memory, CustomVi
         void Made(string name, TaskOutput o, int? rows) => files.Add(new RunFile(name, o.Format!, new FileInfo(Path.Combine(work, name)).Length, rows));
         var any = true;
         var now = DateTime.Now;
-        var names = task.Outputs!.Select(o => FileName(o, view.Name, now)).ToList();
-        if (names.GroupBy(n => n, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice)
+        var named = task.Outputs!.Select(o => o.Files(FileName(o, view.Name, now)).ToList()).ToList();   // the first of each holds the main rows
+        var names = named.Select(f => f[0].Name).ToList();
+        if (named.SelectMany(f => f.Select(x => x.Name)).GroupBy(n => n, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice)
             throw new InvalidOperationException($"Two files would be called \u201C{twice.Key}\u201D: give each its own name.");
 
         using var _ = scope.WorkFor(userId);
@@ -256,8 +260,12 @@ public sealed partial class TaskRunner(RunStore store, SentRows memory, CustomVi
             DetailRows.Read(explore, at, shaped, saved.DetailList, task.Outputs!, layout.Layout);   // only of the rows that go
             for (var i = 0; i < names.Count; i++)
             {
-                using (var file = File.Create(Path.Combine(work, names[i]))) shaped.Write(task.Outputs![i], view.Name, file);
-                Made(names[i], task.Outputs[i], shaped.Count);
+                foreach (var part in shaped.Files(task.Outputs![i], view.Name))
+                {
+                    var name = named[i].First(f => f.Detail == part.Detail).Name;
+                    using (var file = File.Create(Path.Combine(work, name))) part.Write(file);
+                    Made(name, task.Outputs[i], part.Rows);
+                }
             }
             return any;
         }
@@ -286,7 +294,7 @@ public sealed partial class TaskRunner(RunStore store, SentRows memory, CustomVi
         var name = o.FileName!.Trim().Replace("{date}", now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).Replace("{time}", now.ToString("HHmm", CultureInfo.InvariantCulture)).Replace("{view}", Safe(view));
         // Windows keeps a few names for itself (CON, NUL, COM1…), whatever comes after a dot.
         if (Regex.IsMatch(name, @"^(con|prn|aux|nul|com\d|lpt\d)(\.|$)", RegexOptions.IgnoreCase)) name = "_" + name;
-        return $"{name}.{o.Format}";
+        return name;
     }
 
     private static string Safe(string s) => string.Concat(s.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? ' ' : c)).Trim();
@@ -455,7 +463,7 @@ public sealed partial class TaskRunner(RunStore store, SentRows memory, CustomVi
         if (run.KeptIn is not { } from) return;
         try
         {
-            if (run.Files.Count == 0 || !worked && run.Files.Count < run.Definition.Outputs!.Count)
+            if (run.Files.Count == 0 || !worked && run.Files.Count < Expected(run.Definition))
             {
                 if (Path.GetFullPath(from).StartsWith(Path.GetFullPath(Path.Combine(Home, "Work")) + @"\", StringComparison.OrdinalIgnoreCase) && Directory.Exists(from)) Directory.Delete(from, true);   // half made
                 run.KeptIn = null;

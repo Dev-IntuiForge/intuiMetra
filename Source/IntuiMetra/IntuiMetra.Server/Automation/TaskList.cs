@@ -6,15 +6,23 @@ namespace IntuiMetra.Server.Automation;
 
 /// <summary>One file a task makes. Source: dashboard, element (Ref and Caption say which) or explore. For XML and JSON of
 /// a Data Set (M68), Root and Row: what the file calls the whole and each main row, or null for the usual; Levels: the
-/// details that go with each row. Others stay out, so a feed doesn't change because the Data Set was given another.</summary>
+/// details that go with each row. Others stay out, so a feed doesn't change because the Data Set was given another.
+/// In Excel each detail is a sheet and in CSV a file, named by its List (M75).</summary>
 public sealed record TaskOutput(int? Id, string? Source, string? Ref, string? Caption, string? Format, string? FileName, bool Nest = false,
     string? Root = null, string? Row = null, IReadOnlyList<TaskLevel>? Levels = null)
 {
+    /// <summary>Details go inside each row, under names the file gives them.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool Shaped => Source == "explore" && Format is "xml" or "json";
+    /// <summary>It can hold details: inside each row, on sheets, or in files of their own.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool Holds => Source == "explore" && Format is "xml" or "json" or "xlsx" or "csv";
+    /// <summary>The files it makes, by name without the folder: one, and with CSV another for each detail.</summary>
+    public IEnumerable<(string? Detail, string Name)> Files(string name) =>
+        new (string?, string)[] { (null, $"{name}.{Format}") }.Concat(Holds && Format == "csv" ? (Levels ?? []).Select(l => (l.Id, $"{name} - {l.List?.Trim()}.csv")) : []);
 }
 
 /// <summary>A detail in a file: its id (null when this Data Set has none of its name), its name, and what the file calls
-/// the list and each of its rows, such as Items and Item. JSON has no name for a row.</summary>
+/// the list and each of its rows, such as Items and Item. JSON has no name for a row. In Excel the list is the sheet's
+/// name, and in CSV the end of the file's.</summary>
 public sealed record TaskLevel(string? Id, string? Name, string? List, string? Row);
 
 /// <summary>One thing done with the files once they are made (M62). Kind: email, ftp, folder or printer; To: the
@@ -137,7 +145,8 @@ public static class TaskList
             if (!Formats(o.Source, e).Contains(o.Format)) return $"{(e is null ? explore ? "A Data Set" : "A whole dashboard" : $"\u201C{e.Caption}\u201D")} can't be made as {(string.IsNullOrEmpty(o.Format) ? "that" : o.Format.ToUpperInvariant())}.";
             if (FileName(o.FileName) is { } bad) return bad;
             if (LevelProblem(o, details ?? []) is { } level) return level;
-            if (!names.Add(o.FileName!.Trim() + "." + o.Format)) return $"Two files are called \u201C{o.FileName.Trim()}.{o.Format}\u201D: give each its own name.";
+            foreach (var (_, file) in o.Files(o.FileName!.Trim()))
+                if (!names.Add(file)) return $"Two files are called \u201C{file}\u201D: give each its own name.";
         }
         if (!Whens.Contains(t.When)) return "Choose when to run it.";
         if (t.When != "always" && (t.TestIndex is not { } i || i < 0 || i >= outputs.Count || !HasRows(outputs[i], outputs[i].Source == "element" ? Find(outputs[i], elements) : null)))
@@ -160,12 +169,14 @@ public static class TaskList
     /// <summary>What's wrong with the details a file holds, or with the names it gives things.</summary>
     public static string? LevelProblem(TaskOutput o, IReadOnlyList<DataSetDetail> details)
     {
-        if (!o.Shaped) return null;
+        if (!o.Holds) return null;
         string? Bad(string? name, string what) => name is null ? null
-            : name.Trim().Length > 60 ? $"The name for {what} can be up to 60 characters."
+            : name.Trim().Length > (o.Format == "xlsx" ? 31 : 60) ? $"The name for {what} can be up to {(o.Format == "xlsx" ? 31 : 60)} characters."
+            : o.Format == "xlsx" && (name.IndexOfAny(['\\', '/', '?', '*', '[', ']', ':']) >= 0 || name.Trim() is ['\'', ..] or [.., '\'']) ? $"\u201C{name.Trim()}\u201D can't be the name of a sheet: leave out \\ / ? * [ ] : and a ' at either end."
+            : o.Format == "csv" && (name.IndexOfAny(['{', '}']) >= 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) ? $"\u201C{name.Trim()}\u201D can't be part of a file name: leave out \\ / : * ? \" < > | {{ }}"
             : o.Format == "xml" && !IsXmlName(name.Trim()) ? $"\u201C{name.Trim()}\u201D can't be a name in XML: use letters, digits, _ - and . without spaces, starting with a letter." : null;
-        if ((Bad(Given(o.Root), "the whole file") ?? Bad(Given(o.Row), "each row")) is { } wrong) return wrong;
-        var used = new HashSet<string>();
+        if (o.Shaped && (Bad(Given(o.Root), "the whole file") ?? Bad(Given(o.Row), "each row")) is { } wrong) return wrong;
+        var used = new HashSet<string>(o.Shaped ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
         foreach (var l in o.Levels ?? [])
         {
             if (l.Id is null || details.FirstOrDefault(d => d.Id == l.Id) is not { } d) return $"The Data Set has no detail {(string.IsNullOrEmpty(l.Name) ? "that a file holds" : $"called \u201C{l.Name}\u201D")} any more. Edit the task and take it out of the file.";
@@ -173,7 +184,7 @@ public static class TaskList
             if (d.Parent is { } p && o.Levels!.All(x => x.Id != p)) return $"{d.Name} is inside {details.FirstOrDefault(x => x.Id == p)?.Name}, so a file needs both.";
             if (Given(l.List) is null || o.Format == "xml" && Given(l.Row) is null) return $"Give {d.Name} its name{(o.Format == "xml" ? "s" : "")} in the file.";
             if ((Bad(l.List, $"{d.Name}") ?? (o.Format == "xml" ? Bad(l.Row, $"each row of {d.Name}") : null)) is { } no) return no;
-            if (!used.Add($"{d.Parent}|{l.List!.Trim()}")) return $"Two details in a file are called \u201C{l.List.Trim()}\u201D: give each its own name.";
+            if (!used.Add($"{(o.Shaped ? d.Parent : "")}|{l.List!.Trim()}")) return $"Two details in a file are called \u201C{l.List.Trim()}\u201D: give each its own name.";
         }
         return null;
     }
@@ -257,7 +268,7 @@ public static class TaskList
             e.SetAttributeValue("root", o.Shaped ? Given(o.Root) : null);
             e.SetAttributeValue("row", o.Shaped && o.Format == "xml" ? Given(o.Row) : null);
             e.Elements("Level").Remove();
-            if (o.Shaped) e.Add((o.Levels ?? []).Select(l => new XElement("Level", new XAttribute("detail", l.Id!), new XAttribute("name", details?.FirstOrDefault(d => d.Id == l.Id)?.Name ?? l.Name ?? ""),
+            if (o.Holds) e.Add((o.Levels ?? []).Select(l => new XElement("Level", new XAttribute("detail", l.Id!), new XAttribute("name", details?.FirstOrDefault(d => d.Id == l.Id)?.Name ?? l.Name ?? ""),
                 new XAttribute("list", l.List!.Trim()), o.Format == "xml" ? new XAttribute("row", l.Row!.Trim()) : null)));
             now.Add(e);
         }

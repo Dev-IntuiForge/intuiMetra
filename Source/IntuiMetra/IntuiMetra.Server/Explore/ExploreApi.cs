@@ -40,6 +40,8 @@ public static class ExploreApi
         }
 
         g.MapPost("/run", (RunRequest req, ExploreService x) => Do(() => x.Run(req.Sql, req.MaxRows, req.Period, dateColumn: req.DateColumn, matches: req.Matches)));
+        // The details of the rows the page puts in Excel (M75).
+        g.MapPost("/export/details", (DataSets.DetailsRequest req, DataSets sets) => Do(() => sets.Sheets(req)));
         // The rows on the page as a CSV, XML or JSON file (M75). X-Rows: how many.
         g.MapPost("/export", (DataSets.ExportRequest req, HttpContext http, DataSets sets) =>
         {

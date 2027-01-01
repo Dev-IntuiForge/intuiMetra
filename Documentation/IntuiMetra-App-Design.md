@@ -351,7 +351,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 
 - **On screen:** a grid of main rows, each opening to its details. A pivot uses one level at a time.
 - **JSON and XML:** nested, with a name for each level (`Invoice`, `Items`, `Item`) to match what the receiver expects.
-- **Excel and CSV of a nested set (recommended):** a sheet, or a file, for each level, with the main row's number on every row.
+- **Excel and CSV of a nested set:** a sheet, or a file, for each level, with the column that links it to the main row on every row. *Built 2027-01-02, under M75 below.*
 - **All levels are read in one database snapshot,** so a load that is running can't give an invoice without its new lines.
 - **New rows (M67):** the main row decides, and the document goes whole. *New or changed* uses the main row's `loaded_local`, which moves when a line changes. Feeds that needed SQL returning one finished document can then use it too.
 
@@ -397,7 +397,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **Saving** checks every part first, then saves all the views together or none. One question covers everything else that uses them. Columns a detail repeats from the rows above it are pointed out.
 - **`det_` views** are named after the Data Set and the detail, such as `det_invoices_items`. They are listed with the views but not offered to dashboards. *Save as* shares a detail whose SQL is unchanged and makes a new view for one that was changed.
 - **Taking a detail out** leaves its view in the list. Deleting the Data Set offers to delete all of its views that nothing else uses.
-- **Main rows only:** the pivot and the Excel export, which say so. Tasks were too, until step 3.
+- **Main rows only:** the pivot, which says so. Tasks were too, until step 3, and the Excel export until 2027-01-02 (M75).
 - **Packages** with details are format 3.
 - **Database:** `metra.custom_view.details_json`, added to `Database/data_sets.sql`, which is safe to run again.
 
@@ -410,7 +410,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **New rows:** the main row decides, only the rows that go have their details read, and each goes whole. *New or changed* also sees a changed line or tender, because the loader keeps one hash for the whole document. `document_id` on its own is treated as an id, so a document that leaves the dates and comes back isn't sent again.
 - **What stops a task, with a message:** a detail or a column it uses that has gone, a list named the same as a column beside it, and a name XML can't have. Saving a Data Set without a detail that a task sends asks first.
 - **Preview** on the task form shows the first three rows as the file would have them, and sends nothing. Of a large view it reads only the first 1,000 rows, and says so.
-- **Excel, CSV and web pages** still hold the main rows only, and the form says so. A sheet or file for each level is recommended above, not built.
+- **Web pages** hold the main rows only, and the form says so. Excel and CSV did too, until 2027-01-02 (M75 below).
 - **Database:** nothing new. The names are in the Custom View's settings, so they go with it in packages.
 
 **Step 4 as built (2026-12-30)**
@@ -465,9 +465,16 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **Tested** on 544 sample sale lines against PostgreSQL: margin 56.51% in all (a plain average gives 57.69%), and the same for each brand; filters, the round trip through a saved layout, a lost column, and 19 formulas, good and bad. Not tested: inside Central's own window. Pivots and details keep the totals they had.
 
 **Export types (M75, Jeff 2027-01-01; built).** *Export* on the page makes Excel, CSV, XML or JSON, and the Data Set has a default type.
-- **Excel** is made by the page, as before: the grid or pivot as shown, with captions and totals.
-- **CSV, XML and JSON** are made on the server by the code that makes a task's files, so the page shows what another program will be sent: every main row, not just the number shown, without totals, headed by the field names unless the layout has captions of its own. In XML and JSON each row holds its details, as the page ran them, saved or not, under the names a new task starts with (Jeff, 2027-01-02). Other names, leaving a detail out, and nesting by the grouping are chosen in a task. CSV has the main rows only, and the page says so.
+- **Excel** is made by the page, as before: the grid or pivot as shown, with captions and totals, then a sheet for each detail.
+- **CSV, XML and JSON** are made on the server by the code that makes a task's files, so the page shows what another program will be sent: every main row, not just the number shown, without totals, headed by the field names unless the layout has captions of its own. In XML and JSON each row holds its details, as the page ran them, saved or not, under the names a new task starts with (Jeff, 2027-01-02). Other names, leaving a detail out, and nesting by the grouping are chosen in a task. CSV with details is a zip, holding a file for each.
 - **A column that holds JSON** (`json` or `jsonb`, such as from `json_agg`) is a node in a JSON file, under the column's name, beside the other columns; one that holds `xml` is the same in an XML file (Jeff, 2027-01-02). In any other type of file it is text, and a JSON column in XML is too. This is for tasks as well. A PostgreSQL array (`text[]`) is a list in text; `to_json()` makes it a node.
+- **Details in Excel and CSV (Jeff, 2027-01-02; built):** a sheet for each detail after the main rows (*Invoices*, *Items*, *Tenders*), or a file (`Invoices.csv`, `Invoices - Items.csv`, `Invoices - Tenders.csv`).
+  - **The columns that link them are on both sides,** even when the layout hides them: first in the detail, last in the main rows. A linking number of more than 15 digits is text in Excel, which would round it.
+  - **Order:** the details follow the order of the main rows, then their own. Rows that two main rows share are there once, so totals aren't doubled.
+  - **Which details:** those on the Data Set's tabs. A flat query is never split; *Flat view…* gives one row per item.
+  - **On the page** they are included unless *Main rows only* is ticked in the ▾ menu, which covers all four types until another Data Set is opened. Excel's are the details of the rows on the grid, as filtered and searched, read when it is exported, up to 250,000 rows each. The pivot has none.
+  - **In a task** each Excel or CSV file has a tick for each detail, with the sheet's name or the end of the file's name. A new file starts with all of them. Tasks made before this send the main rows as they did until someone ticks them. A task sends CSV as separate files, not a zip, and for new rows only the details of the rows that go.
+  - **Database:** nothing new.
 - **Default type:** what the button makes, and what a new automation task's file starts as. Saved with the Data Set at once, for all its layouts, and kept by *Save as* and packages. Tasks already made don't change.
 - **Kept in** `layout_json` as `exportType`, only when it isn't Excel. No database change.
 
