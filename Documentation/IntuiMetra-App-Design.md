@@ -438,6 +438,16 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
 - **A site that already has its own `ud_invoices`** and keeps it can't install the package: the flat view needs the package's columns, and nothing is installed.
 - **To change it:** edit the files in `Source/IntuiMetra/Packages/Invoices`, raise the version in `manifest.json`, and run `Tools/make-package.ps1 Invoices`. The flat view's SQL has to stay as the form writes it, or the form can't open it. An export from Central rewrites the SQL, so the package isn't made that way.
 
+**Totals (M71, Jeff 2027-01-01; built the same day)**
+
+**Jeff:** allow a calculated total or a default, as an option in the totals' menu. If someone sums a unit price, that's their choice. Groups follow the same rule.
+- **Right-click a total,** in the bottom row or on a group: *Sum, Average, Minimum, Maximum, Count, Calculated…, No total*. Numbers are summed until someone changes it. Dates offer minimum, maximum and count; text offers count. DevExtreme's grid has no menu of its own for totals, so this one is ours (`totals.js`).
+- **One choice per column,** used for every group and for the whole grid.
+- **Calculated** is a formula over the *totals* of other columns, such as `[margin] / [net_sales] * 100`, with + - * / and brackets, and an optional % sign. Columns can be hidden. Dividing by zero, or a total with no values, shows nothing. The formula is read by our own parser and never run as script.
+- **Saved with the layout.** If a column the formula needs is later gone from the rows, that total goes blank and the page says so. It doesn't go back to a sum, which would be wrong.
+- **Excel from the page includes the totals.** Scheduled files hold rows only, as before. V5 could add grand totals to an export, so the import may need that (§5.14).
+- **Tested** on 544 sample sale lines against PostgreSQL: margin 56.51% in all (a plain average gives 57.69%), and the same for each brand; filters, the round trip through a saved layout, a lost column, and 19 formulas, good and bad. Not tested: inside Central's own window. Pivots and details keep the totals they had.
+
 ### 4.10 The field picker: results from a canned query (M54, Jeff 2026-12-22; first slice built the same day)
 
 **Built so far, as *Build your own…* (Jeff: BYO) on the designer's top bar:** Daily sales, Stock on hand and Negative stock, plus any `ud_` view; two lists with captions, summaries, visible, reordering and drill-down; result a grid. Pivots and charts followed the same day (§5.1b). **Not built:** the document views, Explore, dates and translations. The tables and their contents are in `Database/field_picker.sql`, which can be run by itself on an existing database.
@@ -1522,6 +1532,8 @@ The client is shown the result for each report before moving, such as "38 of 40 
 - **An automated file's headings are fixed at import.** Its captions are written into the Data Set, so a later change to the caption table can't change a file another program reads (the same rule as data feeds, §5.11). Only what people see on screen follows the table.
 - **One install replaces both.** Production and Citrix V5 become one IntuiMetra on the fixed server. A custom view found in both comes across once if the two are the same. If they differ, the automated one is kept as its own Data Set, so a change made for stores can't alter a file.
 - **Automation needs a user that sees all stores.** A schedule runs with the data scope of whoever last saved it (§7.3c), so one saved by someone limited to some stores would send a short file without an error. The import saves them under an unrestricted user.
+- **The imported layout is called *Default* (Jeff).** *Save as a new layout…* keeps a changed one beside it, so the imported one is always there to go back to. That is how Data Set layouts already work (§4.9a): the first is *Default*.
+- **A layout can override any caption (Jeff).** A Data Set's layout holds what has been done to the grid, so a layout made by the import can give every column its V5 caption, over the translated default. The order is: the layout's caption, then the translation table, then the column name. To build: a saved layout doesn't hold captions yet.
 - **Captions can differ by V5 user class,** because a class has its own column names. The caption table has no class: one class supplies the defaults, and where another differs, its captions stay on its own Custom Views.
 - **Dates inside a total** (stock as at a date, for example) can't be a plain view; those stay as SQL with date parameters.
 - **Freshness:** V5 reads Retail Pro live. IntuiMetra is as current as its last load, and people must be told.
@@ -1573,7 +1585,7 @@ The client is shown the result for each report before moving, such as "38 of 40 
 - **Rows that look the same are merged.** V5 shows every row of its query; the widget combines rows whose fields all match. Sums stay right, but the row count changes. A report that needs every row needs its document line's id in the grid, hidden.
 - **Apply it on every data load.** After a refresh the subtotals stayed but an added column was lost, so the settings belong in the dashboard control's own grid events (`onItemWidgetOptionsPrepared`, `onItemWidgetUpdated`), and in `UserData` in the dashboard XML (§5.1a), or a designer save loses them.
 - **PDF and Excel (not tested):** the server makes these from the dashboard's own definition, so grouping added in the browser isn't expected in them. A grouped export needs its own work, or comes from a Data Set.
-- **Data Sets have a related fault:** group and grand totals add up every numeric column, unit prices and percentages included. They need the same *sum or recalculate* choice for each column.
+- **Data Sets had a related fault,** adding up unit prices and percentages. Fixed the same day: each column's total can be changed or calculated (M71, §4.9a). The import sets a V5 percentage to *Calculated* where it can tell its parts.
 
 **Gaps to close, in order:**
 1. **RP9 data:** retail prices, MISC and AUX fields, daily stock; then sales orders, price adjustments and loyalty, if used.

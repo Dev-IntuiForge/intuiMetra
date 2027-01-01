@@ -159,6 +159,7 @@
 
     // ---- running ----
     const note = text => { $('note').textContent = text; $('note').hidden = !text; };
+    const lostTotals = list => list.length ? `The calculated total of ${list.join(', ')} uses a column that is no longer in the rows, so it’s blank.` : '';
 
     function clearError() {
         $('error').hidden = true;
@@ -208,8 +209,9 @@
             const fitted = results.show(result, partial ? null : pendingLayout, !saved, parts);
             if (!partial) {
                 pendingLayout = null; pendingSaved = false;
-                if (fitted.missing.length) markLayout();
+                if (fitted.missing.length || fitted.lostTotals.length) markLayout();
                 note([fitted.missing.length ? `This layout uses ${fitted.missing.join(', ')}, which ${fitted.missing.length === 1 ? 'is' : 'are'} no longer in the rows. Put the layout right and save it${fitted.stops}.` : '',
+                    lostTotals(fitted.lostTotals),
                     ...refused.map(d => `${d.name} isn’t shown: ${d.error ? d.error.message : 'choose the columns that link it'}.`.replace(/\.\.$/, '.')),
                     saved && fitted.added.length ? `Not in this layout yet: ${fitted.added.join(', ')}. Tick ${fitted.added.length === 1 ? 'it' : 'them'} in the column chooser to show ${fitted.added.length === 1 ? 'it' : 'them'}.` : ''].filter(Boolean).join(' '));
             } else note(own ? `These are the rows of ${own.name} by themselves. Choose Main to see them inside the rows they belong to.` : 'These are the rows of the selected SQL only. Run it all to get back to the layout.');
@@ -567,7 +569,7 @@
         markClean();
         await run();
         // Restoring a layout isn't a change; one that had to lose a column is.
-        dirtySql = false; dirtyLayout = !$('note').hidden && /^This layout uses/.test($('note').textContent); showDirty();
+        dirtySql = false; dirtyLayout = !$('note').hidden && /^(This layout uses|The calculated total of)/.test($('note').textContent); showDirty();
     }
 
     function startNew(sql) {
@@ -630,7 +632,7 @@
             }
             const sqlChanged = dirtySql;
             takeSaved(r);
-            if ($('note').textContent.startsWith('This layout uses')) note('');
+            if (/^(This layout uses|The calculated total of)/.test($('note').textContent)) note('');
             $('status').textContent = `Saved ${current.name}.`;
             const twice = sqlChanged && repeated();
             if (twice) note(twice);
@@ -726,9 +728,9 @@
             const fitted = results.show(last.result, pendingLayout, false, last.parts);
             pendingLayout = null; pendingSaved = false;
             showMode(plain ? 'grid' : results.mode);
-            note(fitted.missing.length ? `This layout uses ${fitted.missing.join(', ')}, which ${fitted.missing.length === 1 ? 'is' : 'are'} no longer in the rows. Put the layout right and save it${fitted.stops}.`
-                : fitted.added.length ? `Not in this layout yet: ${fitted.added.join(', ')}. Tick ${fitted.added.length === 1 ? 'it' : 'them'} in the column chooser to show ${fitted.added.length === 1 ? 'it' : 'them'}.` : '');
-            if (fitted.missing.length) markLayout();
+            note([lostTotals(fitted.lostTotals), fitted.missing.length ? `This layout uses ${fitted.missing.join(', ')}, which ${fitted.missing.length === 1 ? 'is' : 'are'} no longer in the rows. Put the layout right and save it${fitted.stops}.`
+                : fitted.added.length ? `Not in this layout yet: ${fitted.added.join(', ')}. Tick ${fitted.added.length === 1 ? 'it' : 'them'} in the column chooser to show ${fitted.added.length === 1 ? 'it' : 'them'}.` : ''].filter(Boolean).join(' '));
+            if (fitted.missing.length || fitted.lostTotals.length) markLayout();
         } else { lastRun = null; await run(); dirtySql = sql; }
         showDirty();
     });

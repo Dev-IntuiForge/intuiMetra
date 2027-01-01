@@ -4,8 +4,9 @@
 //   const g = IntuiMetraExploreGrid.create(host, { onChange, onExported });
 //   g.show(result, layout?, showNew?, parts?)   result = { columns: [{ name, dataType }], rows: [[...]] }
 //       parts: the details each row opens to, [{ id, name, links: [{ from, to }], columns, load(values), parts }]
-//       -> { missing, added }: columns the layout uses that aren't there, and those it doesn't know
-//   g.layout()                -> { mode, grid, pivot, details: { id: state } }
+//       -> { missing, added, lostTotals }: columns the layout uses that aren't there, those it doesn't know, and
+//          the columns whose calculated total no longer works
+//   g.layout()                -> { mode, grid, pivot, totals, details: { id: state } }
 //   g.setMode('grid' | 'pivot'); g.exportExcel(name)
 window.IntuiMetraExploreGrid = (function () {
     'use strict';
@@ -49,6 +50,7 @@ window.IntuiMetraExploreGrid = (function () {
         let raw = new WeakMap();                // a row as it came: its links are looked up with that, not with dates made of it
         let read = new WeakMap();               // a row's details once read, as scrolling away and back builds them again
         const live = new Set();                 // the detail grids open now
+        let totals = {};                        // the totals someone has changed, by column (totals.js)
         const changed = () => { if (!restoring) opts.onChange?.(); };
 
         function makeGrid() {
@@ -74,11 +76,19 @@ window.IntuiMetraExploreGrid = (function () {
                 scrolling: { mode: 'virtual' },
                 paging: { enabled: false },
                 masterDetail: detailsOf(parts),
-                summary: {
-                    totalItems: [{ column: fields[0]?.field, summaryType: 'count', displayFormat: '{0} rows' }]
-                        .concat(fields.filter(f => f.dataType === 'number').map(f => ({ column: f.field, summaryType: 'sum', displayFormat: '{0}', valueFormat: '#,##0.##' }))),
-                    groupItems: [{ summaryType: 'count', displayFormat: '{0} rows' }]
-                        .concat(fields.filter(f => f.dataType === 'number').map(f => ({ column: f.field, summaryType: 'sum', displayFormat: '{0}', valueFormat: '#,##0.##', alignByColumn: true, showInGroupFooter: false }))),
+                summary: IntuiMetraTotals.summary(fields, totals),
+                onContextMenuPreparing: e => {
+                    // A total's own menu, the same from the bottom row or a group's: one choice for both.
+                    const el = e.targetElement?.get ? e.targetElement.get(0) : e.targetElement;
+                    const group = e.row?.rowType === 'group' || !!el?.closest?.('.dx-group-row');   // the grid doesn't always say
+                    if (e.target !== 'footer' && !group || !e.column?.dataField || group && e.column.groupIndex >= 0) return;
+                    const items = IntuiMetraTotals.menu(fields, totals, e.column.dataField, all => {
+                        totals = all;
+                        grid.option('summary', IntuiMetraTotals.summary(fields, totals));
+                        changed();
+                    });
+                    if (group && e.items?.length) items[0].beginGroup = true;
+                    e.items = [...(group && e.items || []), ...items];
                 },
                 export: { enabled: true, formats: ['xlsx'] },
                 onOptionChanged: e => { if (/^(columns|filterValue|searchPanel|grouping|sorting)/.test(e.fullName)) changed(); },
@@ -227,9 +237,10 @@ window.IntuiMetraExploreGrid = (function () {
             parts = details || []; raw = new WeakMap(); read = new WeakMap();
             fields = fieldsOf(result.columns);
             data = rowsOf(fields, result.rows, raw);
+            const fitted = layout ? fit(layout, showNew) : { missing: [], added: [] };
+            ({ totals, lost: fitted.lostTotals } = IntuiMetraTotals.fit(fitted.layout?.totals, fields));
             makeGrid();
             makePivot();
-            const fitted = layout ? fit(layout, showNew) : { missing: [], added: [] };
             states = fitted.layout?.details || {};
             if (layout) apply(fitted.layout); else setMode(mode, true);
             setTimeout(() => { restoring = false; }, 0);
@@ -255,7 +266,7 @@ window.IntuiMetraExploreGrid = (function () {
         }
 
         function layout() {
-            return { mode, grid: grid?.state() ?? null, pivot: pivotSource?.state() ?? null, ...(Object.keys(states).length ? { details: structuredClone(states) } : {}) };
+            return { mode, grid: grid?.state() ?? null, pivot: pivotSource?.state() ?? null, ...(Object.keys(totals).length ? { totals: structuredClone(totals) } : {}), ...(Object.keys(states).length ? { details: structuredClone(states) } : {}) };
         }
 
         async function exportExcel(name) {
@@ -273,7 +284,7 @@ window.IntuiMetraExploreGrid = (function () {
             show, apply, layout, setMode, exportExcel,
             get mode() { return mode; },
             get rowCount() { return data.length; },
-            clear() { dispose(); fields = []; data = []; parts = []; states = {}; },
+            clear() { dispose(); fields = []; data = []; parts = []; states = {}; totals = {}; },
             refresh() { (mode === 'grid' ? grid : pivot)?.updateDimensions?.(); },
         };
     }
