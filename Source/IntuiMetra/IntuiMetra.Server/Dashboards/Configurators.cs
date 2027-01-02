@@ -3,6 +3,7 @@ using DevExpress.DashboardWeb;
 using DevExpress.DataAccess.ConnectionParameters;
 using DevExpress.DataAccess.Web;
 using IntuiMetra.Server.Storage;
+using static IntuiMetra.Server.Translations.Words;
 
 namespace IntuiMetra.Server.Dashboards;
 
@@ -85,8 +86,8 @@ internal sealed class ViewerStorage(CustomViewStore store, Captions captions, Fu
     public XDocument LoadDashboard(string dashboardID)
     {
         if (!store.VisibleTo(user()).Any(v => string.Equals(v.Code, dashboardID, StringComparison.OrdinalIgnoreCase)))
-            throw new KeyNotFoundException($"'{dashboardID}' isn't available to this user");
-        var d = store.Load(dashboardID) ?? throw new KeyNotFoundException($"'{dashboardID}' has no saved design");
+            throw new KeyNotFoundException(T($"'{dashboardID}' isn't available to this user"));
+        var d = store.Load(dashboardID) ?? throw new KeyNotFoundException(T($"'{dashboardID}' has no saved design"));
         ViewSettings.Take(d);   // tasks aren't the viewer's business (M60)
         DashboardPolicy.EnsureAllowed(d, dashboardID);
         return captions.Show(DateRanges.UsedBy(d) ? DateRanges.Complete(d) : d);   // what is saved keeps its field names (M37)

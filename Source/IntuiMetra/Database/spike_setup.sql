@@ -1291,3 +1291,4 @@ WHERE l.counts_as_sale AND (NOT l.affects_stock OR l.variant_id IS NULL);
 \ir field_picker.sql
 \ir translations.sql
 \ir translations_es.sql
+\ir languages.sql

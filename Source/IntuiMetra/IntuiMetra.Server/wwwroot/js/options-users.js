@@ -205,6 +205,8 @@
         $('uName').value = u?.displayName ?? '';
         $('uLevel').value = u?.accessLevel ?? 'VIEWER';
         $('uLevel').disabled = me;
+        $('uLanguage').replaceChildren(new Option('The site’s', ''), ...dir.languages.map(l => new Option(l.name, l.code)));
+        $('uLanguage').value = u?.language ?? '';
         userScope = scopeEditor($('uScope'), u?.scope, $('uScopeSummary'));
         // A new user starts at this PC's location with its related identifiers checked (Jeff).
         if (isNew && dir.hereSiteId) userScope.seed(dir.hereSiteId);
@@ -225,7 +227,7 @@
     $('userForm').addEventListener('submit', async e => {
         e.preventDefault();
         const body = {
-            login: $('uLogin').value, displayName: $('uName').value, accessLevel: $('uLevel').value,
+            login: $('uLogin').value, displayName: $('uName').value, accessLevel: $('uLevel').value, language: $('uLanguage').value || null,
             active: $('uActive').checked, groups: checked($('uGroups')), scope: userScope.value(),
             password: editing ? null : $('uPassword').value || null,
         };

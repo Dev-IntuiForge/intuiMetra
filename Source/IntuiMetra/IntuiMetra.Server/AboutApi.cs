@@ -1,6 +1,7 @@
 using System.Reflection;
 using IntuiMetra.Server.Licensing;
 using Npgsql;
+using static IntuiMetra.Server.Translations.Words;
 
 namespace IntuiMetra.Server;
 
@@ -28,14 +29,14 @@ public static class AboutApi
                 Version = version + " (spike)",
                 Server = Environment.MachineName,
                 Ports = new { Main = admin.MainPort, Admin = admin.Port },
-                Database = $"{db.Database} on {db.Host}:{db.Port}",
+                Database = T($"{db.Database} on {db.Host}:{db.Port}"),
                 DevExpress = dx is null ? "?" : $"{dx.Major}.{dx.Minor}.{dx.Build}",
                 LicenceServer = ls.App.GetLeftPart(UriPartial.Authority),
                 LicenceMode = licences.Options.Enforce ? "Enforce" : "Report",
                 Licences = new[]
                 {
-                    Info(licences.Status(Product.Viewer), "Viewer seats", licences.Options),
-                    Info(licences.Status(Product.Central), "Central seats; includes automation", licences.Options),
+                    Info(licences.Status(Product.Viewer), T("Viewer seats"), licences.Options),
+                    Info(licences.Status(Product.Central), T("Central seats; includes automation"), licences.Options),
                 },
             });
         });
@@ -45,20 +46,20 @@ public static class AboutApi
     {
         var status = s.State switch
         {
-            LicenceState.Valid => "Valid",
-            LicenceState.Expiring => "Expires soon",
-            LicenceState.NotApplied => "Not applied",
-            LicenceState.Invalid => "Not valid",
-            LicenceState.Unreachable => s.LastValidLocal is null || s.Usable(o.Grace) ? "Can't check" : "Can't check (grace over)",
-            _ => "Not checked",
+            LicenceState.Valid => T("Valid"),
+            LicenceState.Expiring => T("Expires soon"),
+            LicenceState.NotApplied => T("Not applied"),
+            LicenceState.Invalid => T("Not valid"),
+            LicenceState.Unreachable => s.LastValidLocal is null || s.Usable(o.Grace) ? T("Can't check") : T("Can't check (grace over)"),
+            _ => T("Not checked"),
         };
         var parts = new List<string>();
-        if (s.LicenceId is { } id) parts.Add($"Licence {id}");
-        parts.Add(what + (s.Floating ? " (floating)" : ""));
-        if (s.Quantity is { } q) parts.Add($"{s.InUse ?? 0} of {q} in use");
-        if (s.ExpiresLocal is { } e) parts.Add($"expires {e:d MMM yyyy}");
-        if (s.State is not (LicenceState.Valid)) parts.Add(s.Message);
-        if (s.State == LicenceState.Unreachable && s.LastValidLocal is { } v) parts.Add($"last valid {v:d MMM HH:mm}");
+        if (s.LicenceId is { } id) parts.Add(T($"Licence {id}"));
+        parts.Add(s.Floating ? T($"{what} (floating)") : what);
+        if (s.Quantity is { } q) parts.Add(T($"{s.InUse ?? 0} of {q} in use"));
+        if (s.ExpiresLocal is { } e) parts.Add(T($"expires {Day(DateOnly.FromDateTime(e))}"));
+        if (s.State is not (LicenceState.Valid)) parts.Add(LicenceApi.Message(s.Message));
+        if (s.State == LicenceState.Unreachable && s.LastValidLocal is { } v) parts.Add(T($"last valid {Day(DateOnly.FromDateTime(v))} {v:HH:mm}"));
         return new LicenceInfo(s.ProductName, status, string.Join(". ", parts) + ".", LicenceApi.Describe(s, o));
     }
 }

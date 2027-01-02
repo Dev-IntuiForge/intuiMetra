@@ -7,6 +7,7 @@ using DevExpress.Drawing;
 using DevExpress.Drawing.Printing;
 using DevExpress.XtraPrinting;
 using DevExpress.XtraReports.UI;
+using static IntuiMetra.Server.Translations.Words;
 
 namespace IntuiMetra.Server.Dashboards;
 
@@ -114,9 +115,9 @@ internal static class PdfOutput
 
         Place(new XRLabel { Text = name, TextTrimming = DXStringTrimming.EllipsisCharacter }, 0, side, TextAlignment.TopLeft);
         // The month as a word: the same date to a reader in any country.
-        Place(new XRLabel { Text = printed.ToString("d MMM yyyy HH:mm", CultureInfo.InvariantCulture) }, side, middle, TextAlignment.TopCenter);
-        Place(new XRPageInfo { PageInfo = PageInfo.NumberOfTotal, TextFormatString = "Page {0} of {1}" }, side + middle, side, TextAlignment.TopRight);
+        Place(new XRLabel { Text = $"{Day(DateOnly.FromDateTime(printed))} {printed.ToString("HH:mm", CultureInfo.InvariantCulture)}" }, side, middle, TextAlignment.TopCenter);
+        Place(new XRPageInfo { PageInfo = PageInfo.NumberOfTotal, TextFormatString = T("Page {0} of {1}") }, side + middle, side, TextAlignment.TopRight);
         if (rowsLeftOut)
-            Place(new XRLabel { Text = "Not all rows are shown. To print them all, use the grid's own Export To menu." }, 0, width, TextAlignment.TopLeft, 18);
+            Place(new XRLabel { Text = T("Not all rows are shown. To print them all, use the grid's own Export To menu.") }, 0, width, TextAlignment.TopLeft, 18);
     }
 }

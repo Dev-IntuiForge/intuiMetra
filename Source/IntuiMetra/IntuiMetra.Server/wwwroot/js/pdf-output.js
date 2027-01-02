@@ -129,19 +129,19 @@ window.intuiMetraPdf = (function () {
         const tab = inCentral ? null : window.open('', '_blank');
         if (tab) {
             tab.document.title = name;
-            tab.document.body.textContent = 'Preparing ' + name + '…';
+            tab.document.body.textContent = imT`Preparing ${name}…`;
             tab.document.body.style.font = '14px "Segoe UI", sans-serif';
         }
         const fail = message => {
-            if (tab && !tab.closed) tab.document.body.textContent = 'The PDF could not be made: ' + message;
-            else alert('The PDF could not be made: ' + message);
+            if (tab && !tab.closed) tab.document.body.textContent = imT`The PDF could not be made: ${message}`;
+            else alert(imT`The PDF could not be made: ${message}`);
         };
         showing = async (url, args) => {
             try {
                 const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(args) });
                 if (!r.ok) {
                     const problem = await r.json().catch(() => ({}));
-                    throw new Error(problem.error || problem.Message || 'the server answered ' + r.status);
+                    throw new Error(problem.error || problem.Message || imT`the server answered ${r.status}`);
                 }
                 const file = URL.createObjectURL(await r.blob());
                 if (tab && !tab.closed) tab.location.replace(file);

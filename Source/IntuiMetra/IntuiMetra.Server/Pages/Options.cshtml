@@ -24,7 +24,7 @@
         <div class="opt-group">Users</div>
         <button type="button" data-section="users">Users</button>
         <button type="button" data-section="groups">Groups</button>
-        <button type="button" data-section="signin">Sign-in</button>
+        <button type="button" data-section="signin">Sign-in and language</button>
         <div class="opt-group">Automation</div>
         <button type="button" data-section="automation">Where to send</button>
         <button type="button" data-section="printers">Printers</button>
@@ -61,9 +61,10 @@
             </div>
         </section>
         <section data-section="signin" hidden>
-            <h1>Sign-in</h1>
+            <h1>Sign-in and language</h1>
             <p class="opt-note">IntuiMetra Central always asks its users to sign in (designers and administrators). In a browser, without signing in, the page is the public session for the PC: named after it, published Custom Views only, and it still takes a viewer seat. Signed in, users also see the views owned by them, their group or their location.</p>
             <label class="opt-check"><input type="checkbox" id="requireSignIn"> Browsers must sign in <span class="opt-hint">no public PC session: the sign-in screen shows until someone signs in. Saved with Save.</span></label>
+            <label class="opt-field">Language <span class="opt-hint">of the web viewer, for everyone who hasn’t one of their own. People choose theirs where they sign out, or you can in Users. IntuiMetra Central is in English. Saved with Save.</span><select id="siteLanguage"></select></label>
             <p class="opt-hint">Users, their passwords and groups are in <button type="button" class="opt-link opt-inline" data-goto="users">Users</button> and <button type="button" class="opt-link opt-inline" data-goto="groups">Groups</button>.</p>
         </section>
         <section data-section="users" hidden>
@@ -106,6 +107,7 @@
                 <label class="opt-field">User name<input id="uLogin" required maxlength="40" autocomplete="off" spellcheck="false"></label>
                 <label class="opt-field">Name<input id="uName" required maxlength="100" autocomplete="off"></label>
                 <label class="opt-field">Access<select id="uLevel"><option value="VIEWER">Viewer</option><option value="DESIGNER">Designer</option><option value="ADMIN">Administrator</option></select></label>
+                <label class="opt-field">Language<select id="uLanguage"></select></label>
                 <label class="opt-check"><input type="checkbox" id="uActive"> Active <span class="opt-hint">an inactive user can't sign in</span></label>
             </div>
             <div class="opt-field">Groups<div class="opt-checks" id="uGroups"></div></div>

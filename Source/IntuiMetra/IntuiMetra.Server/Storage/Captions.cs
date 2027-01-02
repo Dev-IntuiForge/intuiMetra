@@ -1,5 +1,6 @@
 using System.Xml.Linq;
 using Npgsql;
+using static IntuiMetra.Server.Translations.Words;
 
 namespace IntuiMetra.Server.Storage;
 
@@ -7,7 +8,7 @@ namespace IntuiMetra.Server.Storage;
 /// The captions columns have when nobody has given them one (M37, §4.8), the default ones in metra.translation. They are put
 /// in as a dashboard is shown and never saved in it. A scheduled Excel or CSV file doesn't get them: another
 /// program may read it, and changing a caption here must not change that file (§5.14).
-/// The default language only, so far.
+/// In the reader's language where the general translations have the caption's words (M77).
 /// </summary>
 public sealed class Captions(ServerSettings settings)
 {
@@ -59,8 +60,8 @@ public sealed class Captions(ServerSettings settings)
                 // The same date by year and by month would otherwise have one caption.
                 if (f.Name.LocalName == "Dimension" && all.Where(x => x.Name == f.Name && (string?)x.Attribute("DataMember") == column).ToList() is { Count: > 1 } same
                     && same.Any(x => x.Attribute("DateTimeGroupInterval") is not null))
-                    how = Words((string?)f.Attribute("DateTimeGroupInterval") ?? "Year");   // DevExpress leaves its default out
-                f.SetAttributeValue("Name", how is null ? text : $"{text} ({how})");
+                    how = Interval((string?)f.Attribute("DateTimeGroupInterval") ?? "Year");   // DevExpress leaves its default out
+                f.SetAttributeValue("Name", how is null ? T(text) : $"{T(text)} ({how})");
             }
         }
         return dashboard;
@@ -70,11 +71,29 @@ public sealed class Captions(ServerSettings settings)
     private static string? Summary(string? type) => type switch
     {
         null or "" or "Sum" => null,
-        "Min" => "lowest",
-        "Max" => "highest",
-        "CountDistinct" => "number of different",
-        _ => Words(type),
+        "Min" => T("lowest"),
+        "Max" => T("highest"),
+        "CountDistinct" => T("number of different"),
+        "Average" => T("average"),
+        "Count" => T("count"),
+        "Median" => T("median"),
+        _ => Plainly(type),
     };
 
-    private static string Words(string name) => string.Concat(name.Select((c, i) => char.IsUpper(c) ? (i > 0 ? " " : "") + char.ToLowerInvariant(c) : c.ToString()));
+    private static string Interval(string type) => type switch
+    {
+        "Year" => T("year"),
+        "Quarter" => T("quarter"),
+        "Month" => T("month"),
+        "Day" => T("day"),
+        "DayOfWeek" => T("day of week"),
+        "WeekOfYear" => T("week of year"),
+        "MonthYear" => T("month year"),
+        "QuarterYear" => T("quarter year"),
+        "DayMonthYear" => T("day month year"),
+        "Hour" => T("hour"),
+        _ => Plainly(type),
+    };
+
+    private static string Plainly(string name) => string.Concat(name.Select((c, i) => char.IsUpper(c) ? (i > 0 ? " " : "") + char.ToLowerInvariant(c) : c.ToString()));
 }

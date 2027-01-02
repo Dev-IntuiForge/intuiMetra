@@ -85,6 +85,7 @@ builder.Services.AddSingleton<ServerSettings>(DatabasePasswords.Apply(ServerSett
 builder.Services.AddSingleton<CustomViewStore>();
 builder.Services.AddSingleton<Captions>();
 builder.Services.AddSingleton<IntuiMetra.Server.Translations.TranslationStore>();
+builder.Services.AddSingleton<IntuiMetra.Server.Translations.Words>();
 // Appearance (M38): themes found in wwwroot/lib, the site's theme and custom CSS.
 builder.Services.AddSingleton<IntuiMetra.Server.Appearance.ThemeCatalog>();
 builder.Services.AddSingleton<IntuiMetra.Server.Appearance.AppearanceStore>();
@@ -167,12 +168,14 @@ app.UseAuthentication();
 IntuiMetra.Server.Auth.PortGate.Use(app);
 app.UseDevExpressControls();
 app.UseStaticFiles();
+IntuiMetra.Server.Translations.Words.Use(app);
 app.UseRouting();
 IntuiMetra.Server.Auth.SessionApi.Map(app);
 IntuiMetra.Server.Auth.UserAdminApi.Map(app);
 IntuiMetra.Server.Explore.ExploreApi.Map(app);
 IntuiMetra.Server.Picker.PickerApi.Map(app);
 IntuiMetra.Server.Translations.TranslationApi.Map(app);
+IntuiMetra.Server.Translations.Words.Map(app);
 IntuiMetra.Server.Packages.PackageApi.Map(app);
 IntuiMetra.Server.Licensing.LicenceApi.Map(app);
 

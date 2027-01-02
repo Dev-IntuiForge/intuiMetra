@@ -44,7 +44,7 @@ function keep(text, at, use, composed) {
     let n = 0; const seen = new Map();
     const t = decode(text).replace(/\s+/g, ' ').trim().replace(/\{(\d+)\}/g, (_, i) => { if (!seen.has(i)) seen.set(i, n++); return `{${seen.get(i)}}`; });
     if (!t) return;
-    const why = (use === 'database' ? null : machine(t)) ?? skip(use, t) ?? (IGNORE.has(t) ? 'listed in not-wording.json' : null);
+    const why = (use === 'database' || use === 'looked up' ? null : machine(t)) ?? skip(use, t) ?? (IGNORE.has(t) ? 'listed in not-wording.json' : null);
     if (why) { rejected.push({ why, text: t, at, use }); return; }
     const f = found.get(t) ?? { text: t, at: [], use: [], composed: false };
     f.at.push(at); if (!f.use.includes(use)) f.use.push(use); f.composed ||= composed;
@@ -78,6 +78,7 @@ function script(source, file, first = 0) {
     const hasText = n => isText(n) || (ts.isParenthesizedExpression(n) ? hasText(n.expression) : plus(n) && (hasText(n.left) || hasText(n.right)));
     const use = n => {
         for (let c = n, p = n.parent; p; c = p, p = p.parent) {
+            if (ts.isTaggedTemplateExpression(p) && p.tag.getText(sf) === 'imT' || ts.isCallExpression(p) && p.expression.getText(sf) === 'imT' && (c === n)) return 'looked up';
             if (ts.isPropertyAssignment(p)) return p.name === c ? 'key' : 'set .' + p.name.getText(sf);
             if (ts.isCallExpression(p)) return 'call ' + p.expression.getText(sf).split('\n').pop();
             if (ts.isNewExpression(p)) return 'new ' + p.expression.getText(sf);
@@ -118,6 +119,9 @@ for (const f of files.filter(f => f.endsWith('.js'))) script(readFileSync(join(r
 for (const f of files.filter(f => f.endsWith('.cshtml'))) {
     let s = readFileSync(join(root, f), 'utf8').replace(/@\*[\s\S]*?\*@/g, m => m.replace(/[^\n]/g, ''));
     s = s.replace(/<script\b[^>]*>([\s\S]*?)<\/script>/g, (m, js, i) => { script(js.replace(/@(?=[\w(])/g, '_'), f, s.slice(0, i).split('\n').length - 1); return m.replace(/[^\n]/g, ''); }).replace(/<style\b[\s\S]*?<\/style>/g, m => m.replace(/[^\n]/g, ''));
+    // @T("…"), and T("…") inside a longer expression.
+    for (const m of s.matchAll(/\bT\(("(?:[^"\\]|\\.)*")\)/g)) keep(JSON.parse(m[1]), `${f}:${s.slice(0, m.index).split('\n').length}`, 'looked up', false);
+    s = s.replace(/@T\("(?:[^"\\]|\\.)*"\)/g, '');
     // Razor's own lines go; a value it writes becomes a hole.
     s = s.replace(/^\s*@(page|model|using|inject|namespace|addTagHelper|\{.*\}$).*$/gm, '');
     let n = 0; s = s.replace(/@(\([^)]*\)|[\w.]+(\([^)]*\))?)/g, () => `{${n++}}`);
@@ -126,7 +130,7 @@ for (const f of files.filter(f => f.endsWith('.cshtml'))) {
 const cs = files.filter(f => f.endsWith('.cs'));
 const dll = join(here, 'bin', 'Debug', 'net8.0', 'Wording.dll');
 for (const x of JSON.parse(execFileSync('dotnet', [dll, ...cs], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 })))
-    put(x.text, `${x.file}:${x.line}`, x.use, x.holes.some(h => /\?[^?.[].*:|"[^"]*\p{L}{2}[^"]*\s[^"]*"/u.test(h)));
+    put(x.text, `${x.file}:${x.line}`, x.use === 'call T' ? 'looked up' : x.use, x.holes.some(h => /\?[^?.[].*:|"[^"]*\p{L}{2}[^"]*\s[^"]*"/u.test(h)));
 
 // Captions and ready-made queries that come with the database.
 for (const [f, from] of [['translations.sql', /INSERT INTO metra\.translation \(type, source, text[\s\S]*?;/], ['field_picker.sql', /INSERT INTO metra\.(canned_query|view_field) [\s\S]*?;$/gm]])

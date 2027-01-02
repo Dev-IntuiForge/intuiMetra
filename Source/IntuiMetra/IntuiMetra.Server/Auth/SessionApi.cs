@@ -1,6 +1,8 @@
 using IntuiMetra.Server.Licensing;
+using IntuiMetra.Server.Translations;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using static IntuiMetra.Server.Translations.Words;
 
 namespace IntuiMetra.Server.Auth;
 
@@ -18,12 +20,13 @@ public static class SessionApi
 {
     public sealed record ScopeOverride(bool AllData);
     public sealed record SignInRequest(string? Login, string? Password, string? Confirm = null);
-    public sealed record RequireRequest(bool Required);
+    public sealed record RequireRequest(bool Required, string? Language = null);
+    public sealed record LanguageRequest(string? Language);
     public sealed record PasswordRequest(string? Password);
 
     public static void Map(WebApplication app)
     {
-        app.MapGet("/api/session", async (HttpContext http, UserStore users) =>
+        app.MapGet("/api/session", async (HttpContext http, UserStore users, Words words) =>
         {
             var v = await Session.CurrentAsync(http, users);
             return Results.Ok(new
@@ -38,7 +41,17 @@ public static class SessionApi
                 central = Session.IsCentral(http),
                 firstSetup = users.FirstSetup,
                 noPassword = v.User is { HasPassword: false },
+                language = v.User?.Language,
+                languages = words.Languages,
             });
+        });
+
+        // A person's own language (M77), in the sign-in window. The public session has the site's.
+        app.MapPut("/api/session/language", (LanguageRequest req, HttpContext http, UserStore users, Words words) =>
+        {
+            if (Session.User(http, users) is not { } u) return Results.Json(new { error = T("Sign in to use IntuiMetra.") }, statusCode: 401);
+            try { users.SetLanguage(u.Id, words.Chosen(req.Language)); return Results.NoContent(); }
+            catch (UserAdmin.Refused r) { return Results.BadRequest(new { error = T(r.Message) }); }
         });
 
         app.MapPost("/api/session/signin", async (SignInRequest req, HttpContext http, UserStore users, LicenceService licences, IntuiMetra.Server.Scope.ScopeService scope, SessionStore sessions, ILogger<UserStore> log) =>
@@ -51,7 +64,7 @@ public static class SessionApi
             if (user is null || !ok || !user.Active)
             {
                 log.LogWarning("Sign-in refused for {Login} from {Pc}", req.Login, await Session.PcNameAsync(http));
-                return Results.Json(new { error = "That user name and password don't match." }, statusCode: 401);
+                return Results.Json(new { error = T("That user name and password don't match.") }, statusCode: 401);
             }
             if (Session.IsCentral(http) && !Session.MayUseCentral(user))
                 return Results.Json(new { error = $"{user.DisplayName} can't use IntuiMetra Central (it needs Designer or Administrator access)." }, statusCode: 403);
@@ -106,17 +119,21 @@ public static class SessionApi
             Session.MayManageUsers(ctx.HttpContext, ctx.HttpContext.RequestServices.GetRequiredService<UserStore>())
                 ? await next(ctx)
                 : Results.Json(new { error = "Sign in to IntuiMetra Central as an administrator to manage users and sign-in." }, statusCode: 403));
-        manage.MapGet("/signin", (UserStore users) => Results.Ok(new
+        manage.MapGet("/signin", (UserStore users, Words words) => Results.Ok(new
         {
             required = users.RequireSignIn,
+            language = words.Site,
+            languages = words.Languages,
             firstSetup = users.FirstSetup,
             users = users.All().Select(u => new { u.Login, u.DisplayName, u.AccessLevel, u.Active, u.HasPassword }),
         }));
-        manage.MapPut("/signin", (RequireRequest req, UserStore users) =>
+        manage.MapPut("/signin", (RequireRequest req, UserStore users, Words words) =>
         {
             // Never lock everyone out: someone must be able to sign in first.
             if (req.Required && !users.All().Any(u => u.Active && u.HasPassword))
                 return Results.BadRequest(new { error = "Give a user a password before requiring sign-in: without one nobody could sign in in a browser." });
+            if (req.Language is not null)
+                try { words.SetSite(req.Language); } catch (UserAdmin.Refused r) { return Results.BadRequest(new { error = r.Message }); }
             users.SetRequireSignIn(req.Required);
             return Results.NoContent();
         });
@@ -130,7 +147,7 @@ public static class SessionApi
                 if (Session.Blocked(ctx, users))
                 {
                     ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                    await ctx.Response.WriteAsJsonAsync(new { error = "Sign in to use IntuiMetra." });
+                    await ctx.Response.WriteAsJsonAsync(new { error = T("Sign in to use IntuiMetra.") });
                     return;
                 }
             }

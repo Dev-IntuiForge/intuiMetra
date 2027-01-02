@@ -8,6 +8,7 @@ copy('knockout/build/output/knockout-latest.js', 'knockout.js');
 copy('ace-builds/src-min-noconflict', 'ace');
 copy('ace-builds/css', 'ace-css');
 copy('devextreme-dist/js/dx.all.js', 'dx.all.js');
+copy('devextreme-dist/js/localization', 'dx-messages');               // its own words, by language (M77)
 copy('devextreme-dist/css', 'devextreme');                       // dx.light.css + fonts + icons
 copy('@devexpress/analytics-core/dist', 'analytics-core');
 copy('devexpress-dashboard/dist', 'dashboard');

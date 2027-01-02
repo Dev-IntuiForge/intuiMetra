@@ -8,6 +8,8 @@
 
   <ItemGroup>
     <PackageReference Include="DevExpress.AspNetCore.Dashboard" Version="25.2.12" />
+    <!-- DevExpress's own Spanish (M77), from its local package folder. -->
+    <PackageReference Include="DevExpress.AspNetCore.Dashboard.es" Version="25.2.12" />
     <PackageReference Include="FluentFTP" Version="55.1.0" />
     <PackageReference Include="Ical.Net" Version="5.2.4" />
     <PackageReference Include="MailKit" Version="5.2.0" />

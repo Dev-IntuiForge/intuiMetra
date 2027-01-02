@@ -9,7 +9,7 @@ namespace IntuiMetra.Server.Translations;
 /// captions of a field. General ones can be in a language, such as es (M76). A source can have several in each, and at most one is the default. Choosing one for a grid, a pivot
 /// or an element copies its text there, so changing or deleting it here later doesn't change what was saved.
 /// </summary>
-public sealed class TranslationStore(ServerSettings settings)
+public sealed class TranslationStore(ServerSettings settings, Words words)
 {
     public const string Column = "column";
     public sealed record Entry(long Id, string? Type, string Source, string? View, string Text, bool IsDefault, DateTime ModifiedLocal, string? ModifiedBy, string? Language);
@@ -57,6 +57,7 @@ public sealed class TranslationStore(ServerSettings settings)
         Entry made;
         using (var r = cmd.ExecuteReader()) { r.Read(); made = Read(r); }
         tx.Commit();
+        words.Clear();
         return made;
     });
 
@@ -76,6 +77,7 @@ public sealed class TranslationStore(ServerSettings settings)
         using (var r = cmd.ExecuteReader())
             saved = r.Read() ? Read(r) : throw new ExploreService.Problem("It has been deleted. Refresh the list.", 404);
         tx.Commit();
+        words.Clear();
         return saved;
     });
 
@@ -85,6 +87,7 @@ public sealed class TranslationStore(ServerSettings settings)
         using var cmd = new NpgsqlCommand("DELETE FROM metra.translation WHERE id = $1", c);
         cmd.Parameters.AddWithValue(id);
         cmd.ExecuteNonQuery();
+        words.Clear();
         return null;
     });
 

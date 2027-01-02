@@ -12,11 +12,11 @@ namespace IntuiMetra.Server.Auth;
 /// deleted (its views would become public: a view with no owners is published), it is made
 /// inactive instead.</para>
 /// </summary>
-public sealed class UserAdmin(ServerSettings settings, UserStore users)
+public sealed class UserAdmin(ServerSettings settings, UserStore users, IntuiMetra.Server.Translations.Words words)
 {
     /// <summary>ScopeSites: the sites the user sees from their own and their groups' scopes (M50); null = every site.</summary>
     public sealed record UserRow(string Id, string Login, string DisplayName, string AccessLevel, string UserKind, string? SiteId, int? BrandId,
-        bool Active, bool HasPassword, string[] Groups, int OwnsViews, Dictionary<string, string[]> Scope, string[]? ScopeSites);
+        bool Active, bool HasPassword, string[] Groups, int OwnsViews, Dictionary<string, string[]> Scope, string[]? ScopeSites, string? Language);
     public sealed record GroupRow(string Id, string Code, string Name, string? Description, bool Active, string[] Members, int OwnsViews,
         Dictionary<string, string[]> Scope);
     public sealed record Pick(string Id, string Code, string Name);
@@ -25,11 +25,11 @@ public sealed class UserAdmin(ServerSettings settings, UserStore users)
     /// <summary>A site and its place in the hierarchy, so checking it can check its related identifiers.</summary>
     public sealed record ScopeSite(string Id, Dictionary<string, string?> Related);
     public sealed record Directory(UserRow[] Users, GroupRow[] Groups, Pick[] Sites, Pick[] Brands, string? Me,
-        ScopeIdentifier[] Identifiers, ScopeSite[] ScopeSites, string? HereSiteId);
+        ScopeIdentifier[] Identifiers, ScopeSite[] ScopeSites, string? HereSiteId, IReadOnlyList<IntuiMetra.Server.Translations.Words.Language> Languages);
 
     /// <summary>Scope: null leaves it as it is; empty = no scope (every site, unless a group narrows it).</summary>
     public sealed record UserEdit(string? Login, string? DisplayName, string? AccessLevel, string? SiteId, int? BrandId,
-        bool Active, string[]? Groups, string? Password, Dictionary<string, string[]>? Scope = null);
+        bool Active, string[]? Groups, string? Password, Dictionary<string, string[]>? Scope = null, string? Language = null);
     public sealed record GroupEdit(string? Code, string? Name, string? Description, bool Active, string[]? Members, Dictionary<string, string[]>? Scope = null);
 
     /// <summary>The data scope's identifiers (M50, §7.3c): the site hierarchy (D68) and two site classifications.
@@ -91,6 +91,7 @@ public sealed class UserAdmin(ServerSettings settings, UserStore users)
         using (var r = cmd.ExecuteReader())
             while (r.Read()) siteCounts[r.GetString(0)] = r.IsDBNull(1) ? null : r.GetFieldValue<string[]>(1);
 
+        var languages = users.All().ToDictionary(u => u.Id, u => u.Language);
         var userRows = new List<UserRow>();
         using (var cmd = new NpgsqlCommand(
             "SELECT id, login_name, display_name, access_level, user_kind, site_id, brand_id, is_active, has_password FROM metra.v_app_user ORDER BY lower(login_name)", c))
@@ -101,7 +102,7 @@ public sealed class UserAdmin(ServerSettings settings, UserStore users)
                 userRows.Add(new UserRow(id, r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.IsDBNull(5) ? null : r.GetString(5),
                     r.IsDBNull(6) ? null : r.GetInt32(6), r.GetBoolean(7), r.GetBoolean(8),
                     members.Where(m => m.User == id).Select(m => m.Group).ToArray(), owns.GetValueOrDefault(("user", id)),
-                    ScopeOf("user", id), siteCounts.GetValueOrDefault(id)));
+                    ScopeOf("user", id), siteCounts.GetValueOrDefault(id), languages.GetValueOrDefault(id)));
             }
 
         var groupRows = new List<GroupRow>();
@@ -119,7 +120,7 @@ public sealed class UserAdmin(ServerSettings settings, UserStore users)
             Picks(c, "SELECT id, site_code, name FROM core.site WHERE is_active ORDER BY site_code"),
             Picks(c, "SELECT id::text, code, name FROM core.brand WHERE is_active ORDER BY name"), me,
             ScopeIdentifiers.Select(i => new ScopeIdentifier(i.Key, i.Caption, Picks(c, i.Sql))).ToArray(),
-            ScopeSiteList(c), here);
+            ScopeSiteList(c), here, words.Languages);
     }
 
     private static ScopeSite[] ScopeSiteList(NpgsqlConnection c)
@@ -206,6 +207,7 @@ public sealed class UserAdmin(ServerSettings settings, UserStore users)
         var login = Name(e.Login, "user name");
         var display = Text(e.DisplayName, "name", 100);
         var level = Level(e.AccessLevel);
+        var language = words.Chosen(e.Language);
         if (e.Password is { Length: > 0 } && Passwords.Problem(e.Password) is { } problem) throw new Refused(problem);
         using var c = Open();
         using var tx = c.BeginTransaction();
@@ -213,9 +215,9 @@ public sealed class UserAdmin(ServerSettings settings, UserStore users)
         NameFree(c, tx, login, null);
         var id = Scalar<string>(c, tx, "SELECT core.new_id()");
         Exec(c, tx, """
-            INSERT INTO metra.app_user (id, login_name, display_name, access_level, site_id, brand_id, is_active, credential, created_by, modified_by)
-            VALUES (@id, @l, @d, @a, @s, @b, @act, @cred, @me, @me)
-            """, ("id", id), ("l", login), ("d", display), ("a", level), ("s", Nullable(Single(e.Scope, "site", e.SiteId))), ("b", Single(e.Scope, "brand", e.BrandId?.ToString()) is { } b1 ? (object)int.Parse(b1) : DBNull.Value),
+            INSERT INTO metra.app_user (id, login_name, display_name, access_level, site_id, brand_id, is_active, language, credential, created_by, modified_by)
+            VALUES (@id, @l, @d, @a, @s, @b, @act, @lang, @cred, @me, @me)
+            """, ("id", id), ("lang", Nullable(language)), ("l", login), ("d", display), ("a", level), ("s", Nullable(Single(e.Scope, "site", e.SiteId))), ("b", Single(e.Scope, "brand", e.BrandId?.ToString()) is { } b1 ? (object)int.Parse(b1) : DBNull.Value),
             ("act", e.Active), ("cred", e.Password is { Length: > 0 } ? Passwords.Hash(e.Password) : DBNull.Value), ("me", Nullable(me)));
         Exec(c, tx, "INSERT INTO metra.owner (owner_type, name, ref_id) VALUES ('user', @n, @id)", ("n", login), ("id", id));
         SetGroups(c, tx, id, e.Groups);
@@ -230,6 +232,7 @@ public sealed class UserAdmin(ServerSettings settings, UserStore users)
         var login = Name(e.Login, "user name");
         var display = Text(e.DisplayName, "name", 100);
         var level = Level(e.AccessLevel);
+        var language = words.Chosen(e.Language);
         using var c = Open();
         using var tx = c.BeginTransaction();
         var before = Scalar<string?>(c, tx, "SELECT access_level FROM metra.app_user WHERE id = @id", ("id", id)) ?? throw new Refused("That user no longer exists.");
@@ -238,10 +241,10 @@ public sealed class UserAdmin(ServerSettings settings, UserStore users)
         CheckScope(c, tx, e.Scope);
         NameFree(c, tx, login, ("user", id));
         Exec(c, tx, """
-            UPDATE metra.app_user SET login_name = @l, display_name = @d, access_level = @a, site_id = @s, brand_id = @b, is_active = @act,
+            UPDATE metra.app_user SET login_name = @l, display_name = @d, access_level = @a, site_id = @s, brand_id = @b, is_active = @act, language = @lang,
                    modified_by = @me, row_version = row_version + 1, modified_local = localtimestamp(0)
             WHERE id = @id
-            """, ("id", id), ("l", login), ("d", display), ("a", level), ("s", Nullable(Single(e.Scope, "site", e.SiteId))), ("b", Single(e.Scope, "brand", e.BrandId?.ToString()) is { } b1 ? (object)int.Parse(b1) : DBNull.Value),
+            """, ("id", id), ("lang", Nullable(language)), ("l", login), ("d", display), ("a", level), ("s", Nullable(Single(e.Scope, "site", e.SiteId))), ("b", Single(e.Scope, "brand", e.BrandId?.ToString()) is { } b1 ? (object)int.Parse(b1) : DBNull.Value),
             ("act", e.Active), ("me", Nullable(me)));
         Exec(c, tx, "UPDATE metra.owner SET name = @n WHERE owner_type = 'user' AND ref_id = @id", ("n", login), ("id", id));
         SetGroups(c, tx, id, e.Groups);

@@ -1,0 +1,7 @@
+@* The page's language (M77): its words, when it isn't English, and imT() for the scripts. Before any of them. *@
+@inject IntuiMetra.Server.Translations.Words Words
+@if (Words.Script is { } words)
+{
+<script src="@words"></script>
+}
+<script src="/js/words.js" asp-append-version="true"></script>

@@ -1,3 +1,4 @@
+using static IntuiMetra.Server.Translations.Words;
 using System.Security.Cryptography;
 
 namespace IntuiMetra.Server.Licensing;
@@ -19,6 +20,9 @@ public static class LicenceApi
     public sealed record SeatRequest(string? Product, string? User);
     public sealed record ApplyRequest(string? LicenceId, string? Password);
 
+    /// <summary>A licence message for the person reading it. They are made in the background, in English.</summary>
+    public static string Message(string message) => Made(message, "The Licence Server at {0} can't be reached", "No {0} licence has been applied");
+
     public static object Describe(LicenceStatus s, LicensingOptions o) => new
     {
         product = s.ProductName,
@@ -26,7 +30,7 @@ public static class LicenceApi
         state = s.State.ToString(),
         usable = s.Usable(o.Grace),
         licenceId = s.LicenceId,
-        message = s.Message,
+        message = Message(s.Message),
         quantity = s.Quantity,
         inUse = s.InUse,
         floating = s.Floating,
@@ -50,14 +54,14 @@ public static class LicenceApi
             if (Holder(req, http, users) is not var (product, clientId, device)) return Results.BadRequest(new { error = "Central must say which Windows user it is." });
             // Signed out where sign-in is needed: the sign-in screen doesn't take a seat.
             if (IntuiMetra.Server.Auth.Session.Blocked(http, users))
-                return Results.Ok(new { granted = false, allowed = false, signIn = true, message = "Sign in to use IntuiMetra.",
+                return Results.Ok(new { granted = false, allowed = false, signIn = true, message = T("Sign in to use IntuiMetra."),
                     mode = svc.Options.Enforce ? "Enforce" : "Report", licence = Describe(svc.Status(product), svc.Options) });
             var r = await svc.SeatAsync(product, clientId, device, ct);
             return Results.Ok(new
             {
                 granted = r.Granted,
                 allowed = r.Allowed,
-                message = r.Message,
+                message = Message(r.Message),
                 mode = svc.Options.Enforce ? "Enforce" : "Report",
                 licence = Describe(r.Status, svc.Options),
             });
@@ -85,7 +89,7 @@ public static class LicenceApi
                 && !svc.DeviceHoldsSeat(ctx.Request.Cookies[DeviceCookie]))
             {
                 ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
-                await ctx.Response.WriteAsJsonAsync(new { error = "This device has no IntuiMetra seat." });
+                await ctx.Response.WriteAsJsonAsync(new { error = T("This device has no IntuiMetra seat.") });
                 return;
             }
             await next();

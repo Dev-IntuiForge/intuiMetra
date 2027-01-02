@@ -10,12 +10,12 @@
 
     function showName() {
         const s = session;
-        $('sbUserName').textContent = s.signedIn ? s.name + (s.noPassword ? ' (no password yet)' : '')
-            : s.mustSignIn ? 'Not signed in' : `${s.pc} (public)`;
-        $('sbUser').title = s.signedIn ? `Signed in as ${s.login} (${s.accessLevel.toLowerCase()})`
-            : s.mustSignIn ? 'Sign in to use IntuiMetra' : `Not signed in: the public session for ${s.pc}, published views only`;
-        button.title = s.signedIn ? `Signed in as ${s.name}: sign out` : 'Sign in';
-        $('signinLabel').textContent = s.signedIn ? 'Sign out' : 'Sign in';
+        $('sbUserName').textContent = s.signedIn ? s.noPassword ? imT`${s.name} (no password yet)` : s.name
+            : s.mustSignIn ? imT('Not signed in') : imT`${s.pc} (public)`;
+        $('sbUser').title = s.signedIn ? imT`Signed in as ${s.login} (${imT({ ADMIN: 'Administrator', DESIGNER: 'Designer', VIEWER: 'Viewer' }[s.accessLevel]).toLowerCase()})`
+            : s.mustSignIn ? imT('Sign in to use IntuiMetra') : imT`Not signed in: the public session for ${s.pc}, published views only`;
+        button.title = s.signedIn ? imT`Signed in as ${s.name}: sign out` : imT('Sign in');
+        $('signinLabel').textContent = s.signedIn ? imT('Sign out') : imT('Sign in');
         button.classList.toggle('signed-in', s.signedIn);
     }
 
@@ -25,19 +25,24 @@
         $('signinSubmit').hidden = signedIn;
         $('signinOut').hidden = !signedIn;
         $('signinCancel').hidden = !signedIn && s.mustSignIn;
-        $('signinCancel').textContent = signedIn ? 'Close' : 'Cancel';
-        $('signinWho').textContent = signedIn ? `Signed in as ${s.name} (${s.login})` : '';
+        $('signinCancel').textContent = signedIn ? imT('Close') : imT('Cancel');
+        $('signinWho').textContent = signedIn ? imT`Signed in as ${s.name} (${s.login})` : '';
         // A new installation ships with an admin user and no password (M45): sign in as admin with the
         // password left blank, then set passwords (and admin's own name) in Users….
         $('signinNote').textContent = s.central && s.firstSetup && !signedIn
-            ? 'New installation: sign in as admin and leave the password blank. Then set the passwords in Users….'
+            ? imT('New installation: sign in as admin and leave the password blank. Then set the passwords in Users….')
             : signedIn && s.noPassword
-            ? 'You have no password yet: set one in Users… (IntuiMetra Central).'
+            ? imT('You have no password yet: set one in Users… (IntuiMetra Central).')
             : s.central
-            ? 'IntuiMetra Central: sign in as a designer or administrator.'
-            : s.mustSignIn ? 'Sign in to see your Custom Views.'
-            : `Without signing in you're the public session for ${s.pc}, with published views only.`;
+            ? imT('IntuiMetra Central: sign in as a designer or administrator.')
+            : s.mustSignIn ? imT('Sign in to see your Custom Views.')
+            : imT`Without signing in you're the public session for ${s.pc}, with published views only.`;
         $('signinError').textContent = '';
+        // Your own language (M77). Central has none yet: it's in English.
+        $('signinMine').hidden = !signedIn || s.central || s.languages.length < 2;
+        $('signinLanguage').replaceChildren(new Option(imT('The site’s'), ''), ...s.languages.map(l => new Option(l.name, l.code)));
+        $('signinLanguage').value = s.language ?? '';
+        $('signinLanguageError').textContent = '';
         // IntuiMetra Central adds Users… here (administrators).
         dlg.querySelectorAll('.signin-extra').forEach(e => e.remove());
         window.intuiMetraSigninExtras?.($('signinOut'), s);
@@ -70,6 +75,11 @@
         } catch (err) {
             $('signinError').textContent = err.message;
         } finally { $('signinSubmit').disabled = false; }
+    });
+    $('signinLanguage').addEventListener('change', async () => {
+        const res = await fetch('/api/session/language', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ language: $('signinLanguage').value || null }) }).catch(err => ({ error: err.message }));
+        if (res.ok) location.reload();
+        else $('signinLanguageError').textContent = res.error ?? (await res.json().catch(() => ({}))).error ?? res.statusText;
     });
     button.addEventListener('click', () => session && open());
 

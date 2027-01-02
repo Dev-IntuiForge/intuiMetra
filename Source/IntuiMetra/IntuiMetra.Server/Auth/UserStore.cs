@@ -3,7 +3,7 @@ using Npgsql;
 namespace IntuiMetra.Server.Auth;
 
 /// <summary>A user in <c>metra.app_user</c> (D54). The public PC session is not a user.</summary>
-public sealed record AppUser(string Id, string Login, string DisplayName, string AccessLevel, string? SiteId, bool Active, bool HasPassword)
+public sealed record AppUser(string Id, string Login, string DisplayName, string AccessLevel, string? SiteId, bool Active, bool HasPassword, string? Language = null)
 {
     public bool IsAdmin => AccessLevel == "ADMIN";
 }
@@ -21,10 +21,10 @@ public sealed class UserStore(ServerSettings settings)
         return c;
     }
 
-    private const string Columns = "id, login_name, display_name, access_level, site_id, is_active, credential";
+    private const string Columns = "id, login_name, display_name, access_level, site_id, is_active, credential, language";
 
     private static AppUser Read(NpgsqlDataReader r) => new(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3),
-        r.IsDBNull(4) ? null : r.GetString(4), r.GetBoolean(5), !r.IsDBNull(6));
+        r.IsDBNull(4) ? null : r.GetString(4), r.GetBoolean(5), !r.IsDBNull(6), r.IsDBNull(7) ? null : r.GetString(7));
 
     public IReadOnlyList<AppUser> All()
     {
@@ -55,6 +55,15 @@ public sealed class UserStore(ServerSettings settings)
         cmd.Parameters.AddWithValue("i", id);
         using var r = cmd.ExecuteReader();
         return r.Read() ? Read(r) : null;
+    }
+
+    /// <summary>A user's own choice of language (M77); null = the site's.</summary>
+    public void SetLanguage(string id, string? language)
+    {
+        using var c = Open();
+        using var cmd = new NpgsqlCommand("UPDATE metra.app_user SET language = $1, row_version = row_version + 1, modified_by = id, modified_local = localtimestamp(0) WHERE id = $2", c)
+            { Parameters = { new() { Value = (object?)language ?? DBNull.Value, NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Varchar }, new() { Value = id } } };
+        cmd.ExecuteNonQuery();
     }
 
     private (bool Value, DateTime At) _anyPassword = (false, DateTime.MinValue);

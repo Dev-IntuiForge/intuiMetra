@@ -14,9 +14,10 @@ window.imDialog = function ({ title, body, buttons, onOpen, validate, beforeClos
         box.setAttribute('role', 'dialog');
         box.setAttribute('aria-modal', 'true');
         box.setAttribute('aria-label', title);
-        box.innerHTML = `<div class="im-dlg-head"><strong></strong><button type="button" class="im-dlg-x" aria-label="Close">×</button></div>
+        box.innerHTML = `<div class="im-dlg-head"><strong></strong><button type="button" class="im-dlg-x" >×</button></div>
                          <div class="im-dlg-body"></div><div class="im-dlg-error" role="alert"></div><div class="im-dlg-foot"></div>`;
         box.querySelector('strong').textContent = title;
+        box.querySelector('.im-dlg-x').setAttribute('aria-label', imT('Close'));
         const content = box.querySelector('.im-dlg-body');
         if (typeof body === 'string') content.innerHTML = body; else content.appendChild(body);
         const error = box.querySelector('.im-dlg-error');
@@ -48,7 +49,7 @@ window.imDialog = function ({ title, body, buttons, onOpen, validate, beforeClos
             finally { busy = false; }
         };
         const cancel = () => press({ value: null });
-        (buttons || [{ text: 'OK', value: true, primary: true }]).forEach(b => {
+        (buttons || [{ text: imT('OK'), value: true, primary: true }]).forEach(b => {
             const el = document.createElement('button');
             el.type = 'button';
             el.textContent = b.text;

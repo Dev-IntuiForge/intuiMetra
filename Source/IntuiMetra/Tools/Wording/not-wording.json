@@ -63,7 +63,6 @@
  "The CA for IntuiMetra Central's client certificates was not found (IntuiMetra:ClientCa)",
  "The following errors occur during data binding:",
  "The root element must be",
- "Undefined Date Range",
  "Var",
  "Varp",
  "Viewer:{0}",
@@ -89,5 +88,8 @@
  "{0}Px",
  "{0}Theme",
  "— IntuiMetra",
- "— IntuiMetra Central"
+ "— IntuiMetra Central",
+ "{0} (Words.Script is { } words) { }",
+ "window.imWords = {0};",
+ "{0} (hasMessages) { }"
 ]

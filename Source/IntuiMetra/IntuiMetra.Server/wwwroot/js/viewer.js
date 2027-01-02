@@ -22,18 +22,18 @@ window.intuiMetra = (function () {
     }
 
     function fillCategories(selected) {
-        fill(cat, unique(views.map(v => v.category)).map(c => ({ text: c, value: c })), 'All', selected);
+        fill(cat, unique(views.map(v => v.category)).map(c => ({ text: c, value: c })), imT('All'), selected);
     }
     function fillSubcategories(selected) {
         const subs = unique(views.filter(v => !cat.value || v.category === cat.value).map(v => v.subcategory).filter(Boolean));
-        fill(sub, subs.map(s => ({ text: s, value: s })), subs.length ? 'All' : '—', selected);
+        fill(sub, subs.map(s => ({ text: s, value: s })), subs.length ? imT('All') : '—', selected);
         sub.disabled = subs.length === 0;
         $('subcategoryPicker').classList.toggle('disabled', sub.disabled);
     }
     // `running`: a view shown by a link, Back or the designer is listed even when the filters leave it out.
     function fillViews(selected, running) {
         const list = views.filter(v => (!cat.value || v.category === cat.value) && (!sub.value || v.subcategory === sub.value) || (running && v.code === selected));
-        fill(view, list.map(v => ({ text: v.name, value: v.code })), list.length ? 'Choose a view…' : 'No views', selected);
+        fill(view, list.map(v => ({ text: v.name, value: v.code })), list.length ? imT('Choose a view…') : imT('No views'), selected);
     }
 
     function load(code, push) {
@@ -85,13 +85,13 @@ window.intuiMetra = (function () {
         btnDates.hidden = !p;
         if (!p) return;
         $('datesLabel').textContent = dates.label(p);
-        btnDates.title = 'Change the dates';
-        btnDates.setAttribute('aria-label', 'Dates: ' + dates.label(p) + '. Change them');
-        dates.resolve(p).then(d => { btnDates.title = dates.between(d) + '. Click to change the dates.'; }, () => { });
+        btnDates.title = imT('Change the dates');
+        btnDates.setAttribute('aria-label', imT`Dates: ${dates.label(p)}. Change them`);
+        dates.resolve(p).then(d => { btnDates.title = imT`${dates.between(d)}. Click to change the dates.`; }, () => { });
     }
     btnDates?.addEventListener('click', async () => {
         const code = datesFor(), now = running(code);
-        const p = await dates.choose({ period: periodFor(code), original: follows[code].starts, apply: now ? 'Show' : 'Run', extra: now ? null : 'OK' });
+        const p = await dates.choose({ period: periodFor(code), original: follows[code].starts, apply: now ? imT('Show') : imT('Run'), extra: now ? null : imT('OK') });
         if (!p || code !== datesFor()) return;
         const { extra, ...period } = p;
         if (running(code)) control.setDashboardState({ Parameters: dates.state(period) });   // filters and selections stay
@@ -108,16 +108,16 @@ window.intuiMetra = (function () {
     const updated = $('updated');
     let lastRefresh = 0, pending = false, gapTimer = null, intervalTimer = null, events = null;
 
-    const hhmm = d => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const hhmm = d => d.toLocaleTimeString(window.imLocale, { hour: '2-digit', minute: '2-digit' });
     function showUpdated(asAt) {
         const v = views.find(x => x.code === loaded);
         const auto = live && v && v.refreshMode !== 'off';
         updated.hidden = !loaded;
         updated.classList.toggle('live', !!auto);
-        updated.textContent = `Updated ${hhmm(asAt || new Date())}`;
-        updated.title = !auto ? 'Data as at this time. Press ▶ to refresh.'
-            : v.refreshMode === 'changes' ? 'Refreshes automatically when its data changes.'
-            : `Refreshes automatically every ${v.refreshMinutes} minute(s).`;
+        updated.textContent = imT`Updated ${hhmm(asAt || new Date())}`;
+        updated.title = !auto ? imT('Data as at this time. Press ▶ to refresh.')
+            : v.refreshMode === 'changes' ? imT('Refreshes automatically when its data changes.')
+            : imT`Refreshes automatically every ${v.refreshMinutes} minute(s).`;
     }
 
     // Ask for a refresh; it happens when the gap since the last one allows and the tab is visible.
@@ -230,7 +230,7 @@ window.intuiMetra = (function () {
     function updatePrint() {
         const mobile = isMobile();
         btnPrint.disabled = printing || !loaded || !control || mobile;
-        btnPrint.title = mobile ? 'Switch to Desktop to print this dashboard' : printTitle;
+        btnPrint.title = mobile ? imT('Switch to Desktop to print this dashboard') : printTitle;
     }
     btnPrint.addEventListener('click', () => {
         printing = true; updatePrint();
@@ -248,11 +248,11 @@ window.intuiMetra = (function () {
             const r = await fetch('/api/about');
             const info = await r.json();
             const fact = (k, v) => { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; facts.append(dt, dd); };
-            fact('Version', info.version);
-            fact('Server', info.server);
-            fact('Database', info.database);
-            fact('Dashboards', 'DevExpress ' + info.devExpress);
-            fact('Licence Server', info.licenceServer);
+            fact(imT('Version'), info.version);
+            fact(imT('Server'), info.server);
+            fact(imT('Database'), info.database);
+            fact(imT('Dashboards'), 'DevExpress ' + info.devExpress);
+            fact(imT('Licence Server'), info.licenceServer);
             for (const l of info.licences) {
                 const card = document.createElement('div');
                 card.className = 'about-licence';
@@ -265,11 +265,11 @@ window.intuiMetra = (function () {
             }
             const note = $('aboutLicenceNote');
             note.hidden = info.licenceMode !== 'Report';
-            note.textContent = 'Report only: IntuiMetra shows the licence state but doesn\'t refuse anyone (IntuiMetra:Licensing:Mode).';
+            note.textContent = imT('Report only: IntuiMetra shows the licence state but doesn\'t refuse anyone (IntuiMetra:Licensing:Mode).');
             // IntuiMetra Central adds its own actions here (Apply licence…); a browser has none.
             window.intuiMetraAboutExtras?.(actions, info);
         } catch (e) {
-            lic.textContent = 'Could not read the details from the server.';
+            lic.textContent = imT('Could not read the details from the server.');
         }
     });
 
@@ -288,12 +288,12 @@ window.intuiMetra = (function () {
                 item.append(head, text);
                 item.addEventListener('toggle', async () => {
                     if (!item.open || text.textContent) return;
-                    text.textContent = 'Loading…';
+                    text.textContent = imT('Loading…');
                     try { const r = await fetch('/licences/' + x.file); if (!r.ok) throw 0; text.textContent = await r.text(); } catch { text.textContent = ''; item.open = false; }
                 });
                 list.append(item);
             }
-        } catch { list.textContent = 'Could not read the list from the server.'; }
+        } catch { list.textContent = imT('Could not read the list from the server.'); }
     });
 
     restoreFilters();

@@ -136,10 +136,11 @@
             if (newSpinner) await check(await fetch('/api/manage/appearance/spinner', { method: 'PUT', body: newSpinner }));
             else if (resetSpinner) await check(await fetch('/api/manage/appearance/spinner', { method: 'DELETE' }));
             newSpinner = null; resetSpinner = false;
-            if (signin && $('requireSignIn').checked !== signin.required) {
+            if (signin && ($('requireSignIn').checked !== signin.required || $('siteLanguage').value !== signin.language)) {
                 await check(await fetch('/api/manage/signin', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ required: $('requireSignIn').checked }) }));
+                    body: JSON.stringify({ required: $('requireSignIn').checked, language: $('siteLanguage').value }) }));
                 signin.required = $('requireSignIn').checked;
+                signin.language = $('siteLanguage').value;
             }
             say('Saved: pages opened from now on use these settings.');
         } catch (e) {
@@ -153,10 +154,12 @@
     let signin = null;
     async function loadSignin() {
         const r = await fetch('/api/manage/signin');
-        if (r.status === 403) { $('requireSignIn').disabled = true; signin = null; return; }
+        if (r.status === 403) { $('requireSignIn').disabled = $('siteLanguage').disabled = true; signin = null; return; }
         if (!r.ok) throw new Error(r.statusText);
         signin = await r.json();
         $('requireSignIn').checked = signin.required;
+        $('siteLanguage').replaceChildren(...signin.languages.map(l => new Option(l.name, l.code)));
+        $('siteLanguage').value = signin.language;
     }
     document.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => showSection(b.dataset.goto)));
     window.intuiMetraOptions = { say, showSection };

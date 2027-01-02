@@ -7,6 +7,7 @@ using IntuiMetra.Server.Explore;
 using IntuiMetra.Server.Storage;
 using Npgsql;
 using NpgsqlTypes;
+using static IntuiMetra.Server.Translations.Words;
 
 namespace IntuiMetra.Server.Dashboards;
 
@@ -178,9 +179,9 @@ public static class DateRanges
             r.Read();
             return (r.GetFieldValue<DateOnly>(0), r.GetFieldValue<DateOnly>(1));
         }
-        catch (PostgresException ex) when (ex.SqlState is "22023" or "22008" or "22003") { throw new ExploreService.Problem(ex.SqlState == "22023" ? ex.MessageText : "Those numbers go too far back."); }
+        catch (PostgresException ex) when (ex.SqlState is "22023" or "22008" or "22003") { throw new ExploreService.Problem(ex.SqlState == "22023" ? ex.MessageText : T("Those numbers go too far back.")); }
         catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.UndefinedFunction)
-        { throw new ExploreService.Problem("Date ranges aren't in this database yet. Run Database/date_ranges.sql, then try again.", 503); }
+        { throw new ExploreService.Problem(T("Date ranges aren't in this database yet. Run Database/date_ranges.sql, then try again."), 503); }
     }
 
     /// <summary>The five values in order, unnamed ($1 to $5).</summary>
@@ -194,12 +195,21 @@ public static class DateRanges
     /// <summary>For print: "This Month To Date: 1 Dec 2026 to 26 Dec 2026". The month as a word reads the same in any country.</summary>
     public static string Describe(Period p, DateOnly start, DateOnly end)
     {
-        static string D(DateOnly d) => d.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
-        if (end.Year == 9999) return "All dates";
-        var dates = start == end ? D(start) : $"{D(start)} to {D(end)}";
+        if (end.Year == 9999) return T("All dates");
+        var dates = start == end ? Day(start) : T($"{Day(start)} to {Day(end)}");
         var range = All.FirstOrDefault(r => string.Equals(r.Name, p.Range?.Trim(), StringComparison.OrdinalIgnoreCase));
         if (range is { Custom: true }) return dates;
-        return range is { Unit: { } unit } ? $"{p.X} {unit} starting {p.Y} {unit} ago: {dates}" : $"{range?.Name ?? p.Range}: {dates}";
+        return range is { Unit: not null } ? $"{Filled(range, p.X, p.Y)}: {dates}" : $"{T(range?.Name ?? p.Range ?? "")}: {dates}";
+    }
+
+    /// <summary>"X Days Starting Y Days Ago" with its numbers in: wherever the language puts them, as dates.js does.</summary>
+    private static string Filled(Range range, int? x, int? y)
+    {
+        var (name, units) = (range.Name, range.Unit!);
+        var said = T(name);
+        if (said == name) said = name.ToLowerInvariant().Replace("x ", "X ").Replace(" y ", " Y ");
+        said = System.Text.RegularExpressions.Regex.Replace(said, @"(?<!\p{L})[XY](?!\p{L})", m => $"{(m.Value == "X" ? x : y)}");
+        return System.Text.RegularExpressions.Regex.Replace(said, $@"(?<!\d)1 {System.Text.RegularExpressions.Regex.Escape(T(units))}", $"1 {T(units.TrimEnd('s'))}");
     }
 
     /// <summary>The period in a dashboard's parameters, or null when it has no DateRange.</summary>
@@ -243,7 +253,7 @@ public static class DateRanges
                     ? new { uses = true, starts = (object?)For(Starts(Complete(d))) } : new { uses = false, starts = (object?)null })
                 : Results.NotFound());
         // As dates.js has a period.
-        static object For(Period p) => new { range = p.Range, x = p.X, y = p.Y, start = p.Start?.ToString("yyyy-MM-dd"), end = p.End?.ToString("yyyy-MM-dd") };
+        static object For(Period p) => new { range = Named(p.Range) ?? p.Range, x = p.X, y = p.Y, start = p.Start?.ToString("yyyy-MM-dd"), end = p.End?.ToString("yyyy-MM-dd") };
     }
 }
 
