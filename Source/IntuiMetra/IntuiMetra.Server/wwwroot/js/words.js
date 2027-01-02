@@ -9,6 +9,8 @@
         const plain = key.replace(/\s+/g, ' ').trim();
         return (Object.hasOwn(words, plain) ? words[plain] : key).replace(/\{(\d+)\}/g, (hole, i) => i < values.length ? String(values[i]) : hole);
     };
+    // One English word, two meanings: imTIn('email', 'To') looks up "To [email]".
+    window.imTIn = (where, text) => Object.hasOwn(words, `${text} [${where}]`) ? words[`${text} [${where}]`] : text;
     // How dates and numbers are written: as the browser does, or if it's in another language than the page, as the
     // page's language does in the browser's country (US Spanish writes $1,234.50). In an English page it's always the browser's. Checked first: a code the browser refuses would stop dashboards drawing.
     const page = document.documentElement.lang || 'en', own = navigator.language;

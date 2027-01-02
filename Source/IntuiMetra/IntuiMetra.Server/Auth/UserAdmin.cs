@@ -204,8 +204,8 @@ public sealed class UserAdmin(ServerSettings settings, UserStore users, IntuiMet
 
     public string CreateUser(UserEdit e, string? me)
     {
-        var login = Name(e.Login, "user name");
-        var display = Text(e.DisplayName, "name", 100);
+        var login = Name(e.Login, "A user name needs 1 to 40 characters and no spaces.");
+        var display = Text(e.DisplayName);
         var level = Level(e.AccessLevel);
         var language = words.Chosen(e.Language);
         if (e.Password is { Length: > 0 } && Passwords.Problem(e.Password) is { } problem) throw new Refused(problem);
@@ -229,8 +229,8 @@ public sealed class UserAdmin(ServerSettings settings, UserStore users, IntuiMet
 
     public void UpdateUser(string id, UserEdit e, string? me)
     {
-        var login = Name(e.Login, "user name");
-        var display = Text(e.DisplayName, "name", 100);
+        var login = Name(e.Login, "A user name needs 1 to 40 characters and no spaces.");
+        var display = Text(e.DisplayName);
         var level = Level(e.AccessLevel);
         var language = words.Chosen(e.Language);
         using var c = Open();
@@ -294,8 +294,8 @@ public sealed class UserAdmin(ServerSettings settings, UserStore users, IntuiMet
 
     public string CreateGroup(GroupEdit e, string? me)
     {
-        var code = Name(e.Code, "group code");
-        var name = Text(e.Name, "name", 100);
+        var code = Name(e.Code, "A group code needs 1 to 40 characters and no spaces.");
+        var name = Text(e.Name);
         using var c = Open();
         using var tx = c.BeginTransaction();
         CheckScope(c, tx, e.Scope);
@@ -314,8 +314,8 @@ public sealed class UserAdmin(ServerSettings settings, UserStore users, IntuiMet
 
     public void UpdateGroup(string id, GroupEdit e, string? me)
     {
-        var code = Name(e.Code, "group code");
-        var name = Text(e.Name, "name", 100);
+        var code = Name(e.Code, "A group code needs 1 to 40 characters and no spaces.");
+        var name = Text(e.Name);
         using var c = Open();
         using var tx = c.BeginTransaction();
         CheckScope(c, tx, e.Scope);
@@ -350,17 +350,17 @@ public sealed class UserAdmin(ServerSettings settings, UserStore users, IntuiMet
 
     // ---- rules ------------------------------------------------------------------------------
 
-    private static string Name(string? value, string what)
+    private static string Name(string? value, string rule)
     {
         var v = (value ?? "").Trim();
-        if (v.Length is 0 or > 40 || v.Any(char.IsWhiteSpace)) throw new Refused($"A {what} needs 1 to 40 characters and no spaces.");
+        if (v.Length is 0 or > 40 || v.Any(char.IsWhiteSpace)) throw new Refused(rule);
         return v;
     }
 
-    private static string Text(string? value, string what, int max)
+    private static string Text(string? value)
     {
         var v = (value ?? "").Trim();
-        if (v.Length == 0 || v.Length > max) throw new Refused($"A {what} needs 1 to {max} characters.");
+        if (v.Length == 0 || v.Length > 100) throw new Refused("A name needs 1 to 100 characters.");
         return v;
     }
 
@@ -378,7 +378,12 @@ public sealed class UserAdmin(ServerSettings settings, UserStore users, IntuiMet
             UNION ALL SELECT 'group' FROM metra.user_group WHERE lower(code) = lower(@n) AND NOT (@t = 'group' AND id = @i)
             LIMIT 1
             """, ("n", name), ("t", self?.Type ?? ""), ("i", self?.Id ?? ""));
-        if (taken is not null) throw new Refused($"{name} is already the name of a {taken}: users, groups and locations each need their own name.");
+        if (taken is not null) throw new Refused(taken switch
+        {
+            "user" => $"{name} is already the name of a user: users, groups and locations each need their own name.",
+            "group" => $"{name} is already the name of a group: users, groups and locations each need their own name.",
+            _ => $"{name} is already the name of a location: users, groups and locations each need their own name.",
+        });
     }
 
     private static void OwnsNothing(NpgsqlConnection c, NpgsqlTransaction tx, string type, string id, string name)
@@ -386,8 +391,10 @@ public sealed class UserAdmin(ServerSettings settings, UserStore users, IntuiMet
         var views = Scalar<long>(c, tx, """
             SELECT count(*) FROM metra.custom_view_owner v JOIN metra.owner o ON o.id = v.owner_id WHERE o.owner_type = @t AND o.ref_id = @i
             """, ("t", type), ("i", id));
-        if (views > 0)
-            throw new Refused($"{name} owns {views} Custom View{(views == 1 ? "" : "s")}. Deleting it would make them public; make it inactive instead, or change the views' owners first.");
+        if (views == 1)
+            throw new Refused($"{name} owns a Custom View. Deleting it would make the view public; make it inactive instead, or change the view's owners first.");
+        if (views > 1)
+            throw new Refused($"{name} owns {views} Custom Views. Deleting it would make them public; make it inactive instead, or change the views' owners first.");
     }
 
     private static void KeepAnAdmin(NpgsqlConnection c, NpgsqlTransaction tx)

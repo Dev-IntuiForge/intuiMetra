@@ -76,7 +76,8 @@ public sealed class Scheduler(ScheduleStore schedules, RunStore runs, CustomView
         if (asked) runner.Wake();
         if (busy) return;
         if (tasks.Count == 0) runs.Event("warning", "SCHEDULE_EMPTY", $"{view.Name}: nothing ran at {time:HH:mm} on {time:d MMMM}, because the tasks it was planned for have been deleted.");
-        if (due.Count > 1) runs.Event("warning", "SCHEDULE_CAUGHT_UP", $"{view.Name}: {due.Count - 1} earlier planned time{(due.Count == 2 ? "" : "s")} passed without a run, from {due[0]:HH:mm} on {due[0]:d MMMM}.");
+        if (due.Count > 1) runs.Event("warning", "SCHEDULE_CAUGHT_UP", due.Count == 2 ? $"{view.Name}: an earlier planned time passed without a run, {due[0]:HH:mm} on {due[0]:d MMMM}."
+            : $"{view.Name}: {due.Count - 1} earlier planned times passed without a run, from {due[0]:HH:mm} on {due[0]:d MMMM}.");
         schedules.Handled(s.Id, time);
     }
 }

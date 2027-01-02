@@ -346,7 +346,7 @@ public sealed class ExploreFiles
     private static void Excel(List<Table> tables, string title, Stream to)
     {
         foreach (var t in tables)
-            if (t.Rows.Count > 1_048_575) throw new InvalidOperationException($"{(t.Name is null ? "" : $"{t.Name}: ")}{t.Rows.Count:N0} rows is more than an Excel sheet holds.");
+            if (t.Rows.Count > 1_048_575) throw new InvalidOperationException(t.Name is null ? $"{t.Rows.Count:N0} rows is more than an Excel sheet holds." : $"{t.Name}: {t.Rows.Count:N0} rows is more than an Excel sheet holds.");
         using var doc = XlExport.CreateExporter(XlDocumentFormat.Xlsx).CreateDocument(to);
         doc.Options.Culture = CultureInfo.InvariantCulture;
         var taken = tables.Skip(1).Select(t => t.Name!).ToHashSet(StringComparer.OrdinalIgnoreCase);

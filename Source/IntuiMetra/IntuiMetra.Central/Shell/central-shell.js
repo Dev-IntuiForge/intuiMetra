@@ -117,7 +117,7 @@
                 + '"/></svg><span></span>';
             b.querySelector('span').textContent = on ? 'All data' : 'My data';
             b.title = on ? 'Showing every location\'s data (administrator override). Click to go back to your own data scope.'
-                : s.restricted ? `Showing your data scope (${s.siteCount} location${s.siteCount === 1 ? '' : 's'}). Click to see all data.`
+                : s.restricted ? s.siteCount === 1 ? 'Showing your data scope (1 location). Click to see all data.' : `Showing your data scope (${s.siteCount} locations). Click to see all data.`
                 : 'Your data scope covers every location. Click to switch the override on anyway.';
             b.style.background = on ? '#b26a00' : '';
             b.style.color = on ? '#fff' : '';

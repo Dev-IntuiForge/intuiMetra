@@ -16,7 +16,8 @@ public sealed record ServerIdentity(string Kind, string Fingerprint, string Deta
 
 /// <summary>The server isn't known to be the right one, so nothing was sent to it, not even a password.</summary>
 public sealed class IdentityProblem(ServerIdentity identity, string host) : SendProblem(identity.Changed
-    ? $"{host} no longer shows the {identity.Kind} that was approved, so nothing was sent. If its owner has changed it, press Check connection in Options, Where to send, and approve the new one."
+    ? identity.Kind == "key" ? $"{host} no longer shows the key that was approved, so nothing was sent. If its owner has changed it, press Check connection in Options, Where to send, and approve the new one."
+        : $"{host} no longer shows the certificate that was approved, so nothing was sent. If its owner has changed it, press Check connection in Options, Where to send, and approve the new one."
     : $"{host} hasn't been approved, so nothing was sent: {identity.Detail} Press Check connection in Options, Where to send.")
 {
     public ServerIdentity Identity { get; } = identity;

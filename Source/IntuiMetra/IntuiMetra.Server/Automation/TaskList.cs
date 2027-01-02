@@ -131,7 +131,7 @@ public static class TaskList
         if (string.IsNullOrWhiteSpace(t.Name)) return "Give the task a name.";
         if (t.Name.Trim().Length > 100) return "A task's name can be up to 100 characters.";
         if (t.Outputs is not { Count: > 0 } outputs) return "Add a file to make.";
-        if (layouts is not null && Layout(t, layouts) is null) return $"The Data Set has no layout {(string.IsNullOrEmpty(t.LayoutName) ? "that this task can use" : $"called \u201C{t.LayoutName}\u201D")} any more. Edit the task and choose another.";
+        if (layouts is not null && Layout(t, layouts) is null) return string.IsNullOrEmpty(t.LayoutName) ? "The Data Set no longer has the layout this task uses. Edit the task and choose another." : $"The Data Set has no layout called \u201C{t.LayoutName}\u201D any more. Edit the task and choose another.";
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var o in outputs)
         {
@@ -161,7 +161,7 @@ public static class TaskList
             if (StepProblem(s, known) is { } wrong) return wrong;
             if (!places.Add($"{s.Kind}|{s.To!.Trim()}")) return $"Two steps go to \u201C{s.To.Trim()}\u201D: once is enough.";
             if (!outputs.Any(o => Takes(s.Kind, o.Format)))
-                return s.Kind == "printer" ? "Printing takes PDF files, and this task makes none." : "A web page only goes in a folder, so this task has nothing to send by " + (s.Kind == "email" ? "email." : "FTP.");
+                return s.Kind == "printer" ? "Printing takes PDF files, and this task makes none." : s.Kind == "email" ? "A web page only goes in a folder, so this task has nothing to send by email." : "A web page only goes in a folder, so this task has nothing to send by FTP.";
         }
         return outputs.Any(o => o.Format == "html") && steps.All(s => s.Kind != "folder") ? "A web page goes in a folder, where it's replaced each time: add a folder step." : null;
     }
@@ -170,20 +170,20 @@ public static class TaskList
     public static string? LevelProblem(TaskOutput o, IReadOnlyList<DataSetDetail> details)
     {
         if (!o.Holds) return null;
-        string? Bad(string? name, string what) => name is null ? null
-            : name.Trim().Length > (o.Format == "xlsx" ? 31 : 60) ? $"The name for {what} can be up to {(o.Format == "xlsx" ? 31 : 60)} characters."
+        string? Bad(string? name, Func<int, string> tooLong) => name is null ? null
+            : name.Trim().Length > (o.Format == "xlsx" ? 31 : 60) ? tooLong(o.Format == "xlsx" ? 31 : 60)
             : o.Format == "xlsx" && (name.IndexOfAny(['\\', '/', '?', '*', '[', ']', ':']) >= 0 || name.Trim() is ['\'', ..] or [.., '\'']) ? $"\u201C{name.Trim()}\u201D can't be the name of a sheet: leave out \\ / ? * [ ] : and a ' at either end."
             : o.Format == "csv" && (name.IndexOfAny(['{', '}']) >= 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) ? $"\u201C{name.Trim()}\u201D can't be part of a file name: leave out \\ / : * ? \" < > | {{ }}"
             : o.Format == "xml" && !IsXmlName(name.Trim()) ? $"\u201C{name.Trim()}\u201D can't be a name in XML: use letters, digits, _ - and . without spaces, starting with a letter." : null;
-        if (o.Shaped && (Bad(Given(o.Root), "the whole file") ?? Bad(Given(o.Row), "each row")) is { } wrong) return wrong;
+        if (o.Shaped && (Bad(Given(o.Root), n => $"The name for the whole file can be up to {n} characters.") ?? Bad(Given(o.Row), n => $"The name for each row can be up to {n} characters.")) is { } wrong) return wrong;
         var used = new HashSet<string>(o.Shaped ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
         foreach (var l in o.Levels ?? [])
         {
-            if (l.Id is null || details.FirstOrDefault(d => d.Id == l.Id) is not { } d) return $"The Data Set has no detail {(string.IsNullOrEmpty(l.Name) ? "that a file holds" : $"called \u201C{l.Name}\u201D")} any more. Edit the task and take it out of the file.";
+            if (l.Id is null || details.FirstOrDefault(d => d.Id == l.Id) is not { } d) return string.IsNullOrEmpty(l.Name) ? "The Data Set no longer has a detail that a file holds. Edit the task and take it out of the file." : $"The Data Set has no detail called \u201C{l.Name}\u201D any more. Edit the task and take it out of the file.";
             if (o.Levels!.Count(x => x.Id == l.Id) > 1) return $"{d.Name} is in a file twice.";
             if (d.Parent is { } p && o.Levels!.All(x => x.Id != p)) return $"{d.Name} is inside {details.FirstOrDefault(x => x.Id == p)?.Name}, so a file needs both.";
-            if (Given(l.List) is null || o.Format == "xml" && Given(l.Row) is null) return $"Give {d.Name} its name{(o.Format == "xml" ? "s" : "")} in the file.";
-            if ((Bad(l.List, $"{d.Name}") ?? (o.Format == "xml" ? Bad(l.Row, $"each row of {d.Name}") : null)) is { } no) return no;
+            if (Given(l.List) is null || o.Format == "xml" && Given(l.Row) is null) return o.Format == "xml" ? $"Give {d.Name} its names in the file." : $"Give {d.Name} its name in the file.";
+            if ((Bad(l.List, n => $"The name for {d.Name} can be up to {n} characters.") ?? (o.Format == "xml" ? Bad(l.Row, n => $"The name for each row of {d.Name} can be up to {n} characters.") : null)) is { } no) return no;
             if (!used.Add($"{(o.Shaped ? d.Parent : "")}|{l.List!.Trim()}")) return $"Two details in a file are called \u201C{l.List.Trim()}\u201D: give each its own name.";
         }
         return null;

@@ -4,9 +4,9 @@ window.intuiMetraDestinations = (function () {
     const api = '/api/tasks/destinations';
     const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
     const kinds = {
-        email: { one: 'email list', a: 'an email list', title: 'Email list' },
-        ftp: { one: 'FTP site', a: 'an FTP site', title: 'FTP site' },
-        folder: { one: 'folder', a: 'a folder', title: 'Folder' }
+        email: { title: 'Email list', newTitle: 'New email list', deleteTitle: 'Delete email list', choose: 'Choose an email list…', add: 'New email list…' },
+        ftp: { title: 'FTP site', newTitle: 'New FTP site', deleteTitle: 'Delete FTP site', choose: 'Choose an FTP site…', add: 'New FTP site…' },
+        folder: { title: 'Folder', newTitle: 'New folder', deleteTitle: 'Delete folder', choose: 'Choose a folder…', add: 'New folder…' }
     };
 
     async function send(method, url, body) {
@@ -21,7 +21,7 @@ window.intuiMetraDestinations = (function () {
 
     const forms = {
         email: x => `
-            <label>To<textarea name="to" rows="3" placeholder="manager@example.com; stores@example.com">${esc((x?.to || []).join('\n'))}</textarea></label>
+            <label>${imTIn('email', 'To')}<textarea name="to" rows="3" placeholder="manager@example.com; stores@example.com">${esc((x?.to || []).join('\n'))}</textarea></label>
             <div class="im-form-row"><label>Cc<textarea name="cc" rows="2">${esc((x?.cc || []).join('\n'))}</textarea></label>
             <label>Bcc<textarea name="bcc" rows="2">${esc((x?.bcc || []).join('\n'))}</textarea></label></div>
             <p class="im-form-note">One address on a line, or separated by semicolons.</p>`,
@@ -90,13 +90,13 @@ window.intuiMetraDestinations = (function () {
             for (const n of ['protocol', 'host', 'port']) get(n).addEventListener('input', () => { trusted = null; status.textContent = ''; });
             check.addEventListener('click', async () => {
                 check.disabled = true;
-                await attempt(status, 'Connecting…', 'Signed in' + (v('folder') ? ' and found the folder.' : '.') + ' Nothing was written.', v('host'), key => { trusted = key; }, () => send('POST', `${api}/ftp/check`, request()));
+                await attempt(status, 'Connecting…', v('folder') ? 'Signed in and found the folder. Nothing was written.' : 'Signed in. Nothing was written.', v('host'), key => { trusted = key; }, () => send('POST', `${api}/ftp/check`, request()));
                 check.disabled = false;
             });
         }
         let name = null;
         const ok = await imDialog({
-            title: x ? kinds[kind].title : `New ${kinds[kind].one}`, body, wide: true,
+            title: x ? kinds[kind].title : kinds[kind].newTitle, body, wide: true,
             buttons: [{ text: 'Cancel', value: null }, { text: 'Save', value: true, primary: true }],
             validate: async () => {
                 const typed = get('port');
@@ -113,7 +113,7 @@ window.intuiMetraDestinations = (function () {
 
     async function remove(kind, x) {
         return !!(await imDialog({
-            title: `Delete ${kinds[kind].one}`, body: `<p>Delete <strong>${esc(x.name)}</strong>? This can’t be undone.</p>`,
+            title: kinds[kind].deleteTitle, body: `<p>Delete <strong>${esc(x.name)}</strong>? This can’t be undone.</p>`,
             buttons: [{ text: 'Cancel', value: null, primary: true }, { text: 'Delete', value: true, danger: true }],
             validate: async () => { try { await send('DELETE', `${api}/${kind}?name=${encodeURIComponent(x.name)}`); return null; } catch (e) { return e.message; } }
         }));
@@ -190,7 +190,7 @@ window.intuiMetraDestinations = (function () {
         const part = document.createElement('div'), s = m.server;
         part.className = 'im-dest-part';
         part.innerHTML = `<div class="im-dest-head"><h2>Mail server</h2>${m.mayChange ? `<span>${m.set ? '<button type="button" class="opt-button" data-remove>Remove</button> ' : ''}<button type="button" class="opt-button" data-set>${m.set ? 'Change…' : 'Set up…'}</button></span>` : ''}</div>
-            <p class="opt-note">${m.set ? `Emails are sent from <strong>${esc(m.fromAddress)}</strong>${s ? ` through ${esc(s.host)}${s.signIn === 'microsoft' ? ', signed in to Microsoft 365' : ''}` : ''}.` : `There isn’t one yet, so email steps can’t run.${m.mayChange ? '' : ' An administrator sets it up here.'}`}
+            <p class="opt-note">${m.set ? (!s ? `Emails are sent from <strong>${esc(m.fromAddress)}</strong>.` : s.signIn === 'microsoft' ? `Emails are sent from <strong>${esc(m.fromAddress)}</strong> through ${esc(s.host)}, signed in to Microsoft 365.` : `Emails are sent from <strong>${esc(m.fromAddress)}</strong> through ${esc(s.host)}.`) : `There isn’t one yet, so email steps can’t run.${m.mayChange ? '' : ' An administrator sets it up here.'}`}
             ${m.secretLost ? ' <span class="opt-error">Its password can’t be read on this server: enter it again.</span>' : ''}</p>`;
         part.querySelector('[data-set]')?.addEventListener('click', async () => { if (await editMail(s)) show(box); });
         part.querySelector('[data-remove]')?.addEventListener('click', async () => {

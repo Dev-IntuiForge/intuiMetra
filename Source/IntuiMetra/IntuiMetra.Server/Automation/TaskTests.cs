@@ -48,7 +48,7 @@ public sealed partial class TaskRunner
             _tests[id] = new(user.Id, work, files, DateTime.Now + TestsKept);
             kept = true;
             log.LogInformation("Automation: {User} tested {View}, {Task}", user.Login, view.Name, task.Name);
-            return new(id, files, any ? null : Nothing(task, found?.Seen), found?.New, found?.Seen,
+            return new(id, files, any ? null : Nothing(task, found?.Seen, test: true), found?.New, found?.Seen,
                 task.Steps!.Select(s => new TestStep(s.Kind!, s.To!, files.Where(f => TaskList.Takes(s.Kind, f.Format)).Select(f => f.Name).ToList())).ToList(), NotReady(task, user));
         }
         catch (Exception ex) when (ex is not InvalidOperationException)

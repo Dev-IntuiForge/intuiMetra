@@ -110,11 +110,11 @@ window.intuiMetraElement = (function () {
             const shown = new Set(own ? bindings(i).map(b => b.id) : []);
             if (values(i.DataItems).some(d => (d['@DataMember'] === field && !shown.has(d['@DefaultId'])) || names.test(d['@Expression'] || ''))
                 || names.test(i['@FilterString'] || '') || names.test(JSON.stringify(i.FormatRules || {})))
-                return own ? 'a filter, a sort or a hidden item of this element' : `“${i['@Name']}”`;
+                return own ? { own } : { element: i['@Name'] };
         }
         const source = values(json.DataSources).find(s => s['@ComponentName'] === q.source);
         const calculated = values(source?.CalculatedFields).find(c => (!c['@DataMember'] || c['@DataMember'] === q.query) && names.test(c['@Expression'] || ''));
-        return calculated ? `the calculated field “${calculated['@Name']}”` : null;
+        return calculated ? { calculated: calculated['@Name'] } : null;
     }
 
     function queryJson(name, view, fields, filter, from, period) {
@@ -368,7 +368,7 @@ window.intuiMetraElement = (function () {
         if (!data) return undefined;   // not here yet
         along = data.getAxis('Argument');
         const points = check(along, shown.filter(x => !x.across), 60), split = check(data.getAxis('Series'), shown.filter(x => x.across), 15);
-        return points ? { ...points, what: 'points along the bottom' } : split ? { ...split, what: 'different colours' } : null;
+        return points ? { ...points, points: true } : split ? split : null;
     }
     async function warnTooMany(control, item, r) {
         let found;
@@ -380,7 +380,7 @@ window.intuiMetraElement = (function () {
         if (!found || imDialog.stack?.length) return;
         const esc = t => String(t).replace(/[&<]/g, c => c === '&' ? '&amp;' : '&lt;');
         const again = await imDialog({
-            title: 'A lot to read', body: `<p>“${esc(item.name())}” has ${found.n.toLocaleString()} ${found.what}, which is hard to read.</p><p>${found.only
+            title: 'A lot to read', body: `<p>${esc(found.points ? `“${item.name()}” has ${found.n.toLocaleString()} points along the bottom, which is hard to read.` : `“${item.name()}” has ${found.n.toLocaleString()} different colours, which is hard to read.`)}</p><p>${found.only
                 ? `Choose a field with fewer values than “${esc(found.worst.caption || found.worst.field.name)}”, or show it as a grid or pivot.` : `Try unticking “${esc(found.worst.caption || found.worst.field.name)}”.`}</p>`,
             buttons: [{ text: 'Keep it', value: null }, { text: 'Edit element', value: true, primary: true }]
         });
@@ -419,7 +419,8 @@ window.intuiMetraElement = (function () {
             const json = dashboard.getJSON();
             for (const f of removed) {
                 const who = neededBy(json, q, f, item?.componentName());
-                if (who) return `“${label(f)}” can’t be taken out of “${q.query}”: ${who} uses it. Use Save as for a query without it.`;
+                if (who) return (who.own ? `“${label(f)}” can’t be taken out of “${q.query}”: a filter, a sort or a hidden item of this element uses it.`
+                    : who.element ? `“${label(f)}” can’t be taken out of “${q.query}”: “${who.element}” uses it.` : `“${label(f)}” can’t be taken out of “${q.query}”: the calculated field “${who.calculated}” uses it.`) + ' Use Save as for a query without it.';
             }
             return null;
         };

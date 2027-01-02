@@ -79,6 +79,7 @@ function script(source, file, first = 0) {
     const use = n => {
         for (let c = n, p = n.parent; p; c = p, p = p.parent) {
             if (ts.isTaggedTemplateExpression(p) && p.tag.getText(sf) === 'imT' || ts.isCallExpression(p) && p.expression.getText(sf) === 'imT' && (c === n)) return 'looked up';
+            if (ts.isCallExpression(p) && p.expression.getText(sf) === 'imTIn') return p.arguments[0] === c ? 'key' : 'looked up';
             if (ts.isPropertyAssignment(p)) return p.name === c ? 'key' : 'set .' + p.name.getText(sf);
             if (ts.isCallExpression(p)) return 'call ' + p.expression.getText(sf).split('\n').pop();
             if (ts.isNewExpression(p)) return 'new ' + p.expression.getText(sf);
@@ -109,6 +110,7 @@ function script(source, file, first = 0) {
                 else hole(x);
             };
             add(n);
+            if (ts.isCallExpression(n.parent) && n.parent.expression.getText(sf) === 'imTIn' && n.parent.arguments[1] === n) text += ` [${n.parent.arguments[0].text}]`;
             put(text, `${file}:${first + sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1}`, use(n), composed);
         } else ts.forEachChild(n, visit);
     };
@@ -121,7 +123,8 @@ for (const f of files.filter(f => f.endsWith('.cshtml'))) {
     s = s.replace(/<script\b[^>]*>([\s\S]*?)<\/script>/g, (m, js, i) => { script(js.replace(/@(?=[\w(])/g, '_'), f, s.slice(0, i).split('\n').length - 1); return m.replace(/[^\n]/g, ''); }).replace(/<style\b[\s\S]*?<\/style>/g, m => m.replace(/[^\n]/g, ''));
     // @T("…"), and T("…") inside a longer expression.
     for (const m of s.matchAll(/\bT\(("(?:[^"\\]|\\.)*")\)/g)) keep(JSON.parse(m[1]), `${f}:${s.slice(0, m.index).split('\n').length}`, 'looked up', false);
-    s = s.replace(/@T\("(?:[^"\\]|\\.)*"\)/g, '');
+    for (const m of s.matchAll(/\bTIn\("([^"]+)", "([^"]+)"\)/g)) keep(`${m[2]} [${m[1]}]`, `${f}:${s.slice(0, m.index).split('\n').length}`, 'looked up', false);
+    s = s.replace(/@TIn\([^)]*\)/g, '').replace(/@T\("(?:[^"\\]|\\.)*"\)/g, '');
     // Razor's own lines go; a value it writes becomes a hole.
     s = s.replace(/^\s*@(page|model|using|inject|namespace|addTagHelper|\{.*\}$).*$/gm, '');
     let n = 0; s = s.replace(/@(\([^)]*\)|[\w.]+(\([^)]*\))?)/g, () => `{${n++}}`);

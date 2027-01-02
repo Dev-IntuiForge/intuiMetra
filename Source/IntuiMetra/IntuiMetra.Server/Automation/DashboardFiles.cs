@@ -71,7 +71,7 @@ public sealed class DashboardFiles : IDisposable
                 case ("png", null): _exporter.ExportToImage(_shown, to, Screen, new DashboardState(), Image()); break;
                 case ("png", { } e): _exporter.ExportDashboardItemToImage(_shown, e.Ref, to, Screen, new DashboardState(), Image()); break;
                 case ("xlsx" or "csv", { } e): _exporter.ExportDashboardItemToExcel(_dashboard, e.Ref, to, new DashboardState(), Data(format)); break;
-                default: throw new InvalidOperationException($"{element?.Caption ?? "A whole dashboard"} can't be made as {format.ToUpperInvariant()}.");
+                default: throw new InvalidOperationException(element is null ? $"A whole dashboard can't be made as {format.ToUpperInvariant()}." : $"{element.Caption} can't be made as {format.ToUpperInvariant()}.");
             }
         });
     }

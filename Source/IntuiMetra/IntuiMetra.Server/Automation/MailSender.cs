@@ -61,7 +61,7 @@ public static class MailSender
                 _ => $"The mail server refused it. {said}",
             }, busy);
         }
-        catch (AuthenticationException ex) { throw new SendProblem($"{server.Host} didn't accept the {(server.SignIn == "microsoft" ? "Microsoft 365 sign-in" : "user name and password")}. {Said(ex.Message)}"); }
+        catch (AuthenticationException ex) { throw new SendProblem(server.SignIn == "microsoft" ? $"{server.Host} didn't accept the Microsoft 365 sign-in. {Said(ex.Message)}" : $"{server.Host} didn't accept the user name and password. {Said(ex.Message)}"); }
         catch (SslHandshakeException) { throw new SendProblem($"A secure connection to {server.Host} on port {server.PortUsed} couldn't be made: check the port and the kind of security."); }
         catch (NotSupportedException ex) { throw new SendProblem($"{server.Host} can't do what the settings ask. {Said(ex.Message)}"); }
         catch (Exception ex) when (ex is IOException or SocketException or SmtpProtocolException or ServiceNotConnectedException or OperationCanceledException && !stop.IsCancellationRequested)

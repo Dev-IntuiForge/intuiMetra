@@ -389,10 +389,10 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
         string[] decide = isView ? ["keep", "take"] : kindMatches ? ["keep", "take", "both"] : ["keep", "both"];
         if (inst is null || inst.PackageId != m.Id)
             return ("clash", decide, inst is null
-                ? "This site has its own with the same name. Keep it, or take the package's" + (isView ? "." : " (or keep both: the package's gets a new code).")
-                : "Another package installed one with the same name. Keep it, or take this package's" + (isView ? "." : " (or keep both)."));
+                ? isView ? "This site has its own with the same name. Keep it, or take the package's." : "This site has its own with the same name. Keep it, or take the package's (or keep both: the package's gets a new code)."
+                : isView ? "Another package installed one with the same name. Keep it, or take this package's." : "Another package installed one with the same name. Keep it, or take this package's (or keep both).");
         if (inst.Hash != localHash)
-            return ("changed", decide, $"Changed here since version {inst.Version} installed it. Keep the local changes, or take the package's" + (isView ? "." : " (or keep both)."));
+            return ("changed", decide, isView ? $"Changed here since version {inst.Version} installed it. Keep the local changes, or take the package's." : $"Changed here since version {inst.Version} installed it. Keep the local changes, or take the package's (or keep both).");
         if (PackageFile.CompareVersions(m.Version, inst.Version) == 0)
             return ("up_to_date", ["skip"], "Installed already, unchanged.");
         return ("update", ["take"], $"Unchanged since version {inst.Version}: replaced.");
@@ -463,7 +463,8 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
             var readers = Readers(c, tx, view);
             var others = readers.Where(r => !recreated.Contains(r)).ToList();
             if (others.Count > 0)
-                throw new PackageException($"its columns change, and {string.Join(", ", others)} read{(others.Count == 1 ? "s" : "")} it. Install a version of the package that includes {(others.Count == 1 ? "that view" : "those views")}, or change {(others.Count == 1 ? "it" : "them")} first.");
+                throw new PackageException(others.Count == 1 ? $"its columns change, and {others[0]} reads it. Install a version of the package that includes that view, or change it first."
+                    : $"its columns change, and {string.Join(", ", others)} read it. Install a version of the package that includes those views, or change them first.");
             Exec(c, tx, $"DROP VIEW report.{view}{(readers.Count > 0 ? " CASCADE" : "")}");
         }
         catch (PostgresException pg) { Exec(c, tx, "ROLLBACK TO SAVEPOINT pkg_view"); throw new PackageException(pg.MessageText); }
@@ -564,13 +565,19 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
                 foreach (var i in m.Items)
                 {
                     var pv = Of(i);
+                    string Installed(string? choice, string code) => choice switch
+                    {
+                        "install" => $"{pv.Type} {i.Name}: installed.",
+                        "both" => $"{pv.Type} {i.Name}: installed beside this site's own, as {code}.",
+                        _ => $"{pv.Type} {i.Name}: replaced.",
+                    } + (i.ReadOnly ? " It's read-only." : "");
                     if (pv.Choice is "keep" or "skip" or "none")
                     {
-                        lines.Add($"{pv.Type} {i.Name}: " + pv.Choice switch
+                        lines.Add(pv.Choice switch
                         {
-                            "keep" => "kept as it is here.",
-                            "skip" => "installed already, unchanged.",
-                            _ => "not installed: " + pv.Note,
+                            "keep" => $"{pv.Type} {i.Name}: kept as it is here.",
+                            "skip" => $"{pv.Type} {i.Name}: installed already, unchanged.",
+                            _ => $"{pv.Type} {i.Name}: not installed: {pv.Note}",
                         });
                         continue;
                     }
@@ -578,18 +585,13 @@ public sealed class PackageService(ServerSettings settings, CustomViewStore stor
                     {
                         InstallViewRecord(c, tx, i, p.Text(i), userId, user);
                         RecordItem(c, tx, "view", i.Key, m, PackageFile.Hash(own[i.Key].Definition));
-                        lines.Add($"View {i.Name}: {(pv.Choice == "install" ? "installed" : "replaced")}{(i.ReadOnly ? " (read-only)" : "")}.");
+                        lines.Add(Installed(pv.Choice, ""));
                     }
                     else
                     {
                         var (code, hash) = InstallCustomView(c, tx, i, p.Text(i), pv.Choice, owners, exploreOwners, userId, user, m.Version);
                         if (pv.Choice != "both") RecordItem(c, tx, "custom_view", code, m, hash);
-                        lines.Add($"{pv.Type} {i.Name}: " + pv.Choice switch
-                        {
-                            "install" => "installed",
-                            "take" => "replaced",
-                            _ => $"installed beside this site's own, as {code}",
-                        } + (i.ReadOnly ? " (read-only)." : "."));
+                        lines.Add(Installed(pv.Choice, code));
                     }
                 }
                 using (var logCmd = new NpgsqlCommand(

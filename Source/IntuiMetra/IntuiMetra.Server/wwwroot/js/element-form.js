@@ -139,7 +139,8 @@ window.intuiMetraElementForm = (function () {
         // The date field it follows is part of the query too (M59), so other elements using it change with it.
         const datesChanged = () => !!query && query.period !== query.hadPeriod;
         const queryChanged = () => fieldsChanged() || datesChanged();
-        const whatChanged = () => [fieldsChanged() && 'fields', datesChanged() && 'dates'].filter(Boolean).join(' and ');
+        // The sentence for what changed in the query.
+        const changedText = (fields, dates, both) => fieldsChanged() && datesChanged() ? both : datesChanged() ? dates : fields;
         const state = () => JSON.stringify([chosen.filter(c => c.visible).map(c => [c.id, c.field.name, c.caption, c.summary, type !== 'Grid' && !c.summary && !!c.across]), type, type === 'Chart' && kind, drillDown(), query && query.key]);
         const elementChanged = () => state() !== clean;
 
@@ -184,7 +185,7 @@ window.intuiMetraElementForm = (function () {
             const others = query.saved ? host.others(query.at) : [];
             const rows = query.filter ? ` Only rows where ${query.filter.replace(/\[(?:[^\]]*\.)?([^\]]+)\]/g, (_, n) => named(query.fields.find(f => f.name === n) || { name: n }))}.` : '';
             about.textContent = (query.saved ? (others.length ? `Also used by ${others.map(o => `“${o}”`).join(', ')}.` : 'A query in this dashboard.') : query.description || '') + rows
-                + (changed && query.saved ? ` Its ${whatChanged()} have changed: not saved yet.` : query.justSaved ? ' Saved: now save the Custom View to keep it.' : '');
+                + (changed && query.saved ? changedText(' Its fields have changed: not saved yet.', ' Its dates have changed: not saved yet.', ' Its fields and dates have changed: not saved yet.') : query.justSaved ? ' Saved: now save the Custom View to keep it.' : '');
         }
 
         function drawLeft() {
@@ -291,7 +292,7 @@ window.intuiMetraElementForm = (function () {
             const next = describe(key);
             if (queryChanged() && query.saved) {
                 const answer = await imDialog({
-                    title: 'Save the query first?', body: `<p>The ${whatChanged()} of “${esc(query.name)}” have changed.</p>`,
+                    title: 'Save the query first?', body: `<p>${esc(changedText(`The fields of “${query.name}” have changed.`, `The dates of “${query.name}” have changed.`, `The fields and dates of “${query.name}” have changed.`))}</p>`,
                     buttons: [{ text: 'Go back', value: null }, { text: 'Don’t save', value: 'no' }, { text: 'Save', value: 'yes', primary: true }]
                 });
                 if (!answer || (answer === 'yes' && !await save())) { pick.value = query.key; return; }
@@ -303,7 +304,7 @@ window.intuiMetraElementForm = (function () {
             const has = c => next.saved ? next.was.has(c.field.name) : !!same(c.field.name, next.fields);
             const lost = shown.filter(c => !has(c));
             if (lost.length && !await imDialog({
-                title: 'Change the query?', body: `<p>“${esc(next.name)}” doesn’t have ${lost.map(c => `“${esc(c.caption)}”`).join(', ')}, so ${lost.length > 1 ? 'those columns go' : 'that column goes'}.</p>`,
+                title: 'Change the query?', body: `<p>${esc(lost.length > 1 ? `“${next.name}” doesn’t have ${lost.map(c => `“${c.caption}”`).join(', ')}, so those columns go.` : `“${next.name}” doesn’t have “${lost[0].caption}”, so that column goes.`)}</p>`,
                 buttons: [{ text: 'Go back', value: null }, { text: 'Change', value: true, primary: true }]
             })) { pick.value = query.key; return; }
             use(next, shown.filter(has));
@@ -460,7 +461,7 @@ window.intuiMetraElementForm = (function () {
             const loses = [element.filters && to === 'Pivot' && 'Clicking it filters other elements. A pivot can’t do that, so it stops.', element.rules && 'Its formatting rules go.'].filter(Boolean);
             if (!stuck && !loses.length) return true;
             return !!await imDialog(stuck
-                ? { title: 'Show it differently?', body: `<p>“${esc(stuck.caption)}” is calculated across this ${element.type.toLowerCase()}, so it can’t become a ${to.toLowerCase()}. Add a new element instead.</p>` }
+                ? { title: 'Show it differently?', body: `<p>${esc({ Grid: `“${stuck.caption}” is calculated across this element, so it can’t become a grid. Add a new element instead.`, Pivot: `“${stuck.caption}” is calculated across this element, so it can’t become a pivot. Add a new element instead.`, Chart: `“${stuck.caption}” is calculated across this element, so it can’t become a chart. Add a new element instead.` }[to])}</p>` }
                 : { title: 'Show it differently?', body: `<p>${loses.join(' ')}</p>`, buttons: [{ text: 'Go back', value: null }, { text: 'Change', value: true, primary: true }] }) && !stuck;
         }
 
@@ -510,7 +511,7 @@ window.intuiMetraElementForm = (function () {
                     if (!q && !e) return true;
                     const answer = await imDialog({
                         title: 'Discard the changes?',
-                        body: `<p>${q ? `The ${whatChanged()} of “${esc(query.name)}” have changed and aren’t saved.${e ? ' The changes to the element are lost either way.' : ''}` : editing ? 'The changes to this element haven’t been applied.' : 'The element hasn’t been added yet.'}</p>`,
+                        body: `<p>${q ? esc(changedText(`The fields of “${query.name}” have changed and aren’t saved.`, `The dates of “${query.name}” have changed and aren’t saved.`, `The fields and dates of “${query.name}” have changed and aren’t saved.`)) + (e ? ' The changes to the element are lost either way.' : '') : editing ? 'The changes to this element haven’t been applied.' : 'The element hasn’t been added yet.'}</p>`,
                         buttons: [{ text: 'Go back', value: null, primary: !q }, { text: 'Discard', value: 'discard', danger: true }, ...(q ? [{ text: 'Save the query', value: 'save', primary: true }] : [])]
                     });
                     return answer === 'discard' || (answer === 'save' && await save());
@@ -519,7 +520,7 @@ window.intuiMetraElementForm = (function () {
                     if (!query) return 'Select a query.';
                     if (!chosen.length) return 'Choose at least one field.';
                     if (!chosen.some(c => c.visible)) return 'Tick at least one field to show.';
-                    if (type !== 'Grid' && !chosen.some(c => c.visible && c.summary)) return `A ${type.toLowerCase()} needs at least one number under Values. A text field can go there too: it’s counted.`;
+                    if (type !== 'Grid' && !chosen.some(c => c.visible && c.summary)) return type === 'Pivot' ? 'A pivot needs at least one number under Values. A text field can go there too: it’s counted.' : 'A chart needs at least one number under Values. A text field can go there too: it’s counted.';
                     const r = { type, kind, rows: chosen.map(c => ({ ...c, caption: c.plain ? '' : c.had && c.caption === c.had.shown ? c.had.caption : c.caption.trim() })), drillDown: drillDown(), at: query.at };
                     if (!blank && !queryChanged() && !elementChanged()) { result = null; return null; }
                     if (queryChanged()) {
@@ -535,7 +536,7 @@ window.intuiMetraElementForm = (function () {
                         else {
                             const answer = await imDialog({
                                 title: 'Save the query?',
-                                body: `<p>The ${whatChanged()} of “${esc(query.name)}” have changed${added().length ? `: ${added().length} added` : ''}${removed().length ? `${added().length ? ', ' : ': '}${removed().length} removed` : ''}. The element needs them saved.</p>`,
+                                body: `<p>${esc(changedText(`The fields of “${query.name}” have changed.`, `The dates of “${query.name}” have changed.`, `The fields and dates of “${query.name}” have changed.`))}${added().length ? ` Fields added: ${added().length}.` : ''}${removed().length ? ` Fields removed: ${removed().length}.` : ''} The element needs the changes saved.</p>`,
                                 buttons: [{ text: 'Go back', value: null }, { text: 'Save as…', value: 'as' }, { text: 'Save', value: 'save', primary: true }]
                             });
                             if (!answer) return false;

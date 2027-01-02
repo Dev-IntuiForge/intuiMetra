@@ -97,6 +97,9 @@ public sealed partial class Words(ServerSettings settings, ILogger<Words> log)
 
     public static string T(Plain text) => Find(text.Text) ?? text.Text;
 
+    /// <summary>One English word, two meanings: TIn("button", "Set") looks up "Set [button]".</summary>
+    public static string TIn(string where, string text) => Find($"{text} [{where}]") ?? text;
+
     public static string T(FormattableString text)
     {
         var n = 0;

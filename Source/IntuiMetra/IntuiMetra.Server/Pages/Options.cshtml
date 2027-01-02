@@ -106,7 +106,7 @@
             <div class="opt-grid">
                 <label class="opt-field">User name<input id="uLogin" required maxlength="40" autocomplete="off" spellcheck="false"></label>
                 <label class="opt-field">Name<input id="uName" required maxlength="100" autocomplete="off"></label>
-                <label class="opt-field">Access<select id="uLevel"><option value="VIEWER">Viewer</option><option value="DESIGNER">Designer</option><option value="ADMIN">Administrator</option></select></label>
+                <label class="opt-field">Access<select id="uLevel"><option value="VIEWER">@TIn("access", "Viewer")</option><option value="DESIGNER">Designer</option><option value="ADMIN">Administrator</option></select></label>
                 <label class="opt-field">Language<select id="uLanguage"></select></label>
                 <label class="opt-check"><input type="checkbox" id="uActive"> Active <span class="opt-hint">an inactive user can't sign in</span></label>
             </div>
@@ -115,7 +115,7 @@
                 <div class="opt-scope" id="uScope"></div><p class="opt-hint" id="uScopeSummary"></p></div>
             <div class="opt-field" id="uPasswordNew">Password <span class="opt-hint">at least 8 characters; leave blank to set one later</span><input id="uPassword" type="password" autocomplete="new-password"></div>
             <div class="opt-field" id="uPasswordEdit">Password <span id="uPasswordState" class="opt-hint"></span>
-                <div><input id="uPassword2" type="password" autocomplete="new-password" placeholder="New password"> <button type="button" class="opt-button" id="uSetPassword">Set</button> <button type="button" class="opt-button" id="uClearPassword">Remove</button></div></div>
+                <div><input id="uPassword2" type="password" autocomplete="new-password" placeholder="New password"> <button type="button" class="opt-button" id="uSetPassword">@TIn("button", "Set")</button> <button type="button" class="opt-button" id="uClearPassword">Remove</button></div></div>
             <p class="opt-error" id="userError" role="alert"></p>
             <div class="opt-dialog-foot">
                 <button type="button" class="opt-button" id="userDelete">Delete…</button>

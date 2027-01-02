@@ -12,7 +12,7 @@
         const s = session;
         $('sbUserName').textContent = s.signedIn ? s.noPassword ? imT`${s.name} (no password yet)` : s.name
             : s.mustSignIn ? imT('Not signed in') : imT`${s.pc} (public)`;
-        $('sbUser').title = s.signedIn ? imT`Signed in as ${s.login} (${imT({ ADMIN: 'Administrator', DESIGNER: 'Designer', VIEWER: 'Viewer' }[s.accessLevel]).toLowerCase()})`
+        $('sbUser').title = s.signedIn ? imT`Signed in as ${s.login} (${{ ADMIN: imT('Administrator'), DESIGNER: imT('Designer'), VIEWER: imTIn('access', 'Viewer') }[s.accessLevel].toLowerCase()})`
             : s.mustSignIn ? imT('Sign in to use IntuiMetra') : imT`Not signed in: the public session for ${s.pc}, published views only`;
         button.title = s.signedIn ? imT`Signed in as ${s.name}: sign out` : imT('Sign in');
         $('signinLabel').textContent = s.signedIn ? imT('Sign out') : imT('Sign in');

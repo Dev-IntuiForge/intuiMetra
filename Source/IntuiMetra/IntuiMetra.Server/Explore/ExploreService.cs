@@ -324,14 +324,15 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
             {
                 var through = views.UsingReportView(reader).Where(v => !string.Equals(v.Code, forCode, StringComparison.OrdinalIgnoreCase)).ToList();
                 if (through.Count == 0) continue;
-                asks.Add($"{Names(through)} use{(through.Count == 1 ? "s" : "")} the view {reader}, which reads {view}, and will change too.");
+                asks.Add(through.Count == 1 ? $"{Names(through)} uses the view {reader}, which reads {view}, and will change too." : $"{Names(through)} use the view {reader}, which reads {view}, and will change too.");
                 foreach (var v in through.Where(v => !v.IsExplore)) further.Add(v.Code);
             }
             if (users.Count > 0 && !same)
             {
                 var lost = Run($"SELECT * FROM report.{view}", 0).Columns.Where(o => !columns.Any(n => n.Name == o.Name && n.Type == o.Type)).Select(o => o.Name).ToList();
-                asks.Add($"{Names(users)} also use{(users.Count == 1 ? "s" : "")} the view {view}, and will change too." +
-                    (lost.Count == 0 ? "" : $" {(lost.Count == 1 ? "This column is" : "These columns are")} removed, renamed or of another type: {string.Join(", ", lost)}. Anything there that shows {(lost.Count == 1 ? "it" : "them")} will stop working."));
+                asks.Add(users.Count == 1 ? $"{Names(users)} also uses the view {view}, and will change too." : $"{Names(users)} also use the view {view}, and will change too.");
+                if (lost.Count == 1) asks.Add($"This column is removed, renamed or of another type: {lost[0]}. Anything there that shows it will stop working.");
+                if (lost.Count > 1) asks.Add($"These columns are removed, renamed or of another type: {string.Join(", ", lost)}. Anything there that shows them will stop working.");
             }
             ready.Add((x, body, exists, users));
         }
@@ -557,14 +558,18 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
         var view = KnownName(name) ?? throw new Problem("No such view.", 404);
         EnsureNotReadOnly(view);
         if (views.UsingReportView(view) is { Count: > 0 } users)
-            throw new Problem($"{Names(users)} use{(users.Count == 1 ? "s" : "")} it. Change or delete {(users.Count == 1 ? "that view" : "those views")} first.", 409);
+            throw new Problem(users.Count == 1 ? $"{Names(users)} uses it. Change or delete that view first." : $"{Names(users)} use it. Change or delete those views first.", 409);
         using (var c = new NpgsqlConnection(scope.Authoring()))
         {
             c.Open();
             try { Exec(c, null, $"DROP VIEW report.{view}"); }
             catch (PostgresException pg) when (pg.SqlState == "42P01") { throw new Problem("No such view.", 404); }
             catch (PostgresException pg) when (pg.SqlState == "42501") { throw new Problem(pg.MessageText.Contains("read-only") ? pg.MessageText : $"{view} comes with IntuiMetra, so it can't be deleted.", 403); }
-            catch (PostgresException pg) when (pg.SqlState == "2BP01") { throw new Problem($"Other views use it: {pg.Detail ?? pg.MessageText}", 409); }
+            catch (PostgresException pg) when (pg.SqlState == "2BP01")
+            {
+                var readers = ReadersOf(view);
+                throw new Problem($"Other views use it: {(readers.Count == 0 ? pg.MessageText : string.Join(", ", readers))}", 409);
+            }
         }
         using (var m = new NpgsqlConnection(settings.MetadataConnection))
         {
@@ -621,7 +626,7 @@ public sealed class ExploreService(ServerSettings settings, CustomViewStore view
     }
 
     private static string Names(IReadOnlyList<CustomViewInfo> list) =>
-        string.Join(", ", list.Take(5).Select(v => "\u201C" + v.Name + "\u201D")) + (list.Count > 5 ? $" and {list.Count - 5} more" : "");
+        string.Join(", ", list.Take(5).Select(v => "\u201C" + v.Name + "\u201D")) is var names && list.Count > 5 ? $"{names} and {list.Count - 5} more" : names;
 
     private static void Exec(NpgsqlConnection c, NpgsqlTransaction? tx, string sql)
     {

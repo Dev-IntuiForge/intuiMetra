@@ -49,7 +49,13 @@ public sealed class Sending(DestinationStore places, MailServerStore mail, Serve
         var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{Environment.MachineName}|{new Npgsql.NpgsqlConnectionStringBuilder(settings.MetadataConnection).Database}|{run.Id}|{step.Id}")))[..32];
         await MailSender.Send(server, list, Fill(step.Subject).ReplaceLineEndings(" "), Fill(step.Body), files, $"intuimetra.{id}", SignInUrl, Wait, stop);
         var people = list.To.Length + list.Cc.Length + list.Bcc.Length;
-        return $"{Count(files.Count, "file")} emailed to {Count(people, "address", "es")}";
+        return (files.Count, people) switch
+        {
+            (1, 1) => "1 file emailed to 1 address",
+            (1, _) => $"1 file emailed to {people} addresses",
+            (_, 1) => $"{files.Count} files emailed to 1 address",
+            _ => $"{files.Count} files emailed to {people} addresses",
+        };
     }
 
     public async Task<string> Ftp(TaskRun run, TaskStep step, IReadOnlyCollection<string> had, Action<string> sent, CancellationToken stop)
@@ -58,10 +64,10 @@ public sealed class Sending(DestinationStore places, MailServerStore mail, Serve
         if (lost) throw new SendProblem("The FTP site's password can't be read on this server.");
         var files = Files(run, "ftp");
         await FtpSender.Send(site, files.Where(f => !had.Contains(Path.GetFileName(f))).ToList(), sent, Wait, stop);
-        return $"{Count(files.Count, "file")} sent to {site.Host}{(site.Folder is { } f ? $", {f}" : "")}";
+        var where = site.Folder is { } f ? $"{site.Host}, {f}" : site.Host;
+        return files.Count == 1 ? $"1 file sent to {where}" : $"{files.Count} files sent to {where}";
     }
 
-    private static string Count(int n, string one, string more = "s") => $"{n} {one}{(n == 1 ? "" : more)}";
     private static List<string> Files(TaskRun run, string kind) => run.Files.Where(f => TaskList.Takes(kind, f.Format)).Select(f => Path.Combine(run.KeptIn!, f.Name)).ToList();
 
     // ---- Options' own checks ----

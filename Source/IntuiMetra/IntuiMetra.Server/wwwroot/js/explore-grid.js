@@ -300,9 +300,9 @@ window.IntuiMetraExploreGrid = (function () {
             const here = (named, have) => Object.fromEntries(Object.entries(named || {}).filter(([n]) => have.has(n)));
             out.captions = here(out.captions, have);
             const each = list => { for (const x of list) { if (out.details?.[x.id]?.captions) out.details[x.id].captions = here(out.details[x.id].captions, new Set(fieldsOf(x.columns).map(f => f.field))); if (out.details?.[x.id]) fitGrid(out.details[x.id], fieldsOf(x.columns), showNew, missing, added, x.name); each(x.parts || []); } };
-            let stops = missing.size ? ', or its automation tasks won’t run' : '';
+            let stops = missing.size ? 'tasks' : '';
             each(parts);
-            if (!stops && missing.size) stops = ', or automation tasks that send those details won’t run';
+            if (!stops && missing.size) stops = 'details';
             return { stops, layout: out, missing: [...missing], added: [...added] };
         }
 

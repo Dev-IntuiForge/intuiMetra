@@ -40,7 +40,8 @@ public sealed class DestinationStore(ServerSettings settings, CustomViewStore vi
         _ => throw new KeyNotFoundException("There are email lists, FTP sites and folders."),
     };
 
-    private static string What(string kind) => kind switch { "email" => "email list", "ftp" => "FTP site", _ => "folder" };
+    /// <summary>The whole sentence for each kind: other languages change more than its name.</summary>
+    private static string For(string kind, string email, string ftp, string folder) => kind switch { "email" => email, "ftp" => ftp, _ => folder };
 
     private static List<T> Read<T>(NpgsqlConnection c, string sql, Func<NpgsqlDataReader, T> row)
     {
@@ -150,9 +151,9 @@ public sealed class DestinationStore(ServerSettings settings, CustomViewStore vi
     {
         var table = Table(kind);
         var name = r.Name?.Trim();
-        if (string.IsNullOrEmpty(name)) throw new InvalidOperationException($"Give the {What(kind)} a name.");
+        if (string.IsNullOrEmpty(name)) throw new InvalidOperationException(For(kind, "Give the email list a name.", "Give the FTP site a name.", "Give the folder a name."));
         if (name.Length > 60) throw new InvalidOperationException("A name can be up to 60 characters.");
-        if (r.Was is { } was && !string.Equals(was, name, StringComparison.OrdinalIgnoreCase)) Unused(kind, was, "renamed");
+        if (r.Was is { } was && !string.Equals(was, name, StringComparison.OrdinalIgnoreCase)) Unused(kind, was, (n, by) => $"\u201C{n}\u201D can't be renamed: it's used by the tasks of {by}.");
 
         // Null values here mean the database's NULL.
         var values = new Dictionary<string, object?> { ["name"] = name, ["modified_by"] = user };
@@ -182,26 +183,26 @@ public sealed class DestinationStore(ServerSettings settings, CustomViewStore vi
             : $"UPDATE {table} SET {string.Join(", ", set.Select(k => $"{k} = @{k}"))}, modified_local = localtimestamp(0) WHERE lower(name) = lower(@was)", c);
         foreach (var (k, v) in values) cmd.Parameters.AddWithValue(k, v ?? DBNull.Value);
         if (r.Was is not null) cmd.Parameters.AddWithValue("was", r.Was);
-        try { if (cmd.ExecuteNonQuery() == 0) throw new KeyNotFoundException($"That {What(kind)} has been deleted."); }
+        try { if (cmd.ExecuteNonQuery() == 0) throw new KeyNotFoundException(For(kind, "That email list has been deleted.", "That FTP site has been deleted.", "That folder has been deleted.")); }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
-        { throw new InvalidOperationException($"There's already {(kind == "email" || kind == "ftp" ? "an" : "a")} {What(kind)} called \u201C{name}\u201D."); }
+        { throw new InvalidOperationException(For(kind, $"There's already an email list called \u201C{name}\u201D.", $"There's already an FTP site called \u201C{name}\u201D.", $"There's already a folder called \u201C{name}\u201D.")); }
     }
 
     public void Delete(string kind, string name)
     {
         var table = Table(kind);
-        Unused(kind, name, "deleted");
+        Unused(kind, name, (n, by) => $"\u201C{n}\u201D can't be deleted: it's used by the tasks of {by}.");
         using var c = Open();
         using var cmd = new NpgsqlCommand($"DELETE FROM {table} WHERE lower(name) = lower(@n)", c);
         cmd.Parameters.AddWithValue("n", name);
-        if (cmd.ExecuteNonQuery() == 0) throw new KeyNotFoundException($"That {What(kind)} has already been deleted.");
+        if (cmd.ExecuteNonQuery() == 0) throw new KeyNotFoundException(For(kind, "That email list has already been deleted.", "That FTP site has already been deleted.", "That folder has already been deleted."));
     }
 
     /// <summary>Tasks refer to it by name, so while any does it keeps its name.</summary>
-    private void Unused(string kind, string name, string change)
+    private void Unused(string kind, string name, Func<string, string, string> why)
     {
         var by = UsedBy(InUse(), kind, name);
-        if (by.Count > 0) throw new InvalidOperationException($"\u201C{name}\u201D can't be {change}: it's used by the tasks of {string.Join(", ", by)}.");
+        if (by.Count > 0) throw new InvalidOperationException(why(name, string.Join(", ", by)));
     }
 
     private static bool Same(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);

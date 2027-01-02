@@ -106,8 +106,8 @@
         onExported: ({ name, rows, details: held, error }) => {
             const all = lastRun?.parts?.length;
             $('status').textContent = error ? `It couldn’t be exported to Excel. ${error.message}`
-                : rows == null ? `Exported ${name}: the pivot${all ? ', which uses the main rows only' : ''}.`
-                : `Exported ${name}: ${rows.toLocaleString()} ${rows === 1 ? 'row' : 'rows'}${held.length ? `, with a sheet ${held.length > 1 ? 'each ' : ''}for ${listed(held)}` : all ? ', without their details' : ''}.${lastRun?.result?.truncated ? ' These are only the rows on the grid, which stopped at the limit: raise it to export more.' : ''}`;
+                : rows == null ? all ? `Exported ${name}: the pivot, which uses the main rows only.` : `Exported ${name}: the pivot.`
+                : `${exported(name, rows)}${held.length ? ` Details on sheets of their own: ${held.join(', ')}.` : all ? ' Without their details.' : ''}${lastRun?.result?.truncated ? ' These are only the rows on the grid, which stopped at the limit: raise it to export more.' : ''}`;
         },
     });
 
@@ -120,7 +120,7 @@
     $('modePivot').addEventListener('click', () => { showMode('pivot'); if (lastRun?.parts?.length) $('status').textContent = 'The pivot uses the main rows only, without their details.'; });
     // Excel is the grid or pivot as shown. The others are made on the server, as an automation task makes them (M75):
     // every row, without totals, and headed by the field names unless the layout has captions of its own.
-    const listed = names => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names.join('');
+    const exported = (name, n) => n === 1 ? `Exported ${name}: 1 row.` : `Exported ${name}: ${n.toLocaleString()} rows.`;
     const detailsOf = (parts, type) => {
         const run = (list, parent = null) => list.flatMap(p => { const { list: name, row } = intuiMetraTasks.level(p, type); return [{ id: p.id, name: p.name, parent, links: p.links, sql: p.sql, list: name, row }, ...run(p.parts, p.id)]; });
         return run(parts);
@@ -150,7 +150,8 @@
             if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || `The server answered ${r.status}.`);
             const n = Number(r.headers.get('X-Rows')), name = `${title}.${type === 'csv' && held.length ? 'zip' : type}`;
             window.saveAs(await r.blob(), name);
-            say(`Exported ${name}: ${n.toLocaleString()} ${n === 1 ? 'row' : 'rows'}${results.mode === 'pivot' ? ' of the grid, not the pivot' : ''}${held.length ? `, with ${type === 'csv' ? `a file ${held.length > 1 ? 'each ' : ''}for ` : ''}${listed(held.map(d => d.name))}` : all.length ? ', without their details' : ''}.`);
+            say(exported(name, n) + (results.mode === 'pivot' ? ' These are the rows of the grid, not the pivot.' : '')
+                + (held.length ? type === 'csv' ? ` Details in files of their own: ${held.map(d => d.name).join(', ')}.` : ` With the details: ${held.map(d => d.name).join(', ')}.` : all.length ? ' Without their details.' : ''));
         } catch (e) { say(`It couldn’t be exported as ${exportTypes[type]}. ${e.message}`); }
         exporting = false;
     }
@@ -229,6 +230,9 @@
 
     // ---- running ----
     const note = text => { $('note').textContent = text; $('note').hidden = !text; };
+    const noLonger = ({ missing, stops }) => (missing.length === 1 ? `This layout uses ${missing[0]}, which is no longer in the rows.` : `This layout uses ${missing.join(', ')}, which are no longer in the rows.`)
+        + (stops === 'tasks' ? ' Put the layout right and save it, or its automation tasks won’t run.' : stops === 'details' ? ' Put the layout right and save it, or automation tasks that send those details won’t run.' : ' Put the layout right and save it.');
+    const notYet = ({ added }) => added.length === 1 ? `Not in this layout yet: ${added[0]}. Tick it in the column chooser to show it.` : `Not in this layout yet: ${added.join(', ')}. Tick them in the column chooser to show them.`;
     const lostTotals = list => list.length ? `The calculated total of ${list.join(', ')} uses a column that is no longer in the rows, so it’s blank.` : '';
 
     function clearError() {
@@ -282,18 +286,17 @@
             if (!partial) {
                 pendingLayout = null; pendingSaved = false;
                 if (fitted.missing.length || fitted.lostTotals.length) markLayout();
-                note([fitted.missing.length ? `This layout uses ${fitted.missing.join(', ')}, which ${fitted.missing.length === 1 ? 'is' : 'are'} no longer in the rows. Put the layout right and save it${fitted.stops}.` : '',
+                note([fitted.missing.length ? noLonger(fitted) : '',
                     lostTotals(fitted.lostTotals),
                     ...refused.map(d => `${d.name} isn’t shown: ${d.error ? d.error.message : 'choose the columns that link it'}.`.replace(/\.\.$/, '.')),
-                    saved && fitted.added.length ? `Not in this layout yet: ${fitted.added.join(', ')}. Tick ${fitted.added.length === 1 ? 'it' : 'them'} in the column chooser to show ${fitted.added.length === 1 ? 'it' : 'them'}.` : ''].filter(Boolean).join(' '));
+                    saved && fitted.added.length ? notYet(fitted) : ''].filter(Boolean).join(' '));
             } else note(own ? `These are the rows of ${own.name} by themselves. Choose Main to see them inside the rows they belong to.` : 'These are the rows of the selected SQL only. Run it all to get back to the layout.');
             if (own && !selected.trim()) { own.columns = result.columns; own.sql = sql.trim(); own.error = null; await describe(levelOf(own.parent)); suggestLinks(own); }
             showLevels();
             showDates();
             showMode(results.mode);
-            $('status').textContent = `${result.rows.length.toLocaleString()} row${result.rows.length === 1 ? '' : 's'}`
-                + (result.truncated ? ` (stopped at ${result.rows.length.toLocaleString()}: raise the limit or narrow the query)` : '')
-                + ` in ${(result.milliseconds / 1000).toFixed(2)} s`;
+            const got = result.rows.length.toLocaleString(), took = (result.milliseconds / 1000).toFixed(2);
+            $('status').textContent = result.truncated ? `${got} rows in ${took} s (stopped there: raise the limit or narrow the query)` : result.rows.length === 1 ? `1 row in ${took} s` : `${got} rows in ${took} s`;
         } catch (e) {
             $('status').textContent = 'The query failed.';
             showError(e, offset);
@@ -425,8 +428,9 @@
     async function removeDetail(d) {
         const gone = [d], more = id => { for (const x of children(id)) { gone.push(x); more(x.id); } };
         more(d.id);
-        if (!await imDialog({ title: 'Remove detail', body: `<p>Take <strong>${esc(d.name)}</strong>${gone.length > 1 ? `, and ${esc(gone.slice(1).map(x => x.name).join(', '))} inside it,` : ''} out of this Data Set?</p>`
-                + (gone.some(x => x.view?.own) ? `<p class="im-form-note">${gone.filter(x => x.view?.own).length === 1 ? 'Its view stays' : 'Their views stay'} in the list on the left until you delete ${gone.filter(x => x.view?.own).length === 1 ? 'it' : 'them'} there.</p>` : ''),
+        const stays = gone.filter(x => x.view?.own).length;
+        if (!await imDialog({ title: 'Remove detail', body: (gone.length > 1 ? `<p>Take <strong>${esc(d.name)}</strong>, and ${esc(gone.slice(1).map(x => x.name).join(', '))} inside it, out of this Data Set?</p>` : `<p>Take <strong>${esc(d.name)}</strong> out of this Data Set?</p>`)
+                + (!stays ? '' : stays === 1 ? '<p class="im-form-note">Its view stays in the list on the left until you delete it there.</p>' : '<p class="im-form-note">Their views stay in the list on the left until you delete them there.</p>'),
             buttons: [{ text: 'Cancel', value: null, primary: true }, { text: 'Remove', value: true, danger: true }] })) return;
         details = details.filter(x => !gone.includes(x));
         detailsChanged();
@@ -436,7 +440,8 @@
     // A detail needn't repeat what the rows above it have.
     const repeated = () => details.map(d => {
         const above = levelOf(d.parent).columns, twice = above && d.columns ? d.columns.map(c => c.name).filter(n => above.some(c => c.name === n) && !d.links.some(l => l.to === n)) : [];
-        return twice.length ? `${d.name} also has ${twice.join(', ')}, which ${twice.length === 1 ? 'is' : 'are'} in ${levelOf(d.parent).name} too. Leave ${twice.length === 1 ? 'it' : 'them'} out of its SQL unless it’s a value of its own.` : '';
+        return !twice.length ? '' : twice.length === 1 ? `${d.name} also has ${twice[0]}, which is in ${levelOf(d.parent).name} too. Leave it out of its SQL unless it’s a value of its own.`
+            : `${d.name} also has ${twice.join(', ')}, which are in ${levelOf(d.parent).name} too. Leave them out of its SQL unless they’re values of their own.`;
     }).filter(Boolean).join(' ');
     let pendingLayout = null;   // a layout waiting for the next run of all the SQL
     let pendingSaved = false;   // it's as it was saved
@@ -801,8 +806,8 @@
             const fitted = results.show(last.result, pendingLayout, false, last.parts);
             pendingLayout = null; pendingSaved = false;
             showMode(plain ? 'grid' : results.mode);
-            note([lostTotals(fitted.lostTotals), fitted.missing.length ? `This layout uses ${fitted.missing.join(', ')}, which ${fitted.missing.length === 1 ? 'is' : 'are'} no longer in the rows. Put the layout right and save it${fitted.stops}.`
-                : fitted.added.length ? `Not in this layout yet: ${fitted.added.join(', ')}. Tick ${fitted.added.length === 1 ? 'it' : 'them'} in the column chooser to show ${fitted.added.length === 1 ? 'it' : 'them'}.` : ''].filter(Boolean).join(' '));
+            note([lostTotals(fitted.lostTotals), fitted.missing.length ? noLonger(fitted)
+                : fitted.added.length ? notYet(fitted) : ''].filter(Boolean).join(' '));
             if (fitted.missing.length || fitted.lostTotals.length) markLayout();
         } else { lastRun = null; await run(); dirtySql = sql; }
         showDirty();
@@ -906,8 +911,8 @@
         const free = views.filter(v => !v.readOnly && !v.usedBy.length), stay = views.filter(v => !free.includes(v)), names = list => esc(list.map(v => v.name).join(', '));
         const body = document.createElement('div');
         body.innerHTML = `<p>Delete <strong>${esc(current.name)}</strong> for everyone, with its layouts and automation tasks? This can't be undone.</p>
-${free.length ? `<label class="im-check"><input type="checkbox" checked> <span>Delete its view${free.length === 1 ? '' : 's'} ${names(free)} too: nothing else uses ${free.length === 1 ? 'it' : 'them'}</span></label>` : ''}
-            ${stay.map(v => `<p class="im-form-note">Its view ${esc(v.name)} is kept${v.usedBy.length ? ': ' + esc(v.usedBy.join(', ')) + (v.usedBy.length === 1 ? ' uses it' : ' use it') : ', because it’s read-only'}.</p>`).join('')}`;
+${free.length ? `<label class="im-check"><input type="checkbox" checked> <span>${free.length === 1 ? `Delete its view ${names(free)} too: nothing else uses it` : `Delete its views ${names(free)} too: nothing else uses them`}</span></label>` : ''}
+            ${stay.map(v => `<p class="im-form-note">${esc(!v.usedBy.length ? `Its view ${v.name} is kept, because it’s read-only.` : v.usedBy.length === 1 ? `Its view ${v.name} is kept: ${v.usedBy[0]} uses it.` : `Its view ${v.name} is kept: ${v.usedBy.join(', ')} use it.`)}</p>`).join('')}`;
         const ok = await imDialog({
             title: 'Delete Data Set', body,
             buttons: [{ text: 'Cancel', value: null }, { text: 'Delete', value: true, danger: true }],

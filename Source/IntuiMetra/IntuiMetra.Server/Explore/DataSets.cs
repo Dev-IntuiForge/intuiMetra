@@ -106,7 +106,7 @@ public sealed class DataSets(CustomViewStore store, ExploreService explore)
             catch (ExploreService.Problem p) { kept.Add($"Its view report.{view} was kept: {p.Message}"); }
         }
         if (gone.Count + kept.Count == 0) return null;
-        return string.Join(" ", (gone.Count == 0 ? [] : new[] { $"Its view{(gone.Count == 1 ? "" : "s")} {string.Join(", ", gone)} {(gone.Count == 1 ? "was" : "were")} deleted too." }).Concat(kept));
+        return string.Join(" ", (gone.Count == 0 ? [] : new[] { gone.Count == 1 ? $"Its view {gone[0]} was deleted too." : $"Its views {string.Join(", ", gone)} were deleted too." }).Concat(kept));
     }
 
     // ---- exporting (M75) ----
@@ -217,7 +217,7 @@ public sealed class DataSets(CustomViewStore store, ExploreService explore)
         var layouts = Load(v.Code).Layouts;
         var tasks = TaskList.Read(store.Settings(v.Code)).Where(t => TaskList.Layout(t, layouts)?.Id == id).Select(t => $"\u201C{t.Name}\u201D").ToList();
         if (tasks.Count > 0 && !confirmed && layouts.All.Count > 1)
-            throw new ExploreService.Problem($"The automation task{(tasks.Count == 1 ? "" : "s")} {string.Join(", ", tasks)} use{(tasks.Count == 1 ? "s" : "")} this layout, and won't run until another is chosen.", 409, confirm: true);
+            throw new ExploreService.Problem(tasks.Count == 1 ? $"The automation task {tasks[0]} uses this layout, and won't run until another is chosen." : $"The automation tasks {string.Join(", ", tasks)} use this layout, and won't run until another is chosen.", 409, confirm: true);
         store.EditExplore(v.Code, now => { var l = now.Layouts; l.Remove(id); return now with { Layout = l.ToString() }; });
     }
 
@@ -226,7 +226,7 @@ public sealed class DataSets(CustomViewStore store, ExploreService explore)
     {
         var tasks = TaskList.Read(store.Settings(code));
         return gone.Select(d => (d.Name, By: tasks.Where(t => t.Outputs!.Any(o => o.Levels?.Any(l => l.Id == d.Id) == true)).Select(t => $"\u201C{t.Name}\u201D").ToList())).Where(x => x.By.Count > 0)
-            .Select(x => $"The automation task{(x.By.Count == 1 ? "" : "s")} {string.Join(", ", x.By)} send{(x.By.Count == 1 ? "s" : "")} {x.Name}, which this takes out, and won't run until {(x.By.Count == 1 ? "it is" : "they are")} changed.").ToList();
+            .Select(x => x.By.Count == 1 ? $"The automation task {x.By[0]} sends {x.Name}, which this takes out, and won't run until it is changed." : $"The automation tasks {string.Join(", ", x.By)} send {x.Name}, which this takes out, and won't run until they are changed.").ToList();
     }
 
     // ---- the SQL ----

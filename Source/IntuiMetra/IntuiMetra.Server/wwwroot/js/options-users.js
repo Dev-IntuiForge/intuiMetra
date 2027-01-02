@@ -8,7 +8,7 @@
     const api = '/api/manage/directory';
     let dir = null, editing = null, loading = null;
 
-    const levelName = l => ({ ADMIN: 'Administrator', DESIGNER: 'Designer', VIEWER: 'Viewer' })[l] || l;
+    const levelName = l => ({ ADMIN: 'Administrator', DESIGNER: 'Designer', VIEWER: imTIn('access', 'Viewer') })[l] || l;
     const say = (text, error) => window.intuiMetraOptions?.say(text, error);
 
     async function send(method, url, body) {
@@ -66,9 +66,8 @@
             return tr;
         }));
         const inactive = ofKind.filter(u => !u.active).length;
-        const kindName = { central: ' IntuiMetra Central', standard: ' standard' }[kind] || '';
-        $('usersMessage').textContent = `${ofKind.length}${kindName} user${ofKind.length === 1 ? '' : 's'}` +
-            (inactive ? `, ${inactive} inactive${all ? '' : ' (hidden)'}` : '') + '. Click a user to change it.';
+        $('usersMessage').textContent = (kind === 'central' ? `IntuiMetra Central users: ${ofKind.length}.` : kind === 'standard' ? `Standard users: ${ofKind.length}.` : `Users: ${ofKind.length}.`)
+            + (!inactive ? '' : all ? ` Inactive: ${inactive}.` : ` Inactive: ${inactive} (hidden).`) + ' Click a user to change it.';
 
         $('groupList').replaceChildren(...dir.groups.map(g => {
             const tr = document.createElement('tr');
@@ -78,7 +77,7 @@
             cell(tr, g.name + (g.active ? '' : ' (inactive)'));
             cell(tr, String(g.members.length));
             cell(tr, String(g.ownsViews));
-            cell(tr, Object.keys(g.scope).length ? describe(sitesOf(Object.fromEntries(Object.entries(g.scope).map(([k, v]) => [k, new Set(v)])))).replace(/^Covers /, '').replace(/\.$/, '') : '');
+            cell(tr, Object.keys(g.scope).length ? describe(sitesOf(Object.fromEntries(Object.entries(g.scope).map(([k, v]) => [k, new Set(v)]))), true) : '');
             tr.addEventListener('click', () => openGroup(g));
             tr.addEventListener('keydown', e => { if (e.key === 'Enter') openGroup(g); });
             return tr;
@@ -171,10 +170,11 @@
         const code = Object.fromEntries(dir.sites.map(s => [s.id, s.code]));
         return ids.map(id => code[id] ?? '?');
     }
-    function describe(ids) {
+    function describe(ids, short) {
         if (ids == null) return 'No scope of its own.';
         if (!ids.length) return 'Matches no location: nothing to see.';
-        return `Covers ${ids.length} location${ids.length === 1 ? '' : 's'}: ${siteCodes(ids).join(', ')}.`;
+        if (short) return ids.length === 1 ? `1 location: ${siteCodes(ids)[0]}` : `${ids.length} locations: ${siteCodes(ids).join(', ')}`;
+        return ids.length === 1 ? `Covers 1 location: ${siteCodes(ids)[0]}.` : `Covers ${ids.length} locations: ${siteCodes(ids).join(', ')}.`;
     }
     let userScope = null, groupScope = null;
 

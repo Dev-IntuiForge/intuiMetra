@@ -31,7 +31,7 @@
 
     // ---- install ----
     let file = null, decisions = {}, preview = null;
-    const statusLabel = { new: 'New', update: 'Unchanged here: replaced', up_to_date: 'Installed already', changed: 'Changed here', clash: 'This site has its own', refused: 'Refused' };
+    const statusLabel = { new: imTIn('item', 'New'), update: 'Unchanged here: replaced', up_to_date: 'Installed already', changed: 'Changed here', clash: 'This site has its own', refused: 'Refused' };
     const choiceLabel = { install: 'Install', take: 'Take the package\u2019s', keep: 'Keep this site\u2019s', both: 'Keep both', skip: 'Nothing to do', none: '\u2014' };
 
     function toBase64(buffer) {
@@ -232,7 +232,7 @@
         if (!list) return;
         $('installedList').innerHTML = list.length ? list.map(p => `<div class="pk-installed">
             <h2>${esc(p.name)} <span class="pk-muted">version ${esc(p.version)}</span></h2>
-            <div class="pk-muted">By ${esc(p.authorName)} (${esc(kindLabel[p.authorKind] || p.authorKind)}) · installed ${esc(new Date(p.installed).toLocaleString())} by ${esc(p.installedBy)} · ${p.items.length} item${p.items.length === 1 ? '' : 's'} from it here</div>
+            <div class="pk-muted">By ${esc(p.authorName)} (${esc(kindLabel[p.authorKind] || p.authorKind)}) · installed ${esc(new Date(p.installed).toLocaleString())} by ${esc(p.installedBy)} · ${p.items.length === 1 ? '1 item from it here' : `${p.items.length} items from it here`}</div>
             ${p.lastResult ? `<pre>${esc(p.lastResult)}</pre>` : ''}</div>`).join('')
             : '<div class="pk-empty">No packages installed here yet.</div>';
     }

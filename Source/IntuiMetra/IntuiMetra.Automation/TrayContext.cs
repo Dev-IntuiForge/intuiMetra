@@ -101,7 +101,7 @@ public sealed class TrayContext : ApplicationContext
         State(!s.Licence.Allowed && !s.Licence.Unknown ? "Nothing runs: " + s.Licence.Message
             : _work.Now is { } printing ? "Printing " + printing
             : s.Recent.FirstOrDefault(r => r.Status == "running") is { } now ? "Running " + now.What
-            : s.Alerts.Length > 0 ? $"{s.Alerts.Length} need{(s.Alerts.Length == 1 ? "s" : "")} attention"
+            : s.Alerts.Length > 0 ? s.Alerts.Length == 1 ? "1 needs attention" : $"{s.Alerts.Length} need attention"
             : s.Next.Length > 0 ? $"Next: {When(s.Next[0].At)}, {s.Next[0].What}" : "Nothing is scheduled");
         _status.ToolTipText = null;
         Fill(_next, s.Next.Select(n => Line($"{When(n.At)}   {n.What}", null)));

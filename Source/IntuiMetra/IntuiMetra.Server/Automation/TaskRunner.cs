@@ -164,7 +164,7 @@ public sealed partial class TaskRunner(RunStore store, SentRows memory, CustomVi
             sent = run.Definition.OnlyNew && run.Steps.Any(s => s.Status == "done") && failed.All(s => run.Definition.Steps!.First(d => d.Id == s.Id).OnFail == "continue");
             if (failed.Count > 0) throw new InvalidOperationException(string.Join(" ", failed.Select(s => $"{Named(s)}: {s.Message}")));
             status = "success";
-            message = $"{run.Files.Count} file{(run.Files.Count == 1 ? "" : "s")} made; every step done.{(run.NewRows is { } n ? $" {n:N0} of {run.SeenRows:N0} rows {(n == 1 ? "was" : "were")} {(run.Definition.When == "changedRows" ? "new or changed" : "new")}." : "")}";
+            message = (run.Files.Count == 1 ? "1 file made; every step done." : $"{run.Files.Count} files made; every step done.") + (run.NewRows is { } n ? " " + NewOnes(n, run.SeenRows, run.Definition.When == "changedRows") : "");
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }   // recorded when the server starts again
         catch (Exception ex)
@@ -225,8 +225,18 @@ public sealed partial class TaskRunner(RunStore store, SentRows memory, CustomVi
         return false;
     }
 
-    private static string Nothing(TaskItem task, int? seen) =>
-        seen is > 0 and var there ? $"No {(task.When == "changedRows" ? "new or changed" : "new")} rows: the {there:N0} there {(there == 1 ? "has" : "have")} been sent before." : "There were no rows, so nothing was sent.";
+    private static string NewOnes(int n, int? seen, bool orChanged) =>
+        orChanged ? n == 1 ? $"1 row out of {seen:N0} was new or changed." : $"{n:N0} rows out of {seen:N0} were new or changed."
+            : n == 1 ? $"1 row out of {seen:N0} was new." : $"{n:N0} rows out of {seen:N0} were new.";
+
+    private static string Nothing(TaskItem task, int? seen, bool test = false) => (seen, Changed: task.When == "changedRows") switch
+    {
+        (1, false) => "No new rows: the one there has been sent before.",
+        (1, true) => "No new or changed rows: the one there has been sent before.",
+        ( > 1 and var there, false) => $"No new rows: the {there:N0} there have been sent before.",
+        ( > 1 and var there, true) => $"No new or changed rows: the {there:N0} there have been sent before.",
+        _ => test ? "There were no rows." : "There were no rows, so nothing was sent.",
+    };
 
     /// <summary>The files themselves, holding what this user may see. False when there is nothing to send: a run stops
     /// there, and a test makes them all the same, with every row, to be looked at.</summary>
@@ -388,7 +398,7 @@ public sealed partial class TaskRunner(RunStore store, SentRows memory, CustomVi
             var s = r.Steps[i];
             if (p.File is { } file && r.Files.Any(f => f.Name == file) && s.Sent?.Contains(file) != true) s = s with { Sent = [.. s.Sent ?? [], file], SentTo = p.Printer };
             if (p.Failed is { } why) s = Lost(s, failed = Told(s, why));
-            else if (p.Done) s = s with { Status = "done", At = DateTime.Now, Message = $"{s.Sent?.Count ?? 0} file{(s.Sent?.Count == 1 ? "" : "s")} sent to {p.Printer ?? s.SentTo}" };
+            else if (p.Done) s = s with { Status = "done", At = DateTime.Now, Message = s.Sent?.Count == 1 ? $"1 file sent to {p.Printer ?? s.SentTo}" : $"{s.Sent?.Count ?? 0} files sent to {p.Printer ?? s.SentTo}" };
             else if (p.File is null) s = s with { Message = "The automation app on the server's PC is printing it." };
             r.Steps[i] = step = s;
             return s.Status != "parked";
@@ -451,7 +461,7 @@ public sealed partial class TaskRunner(RunStore store, SentRows memory, CustomVi
             }
         }
         finally { foreach (var (part, _) in parts) try { File.Delete(part); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log.LogWarning("Automation: couldn't remove {File}: {Error}", part, ex.Message); } }
-        return $"{files.Count} file{(files.Count == 1 ? "" : "s")} copied to {folder}";
+        return files.Count == 1 ? $"1 file copied to {folder}" : $"{files.Count} files copied to {folder}";
     }
 
     // ---- keeping the files ----

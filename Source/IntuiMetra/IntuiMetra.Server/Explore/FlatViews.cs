@@ -171,7 +171,8 @@ public sealed class FlatViews(CustomViewStore store, ExploreService explore)
     {
         if (chain.Count == 1) return $"The main rows of the Data Set {set}, with the columns chosen.";
         var once = chain.Take(chain.Count - 1).Select(l => (l.Name, Of: columns.Where(c => c.Once && (c.Level ?? "") == l.Id).Select(c => c.As!.Trim()).ToList())).Where(x => x.Of.Count > 0)
-            .Select(x => $" {string.Join(", ", x.Of)} {(x.Of.Count == 1 ? "is" : "are")} on the first row only of each row of {x.Name}: add {(x.Of.Count == 1 ? "it" : "them")} up by columns of {x.Name}, not of {chain[^1].Name}.");
+            .Select(x => " " + (x.Of.Count == 1 ? $"{x.Of[0]} is on the first row only of each row of {x.Name}: add it up by columns of {x.Name}, not of {chain[^1].Name}."
+                : $"{string.Join(", ", x.Of)} are on the first row only of each row of {x.Name}: add them up by columns of {x.Name}, not of {chain[^1].Name}."));
         return $"One row for each of {chain[^1].Name} in the Data Set {set}, and one for each row of {chain[^2].Name} without any.{string.Concat(once)}";
     }
 }

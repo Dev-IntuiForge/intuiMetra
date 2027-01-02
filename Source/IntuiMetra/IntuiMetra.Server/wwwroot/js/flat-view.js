@@ -53,7 +53,7 @@ window.intuiMetraFlatView = (function () {
         const hide = () => { $('fvPreview').hidden = true; };
         function notes() {
             const path = chain(detail), last = path[path.length - 1], up = path[path.length - 2], once = rows.filter(r => r.tick && r.once);
-            $('fvRows').textContent = up ? `${up.name === 'Main' ? 'A main row' : `A row of ${up.name}`} without any ${last.name} stays, as one row, so totals agree. One detail at a time: joining two lists would multiply the rows.` : 'The main rows by themselves, with the columns you tick.';
+            $('fvRows').textContent = up ? (up.name === 'Main' ? `A main row without any ${last.name} stays, as one row, so totals agree.` : `A row of ${up.name} without any ${last.name} stays, as one row, so totals agree.`) + ' One detail at a time: joining two lists would multiply the rows.' : 'The main rows by themselves, with the columns you tick.';
             $('fvOnceHead').hidden = !up;
             $('fvOnce').hidden = !up;
             $('fvOnce').textContent = !up ? '' : once.length ? `First row only: the number is on the first of its rows and empty on the others, so adding it up counts it once. That’s right for each store, date or customer, but not once rows are filtered or grouped by a column of ${last.name}.`
