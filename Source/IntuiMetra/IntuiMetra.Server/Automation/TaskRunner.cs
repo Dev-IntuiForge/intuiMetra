@@ -87,11 +87,11 @@ public sealed partial class TaskRunner(RunStore store, SentRows memory, CustomVi
 
     private static void Writable(string folder)
     {
-        if (!Directory.Exists(folder)) throw new InvalidOperationException($"The folder {folder} doesn't exist, or {Environment.UserName}, the account IntuiMetra's server runs as, can't open it.");
+        if (!Directory.Exists(folder)) throw new InvalidOperationException(LocalFiles.CantOpen(folder));
         var probe = Path.Combine(folder, $"~{Guid.NewGuid():N}.im-part");
         try { File.WriteAllText(probe, ""); File.Delete(probe); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { throw new InvalidOperationException($"{Environment.UserName}, the account IntuiMetra's server runs as, can't write to {folder}."); }
+        { throw new InvalidOperationException(LocalFiles.CantWrite(folder)); }
     }
 
     // ---- the worker ----
@@ -431,7 +431,7 @@ public sealed partial class TaskRunner(RunStore store, SentRows memory, CustomVi
     private string CopyToFolder(TaskRun run, TaskStep step, List<string> had, Action<string> sent)
     {
         var folder = places.Folders().FirstOrDefault(f => string.Equals(f.Name, step.To, StringComparison.OrdinalIgnoreCase))?.Path ?? throw new InvalidOperationException("This site has no folder of that name.");
-        if (!Directory.Exists(folder)) throw new IOException($"The folder {folder} doesn't exist, or {Environment.UserName}, the account IntuiMetra's server runs as, can't open it.");
+        if (!Directory.Exists(folder)) throw new IOException(LocalFiles.CantOpen(folder));
         var files = run.Files.Where(f => TaskList.Takes("folder", f.Format)).ToList();
         var parts = new List<(string Part, string Name)>();
         try
@@ -441,7 +441,7 @@ public sealed partial class TaskRunner(RunStore store, SentRows memory, CustomVi
                 var part = Path.Combine(folder, $"~{Guid.NewGuid():N}.im-part");
                 parts.Add((part, f.Name));
                 try { File.Copy(Path.Combine(run.KeptIn!, f.Name), part); }
-                catch (UnauthorizedAccessException) { throw new IOException($"{Environment.UserName}, the account IntuiMetra's server runs as, can't write to {folder}."); }
+                catch (UnauthorizedAccessException) { throw new IOException(LocalFiles.CantWrite(folder)); }
             }
             foreach (var (part, name) in parts)
             {

@@ -45,4 +45,5 @@ if ($Credential) {   # the private files let in Local System and administrators 
     }
 }
 Start-Service $Name
-"$Name is $((Get-Service $Name).Status). Log: C:\ProgramData\IF\Logs\IntuiMetra"
+$log = $Arguments | Where-Object { $_ -like '--IntuiMetra:LogFolder=*' } | ForEach-Object { ($_ -split '=', 2)[1] } | Select-Object -Last 1
+"$Name is $((Get-Service $Name).Status). Log: $(if ($log) { $log } else { 'C:\ProgramData\IF\Logs\IntuiMetra' })"

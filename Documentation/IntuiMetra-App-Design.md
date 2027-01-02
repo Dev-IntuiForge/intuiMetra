@@ -2115,13 +2115,14 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
 
 ### 7.4 The server as a Windows service (M61, built 2026-12-26)
 
-*Tested as an installed copy started as a service is (from System32, with an empty profile and no console). Not yet run as a real Windows service, so Local System's rights and starting and stopping through Windows are still to be checked.*
+*Run as a real Windows service on the dev PC on 2027-01-02, as Local System, with its own ports and a copy of the database. Results are at the end of this section.*
 
 **IntuiMetra Server starts with the PC and needs nobody signed in.** It belongs on the always-on server that stores reach over the VPN, beside PostgreSQL. Development still runs it as a program.
 
 - **It waits for PostgreSQL.** The server starts without it and connects when it answers, so it doesn't matter which starts first. Until then pages say *Waiting for the database* and try again every 10 seconds, APIs answer 503, and packages in the drop folder wait.
 - **It doesn't depend on a PostgreSQL service by name:** names differ by version, and PostgreSQL may be on another PC (§7.2a).
-- **Local System by default, as HermesServer.** A site that writes to another PC's folders gives it a named account.
+- **Local System by default, as HermesServer.** A site that writes to another PC's folders gives it a named account, or lets in the server PC's own account (`PC$`), which is who Local System is to other PCs in the same domain. Messages about a folder name the account that way, and one about a missing drive letter asks for `\\server\share`.
+- **Open pages don't hold up a stop.** The live-update stream (`/api/events`) ends when the server starts to stop, and browsers try again every 5 seconds. Before 2027-01-02 a single open page made a stop take 30 seconds and log an error.
 - **Windows restarts it** after 5, 30 and 60 seconds if it stops unexpectedly.
 
 | Kept on the PC | Where |
@@ -2135,6 +2136,24 @@ Only IntuiMetra Central designs. Enforced on the server, in layers:
 - **Installing:** `Tools\IntuiMetra-Service.ps1`, from an elevated PowerShell. It checks the new copy before it touches the service that's there. A named account needs *Log on as a service* first, which the script doesn't grant. The installer will do all of this.
 - **Code:** `Hosting\` in IntuiMetra.Server.
 - **For the installer:** firewall rules for the two ports, Central's client certificate (§7.2b), and adding the service to IFAgent's watchdog.
+
+**Tested as a service (2027-01-02):**
+
+| Area | Result |
+|---|---|
+| Install and update with the script | Answers about 2 seconds after the install; people stay signed in over an update |
+| Stop and start | Stops in under 0.2 seconds with ten pages open, and each page's stream ends cleanly |
+| Crash | Windows restarts it after 5 seconds |
+| A port in use at the start | The log says so; Windows tries again and it recovers once the port is free |
+| The database refusing connections at the start | The service runs, and works once connections are allowed |
+| Files | CSV and JSON identical to an ordinary run's; Excel differs only in its times, dashboard images in font smoothing |
+| Folders | Local folders and a `\\localhost` share |
+| Stopped while sending an email | The run is marked failed, *may have been done*, and isn't sent again |
+| Schedule | On time; a run missed while stopped runs straight after the start |
+| Printing | The job waits over a restart (a stand-in for the tray app) |
+| Licence Server | Both licences valid |
+
+**Not tested as a service:** a named account, a folder on another PC, restarting the PC, starting while PostgreSQL itself is still starting, printing through the real tray app, a real mail or FTP server.
 
 ## 8. Licensing
 

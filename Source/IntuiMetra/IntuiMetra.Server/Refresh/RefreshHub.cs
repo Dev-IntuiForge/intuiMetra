@@ -22,33 +22,36 @@ public sealed class RefreshHub(ILogger<RefreshHub> log)
         log.LogInformation("Data changed for {Views}; told {Count} viewer(s)", string.Join(", ", views), _clients.Count);
     }
 
-    public static void Map(WebApplication app) => app.MapGet("/api/events", async (HttpContext ctx, RefreshHub hub) =>
+    public static void Map(WebApplication app) => app.MapGet("/api/events", async (HttpContext ctx, RefreshHub hub, IHostApplicationLifetime server) =>
     {
         ctx.Response.Headers.ContentType = "text/event-stream";
         ctx.Response.Headers.CacheControl = "no-cache";
         ctx.Response.Headers["X-Accel-Buffering"] = "no";
+        // The stream never ends by itself: open viewers would hold up the server's stop for 30 seconds. They try again every 5.
+        using var ending = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted, server.ApplicationStopping);
+        var end = ending.Token;
         var id = Guid.NewGuid();
         var channel = Channel.CreateBounded<string>(new BoundedChannelOptions(50) { FullMode = BoundedChannelFullMode.DropOldest });
         hub._clients[id] = channel;
         try
         {
-            await ctx.Response.WriteAsync("retry: 5000\n\n", ctx.RequestAborted);
-            await ctx.Response.Body.FlushAsync(ctx.RequestAborted);
-            while (!ctx.RequestAborted.IsCancellationRequested)
+            await ctx.Response.WriteAsync("retry: 5000\n\n", end);
+            await ctx.Response.Body.FlushAsync(end);
+            while (!end.IsCancellationRequested)
             {
                 // A comment every 25 s keeps proxies from closing a quiet stream.
-                using var wait = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted);
+                using var wait = CancellationTokenSource.CreateLinkedTokenSource(end);
                 wait.CancelAfter(TimeSpan.FromSeconds(25));
                 string text;
                 try { text = await channel.Reader.ReadAsync(wait.Token); }
-                catch (OperationCanceledException) when (!ctx.RequestAborted.IsCancellationRequested)
+                catch (OperationCanceledException) when (!end.IsCancellationRequested)
                 {
-                    await ctx.Response.WriteAsync(": keep-alive\n\n", ctx.RequestAborted);
-                    await ctx.Response.Body.FlushAsync(ctx.RequestAborted);
+                    await ctx.Response.WriteAsync(": keep-alive\n\n", end);
+                    await ctx.Response.Body.FlushAsync(end);
                     continue;
                 }
-                await ctx.Response.WriteAsync($"event: changed\ndata: {text}\n\n", ctx.RequestAborted);
-                await ctx.Response.Body.FlushAsync(ctx.RequestAborted);
+                await ctx.Response.WriteAsync($"event: changed\ndata: {text}\n\n", end);
+                await ctx.Response.Body.FlushAsync(end);
             }
         }
         catch (OperationCanceledException) { }

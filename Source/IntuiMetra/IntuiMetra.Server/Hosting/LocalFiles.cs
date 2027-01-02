@@ -34,6 +34,18 @@ public static class LocalFiles
         return folder;
     }
 
+    public static string CantOpen(string folder) => Path.GetPathRoot(folder) is [_, ':', ..] root && !Directory.Exists(root)
+        ? $"IntuiMetra's server can't find drive {root[..2]}. If it's a network drive, give the folder as \\\\server\\share instead: a mapped drive belongs to whoever is signed in to Windows."
+        : $"The folder {folder} doesn't exist, or {Account(folder)}, the account IntuiMetra's server runs as, can't open it.";
+    public static string CantWrite(string folder) => $"{Account(folder)}, the account IntuiMetra's server runs as, can't write to {folder}.";
+
+    // Windows gives Local System the PC's own name, which is who it is to other PCs: \\server\share must let that in.
+    private static string Account(string folder)
+    {
+        using var who = WindowsIdentity.GetCurrent();
+        return !who.IsSystem ? Environment.UserName : folder.StartsWith(@"\\") ? $"Local System ({Environment.MachineName}$ to other PCs)" : "Local System";
+    }
+
     private static void Restrict(FileSystemSecurity security, InheritanceFlags inherit)
     {
         security.SetAccessRuleProtection(true, false);
