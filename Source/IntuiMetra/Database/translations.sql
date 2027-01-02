@@ -2,7 +2,7 @@
 -- Translations (M73, design note §4.8): the site's own words, by type. Included by spike_setup.sql,
 -- after field_picker.sql; can be run by itself, as postgres, on a database that has been set up.
 -- Safe to run again. Replaces metra.column_caption, whose captions move here as the defaults.
--- Run it before the server that needs it.
+-- Run it before the server that needs it, with the older server stopped.
 -- =============================================================================
 BEGIN;
 
@@ -16,10 +16,16 @@ CREATE TABLE IF NOT EXISTS metra.translation (
     modified_local  core.local_ts NOT NULL DEFAULT localtimestamp(0),
     modified_by     varchar(100)
 );
-CREATE UNIQUE INDEX IF NOT EXISTS ux_translation_text ON metra.translation (type, source, view_name, lower(text)) NULLS NOT DISTINCT;
-CREATE UNIQUE INDEX IF NOT EXISTS ux_translation_default ON metra.translation (type, source, view_name) NULLS NOT DISTINCT WHERE is_default;
+-- Languages (M76): general translations only, so far.
+ALTER TABLE metra.translation ADD COLUMN IF NOT EXISTS language varchar(10);
+ALTER TABLE metra.translation DROP CONSTRAINT IF EXISTS translation_language_check;
+ALTER TABLE metra.translation ADD CONSTRAINT translation_language_check CHECK (language IS NULL OR (type IS NULL AND language ~ '^[a-z]{2}(-[A-Z]{2})?$'));
+DROP INDEX IF EXISTS metra.ux_translation_text, metra.ux_translation_default;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_translation_words ON metra.translation (type, language, source, view_name, lower(text)) NULLS NOT DISTINCT;
+CREATE UNIQUE INDEX IF NOT EXISTS ux_translation_one_default ON metra.translation (type, language, source, view_name) NULLS NOT DISTINCT WHERE is_default;
 COMMENT ON TABLE metra.translation IS
     'The site''s words for things (M73). type: NULL = general, column = the captions of a field. A source can have several; at most one is the default. A field with no default is headed by its name.';
+COMMENT ON COLUMN metra.translation.language IS 'General translations only: the language of the text, as a code such as es. NULL = the site''s own words, in any language.';
 COMMENT ON COLUMN metra.translation.source IS 'What is translated: the field''s name for a column, else the original words.';
 COMMENT ON COLUMN metra.translation.view_name IS 'Columns only: the one view in report it is for; NULL = every view. A view''s own default wins.';
 GRANT SELECT, INSERT, UPDATE, DELETE ON metra.translation TO intuimetra_app;

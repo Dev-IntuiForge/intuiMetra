@@ -4,8 +4,9 @@
     const $ = id => document.getElementById(id);
     const HINTS = {
         column: 'A field without a default caption shows its field name. Ticking Default takes it off the field’s other caption.',
-        '': 'The site’s own words for anything that isn’t a field. Nothing in IntuiMetra uses these yet.'
+        '': 'IntuiMetra’s own wording in other languages, and the site’s words for anything that isn’t a field. Nothing in IntuiMetra uses these yet. Keep {0}, <strong> and the like as they are.'
     };
+    const LANGUAGES = [{ code: 'es', name: 'Spanish' }, { code: 'de', name: 'German' }, { code: 'ja', name: 'Japanese' }];
     const KEPT = 'intuimetra-translations-type';
 
     async function call(method, url, body) {
@@ -27,7 +28,7 @@
         const type = $('type').value, column = type === 'column';
         $('hint').textContent = HINTS[type];
         const offer = list => ({ editorOptions: { dataSource: list(), minSearchLength: 0, maxItemCount: 50, openOnFieldClick: true, maxLength: 63, searchMode: 'contains' } });
-        const entry = (old, x) => ({ type, source: x.source ?? old.source, view: 'view' in x ? x.view : old.view, text: x.text ?? old.text, isDefault: x.isDefault ?? old.isDefault ?? false });
+        const entry = (old, x) => ({ type, source: x.source ?? old.source, view: 'view' in x ? x.view : old.view, text: x.text ?? old.text, isDefault: x.isDefault ?? old.isDefault ?? false, language: 'language' in x ? x.language : old.language });
         let rows = [];
         grid?.dispose();
         grid = new DevExpress.ui.dxDataGrid($('grid'), {
@@ -38,7 +39,7 @@
                 update: (id, x) => call('PUT', '/api/translations/' + id, entry(rows.find(r => r.id === id), x)),
                 remove: id => call('DELETE', '/api/translations/' + id)
             }),
-            height: '100%', showBorders: true, columnAutoWidth: false, rowAlternationEnabled: false, hoverStateEnabled: true,
+            height: '100%', showBorders: true, columnAutoWidth: false, rowAlternationEnabled: false, hoverStateEnabled: true, wordWrapEnabled: !column,
             searchPanel: { visible: true, width: 260 }, filterRow: { visible: true }, sorting: { mode: 'multiple' },
             scrolling: { mode: 'virtual' }, paging: { pageSize: 100 },
             editing: { mode: 'row', allowAdding: true, allowUpdating: true, allowDeleting: true, useIcons: true, newRowPosition: 'viewportTop',
@@ -46,6 +47,8 @@
             columns: [
                 { dataField: 'source', caption: column ? 'Field' : 'Original', sortOrder: 'asc', sortIndex: 0, validationRules: [{ type: 'required', message: column ? 'Enter the field’s name' : 'Enter the original words' }] },
                 { dataField: 'view', caption: 'Only in the view', visible: column, width: 190, sortOrder: 'asc', sortIndex: 1 },
+                { dataField: 'language', caption: 'Language', visible: !column, width: 130, sortOrder: 'asc', sortIndex: 2,
+                    lookup: { dataSource: LANGUAGES, valueExpr: 'code', displayExpr: 'name', allowClearing: true } },
                 { dataField: 'text', caption: column ? 'Caption' : 'Translation', editorOptions: { maxLength: column ? 100 : 500 }, validationRules: [{ type: 'required', message: column ? 'Enter a caption' : 'Enter the translation' }] },
                 { dataField: 'isDefault', caption: 'Default', dataType: 'boolean', width: 90 },
                 { dataField: 'modifiedLocal', caption: 'Changed', dataType: 'datetime', width: 160, allowEditing: false },

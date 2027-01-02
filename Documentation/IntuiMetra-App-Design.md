@@ -221,7 +221,7 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
   - `view_name`: captions only, optional. Blank means any view; a view's own default wins;
   - `text`: the translation or caption;
   - `is_default`: **a column can have several captions, and at most one is its default (Jeff).** The database enforces this, per column and view.
-  - **Other languages** have no place yet. The likely form is a second table with each row's text in other languages, so every alternative caption has its own Spanish.
+  - `language`: general translations only, a code such as `es` (M76, below). Captions in other languages are still open (O-M14).
 - **Which caption a field gets,** first match wins:
   1. A caption typed in the designer. It is saved in the dashboard XML (the dimension's or measure's `Name`) and always wins.
   2. The view's column in the user's language.
@@ -263,8 +263,19 @@ A specialist tool, not for end users: the designer's top bar has an **XML** butt
   - **Designer:** right-click a grid, pivot or chart. The menu starts on the heading clicked and has a list of the element's other fields. One undo step. In *Add/Edit element*, the arrow beside each caption, or a right-click on it, opens the same menu. It replaces the *Set as default caption* tick.
   - **A summary other than the usual one** is listed with its wording, *Margin (average)*. A caption typed new is used exactly as typed, and can't be made the default: it would head every total.
   - **The Translations screen** is a Central window, opened from the status bar. It shows one type at a time, never all together: *Column captions* or *General*. Rows are added, edited and deleted in place. Ticking *Default* takes it from the field's other caption.
-  - **General translations** can be entered, but nothing in IntuiMetra uses them yet.
+  - **General translations** hold IntuiMetra's own wording in Spanish (M76, below). Nothing in IntuiMetra uses them yet.
   - **Database:** `Database/translations.sql`, run after `data_sets.sql` and before the newer server starts. It moves the captions over as defaults and removes the old table. An older server can't run after it.
+- **Languages for general translations (M76, 2027-01-02; the words are loaded, nothing shows them yet).** Jeff: extract the wording from the code and add the Spanish, as preparation. More languages will follow.
+  - **Every text in IntuiMetra's own source** is found by `Tools\Wording\wording.mjs`: pages, scripts, Central, the tray app, the server's messages, and the captions and ready-made queries that come with the database. The Spanish is in `es.json` beside it, and the tool writes `Database/translations_es.sql` from it. Never edit that file by hand.
+  - **The key is the English text,** as shown: spaces collapsed, `{0}` `{1}` for values put in, and tags such as `<strong>` kept, so a sentence stays whole. The lookup, when built, must make the same key. The text asked for is the language's default row.
+  - **Another language** is another file, such as `de.json`; the table, server and screen need no change for German or Japanese (any other needs its name in `translations.js`). The tool lists what is missing in each language and refuses a translation whose values or tags don't match. Run it after any change to the wording.
+  - **A site's own edits are kept:** the SQL adds only the texts a site doesn't have in that language.
+  - **DevExpress's own words stay with DevExpress.** It has its own Spanish, German and Japanese for its menus, designer and messages, found by its own names, so none of it is copied here. Both use the same codes, so one language setting can switch both. To add: its `.es` packages for the server (in DevExpress's folder on the build PC), `dx.messages.es.js` for grids (already in `devextreme-dist`), and a message file for the dashboard in the browser, which isn't on this PC. Our Spanish uses its terms for its commonest commands (*Exportar*, *Constructor de filtro*, *Selector de campos*).
+  - **Before Spanish can be shown:** the user's language setting, the lookup in the server, pages and Central, DevExpress's files, and 68 sentences that the code puts together from pieces ("file" + "s"). Those are in `rewrite-in-code.json`; they can't be translated into any language as they are.
+  - **One English word, two meanings:** the key allows one translation per English text. *To*, *All*, *None*, *Open*, *Copy*, *Set*, *Deleted* and a few others need different Spanish in different places (gender, or verb and noun). Give those places different keys when the lookup is built.
+  - **The translations are ours and unreviewed.** A Spanish speaker who knows retail should read them before a client does.
+  - **Tested** in a copy of the database: loading twice, a site's edit kept, all 1,836 texts read back the same, adding and editing by language on the screen, a default for each language, captions unaffected.
+  - **Database:** `translations.sql` again (safe to repeat), then `translations_es.sql`, with the older server stopped: it can't save translations after this.
 
 ### 4.9 Explore: SQL analysis without a dashboard (M48, decided 2026-12-20, spike built)
 
@@ -2384,7 +2395,7 @@ IntuiMetra avoids both by design: seats are held by the fixed server's Licence S
 | O-M10 | Cross-reference table and matching rules per target (e.g. Shopify customer → RP9 customer) |
 | O-M11 | `sync` additions: per-entity run counts, output runs, sent log |
 | O-M12 | Custom View packages: file format, signing, and whether a site may re-export a partner's content (partners can't lock it at the site, M49) |
-| O-M14 | Field captions (M37): merge `metra.custom_field_label` (D80) into `metra.translation`? Where a user's language is set, the language for automated runs, and the table for other languages (M73). What *general* translations will be used for. |
+| O-M14 | Field captions (M37): merge `metra.custom_field_label` (D80) into `metra.translation`? Where a user's language is set, the language for automated runs, and captions in other languages: a column of their own, or general translations of the default caption's words (the standard captions are already among the Spanish, M76). |
 | O-M23 | Captions and translations: the picker saves captions in the dashboard (§4.10), but §4.8 translates only fields without one. Likely answer: a saved caption that equals a default is still translated, a typed one isn't. Also whether §4.8's load-time defaults are still wanted for fields added by hand |
 | O-M21 | Field picker (M54): whether default captions are for the whole site (as built) or each user's own; whether one default caption for a field suits every view (several captions per field help, M73); whether field descriptions are translated as captions are |
 | O-M22 | Dates (built, M59, §5.12). Still open: a site setting for the first day of the week (Monday now), and fiscal periods. FQ360's hidden *Custom1* and *Custom2* were for a site's own ranges; left out for now (Jeff, 2026-12-26) |

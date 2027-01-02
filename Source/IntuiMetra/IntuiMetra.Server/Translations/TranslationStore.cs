@@ -6,17 +6,17 @@ namespace IntuiMetra.Server.Translations;
 
 /// <summary>
 /// The site's words for things (M73, §4.8), in metra.translation, by type: none for general ones, column for the
-/// captions of a field. A source can have several, and at most one is the default. Choosing one for a grid, a pivot
+/// captions of a field. General ones can be in a language, such as es (M76). A source can have several in each, and at most one is the default. Choosing one for a grid, a pivot
 /// or an element copies its text there, so changing or deleting it here later doesn't change what was saved.
 /// </summary>
 public sealed class TranslationStore(ServerSettings settings)
 {
     public const string Column = "column";
-    public sealed record Entry(long Id, string? Type, string Source, string? View, string Text, bool IsDefault, DateTime ModifiedLocal, string? ModifiedBy);
+    public sealed record Entry(long Id, string? Type, string Source, string? View, string Text, bool IsDefault, DateTime ModifiedLocal, string? ModifiedBy, string? Language);
     /// <summary>A new entry, or the whole of a changed one.</summary>
-    public sealed record Change(string? Type, string? Source, string? View, string? Text, bool IsDefault);
+    public sealed record Change(string? Type, string? Source, string? View, string? Text, bool IsDefault, string? Language = null);
 
-    private const string Fields = "id, type, source, view_name, text, is_default, modified_local, modified_by";
+    private const string Fields = "id, type, source, view_name, text, is_default, modified_local, modified_by, language";
 
     private NpgsqlConnection Open()
     {
@@ -26,13 +26,13 @@ public sealed class TranslationStore(ServerSettings settings)
     }
 
     private static Entry Read(NpgsqlDataReader r) => new(r.GetInt64(0), r.IsDBNull(1) ? null : r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3),
-        r.GetString(4), r.GetBoolean(5), r.GetDateTime(6), r.IsDBNull(7) ? null : r.GetString(7));
+        r.GetString(4), r.GetBoolean(5), r.GetDateTime(6), r.IsDBNull(7) ? null : r.GetString(7), r.IsDBNull(8) ? null : r.GetString(8));
 
     /// <summary>Every entry of one type; null or blank is the general ones.</summary>
     public IReadOnlyList<Entry> Of(string? type) => Checked(() =>
     {
         using var c = Open();
-        using var cmd = new NpgsqlCommand($"SELECT {Fields} FROM metra.translation WHERE type IS NOT DISTINCT FROM $1 ORDER BY source, view_name NULLS FIRST, is_default DESC, text", c);
+        using var cmd = new NpgsqlCommand($"SELECT {Fields} FROM metra.translation WHERE type IS NOT DISTINCT FROM $1 ORDER BY source, language NULLS FIRST, view_name NULLS FIRST, is_default DESC, text", c);
         cmd.Parameters.Add(new NpgsqlParameter<string?> { TypedValue = Clean(type), NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Varchar });
         using var r = cmd.ExecuteReader();
         var list = new List<Entry>();
@@ -48,8 +48,8 @@ public sealed class TranslationStore(ServerSettings settings)
         using var tx = c.BeginTransaction();
         if (x.IsDefault) DropDefault(c, tx, x, 0);
         using var cmd = new NpgsqlCommand($"""
-            INSERT INTO metra.translation (type, source, view_name, text, is_default, modified_by) VALUES ($1, $2, $3, $4, $5, $6)
-            ON CONFLICT (type, source, view_name, lower(text))
+            INSERT INTO metra.translation (type, source, view_name, language, text, is_default, modified_by) VALUES ($1, $2, $3, $4, $5, $6, $7)
+            ON CONFLICT (type, language, source, view_name, lower(text))
             DO UPDATE SET is_default = metra.translation.is_default OR EXCLUDED.is_default, modified_by = EXCLUDED.modified_by, modified_local = localtimestamp(0)
             RETURNING {Fields}
             """, c, tx);
@@ -67,8 +67,8 @@ public sealed class TranslationStore(ServerSettings settings)
         using var tx = c.BeginTransaction();
         if (x.IsDefault) DropDefault(c, tx, x, id);
         using var cmd = new NpgsqlCommand($"""
-            UPDATE metra.translation SET type = $1, source = $2, view_name = $3, text = $4, is_default = $5, modified_by = $6, modified_local = localtimestamp(0)
-            WHERE id = $7 RETURNING {Fields}
+            UPDATE metra.translation SET type = $1, source = $2, view_name = $3, language = $4, text = $5, is_default = $6, modified_by = $7, modified_local = localtimestamp(0)
+            WHERE id = $8 RETURNING {Fields}
             """, c, tx);
         Put(cmd, x, by);
         cmd.Parameters.AddWithValue(id);
@@ -92,7 +92,7 @@ public sealed class TranslationStore(ServerSettings settings)
     {
         using var cmd = new NpgsqlCommand("""
             UPDATE metra.translation SET is_default = false
-            WHERE type IS NOT DISTINCT FROM $1 AND source = $2 AND view_name IS NOT DISTINCT FROM $3 AND is_default AND id <> $4
+            WHERE type IS NOT DISTINCT FROM $1 AND source = $2 AND view_name IS NOT DISTINCT FROM $3 AND language IS NOT DISTINCT FROM $4 AND is_default AND id <> $5
             """, c, tx);
         Words(cmd, x);
         cmd.Parameters.AddWithValue(except);
@@ -101,7 +101,7 @@ public sealed class TranslationStore(ServerSettings settings)
 
     private static void Words(NpgsqlCommand cmd, Change x)
     {
-        foreach (var v in new[] { x.Type, x.Source, x.View })
+        foreach (var v in new[] { x.Type, x.Source, x.View, x.Language })
             cmd.Parameters.Add(new NpgsqlParameter<string?> { TypedValue = v, NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Varchar });
     }
     private static void Put(NpgsqlCommand cmd, Change x, string? by)
@@ -124,14 +124,16 @@ public sealed class TranslationStore(ServerSettings settings)
         if (column && source.Length > 63) throw new ExploreService.Problem("A field's name can be up to 63 characters.");
         if (text.Length > (column ? 100 : 500)) throw new ExploreService.Problem($"{(column ? "A caption" : "A translation")} can be up to {(column ? 100 : 500)} characters.");
         if (source.Length > 500) throw new ExploreService.Problem("The original words can be up to 500 characters.");
-        return new(type, source, column ? Clean(x.View) : null, text, x.IsDefault);
+        var language = column ? null : Clean(x.Language);
+        if (language is not null && !System.Text.RegularExpressions.Regex.IsMatch(language, "^[a-z]{2}(-[A-Z]{2})?$")) throw new ExploreService.Problem("A language is a code such as es, or es-MX.");
+        return new(type, source, column ? Clean(x.View) : null, text, x.IsDefault, language);
     }
 
     private static T Checked<T>(Func<T> work)
     {
         try { return work(); }
-        catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.InsufficientPrivilege)
-        { throw new ExploreService.Problem("The translations table isn't in this database yet. Run Database/translations.sql, then try again.", 503); }
+        catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedColumn or PostgresErrorCodes.InsufficientPrivilege)
+        { throw new ExploreService.Problem("The translations table isn't in this database yet, or is an older one. Run Database/translations.sql, then try again.", 503); }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
         { throw new ExploreService.Problem("That one is there already.", 409); }
     }
