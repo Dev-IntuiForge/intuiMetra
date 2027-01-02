@@ -1,15 +1,15 @@
 -- =============================================================================
 -- Spanish for IntuiMetra's own wording (M76, design note §4.8), as general translations. Made by
 -- Tools\Wording\wording.mjs from es.json: change it there, not here. Included by spike_setup.sql, after
--- translations.sql; can be run by itself, as postgres. Safe to run again: a text the site already has in
--- Spanish is left as it is.
+-- translations.sql; can be run by itself, as postgres. Safe to run again: it adds the
+-- texts that are missing and corrects the ones nobody has edited here (modified_by is NULL). A site's own stay.
 -- =============================================================================
 SET client_encoding = 'UTF8';
 BEGIN;
 SET LOCAL standard_conforming_strings = on;
 
-INSERT INTO metra.translation (type, language, source, text, is_default)
-SELECT NULL, 'es', v.source, v.text, true FROM (VALUES
+CREATE TEMP TABLE wording (source varchar(500) PRIMARY KEY, text varchar(500) NOT NULL) ON COMMIT DROP;
+INSERT INTO wording (source, text) VALUES
     ('-- Write a query over the report views and core tables, then press Ctrl+Enter. -- Select part of the text to run just that.', '-- Escriba una consulta sobre las vistas de informes y las tablas core y pulse Ctrl+Enter. -- Seleccione parte del texto para ejecutar solo esa parte.'),
     ('– only while that computer is connected', '– solo mientras ese equipo está conectado'),
     (', and {0} inside it,', ', y {0} dentro de él,'),
@@ -1845,7 +1845,14 @@ SELECT NULL, 'es', v.source, v.text, true FROM (VALUES
     ('You can''t take away your own administrator access or make yourself inactive. Another administrator can.', 'No puede quitarse su propio acceso de administrador ni desactivarse. Otro administrador sí puede.'),
     ('You have no password yet: set one in Users… (IntuiMetra Central).', 'Todavía no tiene contraseña: establezca una en Usuarios… (IntuiMetra Central).'),
     ('Your data in a grid or pivot, with saved layouts, for files and for dashboards', 'Sus datos en una cuadrícula o tabla dinámica, con disposiciones guardadas, para archivos y paneles'),
-    ('Your data scope covers every location. Click to switch the override on anyway.', 'Su alcance de datos abarca todas las ubicaciones. Haga clic para activar el permiso de todos modos.')) v(source, text)
-WHERE NOT EXISTS (SELECT 1 FROM metra.translation t WHERE t.type IS NULL AND t.language = 'es' AND t.source = v.source);
+    ('Your data scope covers every location. Click to switch the override on anyway.', 'Su alcance de datos abarca todas las ubicaciones. Haga clic para activar el permiso de todos modos.');
+
+UPDATE metra.translation t SET text = w.text, modified_local = localtimestamp(0) FROM wording w
+WHERE t.type IS NULL AND t.language = 'es' AND t.source = w.source AND t.is_default AND t.modified_by IS NULL AND t.text <> w.text
+  AND NOT EXISTS (SELECT 1 FROM metra.translation o WHERE o.type IS NULL AND o.language = 'es' AND o.source = w.source AND o.id <> t.id AND lower(o.text) = lower(w.text));
+
+INSERT INTO metra.translation (type, language, source, text, is_default)
+SELECT NULL, 'es', w.source, w.text, true FROM wording w
+WHERE NOT EXISTS (SELECT 1 FROM metra.translation t WHERE t.type IS NULL AND t.language = 'es' AND t.source = w.source);
 
 COMMIT;

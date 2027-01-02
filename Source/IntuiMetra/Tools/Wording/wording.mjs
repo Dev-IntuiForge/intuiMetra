@@ -164,17 +164,24 @@ for (const file of readdirSync(here).filter(f => /^[a-z]{2}(-[A-Z]{2})?\.json$/.
     writeFileSync(join(root, 'Database', `translations_${code}.sql`), `-- =============================================================================
 -- ${name} for IntuiMetra's own wording (M76, design note §4.8), as general translations. Made by
 -- Tools\\Wording\\wording.mjs from ${file}: change it there, not here. Included by spike_setup.sql, after
--- translations.sql; can be run by itself, as postgres. Safe to run again: a text the site already has in
--- ${name} is left as it is.
+-- translations.sql; can be run by itself, as postgres. Safe to run again: it adds the
+-- texts that are missing and corrects the ones nobody has edited here (modified_by is NULL). A site's own stay.
 -- =============================================================================
 SET client_encoding = 'UTF8';
 BEGIN;
 SET LOCAL standard_conforming_strings = on;
 
+CREATE TEMP TABLE wording (source varchar(500) PRIMARY KEY, text varchar(500) NOT NULL) ON COMMIT DROP;
+INSERT INTO wording (source, text) VALUES
+${ready.map(([t, x]) => `    (${q(t)}, ${q(x)})`).join(',\n')};
+
+UPDATE metra.translation t SET text = w.text, modified_local = localtimestamp(0) FROM wording w
+WHERE t.type IS NULL AND t.language = '${code}' AND t.source = w.source AND t.is_default AND t.modified_by IS NULL AND t.text <> w.text
+  AND NOT EXISTS (SELECT 1 FROM metra.translation o WHERE o.type IS NULL AND o.language = '${code}' AND o.source = w.source AND o.id <> t.id AND lower(o.text) = lower(w.text));
+
 INSERT INTO metra.translation (type, language, source, text, is_default)
-SELECT NULL, '${code}', v.source, v.text, true FROM (VALUES
-${ready.map(([t, x]) => `    (${q(t)}, ${q(x)})`).join(',\n')}) v(source, text)
-WHERE NOT EXISTS (SELECT 1 FROM metra.translation t WHERE t.type IS NULL AND t.language = '${code}' AND t.source = v.source);
+SELECT NULL, '${code}', w.source, w.text, true FROM wording w
+WHERE NOT EXISTS (SELECT 1 FROM metra.translation t WHERE t.type IS NULL AND t.language = '${code}' AND t.source = w.source);
 
 COMMIT;
 `);
